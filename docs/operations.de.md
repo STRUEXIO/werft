@@ -1,6 +1,6 @@
 # Werft betreiben
 
-[English](operations.md) · [Installation](../README.de.md#lokal-starten) · [Compose](../docker-compose.yml) · [Einstellungen](../.env.example)
+[English](operations.md) · [Installation](../README.de.md#lokal-starten) · [Compose](../docker-compose.yml) · [Einstellungen](../.env.example) · [Alle Funktionen](features.de.md)
 
 ## Erste Installation
 
