@@ -121,7 +121,7 @@ function SpotPreview({ item: x }: { item: TaskFeedbackDto }) {
   const a = x.anchor!;
   return (
     <span className="relative mt-2 block w-full max-w-72 overflow-hidden rounded-lg border border-zinc-200 dark:border-zinc-700" data-feedback-spot={x.id}>
-      <img src={`/api/files/${x.fileId}/download?size=640&inline=1${x.versionId ? `&version=${x.versionId}` : ''}`} alt={t('feedback.spotOf', { name: x.fileName })} loading="lazy" className="block w-full" />
+      <img src={`/api/files/${x.fileId}/download?size=320&inline=1${x.versionId ? `&version=${x.versionId}` : ''}`} alt={t('feedback.spotOf', { name: x.fileName })} loading="lazy" className="block w-full" />
       {a.w !== undefined && a.h !== undefined && <span aria-hidden className="absolute rounded border-2 border-red-600 bg-red-500/10" style={{ left: `${a.x! * 100}%`, top: `${a.y! * 100}%`, width: `${a.w * 100}%`, height: `${a.h * 100}%` }} />}
       <span aria-hidden className="absolute size-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-red-600 shadow ring-2 ring-white" style={{ left: `${a.x! * 100}%`, top: `${a.y! * 100}%` }} />
     </span>

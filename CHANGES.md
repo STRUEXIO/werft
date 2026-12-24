@@ -1,3 +1,7 @@
+# Werft 0.376.1 · 2026-12-24
+
+Fixed a missing preview when opening a task linked to a marked area on a plan. The preview now requests the supported 320-pixel thumbnail and preserves the selected file version.
+
 # Werft 0.376.0 · source distribution · 2026-12-24
 
 This AGPL-3.0-only source package covers Werft and its standalone installation. The separate STRUEX hosting platform is excluded. The bilingual documentation now includes a timeline screenshot with sample data.
