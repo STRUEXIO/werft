@@ -1,0 +1,20 @@
+packages:
+  - apps/*
+  - packages/*
+
+onlyBuiltDependencies:
+  - esbuild
+
+# Nur Pakete, die mindestens 2 Tage veröffentlicht sind (Schutz vor kompromittierten Neuveröffentlichungen)
+minimumReleaseAge: 2880
+# y-tiptap 3.0.10 bricht strukturelle Änderungen (Positions-Migration) bei gemeinsam bearbeiteten Seiten ab – ADR 0015
+overrides:
+  "uuid@>=7 <11.1.1": "11.1.1"
+  "vitest": "4.1.12"
+  "@vitest/mocker": "4.1.12"
+  "esbuild@<0.25.0": "0.25.12"
+  '@tiptap/y-tiptap': 3.0.9
+  "ws@>=8 <8.23.1": "8.23.1"
+
+  "semver@6.3.1": "6.3.2"
+  "html-to-text>htmlparser2": "11.0.0"

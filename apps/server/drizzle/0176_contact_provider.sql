@@ -1,0 +1,2 @@
+ALTER TABLE "project_contact" ADD COLUMN "provider_id" uuid;--> statement-breakpoint
+ALTER TABLE "project_contact" ADD CONSTRAINT "project_contact_provider_id_workspace_provider_id_fk" FOREIGN KEY ("provider_id") REFERENCES "public"."workspace_provider"("id") ON DELETE set null ON UPDATE no action;

@@ -1,0 +1,150 @@
+import { randomUUID } from 'node:crypto';
+import { beforeAll, expect, it } from 'vitest';
+import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
+
+dbDescribe('Event, contact and intake area movement', () => {
+  let app: Awaited<ReturnType<typeof makeApp>>, cookie: string, pid: string, ws: string, source: string, target: string, mine: string;
+  let other: { cookie: string; id: string }, otherPrivate: string;
+  const api = () => client(app, cookie);
+  const event = async (title: string, extra = {}) => (await api().post(`/api/projects/${pid}/events`, { opId: op(), id: randomUUID(), title, areaId: source, when: { allDay: false, startDay: '2027-01-04', startTime: '10:00', endTime: '11:00' }, ...extra })).data;
+  const events = async () => (await api().get(`/api/projects/${pid}/events`)).data.items as any[];
+  const contact = async (name: string) => (await api().post(`/api/projects/${pid}/people`, { opId: op(), id: randomUUID(), name, email: 'fictional@example.test', areaId: source })).data.contact;
+  const intake = async (subject: string) => (await api().post(`/api/projects/${pid}/intake`, { opId: op(), id: randomUUID(), subject, body: 'Original incoming message', areaId: source })).data;
+  const contactUrl = (id: string) => `/api/projects/${pid}/people/${id}/area-move`;
+  const input = (item: any, extra = {}) => ({ opId: op(), expectedVersion: item.version, sourceAreaId: item.areaId, areaId: target, ...extra });
+  const moveEvent = (e: any, extra = {}) => api().post(`/api/events/${e.id}/area-move`, input(e, { scope: 'one', expectedEvents: [{ id: e.id, version: e.version, areaId: e.areaId }], ...extra }));
+  const moveContact = (c: any, extra = {}) => api().post(contactUrl(c.id), input(c, extra));
+  const moveIntake = (i: any, extra = {}) => api().post(`/api/intake/${i.id}/area-move`, input(i, extra));
+  beforeAll(async () => {
+    await resetDatabase(); app = await makeApp(); const setup = await setupInstance(app); cookie = setup.cookie; ws = setup.workspaceId;
+    const p = (await api().post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Area checks' })).data; pid = p.id;
+    await api().patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['events', 'people', 'intake', 'resources'] } });
+    other = await inviteNewUser(app, cookie, ws, 'area-other@werft.test'); await api().post(`/api/projects/${pid}/members`, { opId: op(), userId: other.id });
+    source = (await api().post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Drafts' })).data.id;
+    target = (await api().post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Released' })).data.id;
+    mine = (await api().post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Mine', private: true })).data.id;
+    otherPrivate = (await client(app, other.cookie).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Other private', private: true })).data.id;
+  });
+  it('moves an event once without changing its time, booking, registration or preparation task', async () => {
+    const e = await event('Single event'), c = await contact('Registered person');
+    const registration = await api().post(`/api/events/${e.id}/registrations`, { opId: op(), id: randomUUID(), contactId: c.id, state: 'confirmed' }); expect(registration.status).toBe(201);
+    const list = (await api().post(`/api/projects/${pid}/lists`,{opId:op(),name:'Preparation',areaId:source})).data;
+    const preparation = await api().post(`/api/events/${e.id}/tasks`, { opId: op(), title: 'Prepare room', listId:list.id, daysBefore: 1 }); expect(preparation.status).toBe(201);
+    const resource = await api().post(`/api/projects/${pid}/resources`, { opId: op(), id: randomUUID(), name: 'Room', kind: 'room' });
+    const booking = await api().post(`/api/projects/${pid}/bookings`, { opId: op(), id: randomUUID(), resourceId: resource.data.id, eventId: e.id, when: { startDay: e.startDay, startTime: '10:00', endTime: '11:00' } }); expect(booking.status).toBe(201);
+    const beforeBooking = (await api().get(`/api/projects/${pid}/bookings`)).data;
+    const body = input(e, { scope: 'one', expectedEvents: [{ id:e.id,version:e.version,areaId:source }] });
+    const r = await api().post(`/api/events/${e.id}/area-move`, body); expect(r.status).toBe(200);
+    expect((await api().post(`/api/events/${e.id}/area-move`, body)).data).toEqual(r.data);
+    const after = (await api().get(`/api/events/${e.id}`)).data;
+    expect(after).toMatchObject({ areaId:target,startAt:e.startAt,endAt:e.endAt,location:e.location,capacity:e.capacity,version:e.version+1 });
+    expect((await api().get(`/api/events/${e.id}/registrations`)).data.items[0].id).toBe(registration.data.id);
+    expect((await api().get(`/api/tasks/${preparation.data.id}`)).data.listId).toBe(preparation.data.listId);
+    expect((await api().get(`/api/projects/${pid}/bookings`)).data).toEqual(beforeBooking);
+  });
+  it('checks every following event version before writing and restores mixed original areas atomically', async () => {
+    const first = await event('Weekly course', { series: { unit:'week',interval:1,count:3 } });
+    let rows = (await events()).filter(e => e.series?.id === first.series.id).sort((a,b)=>a.series.index-b.series.index);
+    const old = rows.map(e => ({id:e.id,version:e.version,areaId:e.areaId}));
+    const edited = await api().patch(`/api/events/${rows[2].id}`, { opId:op(),expectedVersion:rows[2].version,patch:{location:'Updated room'} }); expect(edited.status).toBe(200);
+    expect((await moveEvent(first,{scope:'following',expectedEvents:old})).status).toBe(422);
+    expect((await events()).filter(e => e.series?.id === first.series.id).every(e=>e.areaId===source)).toBe(true);
+    const last = (await api().get(`/api/events/${rows[2].id}`)).data; expect((await moveEvent(last,{areaId:null})).status).toBe(200);
+    rows = (await events()).filter(e=>e.series?.id===first.series.id);
+    const previous = rows.map(e=>({id:e.id,version:e.version,areaId:e.areaId}));
+    const moved = await moveEvent(first,{scope:'following',expectedEvents:previous}); expect(moved.status).toBe(200);
+    const root = moved.data.items.find((e:any)=>e.id===first.id);
+    expect((await moveEvent({...first,version:root.version,areaId:target},{scope:'following',areaId:source,expectedEvents:moved.data.items,targetAreas:previous.map(e=>({id:e.id,areaId:e.areaId}))})).status).toBe(200);
+    const restored = (await events()).filter(e=>e.series?.id===first.series.id);
+    expect(restored.map(e=>[e.id,e.areaId]).sort()).toEqual(previous.map(e=>[e.id,e.areaId]).sort());
+  });
+  it('rejects a partial or hidden series without revealing or moving its hidden occurrence', async () => {
+    const first = await event('Private occurrence',{series:{unit:'week',interval:1,count:3}});
+    const rows = (await events()).filter(e=>e.series?.id===first.series.id), last = rows.find(e=>e.series.index===3)!;
+    const hidden = await client(app,other.cookie).post(`/api/events/${last.id}/area-move`,input(last,{areaId:otherPrivate,scope:'one',expectedEvents:[{id:last.id,version:last.version,areaId:source}]}));expect(hidden.status).toBe(200);
+    expect((await api().get(`/api/events/${last.id}`)).status).toBe(404);
+    const visible = rows.filter(e=>e.id!==last.id).map(e=>({id:e.id,version:e.version,areaId:e.areaId}));
+    expect((await moveEvent(first,{scope:'following',expectedEvents:visible})).status).toBe(422);
+    expect((await api().get(`/api/events/${first.id}`)).data.areaId).toBe(source);
+  });
+  it('does not strand responsible members or attendees, including through the legacy area route', async () => {
+    const e = await event('Shared event',{responsibleIds:[other.id]});
+    expect((await moveEvent(e,{areaId:mine})).status).toBe(422);
+    expect((await api().put(`/api/events/${e.id}/area`,{opId:op(),areaId:mine})).status).toBe(422);
+    const attendee = await event('Attendance');
+    const att = await api().put(`/api/events/${attendee.id}/attendees`,{opId:op(),expectedVersion:attendee.version,set:[{userId:other.id}]});expect(att.status).toBe(200);
+    const fresh = (await api().get(`/api/events/${attendee.id}`)).data;expect((await moveEvent(fresh,{areaId:mine})).status).toBe(422);
+  });
+  it('preserves contact registrations and roles while requiring separate people permission before replay', async () => {
+    const c = await contact('Contact permissions');
+    expect((await client(app,other.cookie).post(contactUrl(c.id),input(c))).status).toBe(403);
+    await api().put(`/api/projects/${pid}/people/access`,{opId:op(),userIds:[other.id]});
+    const e = await event('Contact event'); const reg = await api().post(`/api/events/${e.id}/registrations`,{opId:op(),id:randomUUID(),contactId:c.id});expect(reg.status).toBe(201);
+    const task = (await api().post(`/api/projects/${pid}/tasks`,{opId:op(),title:'Contact role'})).data;
+    expect((await api().post(`/api/projects/${pid}/link-roles`,{opId:op(),id:randomUUID(),contactId:c.id,target:{kind:'task',id:task.id},role:'liefert'})).status).toBe(201);
+    const body = input(c); const moved = await client(app,other.cookie).post(contactUrl(c.id),body);expect(moved.status).toBe(200);
+    await api().put(`/api/projects/${pid}/people/access`,{opId:op(),userIds:[]});
+    expect((await client(app,other.cookie).post(contactUrl(c.id),body)).status).toBe(403);
+    const fresh = (await api().get(`/api/projects/${pid}/people/${c.id}`)).data.contact;
+    expect((await moveContact(fresh,{areaId:mine})).status).toBe(200);
+    await api().put(`/api/projects/${pid}/people/access`,{opId:op(),userIds:[other.id]});
+    expect((await client(app,other.cookie).get(`/api/projects/${pid}/people/${c.id}`)).status).toBe(404);
+    expect((await api().get(`/api/events/${e.id}/registrations`)).data.items.some((r:any)=>r.id===reg.data.id)).toBe(true);
+    expect((await api().get(`/api/projects/${pid}/task-contacts`)).data.items.some((r:any)=>r.contactId===c.id)).toBe(true);
+    expect((await client(app,other.cookie).get(`/api/projects/${pid}/task-contacts`)).data.items.some((r:any)=>r.contactId===c.id)).toBe(false);
+  });
+  it('validates retained intake assignment and permits an explicit atomic reassignment', async () => {
+    const i = await intake('Assigned incoming');
+    const assigned = await api().patch(`/api/intake/${i.id}`,{opId:op(),expectedVersion:i.version,patch:{assigneeId:other.id,state:'assigned'}});expect(assigned.status).toBe(200);
+    expect((await moveIntake(assigned.data,{areaId:mine})).status).toBe(422);
+    expect((await api().patch(`/api/intake/${i.id}`,{opId:op(),expectedVersion:assigned.data.version,patch:{areaId:mine}})).status).toBe(422);
+    expect((await moveIntake(assigned.data,{areaId:mine,assigneeId:null})).status).toBe(200);
+    const d = (await api().get(`/api/intake/${i.id}`)).data; expect(d.item).toMatchObject({areaId:mine,assigneeId:null,state:'assigned',receipt:i.receipt});expect(d.messages[0].body).toBe('Original incoming message');
+    expect((await client(app,other.cookie).get(`/api/intake/${i.id}`)).status).toBe(404);
+  });
+  it('rejects stale versions, unknown destinations and conflicting concurrent moves', async () => {
+    const c = await contact('Concurrent contact');
+    expect((await moveContact({...c,version:999})).status).toBe(409);
+    expect((await moveContact(c,{areaId:randomUUID()})).status).toBe(422);
+    const results = await Promise.all([moveContact(c),moveContact(c,{areaId:mine})]);expect(results.map(r=>r.status).sort()).toEqual([200,409]);
+    const e = await event('Stale event');expect((await moveEvent({...e,version:999})).status).toBe(409);
+    const i = await intake('Stale case');expect((await moveIntake({...i,version:999})).status).toBe(409);
+  });
+  it('denies guests every new area operation without changing the source', async () => {
+    const invitation = await api().post(`/api/projects/${pid}/guests`,{opId:op(),email:'business-guest@extern.test',access:'edit',wholeProject:true,areaIds:[]});
+    const token = invitation.data.acceptUrl.split('/').pop();const accepted = await client(app).post(`/api/invitations/${token}/accept`,{name:'Guest',password:'geheim-1234'});const guest = client(app,cookieFrom(accepted.res));
+    const e = await event('Guest event'),c = await contact('Guest contact'),i = await intake('Guest case');
+    expect((await guest.post(`/api/events/${e.id}/area-move`,input(e,{scope:'one',expectedEvents:[{id:e.id,version:e.version,areaId:source}]}))).status).toBe(403);
+    expect((await guest.post(contactUrl(c.id),input(c))).status).toBe(403);
+    expect((await guest.post(`/api/intake/${i.id}/area-move`,input(i))).status).toBe(403);
+  });
+  it('does not disclose hidden contacts in similarity hints or waitlist promotion', async () => {
+    const c = await contact('Hidden duplicate'), e = await event('Private waitlist',{capacity:1});
+    const reg = await api().post(`/api/events/${e.id}/registrations`,{opId:op(),id:randomUUID(),contactId:c.id,state:'requested'});expect(reg.status).toBe(201);
+    expect((await api().patch(`/api/projects/${pid}/registrations/${reg.data.id}`,{opId:op(),expectedVersion:reg.data.version,patch:{state:'waitlist'}})).status).toBe(200);
+    expect((await moveContact(c,{areaId:mine})).status).toBe(200);
+    const duplicate = await client(app,other.cookie).post(`/api/projects/${pid}/people`,{opId:op(),id:randomUUID(),name:'Visible duplicate',email:c.email,areaId:source});expect(duplicate.status).toBe(201);
+    expect(duplicate.data.similar.some((x:any)=>x.id===c.id)).toBe(false);
+    const promoted = await client(app,other.cookie).post(`/api/events/${e.id}/promote`,{opId:op()});expect(promoted.status).toBe(404);
+    expect(JSON.stringify(promoted.data)).not.toContain(c.name);
+    expect((await api().get(`/api/events/${e.id}/registrations`)).data.items[0].state).toBe('waitlist');
+  });
+  it('rejects a destination outside the caller scope for all three tools', async () => {
+    const area = (await api().post(`/api/projects/${pid}/areas`,{opId:op(),name:'Restricted team'})).data;
+    await api().patch(`/api/areas/${area.id}`,{opId:op(),expectedVersion:area.version,patch:{visibility:'team'}});
+    const e=await event('Scoped event'),c=await contact('Scoped contact'),i=await intake('Scoped intake');const as=client(app,other.cookie);
+    expect((await as.post(`/api/events/${e.id}/area-move`,input(e,{areaId:area.id,scope:'one',expectedEvents:[{id:e.id,version:e.version,areaId:source}]}))).status).toBe(422);
+    expect((await as.post(contactUrl(c.id),input(c,{areaId:area.id}))).status).toBe(422);
+    expect((await as.post(`/api/intake/${i.id}/area-move`,input(i,{areaId:area.id}))).status).toBe(422);
+  });
+  it('allows an assigned-only intake owner to hand over atomically and denies replay after access is lost', async () => {
+    const member = (await api().get(`/api/projects/${pid}/snapshot`)).data.members.find((m:any)=>m.userId===other.id);
+    const changed = await api().patch(`/api/projects/${pid}/members/${other.id}`,{opId:op(),expectedVersion:member.version,patch:{profile:{access:'edit',onlyAssigned:false,ownCreated:false,material:true,intake:'assigned'}}});expect(changed.status).toBe(200);
+    const i=await intake('Owner handover');const assigned=await api().patch(`/api/intake/${i.id}`,{opId:op(),expectedVersion:i.version,patch:{assigneeId:other.id}});expect(assigned.status).toBe(200);
+    const body=input(assigned.data,{assigneeId:null});const as=client(app,other.cookie);
+    expect((await as.post(`/api/intake/${i.id}/area-move`,body)).status).toBe(200);
+    expect((await as.get(`/api/intake/${i.id}`)).status).toBe(404);
+    expect((await as.post(`/api/intake/${i.id}/area-move`,body)).status).toBe(404);
+    expect((await api().get(`/api/intake/${i.id}`)).data.item).toMatchObject({areaId:target,assigneeId:null,receipt:i.receipt});
+  });
+});

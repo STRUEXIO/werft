@@ -1,0 +1,1 @@
+ALTER TABLE "project_webhook" ADD COLUMN "managed" boolean DEFAULT false NOT NULL;

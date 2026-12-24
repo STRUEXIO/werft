@@ -1,0 +1,994 @@
+@import 'tailwindcss';
+/* ADR 0248: Inter (selbst gehostet) – wird nur im lebendigen Stil verwendet */
+@import '@fontsource-variable/inter/wght.css';
+
+/*
+ * 0.151 (ADR 0153): persönliche Darstellung. `public/theme-boot.js` setzt vor dem ersten Zeichnen
+ * `data-theme` (aufgelöst: light/dark), `data-density` und `data-motion` an <html>. Alles Dunkle hängt an
+ * `data-theme` – nicht mehr direkt an prefers-color-scheme –, damit die persönliche Wahl überall gilt.
+ */
+@custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
+
+@theme {
+  --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  /* Mennige – siehe docs/marke/README.md (Weiß darauf 5,2:1) */
+  --color-accent: #c2410c;
+  --color-accent-hover: #9a3412;
+  --color-on-accent: #ffffff;
+  /* F9 (ADR 0286): muted text readable on light surfaces up to zinc-200 (WCAG AA 4.5:1); was 4.4:1 on zinc-100 */
+  --color-zinc-500: oklch(51% 0.016 285.938);
+}
+
+/*
+ * F9 (ADR 0286): accent as text needs its own shade per theme – the brand colour on light tints or dark surfaces
+ * falls below 4.5:1. `accentStyle()` sets readable variants for custom colours (`--color-accent-text-light/-dark`).
+ */
+:root,
+[style*='--color-accent-text-light'] {
+  --color-accent-text: var(--color-accent-text-light, #a5370a);
+}
+[data-theme='dark'],
+[data-theme='dark'] [style*='--color-accent-text-light'] {
+  --color-accent-text: var(--color-accent-text-dark, #da8d6d);
+  /* muted text on dark surfaces: zinc-500 is too dark (3.7:1), zinc-400 reads at 5.7:1 on zinc-800 */
+  --color-zinc-500: oklch(70.5% 0.015 286.067);
+}
+
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100;
+  }
+  /* Sichtbarer Fokus für Tastaturbedienung (in base, damit Komponenten ihn nicht still abschalten) */
+  :focus-visible {
+    outline: 2px solid var(--color-accent);
+    outline-offset: 2px;
+  }
+}
+
+/*
+ * F9 (ADR 0286): initials in avatars are decoration next to a name or inside a labelled control. Drawn as generated
+ * content, so they never become part of a control's visible text that must match its accessible name (WCAG 2.5.3).
+ */
+[data-glyph]::before {
+  content: attr(data-glyph);
+}
+
+/* Editorleisten in Seitenfenstern beziehen sich auf deren eigenen Scrollbereich. */
+[data-sheet-scroll] {
+  --editor-sticky-top: 0px;
+}
+
+/* ---------- Seiten (Notizen, P12) ---------- */
+:root {
+  --werft-comment-bg: #fef3c7;
+  --werft-comment-line: #f59e0b;
+  --werft-comment-active: #fde68a;
+}
+:root[data-theme='dark'] {
+  --werft-comment-bg: rgb(120 53 15 / 0.45);
+  --werft-comment-line: #d97706;
+  --werft-comment-active: rgb(180 83 9 / 0.6);
+}
+/* ADR 0134: eigene Farben – getönter Grund, Rand und Farbmarke; Schrift bleibt neutral und damit immer lesbar */
+.color-chip {
+  background: color-mix(in srgb, var(--c) 14%, #ffffff);
+  color: #27272a;
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent);
+}
+.color-chip::before {
+  content: '';
+  display: inline-block;
+  flex-shrink: 0;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.25rem;
+  border-radius: 9999px;
+  vertical-align: middle;
+  background: var(--c);
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 0.15);
+}
+[data-theme='dark'] .color-chip {
+  background: color-mix(in srgb, var(--c) 24%, #18181b);
+  color: #e4e4e7;
+}
+[data-theme='dark'] .color-chip::before {
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.25);
+}
+.docs-reading .werft-doc {
+  max-width: 44rem;
+  font-size: 1.0625rem;
+  line-height: 1.75;
+}
+.werft-doc {
+  font-size: 1rem;
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.werft-doc > * + * {
+  margin-top: 0.75em;
+}
+/* ADR 0214: Journaltext in der Gastansicht – ruhiger, kleiner, dichter */
+.werft-doc.journal-text {
+  font-size: 0.9375rem;
+  line-height: 1.6;
+}
+.werft-doc.journal-text > * + * {
+  margin-top: 0.4em;
+}
+.werft-doc h1 {
+  scroll-margin-top: 6rem;
+  font-size: 1.6rem;
+  font-weight: 650;
+  line-height: 1.25;
+  margin-top: 1.4em;
+}
+.werft-doc h2 {
+  scroll-margin-top: 6rem;
+  font-size: 1.3rem;
+  font-weight: 650;
+  line-height: 1.3;
+  margin-top: 1.3em;
+}
+.werft-doc h3 {
+  scroll-margin-top: 6rem;
+  font-size: 1.1rem;
+  font-weight: 650;
+  margin-top: 1.2em;
+}
+.werft-doc ul {
+  list-style: disc;
+  padding-left: 1.5em;
+}
+.werft-doc ol {
+  list-style: decimal;
+  padding-left: 1.5em;
+}
+.werft-doc li > * + * {
+  margin-top: 0.25em;
+}
+.werft-doc ul[data-type='taskList'] {
+  list-style: none;
+  padding-left: 0.25em;
+}
+.werft-doc ul[data-type='taskList'] li {
+  display: flex;
+  gap: 0.5em;
+  align-items: flex-start;
+}
+.werft-doc ul[data-type='taskList'] li > label {
+  margin-top: 0.3em;
+  user-select: none;
+}
+.werft-doc ul[data-type='taskList'] li > label input {
+  width: 1.05em;
+  height: 1.05em;
+  accent-color: var(--color-accent);
+}
+.werft-doc ul[data-type='taskList'] li[data-checked='true'] > div {
+  color: #71717a;
+  text-decoration: line-through;
+}
+.werft-doc ul[data-type='taskList'] li > div {
+  flex: 1;
+  min-width: 0;
+}
+.werft-doc blockquote {
+  border-left: 3px solid #d4d4d8;
+  padding-left: 1em;
+  color: #52525b;
+}
+.werft-doc .doc-callout-content > * + * { margin-top: 0.65em; }
+.werft-doc [data-werft-callout] { min-width: 0; overflow-wrap: anywhere; }
+.werft-doc .doc-callout-label { user-select: none; }
+[data-theme='dark'] [data-text-color='blue'] { --doc-text-color: #93c5fd; }
+[data-theme='dark'] [data-text-color='green'] { --doc-text-color: #86efac; }
+[data-theme='dark'] [data-text-color='red'] { --doc-text-color: #fca5a5; }
+[data-theme='dark'] [data-text-color='purple'] { --doc-text-color: #d8b4fe; }
+[data-theme='dark'] [data-text-color='orange'] { --doc-text-color: #fdba74; }
+[data-theme='dark'] [data-text-color='gray'] { --doc-text-color: #d4d4d8; }
+.werft-doc mark [data-text-color] { --doc-text-color: var(--doc-text-ink); }
+[data-theme='dark'] [data-werft-callout] { --doc-callout-text: #f4f4f5; }
+[data-theme='dark'] [data-werft-callout][data-kind='info'] { --doc-callout-bg: #172554; --doc-callout-accent: #93c5fd; }
+[data-theme='dark'] [data-werft-callout][data-kind='tip'] { --doc-callout-bg: #042f2e; --doc-callout-accent: #5eead4; }
+[data-theme='dark'] [data-werft-callout][data-kind='question'] { --doc-callout-bg: #3b0764; --doc-callout-accent: #d8b4fe; }
+[data-theme='dark'] [data-werft-callout][data-kind='warning'] { --doc-callout-bg: #451a03; --doc-callout-accent: #fcd34d; }
+[data-theme='dark'] [data-werft-callout][data-kind='danger'] { --doc-callout-bg: #450a0a; --doc-callout-accent: #fca5a5; }
+[data-theme='dark'] [data-werft-callout][data-kind='success'] { --doc-callout-bg: #052e16; --doc-callout-accent: #86efac; }
+[data-theme='dark'] [data-werft-callout][data-kind='decision'] { --doc-callout-bg: #1e293b; --doc-callout-accent: #cbd5e1; }
+@media print {
+  [data-werft-callout] { --doc-callout-bg: initial !important; --doc-callout-text: initial !important; --doc-callout-accent: initial !important; print-color-adjust: exact; }
+  [data-text-color] { --doc-text-color: var(--doc-text-ink) !important; }
+  mark { print-color-adjust: exact; }
+}
+.werft-doc code {
+  background: rgb(0 0 0 / 0.06);
+  border-radius: 4px;
+  padding: 0.1em 0.3em;
+  font-size: 0.9em;
+}
+.werft-doc pre {
+  background: #18181b;
+  color: #f4f4f5;
+  border-radius: 8px;
+  padding: 0.75em 1em;
+  overflow-x: auto;
+  font-size: 0.875em;
+}
+.werft-doc pre code {
+  background: none;
+  padding: 0;
+}
+.werft-doc a {
+  color: var(--color-accent-text);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.werft-doc hr {
+  border: 0;
+  border-top: 1px solid #e4e4e7;
+  margin: 1.5em 0;
+}
+.werft-doc img {
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+.werft-doc img.ProseMirror-selectednode {
+  outline: 2px solid var(--color-accent);
+}
+.werft-doc [data-doc-media] {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  margin: 1em auto;
+}
+.werft-doc [data-doc-media][data-display='wide'] { max-width: 720px; }
+.werft-doc [data-doc-media][data-display='card'] { max-width: 720px; }
+.werft-doc [data-doc-media] > video:not([hidden]),
+.werft-doc [data-doc-media] > img,
+.werft-doc .doc-media-image,
+.werft-doc .doc-media-image > img {
+  display: block;
+  width: 100%;
+  max-width: 100%;
+  height: auto;
+  border-radius: 6px;
+}
+.werft-doc .doc-media-image { cursor: zoom-in; }
+.werft-doc .doc-media-selected { outline: 2px solid var(--color-accent); outline-offset: 4px; }
+.werft-doc .doc-media-card,
+.werft-doc [data-media-open] {
+  display: flex;
+  width: 100%;
+  min-height: 72px;
+  align-items: center;
+  gap: 12px;
+  padding: 12px;
+  border: 1px solid #d4d4d8;
+  border-radius: 8px;
+  text-decoration: none;
+}
+.werft-doc .doc-media-card > img,
+.werft-doc [data-media-open] > img { width: 64px; height: 48px; object-fit: cover; flex-shrink: 0; }
+.werft-doc [data-media-open] > span { overflow-wrap: anywhere; }
+.werft-doc .doc-media-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+[data-theme='dark'] .werft-doc .doc-media-card { border-color: #3f3f46; }
+@media print {
+  .werft-doc .doc-media-tools { display: none; }
+  .werft-doc [data-doc-media='video']::after { content: 'Video – in Werft öffnen'; }
+  .werft-doc [data-doc-media='video'] > video { display: none; }
+}
+.werft-doc table {
+  border-collapse: collapse;
+  width: 100%;
+  table-layout: fixed;
+}
+/* ADR 0128: Die Tabelle bleibt eine Tabelle in voller Breite; waagerecht scrollt nur ihr Rahmen */
+.werft-doc .tableWrapper {
+  position: relative;
+  overflow-x: auto;
+  margin: 1em 0;
+  max-width: 100%;
+}
+.werft-doc .tableWrapper table {
+  margin: 0;
+}
+.werft-doc td[data-highlight],
+.werft-doc th[data-highlight] {
+  background: rgb(250 204 21 / 0.18);
+}
+.werft-doc .column-resize-handle {
+  position: absolute;
+  top: 0;
+  bottom: -2px;
+  right: -2px;
+  width: 4px;
+  background: var(--color-accent);
+  pointer-events: none;
+}
+.werft-doc.resize-cursor,
+.werft-doc .resize-cursor {
+  cursor: col-resize;
+}
+.werft-doc th,
+.werft-doc td {
+  border: 1px solid #d4d4d8;
+  padding: 0.35em 0.5em;
+  vertical-align: top;
+  min-width: 4em;
+  position: relative;
+  overflow-wrap: anywhere;
+}
+.werft-doc th {
+  background: rgb(0 0 0 / 0.04);
+  font-weight: 600;
+  text-align: left;
+}
+.werft-doc .selectedCell {
+  background: rgb(194 65 12 / 0.12);
+}
+.werft-doc p.is-editor-empty:first-child::before {
+  content: attr(data-placeholder);
+  color: #a1a1aa;
+  float: left;
+  height: 0;
+  pointer-events: none;
+}
+[data-theme='dark'] .werft-doc blockquote {
+  border-color: #52525b;
+  color: #a1a1aa;
+}
+[data-theme='dark'] .werft-doc code {
+  background: rgb(255 255 255 / 0.1);
+}
+[data-theme='dark'] .werft-doc hr,
+[data-theme='dark'] .werft-doc th,
+[data-theme='dark'] .werft-doc td {
+  border-color: #3f3f46;
+}
+[data-theme='dark'] .werft-doc th {
+  background: rgb(255 255 255 / 0.05);
+}
+/* Cursor der anderen beim gemeinsamen Schreiben */
+.collaboration-carets__caret {
+  border-left: 1px solid;
+  border-right: 1px solid;
+  margin-left: -1px;
+  margin-right: -1px;
+  pointer-events: none;
+  position: relative;
+  word-break: normal;
+}
+.collaboration-carets__label {
+  border-radius: 3px 3px 3px 0;
+  color: #fff;
+  font-size: 11px;
+  font-weight: 600;
+  left: -1px;
+  line-height: normal;
+  padding: 0.1rem 0.3rem;
+  position: absolute;
+  top: -1.4em;
+  user-select: none;
+  white-space: nowrap;
+}
+/* Drucken einer Seite (features/docs/print.ts): nur der Druckbereich */
+#werft-print {
+  display: none;
+}
+@media print {
+  html.werft-printing body > *:not(#werft-print) {
+    display: none !important;
+  }
+  html.werft-printing #werft-print {
+    display: block;
+    color: #000;
+    background: #fff;
+  }
+  html.werft-printing #werft-print > h1 {
+    font-size: 1.8rem;
+    font-weight: 700;
+    margin-bottom: 1rem;
+    color: var(--print-accent, #000);
+  }
+  /* 0.309: Corporate Design im Druck */
+  html.werft-printing #werft-print .werft-print-head {
+    align-items: center;
+    border-bottom: 2px solid var(--print-accent, #d4d4d8);
+    color: #52525b;
+    display: flex;
+    font-size: 0.75rem;
+    justify-content: space-between;
+    margin-bottom: 1.5rem;
+    padding-bottom: 0.5rem;
+  }
+  html.werft-printing #werft-print .werft-print-head img {
+    max-height: 40px;
+    max-width: 180px;
+  }
+  html.werft-printing #werft-print .werft-doc h1,
+  html.werft-printing #werft-print .werft-doc h2,
+  html.werft-printing #werft-print .werft-doc h3 {
+    color: var(--print-accent, inherit);
+  }
+  html.werft-printing body {
+    background: #fff;
+  }
+  /* Statusbericht (ADR 0091): Bedienelemente nicht drucken */
+  html.werft-printing #werft-print .print\:hidden {
+    display: none !important;
+  }
+}
+
+/* Stabile Arbeitsflächen: Rahmen trägt Orientierung, Inhalte behalten ihre Lesebreite. */
+@layer components {
+  /* Gemeinsame weiße Inhaltsfläche auf dem grauen Hintergrund aller Seitenleisten. */
+  .sheet-surface {
+    @apply min-w-0 rounded-xl border border-zinc-200 bg-white p-3 sm:p-4 dark:border-zinc-800 dark:bg-zinc-950;
+  }
+  .work-surface {
+    @apply rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900/50;
+  }
+  .section-toolbar {
+    @apply mb-4 flex min-h-14 flex-wrap items-center gap-3 border-b border-zinc-200 pb-3 dark:border-zinc-700;
+  }
+  /* ADR 0132 Gestaltungsvertrag: Werkzeugkopf, Ansichtswechsel, Filter, Abschnitte (Skala 4/8/12/16/24/32 px) */
+  .tool-header {
+    @apply gap-2;
+  }
+  .view-switch-row {
+    @apply flex flex-wrap gap-1;
+  }
+  .view-switch-item {
+    @apply inline-flex min-h-10 items-center gap-2 rounded-lg px-3 text-sm font-medium text-zinc-600 hover:bg-zinc-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] dark:text-zinc-400 dark:hover:bg-zinc-800;
+  }
+  .view-switch-item[aria-selected='true'],
+  .view-switch-item[aria-current='page'] {
+    @apply bg-zinc-200 font-medium text-zinc-900 shadow-[inset_0_-2px_0_var(--color-accent)] dark:bg-zinc-800 dark:text-zinc-100;
+  }
+  .view-switch-icon-picker,
+  .view-switch-select {
+    display: none;
+  }
+  @media (max-width: 639px) {
+    .view-switch-collapsible .view-switch-row {
+      display: none;
+    }
+    .view-switch-collapsible .view-switch-icon-picker,
+    .view-switch-collapsible .view-switch-select {
+      display: block;
+    }
+  }
+  @media (max-width: 639px) {
+    [data-task-controls] {
+      flex-wrap: nowrap;
+    }
+  }
+  .filter-chip {
+    @apply inline-flex min-h-10 items-center gap-2 rounded-full border border-zinc-300 bg-white px-3 text-sm hover:bg-zinc-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--color-accent)] dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800;
+  }
+  .filter-chip[aria-pressed='true'] {
+    @apply border-[var(--color-accent)] bg-zinc-100 font-medium dark:bg-zinc-800;
+  }
+  .tool-section {
+    @apply space-y-3;
+  }
+  .tool-section-head {
+    @apply flex min-h-10 flex-wrap items-center gap-2 border-b border-zinc-200 pb-2 dark:border-zinc-800;
+  }
+  .tool-stack {
+    @apply space-y-8;
+  }
+  .project-workspace {
+    @apply w-full min-w-0 self-start;
+    container: project-workspace / inline-size;
+  }
+  .project-workspace.work-surface {
+    @apply p-3 sm:p-4;
+  }
+  /* Breite Arbeitsfläche, kurze Blickwege: Zeilen bleiben auch ohne Metadaten verfolgbar. */
+  .project-workspace[data-task-view='liste'] li[data-task-id] {
+    @apply border-b border-zinc-100 dark:border-zinc-800/60;
+  }
+  .docs-layout {
+    @apply grid min-w-0 grid-cols-[minmax(0,1fr)] gap-6;
+  }
+  .docs-back {
+    display: flex;
+  }
+  .docs-tree-title {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .docs-layout[data-page-open='true'] > .docs-tree,
+  .docs-layout[data-page-open='false'] > .docs-page,
+  .docs-breadcrumb {
+    display: none;
+  }
+  /* Nach Bereichen und Seitenbaum zählt der verbleibende Platz, nicht die Fensterbreite. */
+  @container project-workspace (min-width: 52rem) {
+    .docs-layout {
+      grid-template-columns: 16rem minmax(0, 1fr);
+    }
+    .docs-tree-title {
+      display: -webkit-box;
+      -webkit-box-orient: vertical;
+      -webkit-line-clamp: 2;
+      white-space: normal;
+      overflow-wrap: anywhere;
+    }
+    .docs-tree {
+      @apply border-r border-zinc-200 pr-4 dark:border-zinc-800;
+    }
+    .docs-layout[data-page-open] > .docs-tree,
+    .docs-layout[data-page-open] > .docs-page,
+    .docs-breadcrumb {
+      display: block;
+    }
+    .docs-back {
+      display: none;
+    }
+  }
+  @container project-workspace (min-width: 64rem) {
+    .docs-layout {
+      grid-template-columns: 18rem minmax(0, 1fr);
+    }
+  }
+  /* Text bleibt lesbar; Tabellen, Bilder und Werkzeugleisten dürfen die Breite nutzen. */
+  .project-workspace .werft-doc > :is(p, h1, h2, h3, h4, ul, ol, blockquote) {
+    max-width: 75ch;
+  }
+  .talk-body {
+    max-width: 75ch;
+  }
+}
+html { scrollbar-gutter: stable; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { scroll-behavior: auto !important; }
+  /* Etappe D (W3C 2.3.3): keine Übergänge und Animationen außer dem Ladekreis – Zustand bleibt in Text/Farbe erkennbar */
+  *:not(.animate-spin), *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+}
+/* Briefing „Arbeitsfreude“ AF13: dosierte Bewegung – nur bei eigener Bedienung, kurz, abschaltbar per System */
+/* 0.151: persönliche Einstellung „Reduziert“ wirkt wie die Systemeinstellung; das System hat immer Vorrang */
+:root[data-motion='reduced'] *:not(.animate-spin), :root[data-motion='reduced'] *::before, :root[data-motion='reduced'] *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+@media (prefers-reduced-motion: no-preference) {
+  input[data-pop]:checked { animation: werft-pop 180ms ease-out; }
+  .row-in { animation: werft-in 180ms ease-out; }
+  .toast-success, .hint-in { animation: werft-rise 200ms ease-out; }
+  .card-flash { animation: werft-flash 1100ms ease-out; }
+  .cell-saved { animation: werft-saved 1400ms ease-out; }
+  /* 0.157 (ADR 0163): Ladestruktur erscheint erst nach 150 ms (kein Blinken bei schneller Antwort), dann ruhiges Atmen */
+  .skeleton > [aria-hidden] { animation: werft-skel-in 150ms linear 150ms backwards, werft-breathe 1.6s ease-in-out 300ms infinite; }
+}
+/* 0.160 (ADR 0166): gemeinsame Bewegungszeiten – Startwerte aus dem Briefing, am Gerät abgestimmt. Räumlich nur transform,
+   Sichtbarkeit nur opacity; nie `transition: all`. Bei „Reduziert“ (Konto oder System) entfällt jede Bewegung. */
+:root {
+  --motion-hover: 100ms;
+  --motion-pop: 100ms;
+  --motion-tool: 120ms;
+  --motion-panel-in: 180ms;
+  --motion-panel-out: 140ms;
+  --ease-out: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --ease-in: cubic-bezier(0.4, 0, 1, 1);
+}
+@media (prefers-reduced-motion: no-preference) {
+  /* Seitenfenster: Rahmen vom Rand an seinen Platz, Overlay kurz; Schließen kürzer. Radix hält beim Schließen über
+     `open={false}` die Exit-Phase; während ihr ist nichts mehr klickbar (siehe unten). */
+  .sheet-panel[data-state='open'] { animation: werft-sheet-in var(--motion-panel-in) var(--ease-out); }
+  .sheet-panel[data-state='closed'] { animation: werft-sheet-out var(--motion-panel-out) var(--ease-in); }
+  .sheet-overlay[data-state='open'] { animation: werft-fade-in 160ms var(--ease-out); }
+  /* ADR 0359: Vollbild blendet ein (keine Bewegung über die ganze Breite) */
+  .sheet-full[data-state='open'] { animation: werft-fade-in 140ms var(--ease-out); }
+  .sheet-full[data-state='closed'] { animation: werft-fade-out var(--motion-panel-out) var(--ease-in); }
+  .sheet-overlay[data-state='closed'] { animation: werft-fade-out var(--motion-panel-out) var(--ease-in); }
+  /* Popover/Menü: 2 px Weg, Anker bleibt fest */
+  .menu-pop[data-state='open'] { animation: werft-pop-in var(--motion-pop) var(--ease-out); }
+  /* Sofort-Hinweis (ui/Tip): nur Einblenden – Position steht sofort, keine Wartezeit */
+  .tip-pop { animation: werft-fade-in var(--motion-pop) var(--ease-out); }
+  /* Werkzeugwechsel: Rahmen bleibt, Ziel blendet kurz ein (keine seitliche Bewegung) */
+  .tool-in { animation: werft-fade-in var(--motion-tool) var(--ease-out); }
+}
+.sheet-panel[data-state='closed'], .sheet-full[data-state='closed'], .sheet-overlay[data-state='closed'] { pointer-events: none !important; }
+@keyframes werft-sheet-in { from { transform: translateX(100%); } to { transform: none; } }
+@keyframes werft-sheet-out { from { transform: none; } to { transform: translateX(100%); } }
+@keyframes werft-fade-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes werft-fade-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes werft-pop-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
+/* ohne Bewegung: Ladestruktur sofort und ruhig (auch Systemvorgabe „reduziert“) */
+.skeleton > [aria-hidden] { opacity: 1; }
+@keyframes werft-skel-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes werft-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.65; } }
+@keyframes werft-pop { 0% { transform: scale(1); } 45% { transform: scale(1.25); } 100% { transform: scale(1); } }
+@keyframes werft-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: none; } }
+@keyframes werft-rise { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+@keyframes werft-flash { 0%, 40% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 45%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
+@keyframes werft-saved { 0%, 35% { background-color: color-mix(in srgb, #10b981 22%, transparent); } 100% { background-color: transparent; } }
+
+/* ---------- Abnahme 0.58 F07: kein Fokuszoom in mobilen Formularen ----------
+ * iOS vergrößert beim Antippen Felder mit weniger als 16 px Schrift. Auf Touch-Geräten bekommt jedes Eingabefeld
+ * deshalb mindestens 16 px – schon vor dem Fokussieren und unabhängig von Utilities wie `text-sm`/`text-xs`
+ * (diese Regel steht außerhalb der Tailwind-Layer und gewinnt damit). Größere Schrift (Titel) bleibt über
+ * `revert-layer`. Kein `maximum-scale`/`user-scalable=no`: bewusster Fingerzoom bleibt möglich. Desktop behält die Dichte. */
+@media (pointer: coarse) {
+  :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='button'], [type='submit'], [type='reset'], [type='image']), textarea, select, [contenteditable='true'], [contenteditable='']) {
+    font-size: max(1rem, 16px);
+  }
+  :is(input, textarea, select, [contenteditable]):is(.text-lg, .text-xl, .text-2xl, .text-3xl, .text-4xl) {
+    font-size: revert-layer;
+  }
+}
+
+/* ---------- 0.151 (ADR 0153): Dichte „Kompakt“ ----------
+ * Weniger Luft in Leseflächen (Notizen, Kopfzeilen, Abstände zwischen Zeilen) – nie kleinere Touchziele: alle
+ * Bedienelemente behalten ihre min-h-11/size-11. */
+:root[data-density='compact'] .werft-doc { line-height: 1.5; }
+:root[data-density='compact'] .werft-doc > * + * { margin-top: 0.5em; }
+:root[data-density='compact'] .docs-reading .werft-doc { font-size: 1rem; line-height: 1.6; }
+
+/* Aufgabenbeschreibung: eigener Scrollbereich hält die Werkzeugleiste erreichbar. */
+.description-prose p { margin: .45rem 0; }
+.description-prose h2 { font-size: 1.3rem; font-weight: 650; margin: 1rem 0 .5rem; }
+.description-prose h3 { font-size: 1.1rem; font-weight: 650; margin: .8rem 0 .4rem; }
+.description-prose ul { list-style: disc; padding-left: 1.5rem; }
+.description-prose ol { list-style: decimal; padding-left: 1.5rem; }
+.description-prose ul[data-type=taskList] { list-style: none; padding-left: 0; }
+.description-prose li[data-type=taskItem] { display: flex; align-items: baseline; gap: .5rem; }
+.description-prose li[data-type=taskItem] > div { flex: 1; min-width: 0; }
+.description-prose li[data-type=taskItem] input { width: 1.1rem; height: 1.1rem; }
+.description-prose blockquote { border-left: 3px solid #a1a1aa; padding-left: .8rem; }
+.description-prose a { color: var(--color-accent-text); text-decoration: underline; overflow-wrap: anywhere; cursor: pointer; }
+.description-prose img { max-width: 100%; max-height: 30rem; height: auto; border-radius: .5rem; margin: .75rem 0; }
+.description-prose .ProseMirror-selectednode { outline: 2px solid var(--color-accent); }
+.description-prose code { background: #a1a1aa22; padding: .1rem .3rem; border-radius: .2rem; }
+.description-prose pre { min-height: 3rem; margin: .6rem 0; background: #18181b; color: #f4f4f5; border-radius: .5rem; padding: .75rem 1rem; overflow-x: auto; font-size: .875em; line-height: 1.5; white-space: pre; tab-size: 2; }
+.description-prose pre code { background: none; padding: 0; border-radius: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.description-prose pre.has-code-copy { padding-right: 6.5rem; }
+/* ADR 0367: ``` in Klartext-Feldern (Chats, Journal-Kommentare) – als Block, aber aus Inline-Elementen */
+.code-fence { display: block; margin: .4rem 0; background: #18181b; color: #f4f4f5; border-radius: .5rem; padding: .75rem 6.5rem .75rem 1rem; min-height: 3rem; overflow-x: auto; font-size: .875em; line-height: 1.5; white-space: pre; text-align: left; }
+.code-fence > code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: none; padding: 0; }
+
+/* Farbsymbole bleiben auch mit sehr hellen eigenen Farben erkennbar. */
+.symbol-tone { color: color-mix(in srgb, var(--symbol-color) 70%, #18181b); }
+.dark .symbol-tone { color: color-mix(in srgb, var(--symbol-color) 65%, #fafafa); }
+
+/* 0.205.0/0.206.0 (ADR 0212/0213): angedockte Seitenleiste in voller Höhe – Kopfzeile und Hauptbereich weichen aus, so
+   bleiben Glocke, Profil und Projektmenü erreichbar */
+@media (min-width: 1280px) {
+  html[data-sheet-docked] [data-shell-header] { padding-right: var(--dock-width, 0px); }
+  /* Kopfzeile wird schmaler: Suche als Symbol (wie am Tablet), Verbindungsanzeige ausgeblendet */
+  html[data-sheet-docked] [data-shell-grid] { grid-template-columns: minmax(0, 1fr) auto; }
+  html[data-sheet-docked] [data-shell-search], html[data-sheet-docked] [data-shell-sync] { display: none; }
+  html[data-sheet-docked] [data-shell-search-btn] { display: inline-flex; }
+  /* Lobby/Mein Tag nur als Symbol (Name bleibt für Screenreader) – sonst überlappen sie die Knöpfe rechts */
+  html[data-sheet-docked] [data-shell-nav-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  html[data-sheet-docked] main[data-shell-main] { margin-right: var(--dock-width, 0px); max-width: none; transition: margin-right var(--motion-panel-in, 160ms) var(--ease-out, ease-out); }
+  /* ADR 0223: zu wenig Platz zum Ausweichen – die Leiste liegt in voller Höhe über dem rechten Teil des Inhalts, der
+     Inhalt behält seine volle Breite und bleibt bedienbar */
+  html[data-sheet-floating] .sheet-panel.sheet-docked { box-shadow: -12px 0 32px -12px rgb(0 0 0 / .22), -1px 0 0 rgb(0 0 0 / .04); }
+  html[data-theme="dark"][data-sheet-floating] .sheet-panel.sheet-docked { box-shadow: -12px 0 32px -12px rgb(0 0 0 / .7); }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-sheet-docked] main[data-shell-main] { transition: none; }
+}
+/* ADR 0245: charts appear once – ring fills, bars grow from the left, lines draw, numbers fade in. Only with motion allowed;
+   the global “reduced” rules above shorten these to nothing, so the final state is shown at once. */
+@media (prefers-reduced-motion: no-preference) {
+  .chart-fade { animation: werft-fade-in 320ms var(--ease-out) backwards; }
+  .chart-ring { animation: werft-ring 700ms var(--ease-out) backwards; }
+  .chart-grow { transform-origin: left center; animation: werft-grow 600ms var(--ease-out) backwards; }
+  .chart-seg { animation: werft-fade-in 240ms var(--ease-out) backwards; }
+  .chart-draw { animation: werft-draw 800ms var(--ease-out) backwards; }
+}
+@keyframes werft-ring { from { stroke-dashoffset: var(--ring-c); } }
+@keyframes werft-grow { from { transform: scaleX(0); } }
+@keyframes werft-draw { from { stroke-dashoffset: 1; } to { stroke-dashoffset: 0; } }
+@media (prefers-reduced-motion: no-preference) {
+  .chart-rise { transform-origin: bottom center; animation: werft-rise-up 500ms var(--ease-out) backwards; }
+}
+@keyframes werft-rise-up { from { transform: scaleY(0); } }
+/* ADR 0247: looks of the insight strips. „dark“ is its own dark island (content uses its dark: variants through
+   data-theme on the frame) with a faint accent-tinted grid; „plain“ follows the page; „accent“ is tinted. */
+.insight-frame[data-insight-look='dark'] {
+  color: #f4f4f5;
+  background-color: color-mix(in srgb, var(--color-accent) 7%, #141416);
+  background-image: linear-gradient(rgb(255 255 255 / 0.035) 1px, transparent 1px), linear-gradient(90deg, rgb(255 255 255 / 0.035) 1px, transparent 1px);
+  background-size: 24px 24px;
+  border-color: color-mix(in srgb, var(--color-accent) 28%, #27272a);
+}
+/* Kleine graue Beschriftungen bleiben auf dem dunklen Grund lesbar (≥ 4,5:1) */
+.insight-frame[data-insight-look='dark'] .text-zinc-500 { color: #a1a1aa; }
+.insight-frame[data-insight-look='plain'] { background: #ffffff; border-color: #e4e4e7; }
+:root[data-theme='dark'] .insight-frame[data-insight-look='plain'] { background: #18181b; border-color: #27272a; }
+.insight-frame[data-insight-look='accent'] {
+  background: color-mix(in srgb, var(--color-accent) 7%, #ffffff);
+  border-color: color-mix(in srgb, var(--color-accent) 30%, #ffffff);
+}
+:root[data-theme='dark'] .insight-frame[data-insight-look='accent'] {
+  background: color-mix(in srgb, var(--color-accent) 14%, #18181b);
+  border-color: color-mix(in srgb, var(--color-accent) 35%, #18181b);
+}
+/* Leere Spuren und Felder bleiben auf dem getönten Grund sichtbar */
+.insight-frame[data-insight-look='accent'] .bg-zinc-100 { background-color: rgb(0 0 0 / 0.07); }
+.insight-frame[data-insight-look='accent'] .bg-zinc-200 { background-color: rgb(0 0 0 / 0.1); }
+
+/* ---------- ADR 0248: lebendiger Stil (abschaltbar unter Profil › Darstellung › Stil „Schlicht“) ---------- */
+:root[data-style='lively'] {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  font-feature-settings: 'cv11', 'ss03';
+}
+/* Ruhige Zeilen: Menü und Pfeil, Fahne ohne Priorität erst bei Zeiger/Fokus (nur Geräte mit Zeiger; Touch unverändert) */
+:root[data-style='lively'] li[data-task-id]:not([data-row-touch]):not([data-row-over]):not(:focus-within):not(:has([data-state='open'])) :is([data-row-tool] > *, button[data-row-tool], [data-empty-meta] > *, [data-priority-flag='4']) {
+  opacity: 0;
+}
+:root[data-style='lively'] li[data-task-id] :is([data-row-tool] > *, button[data-row-tool], [data-empty-meta] > *, [data-priority-flag='4']) { transition: opacity var(--motion-hover) var(--ease-out); }
+/* Flächen statt Linien: Listen in den Werkzeugen ohne harten Rahmen, mit leicht getöntem Grund */
+:root[data-style='lively'] .work-surface ul.divide-y.rounded-xl.border {
+  border-color: transparent;
+  background: rgb(9 9 11 / 0.025);
+}
+:root[data-style='lively'][data-theme='dark'] .work-surface ul.divide-y.rounded-xl.border { background: rgb(255 255 255 / 0.03); }
+:root[data-style='lively'] .work-surface ul.divide-y.rounded-xl.border > li { border-color: rgb(9 9 11 / 0.05); }
+:root[data-style='lively'][data-theme='dark'] .work-surface ul.divide-y.rounded-xl.border > li { border-color: rgb(255 255 255 / 0.05); }
+/* Farbige Avatare: feste Farbe je Name (Initialen; Fotos bleiben Fotos) */
+:root[data-style='lively'] [data-avatar] {
+  background-color: hsl(var(--av-h) 70% 87%);
+  color: hsl(var(--av-h) 55% 24%);
+}
+:root[data-style='lively'][data-theme='dark'] [data-avatar] {
+  background-color: hsl(var(--av-h) 35% 30%);
+  color: hsl(var(--av-h) 80% 88%);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .list-cheer { animation: werft-cheer 1400ms var(--ease-out); }
+}
+@keyframes werft-cheer {
+  0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--color-accent) 60%, transparent); transform: scale(1); }
+  30% { transform: scale(1.35); }
+  100% { box-shadow: 0 0 0 12px transparent; transform: scale(1); }
+}
+/* Kalender: Wochenende leicht getönt, heute mit Akzentfläche */
+:root[data-style='lively'] [role='gridcell'][data-weekend] { background-color: rgb(9 9 11 / 0.025); }
+:root[data-style='lively'][data-theme='dark'] [role='gridcell'][data-weekend] { background-color: rgb(255 255 255 / 0.025); }
+:root[data-style='lively'] [role='gridcell'][data-today] { background-color: color-mix(in srgb, var(--color-accent) 6%, transparent); box-shadow: inset 0 2px 0 var(--color-accent); }
+
+/* ADR 0248: Auswahllisten gestaltet statt als nackte Systemliste (Chromium/Edge: anpassbares <select>; andere Browser
+   behalten die Systemliste – sie funktioniert, nur ungestaltet). Gilt für alle einfachen Auswahlfelder. */
+@supports (appearance: base-select) {
+  select:not([multiple]):not([size]),
+  select:not([multiple]):not([size])::picker(select) {
+    appearance: base-select;
+  }
+  select:not([multiple]):not([size]) {
+    align-items: center;
+    gap: 0.5rem;
+    cursor: pointer;
+  }
+  select:not([multiple]):not([size])::picker-icon {
+    content: '';
+    width: 1rem;
+    height: 1rem;
+    background-color: #71717a;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+    transition: rotate var(--motion-pop) var(--ease-out);
+  }
+  select:not([multiple]):not([size]):open::picker-icon { rotate: 180deg; }
+  select:not([multiple]):not([size])::picker(select) {
+    margin-block: 0.25rem;
+    padding: 0.25rem;
+    min-width: anchor-size(width);
+    max-height: min(24rem, 60vh);
+    border: 1px solid #e4e4e7;
+    border-radius: 0.75rem;
+    background: #ffffff;
+    color: #18181b;
+    box-shadow: 0 12px 32px -12px rgb(0 0 0 / 0.28);
+  }
+  :root[data-theme='dark'] select:not([multiple]):not([size])::picker(select) {
+    border-color: #27272a;
+    background: #18181b;
+    color: #f4f4f5;
+  }
+  select:not([multiple]):not([size]) option {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-height: 2.5rem;
+    padding: 0.25rem 0.75rem;
+    border-radius: 0.5rem;
+    font-size: 0.875rem;
+  }
+  select:not([multiple]):not([size]) option:hover,
+  select:not([multiple]):not([size]) option:focus-visible {
+    background: #f4f4f5;
+    outline: none;
+  }
+  :root[data-theme='dark'] select:not([multiple]):not([size]) option:hover,
+  :root[data-theme='dark'] select:not([multiple]):not([size]) option:focus-visible { background: #27272a; }
+  select:not([multiple]):not([size]) option:checked { font-weight: 600; }
+  select:not([multiple]):not([size]) option::checkmark { color: var(--color-accent); }
+  select:not([multiple]):not([size]) option:disabled { opacity: 0.5; }
+  select:not([multiple]):not([size]) optgroup { padding-top: 0.25rem; font-size: 0.75rem; font-weight: 600; color: #71717a; }
+}
+/* Lobby-Karten: Ordner und (nicht gesetzter) Stern erst bei Zeiger/Fokus */
+@media (hover: hover) and (pointer: fine) {
+  :root[data-style='lively'] .project-card:not(:hover):not(:focus-within) .card-tool { opacity: 0; }
+  :root[data-style='lively'] .project-card .card-tool { transition: opacity var(--motion-hover) var(--ease-out); }
+}
+/* Give Safari's native date value a full text line and equal vertical space, including when empty. */
+.task-date-input::-webkit-date-and-time-value {
+  min-height: 1.5em;
+  text-align: left;
+}
+.task-date-input::-webkit-datetime-edit {
+  padding: 0;
+}
+/* ADR 0249: eigener Kalender für Datumsfelder (Maus/Stift) – das Systemsymbol wird zum ruhigen Kalendersymbol, das
+   ebenfalls unseren Kalender öffnet; am Touchgerät bleibt die Systemauswahl. */
+@media (pointer: fine) {
+  input[type='date'] { cursor: pointer; }
+  input[type='date']::-webkit-calendar-picker-indicator {
+    pointer-events: none;
+    opacity: 0.55;
+  }
+}
+/* ADR 0249: Board im lebendigen Stil – Karten mit weichem Schatten statt Rahmen (wie die Lobby-Karten), Spalten als Fläche */
+:root[data-style='lively'] [data-card-mode]:not([aria-selected]) {
+  border-color: transparent;
+  box-shadow: 0 1px 2px rgb(9 9 11 / 0.06), 0 0 0 1px rgb(9 9 11 / 0.07);
+  transition: box-shadow var(--motion-hover) var(--ease-out);
+}
+:root[data-style='lively'][data-theme='dark'] [data-card-mode]:not([aria-selected]) { box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08); }
+@media (hover: hover) {
+  :root[data-style='lively'] [data-card-mode]:not([aria-selected]):hover { box-shadow: 0 6px 16px -6px rgb(9 9 11 / 0.18), 0 0 0 1px rgb(9 9 11 / 0.1); }
+}
+:root[data-style='lively'] .kanban-column { border-color: transparent; }
+/* Aufgabenfenster: Projektfarbe im Kopf – Schlüssel als getöntes Schild, feine Akzentkante */
+:root[data-style='lively'] [data-task-head] { box-shadow: inset 3px 0 0 var(--color-accent); padding-left: 0.75rem; border-radius: 2px; }
+:root[data-style='lively'] [data-task-key] {
+  align-self: flex-start;
+  border-radius: 9999px;
+  padding: 0 0.5rem;
+  background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+  color: var(--color-accent-text);
+  font-weight: 600;
+}
+
+/* ADR 0251: Kopieren aus Codeblöcken und Inline-Code */
+.has-code-copy {
+  position: relative;
+}
+.code-copy {
+  position: absolute;
+  top: 0.5rem;
+  right: 0.5rem;
+  display: inline-flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-height: 2rem;
+  padding: 0 0.5rem;
+  border-radius: 6px;
+  border: 1px solid rgb(255 255 255 / 0.15);
+  background: rgb(39 39 42 / 0.9);
+  color: #e4e4e7;
+  font: 500 0.75rem/1 var(--font-sans, system-ui, sans-serif);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+  opacity: 0.75;
+  transition: opacity 0.15s, background-color 0.15s;
+  z-index: 1;
+}
+.has-code-copy:hover > .code-copy,
+.has-code-copy:hover .code-copy,
+.code-copy:focus-visible {
+  opacity: 1;
+}
+.code-copy:hover {
+  background: #3f3f46;
+}
+.code-copy[data-copied] {
+  color: #6ee7b7;
+  opacity: 1;
+}
+.code-copy > span {
+  display: inline-flex;
+}
+/* Platz für den Knopf, damit die erste Zeile nicht darunter liegt */
+.werft-doc pre.has-code-copy {
+  padding-right: 6.5rem;
+}
+.code-copy-inline {
+  display: inline-grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  margin-left: 0.125rem;
+  vertical-align: middle;
+  border-radius: 6px;
+  color: var(--color-accent-text);
+  background: rgb(0 0 0 / 0.05);
+  cursor: pointer;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.code-copy-inline[data-copied] {
+  color: #059669;
+}
+.werft-doc[contenteditable='false'] code {
+  cursor: copy;
+}
+.werft-doc[contenteditable='false'] pre code,
+.werft-doc:not([contenteditable]) pre code {
+  cursor: text;
+}
+@media (hover: none) {
+  .code-copy {
+    opacity: 1;
+  }
+}
+@media (max-width: 639px) {
+  .code-copy [data-label] {
+    display: none;
+  }
+  .werft-doc pre.has-code-copy,
+  .description-prose pre.has-code-copy,
+  .code-fence {
+    padding-right: 3rem;
+  }
+}
+
+/* ADR 0333 (0.337.1): schlanke Scrollbalken in Widget-Feldern und Auswahllisten – Farbe über --lw-thumb */
+.lw-scroll {
+  scrollbar-width: thin;
+  scrollbar-color: var(--lw-thumb, rgb(113 113 122 / 0.5)) transparent;
+}
+.lw-scroll::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+.lw-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.lw-scroll::-webkit-scrollbar-thumb {
+  background: var(--lw-thumb, rgb(113 113 122 / 0.5));
+  border: 3px solid transparent;
+  border-radius: 999px;
+  background-clip: padding-box;
+}
+.lw-scroll::-webkit-scrollbar-button {
+  display: none;
+  height: 0;
+}
+.lw-scroll::-webkit-resizer {
+  background: transparent;
+}
+
+/* ADR 0359: Aufgabe im Vollbild – ist die Mitte breit genug, stehen Schritte und Material nebeneinander */
+.task-full-main { container: task-main / inline-size; }
+@container task-main (min-width: 60rem) {
+  .task-full-overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
+  .task-full-overview > * { grid-column: 1 / -1; margin-top: 0 !important; }
+  .task-full-overview:has(> [data-detail-section='schritte']):has(> [data-detail-section='material']) > :is([data-detail-section='schritte'], [data-detail-section='material']) { grid-column: auto; }
+}
+
+/*
+ * ADR 0360: gemeinsames Vollbild-Gerüst für Detailansichten ohne eigene Anordnung – lesbare Breite, ab genug Platz
+ * stehen die Abschnitte in zwei Spalten (von oben nach unten gelesen, kein Abschnitt wird geteilt).
+ */
+.sheet-full-auto { container: detail-full / inline-size; }
+@container detail-full (min-width: 62rem) {
+  .sheet-full-flow :is(:has(> [data-detail-section]), [data-detail-stack]) { display: block; columns: 2; column-gap: 2rem; }
+  .sheet-full-flow :is(:has(> [data-detail-section]), [data-detail-stack]) > * { break-inside: avoid; margin-top: 0 !important; margin-bottom: 1rem; }
+  .sheet-full-flow :is(:has(> [data-detail-section]), [data-detail-stack]) > [data-detail-wide] { column-span: all; }
+}
+
+/* 0.371.8: content of a dark photo widget – light hover surfaces (zinc-100, amber-50 …) would flash white behind white
+   text; there they become glass. Only the dark variant (.lw-on-dark), not the bright „Kontrast“ card. */
+.lw-on-dark :is(.hover\:bg-zinc-50, .hover\:bg-zinc-100, .hover\:bg-zinc-200, .hover\:bg-amber-50, .hover\:bg-red-50, .hover\:bg-teal-50):hover {
+  background-color: rgb(255 255 255 / 0.1);
+}

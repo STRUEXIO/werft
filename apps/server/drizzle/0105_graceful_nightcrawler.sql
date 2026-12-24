@@ -1,0 +1,1 @@
+ALTER TABLE "user_display" ADD COLUMN "toolbar" text DEFAULT 'auto' NOT NULL;

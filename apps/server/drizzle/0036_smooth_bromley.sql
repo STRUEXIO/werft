@@ -1,0 +1,1 @@
+ALTER TABLE "content_link" ADD COLUMN "origin" text;

@@ -1,0 +1,13 @@
+"Date: 2026-10-23+0000"
+"Version: 7.1"
+"Status: 
+0 Normal
+1 Completed
+2 Archived"
+"Folder Name","List Name","Title","Kind","Tags","Content","Is Check list","Start Date","Due Date","Reminder","Repeat","Priority","Status","Created Time","Completed Time","Order","Timezone","Is All Day","Is Floating","Column Name","Column Order","View Mode","taskId","parentId"
+"Verein","Sommerfest","Getränke bestellen","CHECKLIST","orga,einkauf","▫Bier
+▪Limo
+▫Wasser","Y","","2026-11-04T23:00:00+0000","","","5","0","2026-10-01T08:00:00+0000","","1","Europe/Berlin","true","false","Planung","1","kanban","t1",""
+"Verein","Sommerfest","Band anfragen","TEXT","musik","Zwei Bands anfragen","N","2026-10-27T09:00:00+0000","2026-10-27T10:30:00+0000","","RRULE:FREQ=WEEKLY","3","0","2026-10-01T08:00:00+0000","","2","Europe/Berlin","false","false","In Arbeit","2","kanban","t2",""
+"Verein","Sommerfest","Gema anmelden","TEXT","","","N","","","","","0","2","2026-09-01T08:00:00+0000","2026-09-10T08:00:00+0000","3","Europe/Berlin","true","false","Erledigt","3","kanban","t3",""
+"Verein","Sommerfest","Setliste abstimmen","TEXT","","","N","","","","","1","1","2026-10-02T08:00:00+0000","","4","Europe/Berlin","true","false","In Arbeit","2","kanban","t4","t2"

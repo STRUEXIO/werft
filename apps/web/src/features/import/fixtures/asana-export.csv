@@ -1,0 +1,7 @@
+Task ID,Created At,Completed At,Last Modified,Name,Section/Column,Assignee,Assignee Email,Start Date,Due Date,Tags,Notes,Projects,Parent task,Blocked By (Dependencies),Blocking (Dependencies),Priority
+1201,2026-10-01,,2026-10-20,Konzept Herbstkampagne,In Arbeit,Lena Sommer,lena@example.org,2026-10-05,2026-10-30,"Kampagne,Wichtig","Ziel: 200 Anmeldungen
+Budget klären",Marketing,,,1203,High
+1202,2026-10-01,2026-10-10,2026-10-10,Zielgruppe festlegen,In Arbeit,Lena Sommer,lena@example.org,,,,,Marketing,Konzept Herbstkampagne,,,
+1203,2026-10-02,,2026-10-20,Plakat gestalten,Zu erledigen,Tom Berg,tom@example.org,,2026-11-06,Grafik,,Marketing,,1201,,Medium
+1204,2026-10-02,,2026-10-20,Druck beauftragen,Zu erledigen,,,,2026-11-13,,,Marketing,,1203,,
+1205,2026-09-20,2026-09-28,2026-09-28,Rückblick Sommer,Erledigt,Lena Sommer,lena@example.org,,2026-09-25,,,Marketing,,,,Low

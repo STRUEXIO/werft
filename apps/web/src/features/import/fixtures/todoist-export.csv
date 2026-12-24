@@ -1,0 +1,10 @@
+TYPE,CONTENT,DESCRIPTION,PRIORITY,INDENT,AUTHOR,RESPONSIBLE,DATE,DATE_LANG,TIMEZONE,DURATION,DURATION_UNIT,DEADLINE,DEADLINE_LANG
+section,Planung,,,,,,,,,,,,
+task,Raum buchen @Orga,Großer Saal bevorzugt,1,1,Mia (123),Mia (123),2026-11-05,de,Europe/Berlin,,,,
+task,Angebot vergleichen,,4,2,Mia (123),,,,,,,,
+task,Kaution überweisen,,4,2,Mia (123),,,,,,,,
+note,Hausmeister fragt nach Schlüsselübergabe,,,,Mia (123),,,,,,,,
+
+section,Werbung,,,,,,,,,,,,
+task,Plakat drucken @Druck @Orga,,2,1,Mia (123),,every monday,en,Europe/Berlin,,,2026-11-20,de
+task,Social-Media-Post,,3,1,Mia (123),,30.11.2026,de,Europe/Berlin,,,,

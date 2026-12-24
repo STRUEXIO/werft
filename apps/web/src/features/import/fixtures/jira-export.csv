@@ -1,0 +1,5 @@
+Summary,Issue key,Issue id,Issue Type,Status,Priority,Assignee,Reporter,Created,Updated,Due date,Labels,Labels,Description,Parent,Inward issue link (Blocks),Resolved
+Login mit Passkey,KABA-12,10012,Story,In Progress,High,Ada Weber,Ben Roth,01/Oct/26 9:15 AM,20/Oct/26 4:30 PM,30/Oct/26,auth,web,"Als Nutzerin möchte ich …",,KABA-11,
+Passkey-Registrierung,KABA-13,10013,Sub-task,Done,Medium,Ada Weber,Ben Roth,02/Oct/26 10:00 AM,10/Oct/26 11:00 AM,,,,,10012,,10/Oct/26 11:00 AM
+Datenbank-Migration,KABA-11,10011,Task,To Do,Highest,,Ben Roth,01/Oct/26 9:00 AM,01/Oct/26 9:00 AM,24/Oct/26,backend,,,,,
+Alte Sitzungen aufräumen,KABA-9,10009,Bug,Done,Low,Ben Roth,Ben Roth,15/Sep/26 2:00 PM,20/Sep/26 2:00 PM,,backend,,,,,20/Sep/26 2:00 PM

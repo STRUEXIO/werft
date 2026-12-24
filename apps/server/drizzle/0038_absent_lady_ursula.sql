@@ -1,0 +1,1 @@
+ALTER TABLE "file_comment" ADD COLUMN "task_assigned" boolean DEFAULT false NOT NULL;

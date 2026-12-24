@@ -1,0 +1,1 @@
+ALTER TABLE "file_version" ADD COLUMN "link_url" text;

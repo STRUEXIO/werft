@@ -1,0 +1,1 @@
+ALTER TABLE "task_status" ADD COLUMN "version" integer DEFAULT 1 NOT NULL;

@@ -1,0 +1,1 @@
+ALTER TABLE "doc_page" ADD COLUMN "import_key" text;

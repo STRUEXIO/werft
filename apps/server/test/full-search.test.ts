@@ -1,0 +1,117 @@
+import { randomUUID } from 'node:crypto';
+import { beforeAll, expect, it } from 'vitest';
+import { and, eq } from 'drizzle-orm';
+import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
+
+dbDescribe('Unified search and responsibility filters', () => {
+  let app: Awaited<ReturnType<typeof makeApp>>, cookie: string, pid: string, ws: string, list: string, area: string, nested: string, secret: string;
+  let member: { cookie: string; id: string }, outsider: { cookie: string; id: string }, me: string;
+  const api = () => client(app, cookie);
+  const search = (q = '', as = cookie) => client(app, as).get(`/api/search/full?project=${pid}&${q}`);
+  beforeAll(async () => {
+    await resetDatabase(); app = await makeApp(); const setup = await setupInstance(app); cookie = setup.cookie; ws = setup.workspaceId;
+    me = (await api().get('/api/me')).data.user.id;
+    pid = (await api().post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Find things' })).data.id;
+    const snap = (await api().get(`/api/projects/${pid}/snapshot`)).data; list = snap.lists[0].id;
+    const settings = await api().patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: snap.project.version, patch: { tools: ['docs', 'files', 'talk', 'journal', 'events', 'people', 'intake', 'approvals', 'goals', 'budget', 'resources'] } }); expect(settings.status, JSON.stringify(settings.data)).toBe(200);
+    area = (await api().post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Parent' })).data.id;
+    nested = (await api().post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Child', parentId: area })).data.id;
+    secret = (await api().post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Private', private: true })).data.id;
+    member = await inviteNewUser(app, cookie, ws, 'reader@werft.test'); await api().post(`/api/projects/${pid}/members`, { opId: op(), userId: member.id });
+    outsider = await inviteNewUser(app, cookie, ws, 'outsider@werft.test');
+  });
+  it('searches enabled sources, literal text and creator filters with stable cross-type pagination', async () => {
+    for (const [title, areaId] of [['Searchable note', nested], ['Searchable private', secret]] as const) expect((await api().post(`/api/projects/${pid}/pages`, { opId: op(), title, areaId })).status).toBe(201);
+    expect((await api().post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Searchable task 100%', listId: list, assigneeIds: [member.id], dueDate: '2027-01-20' })).status).toBe(201);
+    const all = await search('q=Searchable'); expect(all.status, JSON.stringify(all.data)).toBe(200); expect(all.data.items).toHaveLength(3);
+    expect((await search('q=100%25')).data.items.map((i: any) => i.title)).toEqual(['Searchable task 100%']);
+    expect((await search(`person=${member.id}&relation=responsible`)).data.items.map((i: any) => i.kind)).toEqual(['task']);
+    expect((await search(`person=${me}&relation=created&q=Searchable`)).data.items).toHaveLength(3);
+    const first = await search('q=Searchable&limit=1'); expect(first.data.items).toHaveLength(1); expect(first.data.next).toBeTruthy();
+    const second = await search(`q=Searchable&limit=2&cursor=${encodeURIComponent(first.data.next)}`); expect(second.status).toBe(200); expect(new Set([...first.data.items, ...second.data.items].map((i: any) => i.id)).size).toBe(3);
+    expect((await search(`q=different&cursor=${encodeURIComponent(first.data.next)}`)).status).toBe(400);
+    expect((await search('cursor=bad')).status).toBe(400);
+    expect((await search('from=2027-02-01&to=2027-01-01')).status).toBe(400);
+    expect((await search('dateField=due&from=2027-01-20&to=2027-01-20')).data.items.map((i: any) => i.kind)).toEqual(['task']);
+  });
+  it('resolves inclusive and exact areas and protects content, activities, options and membership', async () => {
+    expect((await search(`area=${area}`)).data.items.map((i: any) => i.title)).toEqual(['Searchable note']);
+    expect((await search(`area=${area}!`)).data.items).toEqual([]);
+    const scopedActivity = await search(`mode=activities&area=${area}&tool=docs&person=me`); expect(scopedActivity.status, JSON.stringify(scopedActivity.data)).toBe(200); expect(scopedActivity.data.items.length).toBeGreaterThan(0);
+    const visible = await search('q=Searchable', member.cookie); expect(visible.status).toBe(200); expect(visible.data.items.map((i: any) => i.title)).not.toContain('Searchable private');
+    expect((await search(`area=${secret}`, member.cookie)).status).toBe(404);
+    const options = await client(app, member.cookie).get(`/api/search/options?project=${pid}`); expect(options.data.areas.some((a: any) => a.id === secret)).toBe(false);
+    const activities = await search('mode=activities&q=Searchable', member.cookie); expect(activities.status, JSON.stringify(activities.data)).toBe(200); expect(JSON.stringify(activities.data)).not.toContain('Searchable private');
+    expect(activities.data.items.length).toBeGreaterThan(0); expect(activities.data.items.some((i: any) => i.target?.title === 'Searchable note')).toBe(true);
+    expect((await search('', outsider.cookie)).status).toBe(404);
+    expect((await client(app).get('/api/search/full')).status).toBe(401);
+    const global = await client(app, outsider.cookie).get('/api/search/full?q=Searchable'); expect(global.data.items).toEqual([]);
+  });
+  it('filters before table paging and returns scoped list totals, including unassigned and multiple assignees', async () => {
+    const { db, schema: s } = await import('../src/platform/db/index.js');
+    const original = (await db.select().from(s.task).where(eq(s.task.projectId, pid)).limit(1))[0]!;
+    const rows = Array.from({ length: 225 }, (_, i) => ({ ...original, id: crypto.randomUUID(), title: `Pagination ${i}`, number: 1000 + i, createdBy: me, createdAt: new Date(), updatedAt: new Date(), completedAt: null, archivedAt: null, description: null, recurrence: null, version: 1 }));
+    // Insert real records with deliberately late matches, beyond the normal first task page.
+    await db.insert(s.task).values(rows);
+    await db.insert(s.taskAssignee).values(rows.slice(205).map(t => ({ projectId: pid, taskId: t.id, userId: member.id })));
+    const r = await api().get(`/api/projects/${pid}/table?state=open&assignee=${member.id}&limit=10&sort=position`); expect(r.status, JSON.stringify(r.data)).toBe(200); expect(r.data.total).toBe(21); expect(r.data.items).toHaveLength(10); expect(r.data.listCounts).toEqual([{ listId: list, total: 21 }]);
+    const next = await api().get(`/api/projects/${pid}/table?state=open&assignee=${member.id}&limit=100&offset=10`); expect(next.data.items).toHaveLength(11);
+    const empty = await api().get(`/api/projects/${pid}/table?assignee=${member.id}&area=${area}`); expect(empty.data.total).toBe(0); expect(empty.data.listCounts).toEqual([]);
+    const mine = await api().get(`/api/projects/${pid}/table?assignee=me`); expect(mine.status).toBe(200); expect(mine.data.total).toBe(0);
+    const none = await api().get(`/api/projects/${pid}/table?state=open&assignee=none`); expect(none.data.total).toBe(205);
+    let cursor: string | null = null; const ids: string[] = [];
+    do { const page = await search('q=Pagination&limit=40' + (cursor ? '&cursor=' + encodeURIComponent(cursor) : '')); expect(page.status).toBe(200); ids.push(...page.data.items.map((i: any) => i.id)); cursor = page.data.next; } while (cursor);
+    expect(ids).toHaveLength(225); expect(new Set(ids).size).toBe(225);
+    await db.insert(s.taskAssignee).values({ projectId: pid, taskId: original.id, userId: me });
+    expect((await api().get(`/api/projects/${pid}/table?assignee=me`)).data.total).toBe(1);
+    await db.update(s.task).set({ completedAt: new Date() }).where(eq(s.task.id, rows[224]!.id));
+    const completed = await api().get(`/api/projects/${pid}/table?state=done&assignee=${member.id}`); expect(completed.data.total).toBe(1); expect(completed.data.listCounts).toEqual([{ listId: list, total: 1 }]);
+    const closedSearch=await search(`state=done&person=${member.id}`);expect(closedSearch.status,JSON.stringify(closedSearch.data)).toBe(200);expect(closedSearch.data.items).toHaveLength(1);
+    expect((await search(`state=open&person=${member.id}`)).data.items).toHaveLength(20);
+  });
+  it('resolves current locations after moves and never discloses a private destination', async () => {
+    const page = (await api().post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Moved note', areaId: nested })).data;
+    const location = (kind: string, id: string, as = cookie) => client(app, as).get(`/api/search/location?project=${pid}&kind=${kind}&id=${id}`);
+    expect((await location('page', page.id)).data).toMatchObject({ id: page.id, areaId: nested });
+    const moved = await api().post(`/api/pages/${page.id}/area-move`, { opId: op(), expectedVersion: page.version, sourceAreaId: nested, areaId: secret }); expect(moved.status).toBe(200);
+    expect((await location('page', page.id)).data.areaId).toBe(secret);
+    expect((await location('page', page.id, member.cookie)).status).toBe(404);
+    expect((await location('task', page.id)).status).toBe(404);
+    const folder = (await api().post(`/api/projects/${pid}/folders`, { opId: op(), name: 'Location folder', areaId: nested, parentId: null })).data;
+    const file = (await api().post(`/api/projects/${pid}/files/text`, { opId: op(), name: 'location.txt', folderId: folder.id, content: 'Text' })).data.file;
+    expect((await location('file', file.id)).data).toMatchObject({ areaId: nested, containerId: folder.id });
+    expect((await location('folder', folder.id)).data.areaId).toBe(nested);
+  });
+  it('honours contact permission, tool restrictions, assigned-only scope and active workspace membership', async () => {
+    const { db, schema: s } = await import('../src/platform/db/index.js');
+    const memberWhere = and(eq(s.projectMember.projectId, pid), eq(s.projectMember.userId, member.id));
+    const contact = await api().post(`/api/projects/${pid}/people`, { opId: op(), id: randomUUID(), name: 'Protected contact', email: 'fiction@example.test' }); expect(contact.status).toBe(201);
+    expect((await search('kind=contact')).data.items).toHaveLength(1);
+    expect((await search('kind=contact', member.cookie)).data.items).toEqual([]);
+    expect((await search('mode=activities&tool=people', member.cookie)).data.items).toEqual([]);
+    await db.update(s.projectMember).set({ guestAccess: 'execute', guestOnlyAssigned: true, scopeCreated: false, scopeMaterial: false }).where(memberWhere);
+    const limited = await search('q=Searchable', member.cookie); expect(limited.status).toBe(200); expect(limited.data.items.map((i: any) => i.kind)).toEqual(['task']);
+    const taskId = limited.data.items[0].id;
+    const table = await client(app, member.cookie).get(`/api/projects/${pid}/table?state=all&assignee=me`); expect(table.data.items.some((i: any) => i.id === taskId)).toBe(true);
+    await db.update(s.projectMember).set({ guestAccess: null, guestOnlyAssigned: false, scopeMaterial: true, guestTools: [] }).where(memberWhere);
+    expect((await search('q=Searchable', member.cookie)).data.items.every((i: any) => i.kind === 'task')).toBe(true);
+    await db.update(s.workspaceMember).set({ suspended: true }).where(and(eq(s.workspaceMember.workspaceId, ws), eq(s.workspaceMember.userId, member.id)));
+    expect((await search('', member.cookie)).status).toBe(404);
+    expect((await client(app, member.cookie).get('/api/search/full')).data.items).toEqual([]);
+    expect((await client(app, member.cookie).get('/api/search/options')).data.projects).toEqual([]);
+    await db.update(s.workspaceMember).set({ suspended: false }).where(and(eq(s.workspaceMember.workspaceId, ws), eq(s.workspaceMember.userId, member.id)));
+    await db.update(s.projectMember).set({ role: 'guest', guestAccess: 'view', guestWhole: true, guestUntil: '2000-01-01' }).where(memberWhere);
+    expect((await search('', member.cookie)).status).toBe(404);
+    expect((await client(app, member.cookie).get('/api/search/full')).data.items).toEqual([]);
+  });
+
+  it('keeps explicit archived-project entry locations readable while global search stays focused on active projects',async()=>{
+    const {db,schema:s}=await import('../src/platform/db/index.js');
+    const [page]=await db.select().from(s.docPage).where(eq(s.docPage.projectId,pid)).limit(1);
+    await db.update(s.project).set({archivedAt:new Date()}).where(eq(s.project.id,pid));
+    const r=await api().get(`/api/search/location?project=${pid}&kind=page&id=${page!.id}`);expect(r.status).toBe(200);expect(r.data.areaId).toBe(page!.areaId);
+    expect((await search('kind=page')).data.items.length).toBeGreaterThan(0);
+    expect((await api().get('/api/search/full?q=Pagination')).data.items).toEqual([]);
+  });
+
+});

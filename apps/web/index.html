@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#f5f6f8" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#14171c" media="(prefers-color-scheme: dark)" />
+    <meta name="color-scheme" content="light dark" />
+    <script src="/theme-boot.js"></script>
+    <meta name="description" content="Werft – selbst gehostetes Projektmanagement" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/favicon.ico" sizes="48x48" />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-title" content="Werft" />
+    <title>Werft</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <footer class="flex flex-wrap justify-center gap-x-4 gap-y-1 px-4 py-3 text-xs print:hidden">
+      <a class="underline" href="/werft-source.tar.gz" download>Werft · Quellcode / Source</a>
+      <a class="underline" href="/werft-license.txt">AGPL-3.0-only</a>
+      <a class="underline" href="/werft-notices.txt">Drittanbieter / Third-party notices</a>
+    </footer>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

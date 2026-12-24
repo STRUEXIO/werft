@@ -1,0 +1,57 @@
+name: Bug report / Fehler melden
+description: Help us reproduce a problem in Werft. English or German welcome.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Sicherheitslücke?** Bitte vertraulich an security@struex.com melden.
+        **Vulnerability?** Email security@struex.com privately. Use synthetic data here.
+  - type: input
+    id: version
+    attributes:
+      label: Werft version / Version
+      description: Administration → Operations / Betrieb
+      placeholder: "0.376.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: deployment
+    attributes:
+      label: Installation
+      options:
+        - Docker Compose
+        - STRUEX hosting
+        - Other / Sonstige
+        - Unknown / Unbekannt
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Browser and operating system / Browser und Betriebssystem
+      placeholder: Firefox, Linux
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Schritte zum Nachstellen
+      description: Include the role and project view. Bitte Rolle und Ansicht nennen.
+      placeholder: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected result / Erwartetes Ergebnis
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual result / Tatsächliches Ergebnis
+      description: Remove secrets, customer data and private URLs. Keine Zugangsdaten, Kundendaten oder internen Links.
+    validations:
+      required: true

@@ -1,0 +1,975 @@
+import { ContentGroup } from '../../ui/ContentGroup.js';
+import { JournalCapture } from '../journal/JournalCapture.js';
+import '../../i18n/deLazy.js';
+import { usePeopleAllowed } from '../../platform/queries.js';
+import { TaskRunButtons } from '../automations/RunButton.js';
+import { touchRecent } from '../../platform/recent.js';
+import { lazy, Suspense, useEffect, useLayoutEffect, useId, useRef, useState, type DragEvent, type ReactNode, type RefObject } from 'react';
+import { TASK_DETAIL_TABS, type TaskDetailTab } from './detailTabs.js';
+import { DockStepper } from './DockStepper.js';
+import { DetailModeToggle, useDetailFull } from '../../ui/detailMode.js';
+import { useMedia } from '../../ui/useMedia.js';
+import { useQuery } from '@tanstack/react-query';
+import { accentStyle } from '../../platform/branding.js';
+import { AlertTriangle, BadgeCheck, CalendarDays, Clock, Diamond, FileText, History, Hourglass, ListChecks, MessageSquare, MoreHorizontal, Palette, Paperclip, SlidersHorizontal, Tag, Users } from 'lucide-react';
+import { mayShare, ShareDialog } from '../share/ShareDialog.js';
+import { ApprovalPanel } from '../approvals/ApprovalPanel.js';
+import { upload, useUploads } from '../../platform/uploads.js';
+import { ActivityList, Attachments, Comments } from './Collab.js';
+import { setFollow } from './collabActions.js';
+import { ReminderButton } from '../inbox/Reminder.js';
+import { Dependencies } from './Dependencies.js';
+import { BindingNote } from './BindingNote.js';
+import { taskKey } from '../../platform/taskKeys.js';
+import { nameOr } from '../../platform/names.js';
+import { toast } from '../../platform/toast.js';
+import type { BrandingDto, ProjectSnapshotDto, TaskDto } from '@werft/contracts';
+import { TASK_TITLE_MAX } from '@werft/domain';
+import { RepeatField } from './RepeatField.js';
+import { openTaskAreaMove } from './taskAreaMove.js';
+import { repeatText } from './repeat.js';
+import { t } from '../../i18n/index.js';
+import { useRights } from '../../platform/rights.js';
+import { api, ApiError, newOpId } from '../../platform/api.js';
+import { drafts } from '../../platform/drafts.js';
+import { overlayTask, useOutboxEntries } from '../../platform/outbox.js';
+import { dismissOp, setOp } from '../../platform/saveStatus.js';
+import { SaveStatus } from '../../ui/SaveStatus.js';
+import { DetailSection, focusSection } from '../../ui/DetailSection.js';
+import { Menu, MenuGroups, MenuItem } from '../../ui/Menu.js';
+import { fieldLabel, useTransitions } from './transitions.js';
+import { useApprovals, useConfig, useFollow, useTask, useTaskFiles } from '../../platform/queries.js';
+import { outbox } from '../../platform/sync.js';
+import { upsertTask } from '../../platform/realtime.js';
+import { classifyStatus, SerialSaver, type SerialState } from '../../platform/serialSave.js';
+import { Sheet, useSheetDocked } from '../../ui/Sheet.js';
+import { LoadError, ViewSkeleton } from '../../ui/Skeleton.js';
+import { Button, Input, Notice, Select } from '../../ui/ui.js';
+import { listName } from './structureActions.js';
+import { AreaPath } from '../areas/areaOrigin.js';
+import { archiveTask, moveTask, sendWithRetry, updateTask } from './taskActions.js';
+import { crossingOk } from '../areas/privateCrossing.js';
+import { openNextStep } from './nextStep.js';
+import { PRIORITIES } from '@werft/domain';
+import { Link2, ListPlus, Plus, Sparkles } from 'lucide-react';
+import { ViewersNotice } from './Presence.js';
+import { setTaskPinned } from './projectActions.js';
+import { TaskFeedback, TaskFiles } from '../files/TaskFiles.js';
+import { TaskTime } from '../time/TaskTime.js';
+import { TaskEffort, useTaskEffort } from '../capacity/TaskEffort.js';
+import { TaskJira, useTaskJira } from '../jira/TaskJira.js';
+import { TaskAiSummary } from '../ai/TaskAiSummary.js';
+import { useAiStatus } from '../ai/useAi.js';
+// ADR 0116: Kosten nur für Budget-Berechtigte, getrennt geladen (Budget-Teil)
+const DescriptionField = lazy(() => import('./DescriptionField.js'));
+const TaskCosts = lazy(() => import('../budget/TaskCosts.js').then((m) => ({ default: m.TaskCosts })));
+import { Popover } from '../../ui/Popover.js';
+import { LabelChip, priorityName } from './Labels.js';
+import { LabelPicker } from './PickerPanels.js';
+import { TaskFields } from './Fields.js';
+import { TaskGuests } from './Guests.js';
+import { ChecklistSection, ParentLink, SubtaskSection } from './Subtasks.js';
+import { TaskWorkState } from './TaskWorkState.js';
+import { TaskDesign } from './TaskDesign.js';
+import { Linked, useLinkedItems, isDependencyLink } from './Linked.js';
+import { copyText } from '../../platform/clipboard.js';
+const Participants = lazy(() => import('../people/Participants.js').then((m) => ({ default: m.Participants })));
+
+/**
+ * Aufgabendetails (teilbare URL `?aufgabe=<id>`). Briefing „Seitenleisten“ (ADR 0175):
+ * - fester Kopf: Titel, objektbezogener Speicherstatus, Aufgabenmenü, Schließen; darunter der Arbeitsstand
+ *   (Erledigt, Status, Zuständige, Frist) – am Desktop stehend, am Handy scrollt er mit (begrenzte feste Höhe);
+ * - Übersicht: Beschreibung → Unteraufgaben/Checkliste → Material und Zusammenhänge → Abnahme und nächster Schritt;
+ * - Details: Einordnung → Planung → Abhängigkeiten → Beteiligte → Aufwand und Kosten → Weitere Eigenschaften;
+ * - Kommentare, Verlauf, zuletzt Gestaltung (rein optisch, unterbricht die fachlichen Details nicht mehr).
+ * Jede Gruppe ist ein sichtbarer Abschnitt (`DetailSection`); leere Abschnitte werden nicht aufgebaut – sie kommen über
+ * „Hinzufügen“. Jede Angabe hat genau einen Bearbeitungsort.
+ */
+export function TaskDetail({
+  projectId,
+  taskId,
+  tab,
+  onTabChange,
+  snapshot,
+  onClose,
+  onOpenTask,
+  headExtra,
+}: {
+  projectId: string;
+  taskId: string | undefined;
+  tab: TaskDetailTab;
+  onTabChange: (tab: TaskDetailTab) => void;
+  snapshot: ProjectSnapshotDto;
+  onClose: () => void;
+  onOpenTask: (id: string) => void;
+  /** 0.204.0/0.205.0: außerhalb des Projekts (Mein Tag) – zusätzliche Knöpfe im Kopf (Blättern, „Im Projekt öffnen“) */
+  headExtra?: ReactNode;
+}) {
+  const q = useTask(projectId, taskId);
+  const tabsId = useId();
+  const full = useDetailFull('task');
+  const config = useConfig();
+  const appearance = useQuery({ queryKey: ['appearance', `/api/appearance/project/${projectId}`], queryFn: () => api.get<BrandingDto>(`/api/appearance/project/${projectId}`), enabled: !!taskId });
+  const color = appearance.data?.effective.color ?? snapshot.project.color ?? config.data?.color;
+  // Offene Änderungen aus dem Ausgangskorb gelten auch hier (z. B. nach Neuladen ohne Verbindung)
+  const task = overlayTask(q.data, useOutboxEntries(outbox, projectId));
+  if (task) snapshot = { ...snapshot, statuses: snapshot.statuses.filter(s => (s.listId ?? null) === (snapshot.lists.find(l => l.id === task.listId)?.ownWorkflow ? task.listId : null)) };
+  // AF14: ausdrücklich geöffnet – für „Weiterarbeiten“ merken (mit Bereich, z. B. Kommentare)
+  const loaded = !!q.data;
+  useEffect(() => {
+    if (taskId && loaded) touchRecent('task', taskId, tab === 'uebersicht' ? null : tab);
+  }, [taskId, loaded, tab]);
+  /** Hinweis → Abschnitt: Reiter wechseln, dann den Abschnitt fokussieren */
+  const goTo = (target: TaskDetailTab, section?: string) => {
+    onTabChange(target);
+    if (section) focusSection(`${tabsId}-sec-${section}`);
+  };
+  return (
+    <Sheet
+      open={!!taskId}
+      onClose={onClose}
+      title={t('task.details')}
+      wide
+      tinted
+      dock
+      full={full}
+      modeToggle={<DetailModeToggle kind="task" />}
+      header={task ? <TaskHead key={task.id} task={task} snapshot={snapshot} onClose={onClose} onOpenTask={onOpenTask} goTo={goTo} extra={headExtra ?? <DockStepper taskId={taskId} onOpen={onOpenTask} force={full} />} /> : undefined}
+      navigation={full ? undefined : <TaskNavigation tabsId={tabsId} tab={tab} onTabChange={onTabChange} color={color} commentCount={task?.commentCount ?? 0} />}
+    >
+      {q.error instanceof ApiError && q.error.status === 404 ? (
+        <Notice kind="error">{t('task.notFound')}</Notice>
+      ) : !task ? (
+        <ViewSkeleton kind="list" />
+      ) : (
+        <DetailBody tabsId={tabsId} color={color} tab={tab} goTo={goTo} key={`${task.id}:${full ? 'full' : 'sheet'}`} task={task} snapshot={snapshot} onOpenTask={onOpenTask} full={full} onTabChange={onTabChange} />
+      )}
+    </Sheet>
+  );
+}
+
+const TAB_ICONS = { uebersicht: FileText, details: SlidersHorizontal, kommentare: MessageSquare, verlauf: History, gestaltung: Palette };
+
+/**
+ * Wie bei Kaba: kleine Bereichsleiste neben dem Inhalt, am Handy unten. Fünf Bereiche: am Handy Symbol mit kurzer
+ * Beschriftung in einer Reihe (je ≥ 44 px breit, Beschriftung gekürzt, voller Name als zugängliche Bezeichnung).
+ */
+function TaskNavigation({ tabsId, tab, onTabChange, color, commentCount }: { tabsId: string; tab: TaskDetailTab; onTabChange: (tab: TaskDetailTab) => void; color?: string | null; commentCount: number }) {
+  const [vertical, setVertical] = useState(() => window.matchMedia('(min-width: 640px)').matches);
+  useEffect(() => {
+    const media = window.matchMedia('(min-width: 640px)');
+    const update = () => setVertical(media.matches);
+    update();
+    media.addEventListener('change', update);
+    return () => media.removeEventListener('change', update);
+  }, []);
+  return (
+    <div role="tablist" aria-label={t('detail.tabs')} aria-orientation={vertical ? 'vertical' : 'horizontal'} style={accentStyle(color)}
+      className="grid grid-cols-5 gap-1 p-1 sm:flex sm:flex-col"
+      onKeyDown={(e) => {
+        const index = TASK_DETAIL_TABS.indexOf(tab);
+        const forward = vertical ? 'ArrowDown' : 'ArrowRight';
+        const back = vertical ? 'ArrowUp' : 'ArrowLeft';
+        const next = e.key === forward ? (index + 1) % TASK_DETAIL_TABS.length : e.key === back ? (index + TASK_DETAIL_TABS.length - 1) % TASK_DETAIL_TABS.length : e.key === 'Home' ? 0 : e.key === 'End' ? TASK_DETAIL_TABS.length - 1 : -1;
+        if (next < 0) return;
+        e.preventDefault();
+        onTabChange(TASK_DETAIL_TABS[next]!);
+        e.currentTarget.querySelectorAll<HTMLButtonElement>('[role="tab"]')[next]?.focus();
+      }}>
+      {TASK_DETAIL_TABS.map((id) => {
+        const Icon = TAB_ICONS[id];
+        return (
+          <button key={id} id={`${tabsId}-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls={`${tabsId}-${id}-panel`} tabIndex={tab === id ? 0 : -1}
+            aria-label={id === 'kommentare' && commentCount > 0 ? `${t(`detail.tab.${id}`)} (${commentCount})` : t(`detail.tab.${id}`)}
+            onClick={() => onTabChange(id)} className={`relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-[11px] text-zinc-600 hover:bg-zinc-200/60 aria-selected:bg-[var(--color-accent)]/10 aria-selected:font-semibold aria-selected:text-[var(--color-accent-text)] dark:text-zinc-400 dark:hover:bg-zinc-800 ${id === 'gestaltung' ? 'sm:mt-auto' : ''}`}>
+            <span className="relative"><Icon className="size-5" aria-hidden />
+              {id === 'kommentare' && commentCount > 0 && <span aria-hidden className="absolute -top-2 -right-3 rounded-full bg-zinc-200 px-1 text-[10px] leading-4 dark:bg-zinc-700">{commentCount > 99 ? '99+' : commentCount}</span>}
+            </span>
+            <span aria-hidden className="max-w-full truncate">{t(`detail.tab.${id}`)}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/**
+ * Fester Kopf: Titel (ein Bearbeitungsort), Speicherstatus der eigenen Änderungen an dieser Aufgabe und das
+ * Aufgabenmenü (Öffnen · Organisieren · Zusammenarbeiten · Entfernen; Löschen zuletzt und getrennt).
+ */
+function TaskHead({ task, snapshot, onClose, onOpenTask, goTo, extra }: { task: TaskDto; snapshot: ProjectSnapshotDto; onClose: () => void; onOpenTask: (id: string) => void; goTo: (tab: TaskDetailTab, section?: string) => void; extra?: ReactNode }) {
+  const rights = useRights();
+  // ADR 0360: im Vollbild bleibt der Titel in lesbarer Breite (reicht nicht über die Eigenschaften)
+  const sheetFull = useSheetDocked().full;
+  const [sharing, setSharing] = useState(false);
+  const follow = useFollow(task.projectId, task.id);
+  const key = task.number ? taskKey(snapshot.project.key, task.number) : null;
+  const copyLink = () => {
+    if (!key) return;
+    const url = `${location.origin}/a/${key}`;
+    void copyText(url).then((ok) => toast(ok ? t('key.copied', { key }) : url));
+  };
+  return (
+    // ADR 0223: eine Zeile – Titel links (bricht bei Bedarf um), Schlüssel und Speicherstatus klein gestapelt, rechts
+    // Blättern und Menü; erst wenn der Titel unter 12rem fiele, rutschen sie in eine zweite Zeile
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0 py-1" data-task-head="">
+      <fieldset disabled={!rights.edit} className={`min-w-0 grow basis-48 ${sheetFull ? 'max-w-3xl' : ''}`}>
+        <TitleField key={task.id} task={task} />
+      </fieldset>
+      {/* ADR 0232: voller Bereichspfad der Liste – eigene Zeile unter Titel und Menü */}
+      <AreaPath areaId={snapshot.lists.find((l) => l.id === task.listId)?.areaId ?? null} className="order-last basis-full pb-1" />
+      <div className="ms-auto flex shrink-0 items-center gap-1">
+        <div className="flex min-w-0 flex-col justify-center leading-tight">
+          {key && <span className="font-mono text-xs text-zinc-500" data-task-key="">{key}</span>}
+          <SaveStatus dense contentKey={`task:${task.id}`} onReview={() => goTo('details')} />
+        </div>
+        {extra}
+        {!task.id.startsWith('tmp-') && (
+          <Menu label={t('task.menu', { title: task.title })} trigger={<MoreHorizontal className="size-5" aria-hidden />}>
+            {() => (
+              <MenuGroups
+                groups={[
+                  {
+                    key: 'open',
+                    items: rights.edit && !task.completedAt && (
+                      <MenuItem onSelect={() => setTimeout(() => openNextStep(task, (x) => onOpenTask(x.id)), 0)} data-next-step-open="">
+                        {t('task.completeFollowUp')}
+                      </MenuItem>
+                    ),
+                  },
+                  {
+                    key: 'organize',
+                    items: (
+                      <>
+                        {rights.edit && snapshot.lists.length > 1 && !task.parentId && <MenuItem onSelect={() => goTo('details', 'einordnung')}>{t('detail.moveToList')}</MenuItem>}
+                        {snapshot.areas.length > 0 && rights.edit && !rights.guest && !task.parentId && <MenuItem onSelect={() => setTimeout(() => openTaskAreaMove(task), 0)} data-menu-action="move-area">{t('taskArea.menu')}</MenuItem>}
+                        {snapshot.project.tools.includes('overview') && !rights.guest && <MenuItem onSelect={() => setTaskPinned(task, !task.onOverview)}>{task.onOverview ? t('pin.off') : t('pin.on')}</MenuItem>}
+                      </>
+                    ),
+                  },
+                  {
+                    key: 'collaborate',
+                    items: (
+                      <>
+                        <JournalCapture menu source={{ projectId: task.projectId, kind: 'task', id: task.id, title: task.title, areaId: snapshot.lists.find(l => l.id === task.listId)?.areaId ?? null }} />
+                        {mayShare(snapshot.project) && <MenuItem onSelect={() => setTimeout(() => setSharing(true), 0)}>{t('share.menu')}</MenuItem>}
+                        {follow.data && (
+                          <MenuItem onSelect={() => setFollow(task.projectId, task.id, !follow.data!.following)} data-follow-toggle="">
+                            {follow.data.following ? t('follow.stop') : t('follow.on')}
+                          </MenuItem>
+                        )}
+                        {key && <MenuItem onSelect={copyLink}>{t('key.copy', { key })}</MenuItem>}
+                      </>
+                    ),
+                  },
+                  {
+                    key: 'remove',
+                    items: rights.remove && (
+                      <MenuItem
+                        danger
+                        onSelect={() => {
+                          onClose();
+                          void archiveTask(task);
+                        }}
+                      >
+                        {t('task.delete')}
+                      </MenuItem>
+                    ),
+                  },
+                ]}
+              />
+            )}
+          </Menu>
+        )}
+      </div>
+      {sharing && <ShareDialog open onClose={() => setSharing(false)} project={snapshot.project} kind="task" targetId={task.id} title={task.title} />}
+    </div>
+  );
+}
+
+function DetailBody({ task, snapshot, onOpenTask, tab, goTo, color, tabsId, full = false, onTabChange }: { task: TaskDto; snapshot: ProjectSnapshotDto; onOpenTask: (id: string) => void; tab: TaskDetailTab; goTo: (tab: TaskDetailTab, section?: string) => void; color?: string | null; tabsId: string; full?: boolean; onTabChange?: (tab: TaskDetailTab) => void }) {
+  const rights = useRights();
+  const [dragging, setDragging] = useState(false);
+  const detailRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => {
+    const root = detailRef.current, work = root?.querySelector<HTMLElement>('[data-work-sticky]');
+    if (!root || !work) return;
+    const measure = () => root.style.setProperty('--task-work-height', `${work.getBoundingClientRect().height}px`);
+    const observer = new ResizeObserver(measure); observer.observe(work); measure();
+    return () => observer.disconnect();
+    // ADR 0359: Vollbild und Seitenleiste haben je ein eigenes Arbeitsstand-Element – beim Umschalten neu messen
+  }, [full]);
+  // Jeder Bereich beginnt oben im eigenen Sheet, auch nach einem langen Kommentarverlauf.
+  useEffect(() => { detailRef.current?.closest('[data-sheet-scroll]')?.scrollTo({ top: 0 }); }, [tab]);
+  const [visited, setVisited] = useState<Set<TaskDetailTab>>(() => new Set([tab]));
+  useEffect(() => setVisited((old) => old.has(tab) ? old : new Set([...old, tab])), [tab]);
+  // Erst beim ersten Besuch laden, danach erhalten: Entwürfe und laufende Speicherung bleiben beim Wechsel bestehen.
+  // ADR 0359: im Vollbild gibt es keine Bereiche – alle Teile stehen gleichzeitig in eigenen Spalten
+  const parts: Partial<Record<TaskDetailTab | 'merkmale', ReactNode>> = {};
+  /** Teil, der im Vollbild in die Eigenschaften-Spalte wandert */
+  const aside = (id: 'merkmale', node: ReactNode) => (full ? ((parts[id] = node), null) : node);
+  const panel = (id: TaskDetailTab, children: ReactNode) =>
+    full ? ((parts[id] = children), null) : (
+      <div key={id} id={`${tabsId}-${id}-panel`} role="tabpanel" aria-labelledby={`${tabsId}-${id}`} hidden={id !== tab} inert={id !== tab} className="space-y-4">
+        {(visited.has(id) || id === tab) && children}
+      </div>
+    );
+  const sec = (key: string) => `${tabsId}-sec-${key}`;
+  const [labelPicker, setLabelPicker] = useState(false);
+  // Inhalte wachsen bei Bedarf über „Hinzufügen“; ohne Inhalt kein leerer Abschnitt.
+  const [open, setOpen] = useState({ subtasks: false, checklist: false, deps: false, links: false, person: false, material: false, approval: false });
+  // ADR 0135: Beteiligte (Kontakt + Rolle hier + Beitrag) – nur mit Werkzeug „Personen“ und Personendaten-Recht
+  const people = snapshot.project.tools.includes('people') && !rights.guest && !task.id.startsWith('tmp-');
+  const peopleAccess = usePeopleAllowed(task.projectId, people);
+  const linked = useLinkedItems(task.projectId, { kind: 'task', id: task.id }, snapshot.project.tools, ['file', 'budget']);
+  const hasLinks = linked.items.some(x => !isDependencyLink(x)) || linked.mentions.length > 0;
+  const canLink = rights.edit && !rights.guest;
+  const files = useTaskFiles(task.projectId, task.id, snapshot.project.tools.includes('files') && !task.id.startsWith('tmp-'));
+  const fileCount = files.data?.items.length ?? 0;
+  const approvals = useApprovals(task.projectId, 'task', task.id, !task.parentId && !task.id.startsWith('tmp-'));
+  const approvalItems = approvals.data?.items ?? [];
+  const canAskApproval = rights.edit && !rights.guest && snapshot.members.length > 1;
+  const sections = snapshot.sections.filter((x) => x.listId === task.listId);
+  const byLabel = new Map(snapshot.labels.map((l) => [l.id, l]));
+  const myLabels = task.labelIds.map((id) => byLabel.get(id)).filter((l) => !!l);
+  const timeTool = snapshot.project.tools.includes('time') && !rights.guest && !task.id.startsWith('tmp-');
+  const budgetTool = snapshot.project.tools.includes('budget') && rights.edit && !rights.guest && !task.id.startsWith('tmp-');
+  // F11 (ADR 0289): planned effort when the workspace plans capacity
+  const effortQ = useTaskEffort(task.id, !rights.guest && !task.id.startsWith('tmp-'));
+  const effort = effortQ.data?.enabled ? effortQ.data : null;
+  // F10 (ADR 0293): linked Jira issues when Jira is connected
+  const jiraQ = useTaskJira(task.id, !rights.guest && !task.id.startsWith('tmp-'));
+  const jira = jiraQ.data?.enabled ? jiraQ.data : null;
+  // F15 (ADR 0296): AI summary of the task when the project offers the assistant
+  const aiQ = useAiStatus(task.projectId, !rights.guest && !task.id.startsWith('tmp-'));
+  const ai = aiQ.data?.enabled ? aiQ.data : null;
+  const hasGuests = snapshot.project.role === 'lead' && snapshot.members.some((m) => m.role === 'guest');
+
+  /** Über den Ausgangskorb; Stand und Fehler zeigt der Kopf (objektbezogener Speicherstatus) */
+  function save(patch: Parameters<typeof updateTask>[1], fields: Partial<TaskDto>) {
+    void updateTask(task, patch, fields).catch(() => {});
+  }
+
+  const hasSteps = (!task.parentId && (task.subtaskCount > 0 || open.subtasks)) || task.checklistCount > 0 || open.checklist;
+  const uploads = useUploads(task.id);
+  const hasFiles = task.attachmentCount > 0 || uploads.length > 0 || fileCount > 0 || open.material;
+  const hasMaterial = hasFiles || linked.items.length > 0 || linked.mentions.length > 0 || open.links;
+  const hasApproval = !task.parentId && (approvalItems.length > 0 || open.approval);
+
+  const head = (
+    <>
+      <ViewersNotice projectId={task.projectId} taskId={task.id} />
+      <ParentLink task={task} onOpenTask={onOpenTask} />
+    </>
+  );
+  const workInner = (
+    <>
+      <TaskWorkState task={task} snapshot={snapshot} onOpenTask={onOpenTask} onSave={save} />
+      {task.binding && <BindingNote task={task} />}
+    </>
+  );
+  const content = (
+    <>
+      {panel('uebersicht', <>
+        <TaskAttention task={task} snapshot={snapshot} approvals={approvalItems} goTo={goTo} timeTool={timeTool} />
+        {/* ADR 0359: im Vollbild stehen Priorität und Labels bei den Eigenschaften */}
+        {aside('merkmale', <>
+        <DetailSection id={sec('merkmale')} title={t('detail.taskProperties')} icon={Tag} data-detail-section="merkmale">
+          <fieldset disabled={!rights.edit} className="grid grid-cols-1 items-end gap-2 sm:grid-cols-[minmax(10rem,1fr)_2fr]">
+              {/* Priorität (Paket P8): „keine“ ist der Normalfall */}
+              <label className="block space-y-2">
+                <span className="text-sm font-medium">{t('priority.title')}</span>
+                <Select
+                  className="w-full"
+                  aria-label={t('priority.title')}
+                  value={task.priority ?? ''}
+                  onChange={(e) => {
+                    const v = e.target.value ? Number(e.target.value) : null;
+                    save({ priority: v }, { priority: v });
+                  }}
+                >
+                  <option value="">{t('priority.none')}</option>
+                  {PRIORITIES.map((p) => (
+                    <option key={p} value={p}>
+                      {priorityName(p)}
+                    </option>
+                  ))}
+                </Select>
+              </label>
+            <div className="flex flex-wrap items-center gap-2" aria-label={t('labels.title')} role="group">
+              {myLabels.map((l) => (
+                <LabelChip key={l.id} label={l} onClick={() => setLabelPicker(true)} />
+              ))}
+              <Popover
+                open={labelPicker}
+                onOpenChange={setLabelPicker}
+                label={t('picker.labels')}
+                anchor={
+                  <button type="button" onClick={() => setLabelPicker(true)} className="flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-zinc-500 hover:bg-zinc-100 sm:min-h-9 dark:hover:bg-zinc-800">
+                    <Plus className="size-4" aria-hidden /> {myLabels.length ? t('labels.edit') : t('labels.add')}
+                  </button>
+                }
+              >
+                {labelPicker && <LabelPicker task={task} labels={snapshot.labels} />}
+              </Popover>
+            </div>
+          </fieldset>
+          {(task.repeat || task.milestone) && <button type="button" onClick={() => goTo('details', 'planung')} className="flex min-h-11 items-center gap-2 text-sm">
+            {task.repeat && <span>{repeatText(task.repeat)}</span>}
+            {task.milestone && <span>{t('milestone.label')}</span>}
+          </button>}
+        </DetailSection>
+        </>)}
+        {/* 1. Beschreibung und erwartetes Ergebnis */}
+        <DetailSection id={sec('beschreibung')} title={t('detail.sec.description')} icon={FileText} data-detail-section="beschreibung">
+          <fieldset disabled={!rights.edit} className="space-y-3">
+            <Suspense fallback={<p>{t('common.loading')}</p>}><DescriptionField task={task} members={snapshot.members} /></Suspense>
+          </fieldset>
+        </DetailSection>
+        {/* 2. Unteraufgaben und Checkliste (ADR 0063: Erledigen/Bearbeiten regeln sie selbst) */}
+        {hasSteps && (
+          <DetailSection id={sec('schritte')} title={t('detail.sec.steps')} icon={ListChecks} data-detail-section="schritte">
+            {!task.parentId && (task.subtaskCount > 0 || open.subtasks) && <SubtaskSection task={task} onOpenTask={onOpenTask} />}
+            {(task.checklistCount > 0 || open.checklist) && <ChecklistSection task={task} />}
+            {rights.edit && (
+              <div className="flex flex-wrap gap-1">
+                {!task.parentId && task.subtaskCount === 0 && !open.subtasks && <AddChip label={t('detail.addSubtask')} onClick={() => setOpen((o) => ({ ...o, subtasks: true }))} />}
+                {task.checklistCount === 0 && !open.checklist && <AddChip label={t('detail.addChecklist')} onClick={() => setOpen((o) => ({ ...o, checklist: true }))} />}
+              </div>
+            )}
+          </DetailSection>
+        )}
+        {/* 3. Material und fachliche Zusammenhänge: Anhänge, Dateien aus der Ablage (Verweise zum Original), Verknüpfungen */}
+        {hasMaterial && (
+          <DetailSection id={sec('material')} title={t('detail.sec.material')} icon={Paperclip} data-detail-section="material">
+            {hasFiles && <ContentGroup title={t('detail.material.files')} icon={Paperclip} data-material-files=""><div className="space-y-3 rounded-lg bg-white p-3 dark:bg-zinc-950">
+            <Attachments projectId={task.projectId} taskId={task.id} members={snapshot.members} isLead={snapshot.project.role === 'lead'} />
+            {snapshot.project.tools.includes('files') && <TaskFeedback task={task} />}
+            {snapshot.project.tools.includes('files') && <TaskFiles task={task} />}
+            </div></ContentGroup>}
+            <Linked projectId={task.projectId} self={{ kind: 'task', id: task.id }} tools={snapshot.project.tools} projectKey={snapshot.project.key} onOpenTask={onOpenTask} hide={peopleAccess ? ['file', 'budget', 'contact'] : ['file', 'budget']} separateDependencies onDependencies={() => goTo('details', 'abhaengigkeiten')} emptyAction={false} pick={open.links} onPickClose={() => setOpen((o) => ({ ...o, links: false }))} />
+          </DetailSection>
+        )}
+        {/* 4. Abnahme und nächster Schritt */}
+        {hasApproval && (
+          <AfterwardsSection id={sec('abnahme')} task={task} snapshot={snapshot} showApproval={hasApproval} startAsking={open.approval} onOpenTask={onOpenTask} />
+        )}
+        {/* Hinzufügen: nur was noch fehlt – einfache Aufgaben bleiben kurz */}
+        {rights.edit && (
+          <div className="flex flex-wrap items-center gap-1" role="group" aria-label={t('detail.add')} data-detail-add="">
+            {!hasSteps && !task.parentId && <AddChip label={t('detail.addSubtask')} onClick={() => setOpen((o) => ({ ...o, subtasks: true }))} />}
+            {!hasSteps && <AddChip label={t('detail.addChecklist')} onClick={() => setOpen((o) => ({ ...o, checklist: true }))} />}
+            {!hasFiles && <AddChip label={t('detail.addMaterial')} onClick={() => (setOpen((o) => ({ ...o, material: true })), focusSection(sec('material')))} />}
+            {canLink && !hasLinks && <AddChip label={t('link.add')} onClick={() => setOpen((o) => ({ ...o, links: true }))} />}
+            {!hasApproval && !task.parentId && canAskApproval && <AddChip label={t('approval.ask')} onClick={() => setOpen((o) => ({ ...o, approval: true }))} />}
+            {canLink && peopleAccess && <AddChip label={t('roles.addPerson')} onClick={() => (setOpen((o) => ({ ...o, person: true })), goTo('details', 'beteiligte'))} />}
+            {task.dependsOn.length === 0 && <AddChip label={t('deps.add')} onClick={() => (setOpen((o) => ({ ...o, deps: true })), goTo('details', 'abhaengigkeiten'))} />}
+            <AddChip label={t('detail.more')} onClick={() => goTo('details')} />
+          </div>
+        )}
+      </>)}
+      {panel('details', <>
+        {/* 1. Einordnung und Priorität */}
+        <DetailSection id={sec('einordnung')} title={t('detail.groupPlace')} icon={Tag} data-detail-section="einordnung">
+          <fieldset disabled={!rights.edit} className="space-y-3">
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              {snapshot.lists.length > 1 && !task.parentId && (
+                <label className="block space-y-2">
+                  <span className="text-sm font-medium">{t('task.list')}</span>
+                  <Select className="w-full" value={task.listId} onChange={(e) => { const to = e.target.value; void crossingOk(task.projectId, [task.listId], to).then((ok) => ok && moveTask(task, to, null, null)); }}>
+                    {snapshot.lists
+                      .filter((l) => !l.id.startsWith('tmp-'))
+                      .map((l) => (
+                        <option key={l.id} value={l.id}>
+                          {listName(l)}
+                        </option>
+                      ))}
+                  </Select>
+                </label>
+              )}
+              {sections.length > 0 && !task.parentId && (
+                <label className="block space-y-2">
+                  <span className="text-sm font-medium">{t('section.label')}</span>
+                  <Select className="w-full" value={task.sectionId ?? ''} onChange={(e) => void moveTask(task, task.listId, null, null, e.target.value || null)}>
+                    <option value="">{t('section.none')}</option>
+                    {sections.map((x) => (
+                      <option key={x.id} value={x.id}>
+                        {x.name}
+                      </option>
+                    ))}
+                  </Select>
+                </label>
+              )}
+
+            </div>
+
+          </fieldset>
+        </DetailSection>
+        {/* 2. Planung (Termin auch im Arbeitsstand; Erinnerung ist persönlich) */}
+        <DetailSection id={sec('planung')} title={t('detail.groupPlan')} icon={CalendarDays} data-detail-section="planung" actions={<ReminderButton projectId={task.projectId} taskId={task.id} />}>
+          <fieldset disabled={!rights.edit} className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+            {/* Regel R4: Termin ohne Kalenderwerkzeug; Audit F06: Beginn bei Bedarf */}
+            <DateFields task={task} onSave={save} />
+            <RepeatField task={task} onSave={(repeat) => save({ repeat }, { repeat })} />
+            <label className="flex min-h-11 items-center gap-3 self-end">
+              <input type="checkbox" checked={task.milestone} onChange={(e) => save({ milestone: e.target.checked }, { milestone: e.target.checked })} className="size-5 accent-[var(--color-accent)]" />
+              <Diamond className={`size-4 ${task.milestone ? 'fill-[var(--color-accent)] text-[var(--color-accent-text)]' : 'text-zinc-400'}`} aria-hidden />
+              <span className="text-sm font-medium">{t('milestone.label')}</span>
+            </label>
+          </fieldset>
+        </DetailSection>
+        {/* 3. Abhängigkeiten und Blockierung (P26) */}
+        <DetailSection id={sec('abhaengigkeiten')} title={t('detail.sec.deps')} icon={Hourglass} tone={task.blockers > 0 && !task.completedAt ? 'attention' : undefined} data-detail-section="abhaengigkeiten">
+          <Dependencies task={task} projectKey={snapshot.project.key} onOpenTask={onOpenTask} startAdding={open.deps} onCancel={() => setOpen((o) => ({ ...o, deps: false }))} />
+        </DetailSection>
+        {ai && (
+          <DetailSection id={sec('ki')} title={t('aiTask.title')} icon={Sparkles} data-detail-section="ki">
+            <TaskAiSummary taskId={task.id} status={ai} />
+          </DetailSection>
+        )}
+        {jira && (
+          <DetailSection id={sec('jira')} title={t('jira.title')} icon={Link2} data-detail-section="jira">
+            <TaskJira taskId={task.id} data={jira} />
+          </DetailSection>
+        )}
+        {/* 4. Beteiligte mit Rollen/Beitrag; Gäste dieser Aufgabe (Leitung) */}
+        {(peopleAccess || hasGuests) && (
+          <DetailSection
+            id={sec('beteiligte')}
+            title={t('detail.sec.people')}
+            icon={Users}
+            data-detail-section="beteiligte"
+            actions={canLink && peopleAccess && !open.person && (
+              <Button variant="ghost" onClick={() => setOpen((o) => ({ ...o, person: true }))}>
+                <Plus className="size-4" aria-hidden /> {t('roles.addPerson')}
+              </Button>
+            )}
+          >
+            {peopleAccess && (
+              <Suspense fallback={null}>
+                <Participants projectId={task.projectId} target={{ kind: 'task', id: task.id }} canEdit={canLink} adding={open.person} onAddingDone={() => setOpen((o) => ({ ...o, person: false }))} />
+              </Suspense>
+            )}
+            <TaskGuests task={task} snapshot={snapshot} />
+          </DetailSection>
+        )}
+        {/* 5. Aufwand und Kosten: Zeit, Timer, Kosten zusammen */}
+        {(timeTool || budgetTool || effort) && (
+          <DetailSection id={sec('aufwand')} title={t('detail.sec.effort')} icon={Clock} data-detail-section="aufwand">
+            {effort && <TaskEffort taskId={task.id} data={effort} assignees={task.assigneeIds.length} />}
+            {timeTool && <TaskTime task={task} />}
+            {budgetTool && (
+              <Suspense fallback={null}>
+                <TaskCosts task={task} />
+              </Suspense>
+            )}
+          </DetailSection>
+        )}
+        {/* 6. Weitere Eigenschaften / Zusatzfelder */}
+        {snapshot.fields.length > 0 && (
+          <DetailSection id={sec('weitere')} title={t('detail.sec.more')} icon={SlidersHorizontal} data-detail-section="weitere">
+            <fieldset disabled={!rights.edit} className="contents">
+              <TaskFields task={task} snapshot={snapshot} />
+            </fieldset>
+          </DetailSection>
+        )}
+        {/* ADR 0066: Abläufe an der Aufgabe (Knöpfe aus Regeln) – nicht für Gäste */}
+        {rights.edit && !rights.guest && !task.id.startsWith('tmp-') && <TaskRunButtons projectId={task.projectId} taskId={task.id} />}
+      </>)}
+      {panel('kommentare', <Comments taskTitle={task.title} projectId={task.projectId} taskId={task.id} members={snapshot.members} isLead={snapshot.project.role === 'lead'} isSubtask={!!task.parentId} />)}
+      {panel('verlauf', <ActivityList projectId={task.projectId} taskId={task.id} members={snapshot.members} />)}
+      {panel('gestaltung', (
+        <DetailSection id={sec('gestaltung')} title={t('design.title')} icon={Palette} data-detail-section="gestaltung">
+          <TaskDesign task={task} canEdit={rights.edit} bare />
+        </DetailSection>
+      ))}
+    </>
+  );
+  const dragProps = {
+    onDragOver: (e: DragEvent) => {
+      if (e.dataTransfer.types.includes('Files')) {
+        e.preventDefault();
+        setDragging(true);
+      }
+    },
+    onDragLeave: () => setDragging(false),
+    onDrop: (e: DragEvent) => {
+      if (!e.dataTransfer.files.length || !rights.edit) return;
+      e.preventDefault();
+      setDragging(false);
+      setOpen((o) => ({ ...o, material: true }));
+      upload(task.projectId, task.id, [...e.dataTransfer.files]);
+    },
+  };
+  if (full)
+    return (
+      <TaskFull
+        rootRef={detailRef}
+        color={color}
+        dragging={dragging}
+        dragProps={dragProps}
+        head={head}
+        work={workInner}
+        parts={parts}
+        tab={tab}
+        onTabChange={onTabChange ?? ((x) => goTo(x))}
+        commentCount={task.commentCount}
+        tabsId={tabsId}
+      />
+    );
+  // keine Bereichsinhalte im Vollbild – „content“ füllt `parts` nur dort
+  void content;
+  return (
+    <div
+      ref={detailRef}
+      style={accentStyle(color)}
+      className={`space-y-4 rounded-xl sm:[--editor-sticky-top:calc(var(--task-work-height,0px)-1rem)] ${dragging ? 'outline-2 outline-dashed outline-[var(--color-accent)]' : ''}`}
+      // Dateien auf die Aufgabe ziehen hängt sie an (Regel R5: ohne Zusatzwerkzeug)
+      {...dragProps}
+    >
+      {head}
+      {/* Arbeitsstand in allen Bereichen gleich; am Desktop stehend unter dem Kopf, am Handy scrollt er mit */}
+      <div className="space-y-2 sm:sticky sm:-top-4 sm:z-20 sm:-mx-4 sm:bg-zinc-50 sm:px-4 sm:py-2 sm:dark:bg-zinc-900" data-work-sticky="">
+        {workInner}
+      </div>
+      {content}
+    </div>
+  );
+}
+
+/**
+ * ADR 0359: Aufgabe im Vollbild – keine Bereiche mehr, alles gleichzeitig:
+ * - Mitte (breit, lesbar begrenzt): Arbeitsstand (steht beim Scrollen), Hinweise, Merkmale, Beschreibung, Schritte,
+ *   Material, Abnahme – das, woran man arbeitet;
+ * - rechts daneben die Eigenschaften (Einordnung, Planung, Abhängigkeiten, Beteiligte, Aufwand, Felder, Gestaltung);
+ * - ganz rechts das Gespräch: Kommentare oder Verlauf, mit eigenem Scrollen.
+ * Unter 1800 px teilen sich Eigenschaften und Gespräch eine Spalte mit Umschalter. Jede Spalte scrollt für sich.
+ */
+type FullPane = 'details' | 'kommentare' | 'verlauf';
+function TaskFull({ rootRef, color, dragging, dragProps, head, work, parts, tab, onTabChange, commentCount, tabsId }: { rootRef: RefObject<HTMLDivElement | null>; color?: string | null; dragging: boolean; dragProps: { onDragOver: (e: DragEvent) => void; onDragLeave: () => void; onDrop: (e: DragEvent) => void }; head: ReactNode; work: ReactNode; parts: Partial<Record<TaskDetailTab | 'merkmale', ReactNode>>; tab: TaskDetailTab; onTabChange: (tab: TaskDetailTab) => void; commentCount: number; tabsId: string }) {
+  // drei Spalten erst, wenn die Mitte danach noch gut 60rem breit bleibt
+  const three = useMedia('(min-width: 1800px)');
+  const talk: FullPane = tab === 'verlauf' ? 'verlauf' : 'kommentare';
+  const pane: FullPane = tab === 'details' || tab === 'gestaltung' || tab === 'uebersicht' ? 'details' : talk;
+  const props = (
+    <div className="space-y-4" data-task-full-props="">
+      {parts.merkmale}
+      {parts.details}
+      {parts.gestaltung}
+    </div>
+  );
+  const talkBody = (which: FullPane) => (
+    <>
+      <div hidden={which !== 'kommentare'} className="space-y-4" data-task-full-comments="">
+        {parts.kommentare}
+      </div>
+      <div hidden={which !== 'verlauf'} className="space-y-4" data-task-full-history="">
+        {parts.verlauf}
+      </div>
+    </>
+  );
+  const switcher = (items: FullPane[], current: FullPane) => (
+    <div role="tablist" aria-label={t('detail.tabs')} className="flex shrink-0 gap-1 border-b border-zinc-200 px-3 py-2 dark:border-zinc-800" data-task-full-switch="">
+      {items.map((id) => (
+        <button key={id} type="button" role="tab" aria-selected={current === id} onClick={() => onTabChange(id)} className="min-h-10 rounded-lg px-3 text-sm aria-selected:bg-zinc-900 aria-selected:font-medium aria-selected:text-white hover:bg-zinc-100 aria-selected:hover:bg-zinc-900 dark:aria-selected:bg-zinc-100 dark:aria-selected:text-zinc-900 dark:hover:bg-zinc-800" data-task-full-tab={id}>
+          {id === 'kommentare' ? (commentCount ? t('detail.fullComments', { n: commentCount }) : t('detail.tab.kommentare')) : t(id === 'details' ? 'detail.fullProps' : 'detail.tab.verlauf')}
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <div
+      ref={rootRef}
+      style={accentStyle(color)}
+      id={`${tabsId}-full`}
+      className={`grid h-full min-h-0 ${three ? 'grid-cols-[minmax(0,1fr)_22rem_28rem]' : 'grid-cols-[minmax(0,1fr)_28rem]'} [--editor-sticky-top:calc(var(--task-work-height,0px))] ${dragging ? 'outline-2 -outline-offset-4 outline-dashed outline-[var(--color-accent)]' : ''}`}
+      data-task-full=""
+      {...dragProps}
+    >
+      <section className="min-h-0 overflow-y-auto" aria-label={t('detail.fullWork')} data-task-full-main="">
+        <div className="task-full-main mx-auto max-w-6xl space-y-6 px-6 pb-8 lg:px-8">
+          <div className="pt-4 empty:hidden">{head}</div>
+          <div className="sticky top-0 z-20 -mx-6 space-y-2 border-b border-zinc-200/70 bg-zinc-100/95 px-6 py-3 backdrop-blur lg:-mx-8 lg:px-8 dark:border-zinc-800 dark:bg-zinc-900/95" data-work-sticky="">
+            {work}
+          </div>
+          <div className="task-full-overview space-y-6">{parts.uebersicht}</div>
+        </div>
+      </section>
+      {three ? (
+        <>
+          <aside className="min-h-0 overflow-y-auto border-l border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-950/40" aria-label={t('detail.fullProps')}>
+            {props}
+          </aside>
+          <aside className="flex min-h-0 flex-col border-l border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950" aria-label={t('detail.fullTalk')} data-task-full-talk="">
+            {switcher(['kommentare', 'verlauf'], talk)}
+            <div className="min-h-0 flex-1 overflow-y-auto p-4">{talkBody(talk)}</div>
+          </aside>
+        </>
+      ) : (
+        <aside className="flex min-h-0 flex-col border-l border-zinc-200 bg-white dark:border-zinc-800 dark:bg-zinc-950" aria-label={t('detail.fullProps')} data-task-full-side="">
+          {switcher(['details', 'kommentare', 'verlauf'], pane)}
+          <div className="min-h-0 flex-1 overflow-y-auto p-4">
+            <div hidden={pane !== 'details'}>{props}</div>
+            {talkBody(pane === 'details' ? ('none' as FullPane) : pane)}
+          </div>
+        </aside>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Übersicht zeigt Entscheidendes kompakt: Blockade, dringende Priorität, fehlende Pflichtangabe, wartende Abnahme,
+ * laufender Timer. Ein Klick führt mit Fokus zum Abschnitt, in dem es gepflegt wird (dieselben Daten).
+ */
+function TaskAttention({ task, snapshot, approvals, goTo, timeTool }: { task: TaskDto; snapshot: ProjectSnapshotDto; approvals: { state: string }[]; goTo: (tab: TaskDetailTab, section?: string) => void; timeTool: boolean }) {
+  const rights = useRights();
+  const trans = useTransitions(task.projectId, task.id, rights.execute && !task.id.startsWith('tmp-') && !task.completedAt);
+  const timer = useQuery({ queryKey: ['p', task.projectId, 'time', 'task', task.id], queryFn: () => api.get<{ timer: { taskId: string | null } | null }>(`/api/projects/${task.projectId}/time?from=2000-01-01&to=2100-01-01&task=${task.id}`), enabled: timeTool }).data?.timer;
+  if (task.completedAt) return null;
+  // Pflichtangaben aus Statusregeln (Sperren), die für einen nächsten Status fehlen – eigene Felder und Termin
+  const missing = new Map<string, string>();
+  for (const s of trans.data?.statuses ?? []) {
+    if (s.statusId === task.statusId) continue;
+    for (const p of s.problems) if (p.kind === 'field' && p.mode === 'block' && p.ref) missing.set(p.ref, fieldLabel(p.ref, snapshot.fields));
+  }
+  const items: { key: string; text: string; tab: TaskDetailTab; section: string }[] = [];
+  // Blockade und offene Voraussetzungen fürs Erledigen nennt schon der Arbeitsstand; Priorität die Einordnungszeile
+  for (const [ref, name] of missing) items.push({ key: `field:${ref}`, text: t('taskAttention.missing', { name }), tab: ref === 'priority' || ref === 'description' ? 'uebersicht' : 'details', section: ref === 'dueDate' ? 'planung' : ref === 'priority' ? 'merkmale' : ref === 'description' ? 'beschreibung' : 'weitere' });
+  const pending = approvals.filter((a) => a.state === 'pending').length;
+  if (pending) items.push({ key: 'approval', text: t('taskAttention.approval', { n: pending }), tab: 'uebersicht', section: 'abnahme' });
+  if (timer?.taskId === task.id) items.push({ key: 'timer', text: t('taskAttention.timer'), tab: 'details', section: 'aufwand' });
+  if (!items.length) return null;
+  return (
+    <ul className="flex flex-wrap gap-2" aria-label={t('taskAttention.title')} data-task-attention="">
+      {items.map((x) => (
+        <li key={x.key}>
+          <button type="button" onClick={() => goTo(x.tab, x.section === 'beschreibung' ? undefined : x.section)} data-attention={x.key}
+            className={`inline-flex min-h-11 items-center gap-1 rounded-lg border px-3 text-sm sm:min-h-9 ${x.key === 'timer' ? 'border-emerald-300 bg-emerald-50 text-emerald-900 dark:border-emerald-800 dark:bg-emerald-950/40 dark:text-emerald-200' : 'border-amber-300 bg-amber-50 text-amber-900 dark:border-amber-800 dark:bg-amber-950/40 dark:text-amber-200'}`}>
+            {x.key === 'timer' ? <Clock className="size-4" aria-hidden /> : <AlertTriangle className="size-4" aria-hidden />}
+            {x.text}
+          </button>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** 4. Abnahme und nächster Schritt – „Abschließen und nächsten Schritt“ steht beim Abschluss, Erledigen bleibt oben */
+function AfterwardsSection({ id, task, snapshot, showApproval, startAsking, onOpenTask }: { id: string; task: TaskDto; snapshot: ProjectSnapshotDto; showApproval: boolean; startAsking: boolean; onOpenTask: (id: string) => void }) {
+  const rights = useRights();
+  const next = rights.edit && !task.completedAt;
+  if (!showApproval && !next) return null;
+  return (
+    <DetailSection
+      id={id}
+      title={t(showApproval ? 'detail.sec.approvalNext' : 'detail.sec.next')}
+      icon={BadgeCheck}
+      data-detail-section="abnahme"
+      actions={next && (
+        <Button variant="ghost" onClick={() => openNextStep(task, (x) => onOpenTask(x.id))} data-next-step-section="">
+          <ListPlus className="size-4" aria-hidden /> {t('task.completeFollowUp')}
+        </Button>
+      )}
+    >
+      {showApproval ? <ApprovalPanel projectId={task.projectId} kind="task" targetId={task.id} title={task.title} startAsking={startAsking} bare /> : <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('detail.nextHint')}</p>}
+      {snapshot.project.tools.length === 0 && null}
+    </DetailSection>
+  );
+}
+
+function TitleField({ task }: { task: TaskDto }) {
+  const [value, setValue] = useState(task.title);
+  const [focused, setFocused] = useState(false);
+  const latest = useRef({ value, task });
+  latest.current = { value, task };
+  const statusKey = `task:${task.id}`;
+  const draftKey = `title.${task.id}`;
+  // Live-Änderungen übernehmen, solange hier nicht getippt wird
+  useEffect(() => {
+    if (!focused) setValue(task.title);
+  }, [task.title, focused]);
+  /**
+   * Nachprüfung 0.167.1 R01: ab der ersten wirksamen Änderung ist der Titel „Änderung offen“ – nie „Gespeichert“ für
+   * einen Stand, der noch gar nicht gesendet ist. Zurück auf den bestätigten Wert löst den Entwurf auf.
+   */
+  const mark = (v: string, base: TaskDto) => {
+    const next = v.trim();
+    if (!next || next === base.title) {
+      drafts.clear(draftKey);
+      dismissOp(statusKey, 'title.draft');
+      return;
+    }
+    const durable = drafts.set(draftKey, { value: next, base: base.title });
+    setOp(statusKey, { id: 'title.draft', label: t('task.title'), state: 'dirty', ...(durable ? {} : { durable: false, copy: () => latest.current.value }) }, base.projectId);
+  };
+  // Übergabe an den Ausgangskorb (dauerhaft, mit Bestätigung je Vorgang) – erst DANN endet der offene Entwurf
+  const send = (v: string, base: TaskDto) => {
+    const next = v.trim();
+    if (next && next !== base.title) void updateTask(base, { title: next }, { title: next }).catch(() => {});
+    drafts.clear(draftKey);
+    dismissOp(statusKey, 'title.draft');
+    return next;
+  };
+  const commit = (v = value, base = task) => {
+    const next = v.trim();
+    if (!next && v !== base.title) toast(t('save.titleEmpty'));
+    if (next && next !== base.title) send(v, base);
+    else {
+      setValue(base.title);
+      mark(base.title, base);
+    }
+  };
+  // Entwurf aus einer früheren Sitzung (Neuladen vor Enter/Blur): auf unverändertem Stand weiterspeichern
+  useEffect(() => {
+    const d = drafts.get<{ value: string; base: string }>(draftKey);
+    if (!d) return;
+    if (d.base === task.title && d.value !== task.title) {
+      setValue(d.value);
+      send(d.value, task);
+    } else drafts.clear(draftKey);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // Briefing S3/A09: Schließen (Esc, Klick daneben, nächste Aufgabe) und Neuladen verlieren keinen getippten Titel –
+  // der Ausgangskorb sichert ihn dauerhaft und überträgt im Hintergrund
+  useEffect(() => {
+    const flush = () => {
+      const { value: v, task: base } = latest.current;
+      if (v.trim() && v.trim() !== base.title) send(v, base);
+    };
+    window.addEventListener('pagehide', flush);
+    return () => {
+      window.removeEventListener('pagehide', flush);
+      flush();
+      dismissOp(statusKey, 'title.draft');
+    };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // ADR 0224: fester Platz für zwei Zeilen – der Inhalt der Leiste springt nicht je nach Titellänge. Längere Titel sind
+  // abgeschnitten (… am Ende, ganzer Titel als Tooltip); beim Bearbeiten klappt das Feld über den Inhalt auf.
+  const field = useRef<HTMLTextAreaElement>(null);
+  const [clipped, setClipped] = useState(false);
+  useLayoutEffect(() => {
+    const el = field.current;
+    if (!el) return;
+    const check = () => setClipped(!focused && el.scrollHeight > el.clientHeight + 1);
+    check();
+    const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(check) : null;
+    ro?.observe(el);
+    return () => ro?.disconnect();
+  }, [value, focused]);
+  return (
+    <label className="relative block h-[3.375rem]" title={clipped ? value : undefined} data-task-title-box="">
+      <span className="sr-only">{t('task.title')}</span>
+      <textarea
+        ref={field}
+        value={value}
+        rows={2}
+        maxLength={TASK_TITLE_MAX}
+        onFocus={() => setFocused(true)}
+        onBlur={() => {
+          setFocused(false);
+          commit();
+          // nach dem Bearbeiten wieder an den Anfang (zwei Zeilen sichtbar)
+          if (field.current) field.current.scrollTop = 0;
+        }}
+        onChange={(e) => {
+          const v = e.target.value.replace(/\n/g, ' ');
+          setValue(v);
+          mark(v, task);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') {
+            e.preventDefault();
+            (e.target as HTMLTextAreaElement).blur();
+          }
+        }}
+        data-task-title-input=""
+        data-expanded={focused ? '' : undefined}
+        className={`absolute inset-x-0 top-0 w-full resize-none rounded-sm border-0 px-2 py-1 text-base leading-snug font-semibold break-words outline-none focus:outline-none focus-visible:outline-none ${focused ? 'field-sizing-content z-20 min-h-full max-h-60 overflow-y-auto bg-zinc-50 shadow-[0_1px_0_var(--color-zinc-300)] dark:bg-zinc-900 dark:shadow-[0_1px_0_var(--color-zinc-700)]' : 'field-sizing-fixed h-full overflow-hidden bg-transparent hover:bg-zinc-50 dark:hover:bg-zinc-900'} ${task.completedAt ? 'text-zinc-400 line-through' : ''}`}
+      />
+      {clipped && <span aria-hidden className="pointer-events-none absolute right-1 bottom-1 bg-gradient-to-r from-transparent via-white to-white pl-6 pr-1 text-base leading-snug font-semibold text-zinc-500 dark:via-zinc-950 dark:to-zinc-950" data-title-more="">…</span>}
+    </label>
+  );
+}
+
+const PLAUSIBLE_DAY = /^(19|2\d)\d{2}-\d{2}-\d{2}$/;
+
+/**
+ * Termin und – bei Bedarf – Beginn (Audit F06). Ohne Beginn bleibt es eine einfache Fälligkeit; „Beginn hinzufügen“
+ * macht daraus einen Zeitraum für die Zeitachse. Ein Beginn nach dem Termin wird nicht gespeichert, sondern erklärt.
+ * Verschieben zieht Abhängigkeiten bewusst nicht automatisch nach.
+ */
+function DateFields({ task, onSave }: { task: TaskDto; onSave: (patch: Parameters<typeof updateTask>[1], fields: Partial<TaskDto>) => void }) {
+  const rights = useRights();
+  const [withStart, setWithStart] = useState(!!task.startDate);
+  const [error, setError] = useState<string | null>(null);
+  const showStart = withStart || !!task.startDate;
+  // Safari's native date control can exceed its grid cell unless its appearance and minimum width are reset.
+  const input = 'task-date-input block box-border min-h-11 w-full min-w-0 max-w-full appearance-none rounded-lg border border-zinc-300 bg-white px-3 py-3 text-sm leading-normal dark:border-zinc-700 dark:bg-zinc-900';
+  const change = (key: 'startDate' | 'dueDate', raw: string) => {
+    const v = raw || null;
+    // Keine Zwischenwerte beim Tippen speichern (KaBa-Regel: nur plausible Daten)
+    if (v && !PLAUSIBLE_DAY.test(v)) return;
+    const start = key === 'startDate' ? v : task.startDate;
+    const due = key === 'dueDate' ? v : task.dueDate;
+    if (start && due && start > due) return setError(t('task.startAfterDue'));
+    setError(null);
+    // ADR 0370: Fälligkeit löschen löscht auch die Uhrzeit
+    onSave({ [key]: v }, key === 'dueDate' && !v ? { dueDate: null, dueTime: null } : { [key]: v });
+  };
+  const changeTime = (raw: string) => {
+    const v = raw === '' ? null : /^\d{2}:\d{2}$/.test(raw) ? raw : undefined;
+    if (v === undefined || v === task.dueTime) return;
+    onSave({ dueTime: v }, { dueTime: v });
+  };
+  return (
+    <div className={`min-w-0 space-y-2 ${showStart ? 'sm:col-span-2' : ''}`}>
+      <div className={showStart ? 'grid min-w-0 grid-cols-1 gap-3 sm:grid-cols-2' : ''}>
+        {showStart && (
+          <label className="block min-w-0 space-y-2">
+            <span className="text-sm font-medium">{t('task.startDate')}</span>
+            <input type="date" min="1900-01-01" max="2999-12-31" value={task.startDate ?? ''} onChange={(e) => change('startDate', e.target.value)} disabled={!rights.edit} className={input} />
+          </label>
+        )}
+        <label className="block min-w-0 space-y-2">
+          <span className="text-sm font-medium">{t('task.dueDate')}</span>
+          <span className="flex min-w-0 gap-2">
+            <input type="date" min="1900-01-01" max="2999-12-31" value={task.dueDate ?? ''} onChange={(e) => change('dueDate', e.target.value)} disabled={!rights.edit} className={input} />
+            {task.dueDate && <input type="time" value={task.dueTime ?? ''} onChange={(e) => changeTime(e.target.value)} disabled={!rights.edit} aria-label={t('due.time')} className={`${input} max-w-32`} />}
+          </span>
+        </label>
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-red-700 dark:text-red-400">
+          {error}
+        </p>
+      )}
+      {!showStart && rights.edit && (
+        <button type="button" onClick={() => setWithStart(true)} className="flex min-h-9 items-center gap-1 rounded-lg px-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">
+          <Plus className="size-4" aria-hidden /> {t('task.addStart')}
+        </button>
+      )}
+      {showStart && rights.edit && (
+        <button
+          type="button"
+          onClick={() => {
+            setWithStart(false);
+            setError(null);
+            if (task.startDate) onSave({ startDate: null }, { startDate: null });
+          }}
+          className="min-h-9 rounded-lg px-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200"
+        >
+          {t('task.removeStart')}
+        </button>
+      )}
+    </div>
+  );
+}
+
+/** Kompakte Plus-Aktion in den Details (Audit F08) */
+function AddChip({ label, onClick }: { label: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="flex min-h-11 items-center gap-1 rounded-lg border border-dashed border-zinc-300 bg-white px-3 text-sm text-zinc-600 hover:border-zinc-400 hover:text-zinc-900 sm:min-h-9 dark:border-zinc-700 dark:bg-zinc-950 dark:text-zinc-400 dark:hover:text-zinc-100">
+      <Plus className="size-4" aria-hidden /> {label}
+    </button>
+  );
+}

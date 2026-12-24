@@ -1,0 +1,1 @@
+ALTER TABLE "doc_comment" ADD COLUMN "body_doc" jsonb;

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+data/
+.env
+*.log
+coverage/
+.DS_Store
+
+# E2E-Bildschirmfotos (WERFT_E2E_SHOTS, Standard: Arbeitsverzeichnis)
+/*.png
+
+apps/web/public/werft-source.tar.gz
+apps/web/public/werft-license.txt
+apps/web/public/werft-notices.txt

@@ -1,0 +1,1 @@
+ALTER TABLE "user_display" ADD COLUMN "details" jsonb DEFAULT '{}'::jsonb NOT NULL;

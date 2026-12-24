@@ -1,0 +1,1 @@
+ALTER TABLE "chat_profile" ADD COLUMN "receipts" boolean DEFAULT true NOT NULL;

@@ -1,0 +1,1 @@
+ALTER TABLE "instance_settings" ADD COLUMN "detail_default" text DEFAULT 'sheet' NOT NULL;

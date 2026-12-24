@@ -1,0 +1,1 @@
+ALTER TABLE "user_display" ADD COLUMN "style" text DEFAULT 'lively' NOT NULL;

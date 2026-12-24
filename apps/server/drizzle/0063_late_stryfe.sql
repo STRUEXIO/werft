@@ -1,0 +1,1 @@
+ALTER TABLE "project_member" ADD COLUMN "scope_intake" text;

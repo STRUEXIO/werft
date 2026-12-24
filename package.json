@@ -1,0 +1,21 @@
+{
+  "name": "werft",
+  "private": true,
+  "version": "0.376.0",
+  "description": "Werft – selbst gehostetes Projektmanagement",
+  "license": "AGPL-3.0-only",
+  "packageManager": "pnpm@10.28.0",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "pnpm -r --parallel dev",
+    "build": "pnpm -r build",
+    "typecheck": "pnpm -r typecheck",
+    "test": "pnpm -r test",
+    "rules": "node tools/check-rules.mjs",
+    "check": "node tools/check-rules.mjs && pnpm --filter @werft/domain --filter @werft/contracts build && pnpm -r typecheck && pnpm -r test && pnpm -r build",
+    "db:generate": "pnpm --filter @werft/server db:generate",
+    "backgrounds": "node tools/backgrounds.mjs"
+  }
+}

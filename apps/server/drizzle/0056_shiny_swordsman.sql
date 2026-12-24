@@ -1,0 +1,1 @@
+ALTER TABLE "intake_item" ADD COLUMN "redacted_at" timestamp with time zone;

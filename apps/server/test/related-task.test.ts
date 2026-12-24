@@ -1,0 +1,40 @@
+import { expect, it } from 'vitest';
+import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
+
+dbDescribe('Vor- und Folgeaufgaben im Netzplan', () => {
+  it('legt beide Richtungen atomar, idempotent und in derselben Liste an; Konflikt/fehlende Rechte erzeugen keine Aufgabe', async () => {
+    await resetDatabase(); const app = await makeApp();
+    const { cookie, workspaceId } = await setupInstance(app), c = client(app, cookie);
+    const foreign = await inviteNewUser(app, cookie, workspaceId, 'related-stranger@werft.test');
+    const project = (await c.post(`/api/workspaces/${workspaceId}/projects`, { opId: op(), name: 'Netzplan' })).data;
+    const task = (await c.post(`/api/projects/${project.id}/tasks`, { opId: op(), title: 'Montieren' })).data;
+    const input = { opId: op(), expectedVersion: task.version, title: 'Material besorgen', direction: 'before', description: 'Check the delivery before assembly.', dueDate: '2027-01-15', assigneeIds: [(await c.get(`/api/projects/${project.id}/snapshot`)).data.members[0].userId] };
+    const before = await c.post(`/api/tasks/${task.id}/related-task`, input);
+    expect(before.status, JSON.stringify(before.data)).toBe(201);
+    expect(before.data.task.dependsOn).toEqual([before.data.created.id]);
+    expect(before.data.task.completedAt).toBeNull();
+    expect(before.data.created.listId).toBe(task.listId);
+    expect(before.data.created.description).toBe(input.description);
+    expect(before.data.created.dueDate).toBe(input.dueDate);
+    expect(before.data.created.assigneeIds).toEqual(input.assigneeIds);
+    expect(before.data.created.position < before.data.task.position).toBe(true);
+    expect((await c.post(`/api/tasks/${task.id}/related-task`, input)).data.created.id).toBe(before.data.created.id);
+    const after = await c.post(`/api/tasks/${task.id}/related-task`, { opId: op(), expectedVersion: before.data.task.version, title: 'Prüfen', direction: 'after' });
+    expect(after.status).toBe(201); expect(after.data.created.dependsOn).toEqual([task.id]); expect(after.data.created.blockers).toBe(1);
+    expect(after.data.created.position > after.data.task.position).toBe(true);
+    expect((await c.post(`/api/tasks/${task.id}/related-task`, { ...input, opId: op(), title: 'Nicht anlegen' })).status).toBe(409);
+    expect((await client(app, foreign.cookie).post(`/api/tasks/${task.id}/related-task`, { ...input, opId: op() })).status).toBe(404);
+    expect((await c.get(`/api/projects/${project.id}/table?state=all`)).data.total).toBe(3);
+    expect((await c.post(`/api/tasks/${task.id}/related-task`, { ...input, opId: op(), expectedVersion: after.data.task.version, assigneeIds: [foreign.id] })).status).toBe(422);
+    expect((await c.get(`/api/projects/${project.id}/table?state=all`)).data.total).toBe(3);
+    await c.post(`/api/projects/${project.id}/members`, { opId: op(), userId: foreign.id });
+    const member = (await c.get(`/api/projects/${project.id}/snapshot`)).data.members.find((m: { userId: string }) => m.userId === foreign.id);
+    await c.patch(`/api/projects/${project.id}/members/${foreign.id}`, { opId: op(), expectedVersion: member.version, patch: { profile: { access: 'execute', onlyAssigned: false, ownCreated: false, material: true } } });
+    expect((await client(app, foreign.cookie).post(`/api/tasks/${task.id}/related-task`, { ...input, opId: op(), expectedVersion: after.data.task.version })).status).toBe(403);
+    const many = (await c.post(`/api/projects/${project.id}/tasks/bulk`, { opId: op(), titles: Array.from({ length: 20 }, (_, i) => `Vorbereitung ${i}`) })).data.items;
+    const full = (await c.patch(`/api/tasks/${before.data.created.id}/dependencies`, { opId: op(), add: many.map((t: { id: string }) => t.id), remove: [] })).data;
+    expect(full.dependsOn).toHaveLength(20);
+    expect((await c.post(`/api/tasks/${full.id}/related-task`, { opId: op(), expectedVersion: full.version, title: 'Kein verwaister Knoten', direction: 'before' })).status).toBe(422);
+    expect((await c.get(`/api/projects/${project.id}/table?state=all`)).data.total).toBe(23);
+  });
+});

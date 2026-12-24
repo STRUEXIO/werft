@@ -1,0 +1,24 @@
+node_modules
+**/node_modules
+**/dist
+data
+.env
+.git
+output
+store
+
+# Keep local credentials, audit artifacts and working copies out of image builds.
+**/.git
+**/.env
+**/.env.*
+!.env.example
+**/secrets
+tmp
+.pnpm-store
+.codex
+.agents
+**/*.log
+
+apps/web/public/werft-source.tar.gz
+apps/web/public/werft-license.txt
+apps/web/public/werft-notices.txt

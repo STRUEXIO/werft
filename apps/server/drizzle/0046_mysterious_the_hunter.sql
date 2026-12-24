@@ -1,0 +1,1 @@
+ALTER TABLE "project_event" ADD COLUMN "anchor_rule" jsonb;

@@ -1,0 +1,59 @@
+# Werft
+
+**Open Source** · [AGPL-3.0-only](LICENSE) · [English](README.md) · [Selbst hosten](#lokal-starten) · [Sicherheit](SECURITY.md)
+
+**Ein Projektraum für dein Team und eure Kunden.** Plane Aufgaben, halte Entscheidungen in gemeinsamen Notizen fest und teile gezielt Dateien mit Gästen. Deine interne Planung bleibt im Team.
+
+**[Demo starten](https://cloud.struex.com/werft/demo?utm_source=github&utm_medium=readme&utm_campaign=werft_de&utm_content=demo)** · [Hosting von STRUEX ab 69 € im Monat](https://werft-app.de/preise?utm_source=github&utm_medium=readme&utm_campaign=werft_de&utm_content=plans) · [Persönliche Demo anfragen](https://werft-app.de/kontakt?utm_source=github&utm_medium=readme&utm_campaign=werft_de&utm_content=contact)
+
+![Projektzeitachse mit Aufgaben, Meilensteinen und Abhängigkeiten in Werft, mit Beispieldaten](werft-timeline.webp)
+
+## Vom ersten Briefing bis zur Freigabe
+
+Stell dir vor, ihr organisiert einen Messeauftritt.
+
+1. Schreib das Briefing mit dem Team und verteile die Aufgaben. Jede Person sieht unter „Mein Tag“, was ansteht.
+2. Wechsle von der Liste zur Zeitachse. Verknüpfe Druck und Freigabe, damit ihr seht, was sich bei einer späten Abnahme verschiebt.
+3. Teile den Entwurf mit dem Kunden. Er sieht die freigegebenen Inhalte, während euer Budget intern bleibt.
+4. Speichere den Ablauf als Vorlage für die nächste Messe.
+
+## Wer betreibt Werft?
+
+Mit **STRUEX** bekommt ihr eine eigene Instanz in Deutschland, tägliche Backups und technischen Support per E-Mail. Alle Tarife enthalten dieselben Funktionen. Gäste und Personen, die über Freigabelinks mitschreiben, zählen nicht zur Mitgliederzahl.
+
+| Tarif | Mitglieder | Dateispeicher | Monatlich inkl. 19 % MwSt. |
+| --- | ---: | ---: | ---: |
+| Starter | bis 10 | 25 GB | 69 € |
+| Team | bis 25 | 50 GB | 129 € |
+| Business | bis 60 | 100 GB | 249 € |
+
+Beispiel für eine Agentur mit acht Teammitgliedern und zwölf Kundengästen. Bei bis zu 25 GB reicht Starter für insgesamt **69 € im Monat**. Optionale KI-Nutzung rechnet ihr direkt mit eurem KI-Anbieter ab.
+
+**[Aktuelle Preise ansehen und Hosting buchen](https://werft-app.de/preise?utm_source=github&utm_medium=readme&utm_campaign=werft_de&utm_content=booking)**
+
+Ihr betreibt lieber selbst? Mit Docker Compose laufen Anwendung und PostgreSQL auf eurem Server. Ihr kümmert euch um Updates, Backups und Wiederherstellung.
+
+## Was steckt in diesem Repository?
+
+Ihr bekommt die Werft-Anwendung mit Server, Weboberfläche, gemeinsamen Paketen, Tests und Docker Compose für eine eigene Installation. Ihr braucht dafür weder ein STRUEX-Konto noch ein Abo oder einen Lizenzschlüssel. Buchungen, Zahlungen und die Verwaltung gehosteter Instanzen laufen über die separate, proprietäre STRUEX-Plattform. Sie ist hier nicht enthalten.
+
+## Lokal starten
+
+Docker mit Compose ab Version 2 und OpenSSL vorausgesetzt. Im entpackten Verzeichnis ausführen.
+
+```sh
+sh tools/init-env.sh
+docker compose config --quiet
+docker compose up -d --build
+docker compose logs app
+```
+
+Öffne http://localhost:8080 und nutze den Einrichtungsschlüssel aus dem privaten Protokoll für das erste Konto. Das Skript erzeugt eigene Zufallswerte und überschreibt keine vorhandene .env. Bewahre diese Datei vertraulich und gesichert auf.
+
+Vor dem öffentlichen Betrieb WERFT_URL auf die externe HTTPS-Adresse setzen. Der lokale Port ist auf 127.0.0.1 beschränkt. Der Reverse-Proxy muss HTTP und WebSockets weiterleiten. Datenbank, Dateien und Schlüssel getrennt vom Server sichern und die Wiederherstellung testen. Weitere Einstellungen stehen in [.env.example](.env.example).
+
+## Mitarbeit und Lizenz
+
+Die [Entwicklungsanleitung](README.md#develop) beschreibt die Tests. Die Testdatenbank wird geleert. Verwende dafür ausschließlich eine eigene Testinstanz. [Sicherheitsmeldungen](SECURITY.md) bitte vertraulich behandeln.
+
+Werft steht unter der [AGPL-3.0-only](LICENSE). Wenn ihr Werft ändert und über ein Netzwerk bereitstellt, bietet den Nutzern gemäß Abschnitt 13 gut sichtbar und kostenfrei den zugehörigen Quellcode eurer Version an. Im Docker-Build führen die Hilfe und die Fußzeile zum Quellcode-Download. Bei eigenen Änderungen die Dateiliste SOURCE.txt prüfen und den Download neu bauen. [Änderungen](CHANGES.md) und [Hinweise zu Drittanbietern](THIRD_PARTY_NOTICES.txt).

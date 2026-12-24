@@ -1,0 +1,1 @@
+ALTER TABLE "intake_form" ADD COLUMN "embed_origins" jsonb DEFAULT '[]'::jsonb NOT NULL;

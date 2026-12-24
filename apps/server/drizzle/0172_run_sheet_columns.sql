@@ -1,0 +1,1 @@
+ALTER TABLE "run_sheet" ADD COLUMN "columns" jsonb DEFAULT '[]'::jsonb NOT NULL;

@@ -1,0 +1,13 @@
+import React from 'react';
+import {createRoot} from 'react-dom/client';
+import {QueryClientProvider} from '@tanstack/react-query';
+import {createRootRoute,createRouter,RouterProvider,createMemoryHistory} from '@tanstack/react-router';
+import {queryClient} from '../src/platform/queries';
+import {outbox} from '../src/platform/sync';
+import {WorkspaceDeleteCard} from '../src/features/workspace/Lifecycle';
+import '../src/index.css';
+queryClient.setQueryData(['me'],{user:{id:'test',name:'Person B Test',email:'test@example.com'},workspaces:[{id:'source',name:'Veranstaltungen',role:'admin'},{id:'target',name:'Organisation',role:'admin'}]});
+outbox.setUser('test');
+const root=createRootRoute({component:()=> <main className="mx-auto max-w-3xl p-4"><h1 className="mb-4 text-2xl font-semibold">Veranstaltungen</h1><WorkspaceDeleteCard workspaceId="source"/></main>});
+const router=createRouter({routeTree:root,history:createMemoryHistory({initialEntries:['/']})});
+createRoot(document.getElementById('root')!).render(<QueryClientProvider client={queryClient}><RouterProvider router={router}/></QueryClientProvider>);

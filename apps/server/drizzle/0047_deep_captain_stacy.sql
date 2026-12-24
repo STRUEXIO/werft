@@ -1,0 +1,1 @@
+ALTER TABLE "project_event" ADD COLUMN "agenda" jsonb DEFAULT '[]'::jsonb NOT NULL;

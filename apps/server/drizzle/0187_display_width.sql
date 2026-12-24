@@ -1,0 +1,1 @@
+ALTER TABLE "user_display" ADD COLUMN "width" text DEFAULT 'fit' NOT NULL;
