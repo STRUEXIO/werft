@@ -1,8 +1,8 @@
-# Werft • local build
+# Werft for Linux AMD64 and ARM64. Pin the version or set WERFT_IMAGE to a full image reference.
 # Required variables: WERFT_URL, WERFT_SECRET and DB_PASSWORD
 services:
   app:
-    build: .
+    image: ${WERFT_IMAGE:-ghcr.io/struexio/werft:0.376.0}
     restart: unless-stopped
     environment:
       # Public URL used for sign-in cookies, passkeys and links in email.

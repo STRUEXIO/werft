@@ -39,14 +39,28 @@ This repository contains the Werft application, its server and web client, share
 
 ## Run locally
 
-From the extracted source directory, with Docker Compose v2 or newer and OpenSSL:
+Use Docker Compose v2 or newer, curl and OpenSSL. The stack pulls `ghcr.io/struexio/werft:0.376.0` for Linux AMD64 or ARM64. No GitHub account or local build is required.
 
 ```sh
-sh tools/init-env.sh
+mkdir werft && cd werft || exit 1
+curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/STRUEXIO/werft/main/docker-compose.yml
+(
+  set -euC
+  umask 077
+  secret=$(openssl rand -hex 48)
+  password=$(openssl rand -hex 32)
+  plan=$(openssl rand -hex 32)
+  printf 'WERFT_URL=http://localhost:8080\nWERFT_SECRET=%s\nDB_PASSWORD=%s\nWERFT_PLAN_KEY=%s\n' "$secret" "$password" "$plan" > .env
+)
 docker compose config --quiet
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 docker compose logs app
 ```
+
+For upgrades, back up your installation, set `WERFT_IMAGE=ghcr.io/struexio/werft:VERSION` in your existing `.env` with the desired release number, then run `docker compose pull && docker compose up -d`. Keep your existing secrets and volumes.
+
+To build from a source checkout, run `sh tools/init-env.sh` once if you need a new `.env`, then `docker build -t werft:local .` and `WERFT_IMAGE=werft:local docker compose up -d`.
 
 The server defaults to English for email and messages without a user preference. To change the server default to German, set `WERFT_LANGUAGE=de` in `.env`. The web interface uses the saved language or the first supported browser language and falls back to English.
 

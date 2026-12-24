@@ -39,14 +39,28 @@ Ihr bekommt die Werft-Anwendung mit Server, Weboberfläche, gemeinsamen Paketen,
 
 ## Lokal starten
 
-Docker mit Compose ab Version 2 und OpenSSL vorausgesetzt. Im entpackten Verzeichnis ausführen.
+Du brauchst Docker Compose ab Version 2, curl und OpenSSL. Compose lädt `ghcr.io/struexio/werft:0.376.0` für Linux auf AMD64 oder ARM64. Du brauchst weder ein GitHub-Konto noch einen lokalen Build.
 
 ```sh
-sh tools/init-env.sh
+mkdir werft && cd werft || exit 1
+curl -fsSLo docker-compose.yml https://raw.githubusercontent.com/STRUEXIO/werft/main/docker-compose.yml
+(
+  set -euC
+  umask 077
+  secret=$(openssl rand -hex 48)
+  password=$(openssl rand -hex 32)
+  plan=$(openssl rand -hex 32)
+  printf 'WERFT_URL=http://localhost:8080\nWERFT_SECRET=%s\nDB_PASSWORD=%s\nWERFT_PLAN_KEY=%s\n' "$secret" "$password" "$plan" > .env
+)
 docker compose config --quiet
-docker compose up -d --build
+docker compose pull
+docker compose up -d
 docker compose logs app
 ```
+
+Für Updates zuerst ein Backup erstellen. Trage dann `WERFT_IMAGE=ghcr.io/struexio/werft:VERSION` mit der gewünschten Versionsnummer in deine bestehende `.env` ein und führe `docker compose pull && docker compose up -d` aus. Behalte deine Schlüssel und Volumes.
+
+Für einen eigenen Build aus dem Quellcode kannst du bei Bedarf mit `sh tools/init-env.sh` einmalig eine neue `.env` anlegen. Führe dann `docker build -t werft:local .` und `WERFT_IMAGE=werft:local docker compose up -d` aus.
 
 Der Server verwendet für E-Mails und Nachrichten ohne persönliche Sprachwahl standardmäßig Englisch. Mit `WERFT_LANGUAGE=de` in `.env` stellst du den Server auf Deutsch. Die Oberfläche verwendet die gespeicherte Sprache oder die erste unterstützte Browsersprache und fällt sonst auf Englisch zurück.
 
