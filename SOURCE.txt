@@ -2006,6 +2006,8 @@ apps/web/vite.config.ts
 dependencies.json
 docker-compose.dev.yml
 docker-compose.yml
+docs/operations.de.md
+docs/operations.md
 package.json
 packages/contracts/package.json
 packages/contracts/src/administration.ts

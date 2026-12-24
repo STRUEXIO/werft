@@ -6,7 +6,7 @@
 
 ![Werft-Board zum Website-Relaunch des Hafenmuseums mit offenen Aufgaben, laufenden Arbeiten, Prüfungen und erledigten Aufgaben](.github/screenshots/board.png)
 
-[Mit Docker Compose starten](#lokal-starten)
+[Mit Docker Compose starten](#lokal-starten) · [Betriebshandbuch](docs/operations.de.md)
 
 ## So arbeitet ihr in Werft
 
