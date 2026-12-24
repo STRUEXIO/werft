@@ -4,38 +4,35 @@
 
 **Ein Projektraum für dein Team und eure Kunden.** Plane Aufgaben, halte Entscheidungen in gemeinsamen Notizen fest und teile gezielt Dateien mit Gästen. Deine interne Planung bleibt im Team.
 
-**[Demo starten](https://cloud.struex.com/werft/demo?utm_source=github&utm_medium=readme&utm_campaign=werft_de&utm_content=demo)** · [Hosting von STRUEX ab 69 € im Monat](https://werft-app.de/preise?utm_source=github&utm_medium=readme&utm_campaign=werft_de&utm_content=plans) · [Persönliche Demo anfragen](https://werft-app.de/kontakt?utm_source=github&utm_medium=readme&utm_campaign=werft_de&utm_content=contact)
+![Werft-Board zum Website-Relaunch des Hafenmuseums mit offenen Aufgaben, laufenden Arbeiten, Prüfungen und erledigten Aufgaben](.github/screenshots/board.png)
 
-![Projektzeitachse mit Aufgaben, Meilensteinen und Abhängigkeiten in Werft, mit Beispieldaten](werft-timeline.webp)
+[Demo starten](https://cloud.struex.com/werft/demo) · [Mit Docker Compose starten](#lokal-starten)
 
-## Vom ersten Briefing bis zur Freigabe
+## So arbeitet ihr in Werft
 
-Stell dir vor, ihr organisiert einen Messeauftritt.
+Das Hafenmuseum überarbeitet seine Website. Auf dem Board seht ihr, wer die Texte schreibt, welche Entwürfe auf Freigabe warten und was schon fertig ist. Die Screenshots zeigen Beispieldaten.
 
-1. Schreib das Briefing mit dem Team und verteile die Aufgaben. Jede Person sieht unter „Mein Tag“, was ansteht.
-2. Wechsle von der Liste zur Zeitachse. Verknüpfe Druck und Freigabe, damit ihr seht, was sich bei einer späten Abnahme verschiebt.
-3. Teile den Entwurf mit dem Kunden. Er sieht die freigegebenen Inhalte, während euer Budget intern bleibt.
-4. Speichere den Ablauf als Vorlage für die nächste Messe.
+### Projektübersicht
 
-## Wer betreibt Werft?
+Hier seht ihr den Projektfortschritt, offene Entscheidungen und Rückmeldungen zum aktuellen Entwurf der Startseite.
 
-Mit **STRUEX** bekommt ihr eine eigene Instanz in Deutschland, tägliche Backups und technischen Support per E-Mail. Alle Tarife enthalten dieselben Funktionen. Gäste und Personen, die über Freigabelinks mitschreiben, zählen nicht zur Mitgliederzahl.
+![Projektübersicht mit Fortschritt, angehefteten Aufgaben und offenen Rückmeldungen](.github/screenshots/overview.png)
 
-| Tarif | Mitglieder | Dateispeicher | Monatlich inkl. 19 % MwSt. |
-| --- | ---: | ---: | ---: |
-| Starter | bis 10 | 25 GB | 69 € |
-| Team | bis 25 | 50 GB | 129 € |
-| Business | bis 60 | 100 GB | 249 € |
+### Aufgaben und Gastzugang
 
-Beispiel für eine Agentur mit acht Teammitgliedern und zwölf Kundengästen. Bei bis zu 25 GB reicht Starter für insgesamt **69 € im Monat**. Optionale KI-Nutzung rechnet ihr direkt mit eurem KI-Anbieter ab.
+| Teamansicht | Gastansicht |
+| --- | --- |
+| [![Aufgabe mit formatiertem Briefing, Priorität und Zuständigkeit](.github/screenshots/task.png)](.github/screenshots/task.png) | [![Gastansicht mit geteilten Aufgaben und einer Bitte um Prüfung](.github/screenshots/guest.png)](.github/screenshots/guest.png) |
+| Haltet das Briefing fest, verteilt Zuständigkeiten und verknüpft Aufgaben. | Gebt einen Entwurf zur Prüfung frei. Eure interne Planung bleibt privat. |
 
-**[Aktuelle Preise ansehen und Hosting buchen](https://werft-app.de/preise?utm_source=github&utm_medium=readme&utm_campaign=werft_de&utm_content=booking)**
+<details>
+<summary>Zeitachse mit Abhängigkeiten ansehen</summary>
 
-Ihr betreibt lieber selbst? Mit Docker Compose laufen Anwendung und PostgreSQL auf eurem Server. Ihr kümmert euch um Updates, Backups und Wiederherstellung.
+![Zeitachse mit Aufgaben, Meilensteinen und Abhängigkeiten](werft-timeline.webp)
 
-## Was steckt in diesem Repository?
+</details>
 
-Ihr bekommt die Werft-Anwendung mit Server, Weboberfläche, gemeinsamen Paketen, Tests und Docker Compose für eine eigene Installation. Ihr braucht dafür weder ein STRUEX-Konto noch ein Abo oder einen Lizenzschlüssel. Buchungen, Zahlungen und die Verwaltung gehosteter Instanzen laufen über die separate, proprietäre STRUEX-Plattform. Sie ist hier nicht enthalten.
+Werft gibt es auch [im Abo bei STRUEX](https://werft-app.de/preise).
 
 ## Lokal starten
 

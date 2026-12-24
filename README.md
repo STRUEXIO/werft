@@ -4,38 +4,35 @@
 
 **A project workspace for your team and your clients.** Assign tasks, write briefs together and share selected files with guests. Keep internal plans private. The interface is available in English and German.
 
-**[Try the demo](https://cloud.struex.com/werft/demo?utm_source=github&utm_medium=readme&utm_campaign=werft_en&utm_content=demo)** · [Managed hosting by STRUEX from €69/month](https://werft-app.de/en/pricing?utm_source=github&utm_medium=readme&utm_campaign=werft_en&utm_content=plans) · [Request a personal walkthrough](https://werft-app.de/en/contact?utm_source=github&utm_medium=readme&utm_campaign=werft_en&utm_content=contact)
+![Werft board for a museum website relaunch, with columns for open tasks, work in progress, review and completed tasks](.github/screenshots/board.png)
 
-![Werft timeline showing tasks, milestones and dependencies with sample data in German](werft-timeline.webp)
+[Try the demo](https://cloud.struex.com/werft/demo) · [Run with Docker Compose](#run-locally)
 
-## From brief to client approval
+## Inside a project
 
-Imagine your team is preparing for a trade show.
+The museum team is relaunching its website. The board shows who is writing copy, which designs need approval and what is ready to publish. The screenshots use German demo data.
 
-1. Write the brief together and assign tasks. Each teammate can see today's work in My Day.
-2. Switch from list to timeline. Link print production to design approval so you can see which deadlines depend on client feedback.
-3. Share the artwork with your client while keeping the budget private.
-4. Save the project as a template for your next event.
+### Project overview
 
-## Choose who runs Werft
+See project progress, outstanding decisions and feedback on the latest homepage draft.
 
-**STRUEX hosting** includes a dedicated instance in Germany, daily backups and technical support by email. Every plan includes all features. Guests and people editing through shared links do not count towards the member limit.
+![Project overview with progress, pinned tasks and open feedback](.github/screenshots/overview.png)
 
-| Plan | Members | File storage | Monthly incl. 19% VAT |
-| --- | ---: | ---: | ---: |
-| Starter | up to 10 | 25 GB | €69 |
-| Team | up to 25 | 50 GB | €129 |
-| Business | up to 60 | 100 GB | €249 |
+### Task details and guest access
 
-An agency with eight team members and twelve client guests fits on Starter at **€69/month total** with up to 25 GB of files. If you use the optional AI features, your AI provider bills you separately.
+| Team view | Guest view |
+| --- | --- |
+| [![Task with a formatted brief, priority and assignee](.github/screenshots/task.png)](.github/screenshots/task.png) | [![Guest workspace with shared tasks and a review request](.github/screenshots/guest.png)](.github/screenshots/guest.png) |
+| Write the brief, assign responsibility and link related tasks. | Share a draft for review while keeping internal planning private. |
 
-**[Check current prices and book hosting](https://werft-app.de/en/pricing?utm_source=github&utm_medium=readme&utm_campaign=werft_en&utm_content=booking)**
+<details>
+<summary>See the project timeline and dependencies</summary>
 
-Prefer to run Werft yourself? Docker Compose runs the app and PostgreSQL on your server. You manage updates, backups and recovery.
+![Werft timeline showing tasks, milestones and dependencies](werft-timeline.webp)
 
-## What this repository includes
+</details>
 
-This repository contains the Werft application, its server and web client, shared packages, tests and a Docker Compose setup for one installation. You can run it without a STRUEX account, subscription or license key. The separate STRUEX hosting platform handles orders, payments and managed deployments. It is proprietary and is not included in this repository.
+Werft is also available as a [hosted subscription from STRUEX](https://werft-app.de/en/pricing).
 
 ## Run locally
 
