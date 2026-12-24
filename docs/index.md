@@ -4,9 +4,9 @@
 
 ## First project in five minutes
 
-1. [Sign in](handbook/02.en.md) and [create a project](handbook/03.en.md) called Harbour exhibition.
-2. Add a list called Print. [Create a task](handbook/05.en.md) called Proofread poster, assign it to yourself and set today as its due date.
-3. Open [My Day](handbook/09.en.md) and check the assignment. Return to the task, [attach a draft](handbook/11.en.md) and [request a review](handbook/14.en.md).
+1. [Sign in](handbook/02.en.md) and [create a project](handbook/03.en.md) named "Harbour exhibition".
+2. Add a list called "Print". [Create a task](handbook/05.en.md) named "Proofread poster", assign it to yourself, and set today as the due date.
+3. Open [My Day](handbook/09.en.md) to check your assignments. Return to the task, [attach a draft](handbook/11.en.md), and [request a review](handbook/14.en.md).
 4. Before inviting a designer, [check guest visibility](handbook/21.en.md). If a tool is missing, check [project tools](handbook/04.en.md) and [area permissions](handbook/20.en.md).
 
 ![Workflow rules](images/en-board.png)

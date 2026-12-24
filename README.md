@@ -1,20 +1,40 @@
-# Werft
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/werft-dark.svg">
+    <img src="docs/images/werft-light.svg" width="246" alt="Werft">
+  </picture>
+</h1>
 
-**Open source** · [AGPL-3.0-only](LICENSE) · [Deutsch](README.de.md) · [Self-host](#run-locally) · [Security](SECURITY.md)
+<p align="center">
+  <strong>Self-hosted project management for teams and clients</strong>
+</p>
 
-**A project workspace for your team and your clients.** Assign tasks, write briefs together and share selected files with guests. Keep internal plans private. The interface is available in English and German.
+<p align="center">
+  Plan tasks, write together and review files in one place.<br>Invite clients to see only the work you choose to share.
+</p>
+
+<p align="center">
+  <a href="#run-locally">Docker Compose</a> &nbsp;
+  <a href="docs/features.md">All features</a> &nbsp;
+  <a href="docs/index.md">Handbook</a>
+</p>
+
+<p align="center">
+  <a href="docs/operations.md">Operations</a> &nbsp;
+  <a href="LICENSE">AGPL-3.0-only</a> &nbsp;
+  <a href="SECURITY.md">Security</a> &nbsp;
+  <a href="README.de.md">Deutsch</a>
+</p>
 
 ![Harbour exhibition board with open tasks and an exhibition text awaiting proofreading](docs/images/en-board.png)
 
-[Run with Docker Compose](#run-locally) · [All features](docs/features.md) · [Operations guide](docs/operations.md) · [User manual](docs/index.md)
-
 ## Inside a project
 
-The museum is preparing a harbour exhibition. The team needs to confirm image rights, print entrance signs and review the exhibition text before opening day.
+The museum is preparing a harbor exhibition. The team must confirm image rights, print entrance signs, and review the exhibition text before opening day.
 
 ### Project overview
 
-Open the overview to see the poster decision waiting for you, jump to the pinned exhibition text and check progress across the team.
+Open the overview to view the poster decision awaiting your input; jump to the pinned exhibition text and review team progress.
 
 ![Harbour exhibition overview with a pending decision and pinned task](docs/images/en-overview.png)
 
@@ -22,8 +42,8 @@ Open the overview to see the poster decision waiting for you, jump to the pinned
 
 | Task details | Approvals |
 | --- | --- |
-| [![Exhibition text with an assignee, deadline and print checklist](docs/images/en-task.png)](docs/images/en-task.png) | [![A pending decision about which poster to print](docs/images/en-approvals.png)](docs/images/en-approvals.png) |
-| Check captions and opening hours before sending the proof to design. | Open the pending poster decision and record which design goes to print. |
+| [![Exhibition text with an assignee, deadline, and print checklist](docs/images/en-task.png)](docs/images/en-task.png) | [![A pending decision about which poster to print](docs/images/en-approvals.png)](docs/images/en-approvals.png) |
+| Review captions and opening hours before sending the proof to design. | Open the pending poster decision and select the design to print. |
 
 [Learn how to share selected work with guests](docs/handbook/21.en.md)
 
@@ -38,7 +58,7 @@ Werft is also available as a [hosted subscription from STRUEX](https://werft-app
 
 ## Run locally
 
-Use Docker Compose v2 or newer, curl and OpenSSL. The stack pulls `ghcr.io/struexio/werft:0.376.1` for Linux AMD64 or ARM64. No GitHub account or local build is required.
+Use Docker Compose v2 or later, curl, and OpenSSL. The stack pulls `ghcr.io/struexio/werft:0.376.1` for Linux AMD64 or ARM64. No GitHub account or local build is required.
 
 ```sh
 mkdir werft && cd werft || exit 1
@@ -57,19 +77,19 @@ docker compose up -d
 docker compose logs app
 ```
 
-For upgrades, back up your installation, set `WERFT_IMAGE=ghcr.io/struexio/werft:VERSION` in your existing `.env` with the desired release number, then run `docker compose pull && docker compose up -d`. Keep your existing secrets and volumes.
+For upgrades, back up your installation, set `WERFT_IMAGE=ghcr.io/struexio/werft:VERSION` in your existing `.env` file with the desired version number, then run `docker compose pull && docker compose up -d`. Retain your existing secrets and volumes.
 
 To build from a source checkout, run `sh tools/init-env.sh` once if you need a new `.env`, then `docker build -t werft:local .` and `WERFT_IMAGE=werft:local docker compose up -d`.
 
-The server defaults to English for email and messages without a user preference. To change the server default to German, set `WERFT_LANGUAGE=de` in `.env`. The web interface uses the saved language or the first supported browser language and falls back to English.
+The server defaults to English for emails and messages unless a user specifies otherwise. To set the server default to German, add `WERFT_LANGUAGE=de` to the `.env` file. The web interface uses the saved language or the first browser language it supports, falling back to English.
 
 Open http://localhost:8080 and use the setup key from the private log to create the first account. Keep the generated .env file private and backed up. The script refuses to overwrite an existing file. For a public installation set WERFT_URL to the external HTTPS origin before starting. Proxy WebSockets and HTTP to the loopback port. Read [.env.example](.env.example) for settings. Only configure integrations you intend to use. Back up the database, uploaded files and secrets off-host and test restoration before upgrades. Local backup volumes alone do not protect against host loss.
 
 ### Portainer and other Compose stacks
 
-Use [docker-compose.yml](docker-compose.yml) from this repository for a Docker Standalone stack. Paste the file into the stack editor or use the Git repository with this file at its root. The app pulls the published image directly.
+Use [docker-compose.yml](docker-compose.yml) from this repository for a Docker Standalone setup. Paste the file into the stack editor or use the Git repository containing this file at its root. The app pulls the published image directly.
 
-- Set `WERFT_URL` to your external HTTPS origin. Generate `WERFT_SECRET` with `openssl rand -hex 48`. Run `openssl rand -hex 32` twice for separate `DB_PASSWORD` and `WERFT_PLAN_KEY` values. Keep them across updates.
+- Set `WERFT_URL` to your external HTTPS endpoint. Generate `WERFT_SECRET` with `openssl rand -hex 48`. Run `openssl rand -hex 32` twice to create separate `DB_PASSWORD` and `WERFT_PLAN_KEY` values. Retain these values across updates.
 - Leave `WERFT_IMAGE` unset for the version in the file. To track the newest stable release, set `WERFT_IMAGE=ghcr.io/struexio/werft:latest` and pull the image again when redeploying.
 - The host port listens on loopback only. Use a reverse proxy on the host with WebSocket support, or attach a containerized proxy to the stack network and forward to `app:3000`. Find the initial setup key in the private app logs.
 

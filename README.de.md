@@ -1,12 +1,32 @@
-# Werft
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/werft-dark.svg">
+    <img src="docs/images/werft-light.svg" width="246" alt="Werft">
+  </picture>
+</h1>
 
-**Open Source** · [AGPL-3.0-only](LICENSE) · [English](README.md) · [Selbst hosten](#lokal-starten) · [Sicherheit](SECURITY.md)
+<p align="center">
+  <strong>Selbst gehostetes Projektmanagement für Teams und Kunden</strong>
+</p>
 
-**Ein Projektraum für dein Team und eure Kunden.** Plane Aufgaben, halte Entscheidungen in gemeinsamen Notizen fest und teile gezielt Dateien mit Gästen. Deine interne Planung bleibt im Team.
+<p align="center">
+  Plant Aufgaben, schreibt gemeinsam und prüft Entwürfe an einem Ort.<br>Eure Kunden sehen nur, was ihr mit ihnen teilt.
+</p>
+
+<p align="center">
+  <a href="#lokal-starten">Docker Compose</a> &nbsp;
+  <a href="docs/features.de.md">Funktionen</a> &nbsp;
+  <a href="docs/index.de.md">Handbuch</a>
+</p>
+
+<p align="center">
+  <a href="docs/operations.de.md">Betrieb</a> &nbsp;
+  <a href="LICENSE">AGPL-3.0-only</a> &nbsp;
+  <a href="SECURITY.md">Sicherheit</a> &nbsp;
+  <a href="README.md">English</a>
+</p>
 
 ![Werft-Board zum Website-Relaunch des Hafenmuseums mit offenen Aufgaben, laufenden Arbeiten, Prüfungen und erledigten Aufgaben](.github/screenshots/board.png)
-
-[Mit Docker Compose starten](#lokal-starten) · [Alle Funktionen](docs/features.de.md) · [Betriebshandbuch](docs/operations.de.md) · [Handbuch](docs/index.de.md)
 
 ## So arbeitet ihr in Werft
 
