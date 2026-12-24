@@ -71,6 +71,10 @@ Use [docker-compose.yml](docker-compose.yml) from this repository for a Docker S
 - Leave `WERFT_IMAGE` unset for the version in the file. To track the newest stable release, set `WERFT_IMAGE=ghcr.io/struexio/werft:latest` and pull the image again when redeploying.
 - The host port listens on loopback only. Use a reverse proxy on the host with WebSocket support, or attach a containerized proxy to the stack network and forward to `app:3000`. Find the initial setup key in the private app logs.
 
+### Change the host port
+
+Set `WERFT_PORT=9080` in your stack variables or `.env` and redeploy. This maps `127.0.0.1:9080` to container port `3000`. Update a host proxy's upstream to `http://127.0.0.1:9080`. Set `WERFT_URL` to the address users open, including a nonstandard public port if needed (for example `https://werft.example.com:8443`). For local use without a proxy, set `WERFT_URL=http://localhost:9080`.
+
 ## Develop
 
 Use Node 22.24 or newer in the 22 line, pnpm 10.28.0 and PostgreSQL 16. The integration suite resets the test schema. Only use a disposable test database.

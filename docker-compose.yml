@@ -79,6 +79,8 @@ services:
     # Browser push requires outbound HTTPS. Werft derives the keys from WERFT_SECRET.
     # Allow time to drain traffic, finish requests and save open pages during shutdown.
     stop_grace_period: 45s
+    # Example: WERFT_PORT=9080 maps 127.0.0.1:9080 to app port 3000.
+    # Update the host proxy upstream. WERFT_URL is the browser-facing origin.
     ports:
       - "127.0.0.1:${WERFT_PORT:-8080}:3000"
     volumes:

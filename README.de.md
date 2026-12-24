@@ -73,6 +73,10 @@ Verwende [docker-compose.yml](docker-compose.yml) für einen Docker-Standalone-S
 - Ohne `WERFT_IMAGE` gilt die Version in der Datei. Für die neueste stabile Version setze `WERFT_IMAGE=ghcr.io/struexio/werft:latest` und lade das Image beim erneuten Bereitstellen neu.
 - Der Host-Port ist nur lokal erreichbar. Verwende einen Reverse Proxy auf dem Host mit WebSocket-Unterstützung oder verbinde einen Proxy-Container mit dem Stack-Netzwerk und leite an `app:3000` weiter. Den Einrichtungsschlüssel findest du im privaten Log des App-Containers.
 
+### Host-Port ändern
+
+Setze `WERFT_PORT=9080` in den Stack-Variablen oder in der `.env` und stelle den Stack neu bereit. Damit verweist `127.0.0.1:9080` auf den Container-Port `3000`. Passe bei einem Proxy auf dem Host das Ziel auf `http://127.0.0.1:9080` an. Für `WERFT_URL` gilt die Adresse im Browser, bei abweichendem öffentlichem Port zum Beispiel `https://werft.example.com:8443`. Lokal ohne Proxy verwendest du `WERFT_URL=http://localhost:9080`.
+
 ## Mitarbeit und Lizenz
 
 Die [Entwicklungsanleitung](README.md#develop) beschreibt die Tests. Die Testdatenbank wird geleert. Verwende dafür ausschließlich eine eigene Testinstanz. [Sicherheitsmeldungen](SECURITY.md) bitte vertraulich behandeln.
