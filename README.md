@@ -6,7 +6,7 @@
 
 ![Werft board for a museum website relaunch, with columns for open tasks, work in progress, review and completed tasks](.github/screenshots/board.png)
 
-[Run with Docker Compose](#run-locally) · [All features](docs/features.md) · [Operations guide](docs/operations.md)
+[Run with Docker Compose](#run-locally) · [All features](docs/features.md) · [Operations guide](docs/operations.md) · [User manual](docs/index.md)
 
 ## Inside a project
 

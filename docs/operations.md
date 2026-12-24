@@ -1,6 +1,6 @@
 # Running Werft
 
-[Deutsch](operations.de.md) · [Installation](../README.md#run-locally) · [Compose](../docker-compose.yml) · [Settings](../.env.example) · [All features](features.md)
+[Deutsch](operations.de.md) · [Installation](../README.md#run-locally) · [Compose](../docker-compose.yml) · [Settings](../.env.example) · [All features](features.md) · [User manual](index.md)
 
 ## First installation
 
