@@ -6,7 +6,7 @@
 
 ![Werft-Board zum Website-Relaunch des Hafenmuseums mit offenen Aufgaben, laufenden Arbeiten, Prüfungen und erledigten Aufgaben](.github/screenshots/board.png)
 
-[Demo starten](https://cloud.struex.com/werft/demo) · [Mit Docker Compose starten](#lokal-starten)
+[Mit Docker Compose starten](#lokal-starten)
 
 ## So arbeitet ihr in Werft
 

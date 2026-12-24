@@ -6,7 +6,7 @@
 
 ![Werft board for a museum website relaunch, with columns for open tasks, work in progress, review and completed tasks](.github/screenshots/board.png)
 
-[Try the demo](https://cloud.struex.com/werft/demo) · [Run with Docker Compose](#run-locally)
+[Run with Docker Compose](#run-locally)
 
 ## Inside a project
 
