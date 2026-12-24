@@ -4,8 +4,8 @@ import { ts } from '../../platform/db/types.js';
 import { project } from '../projects/schema.js';
 
 /**
- * Automationen (G02, ADR 0066): Regel = Rezept + Parameter + Zustand; handelt im Namen der Projektleitung, die sie
- * eingerichtet hat (`owner_id`) – deren Rechte werden bei JEDEM Lauf neu geprüft. Jede Änderung erhöht `version`.
+ * automation (G02), ADR 0066: Rule = Recipe + Parameters + State; acts on behalf of the project management it
+ * has set up (`owner_id`) – their rights are each Run retested. Each change increases `version`.
  */
 export const automationRule = pgTable(
   'automation_rule',
@@ -31,8 +31,8 @@ export const automationRule = pgTable(
 );
 
 /**
- * Lauf einer Regel: genau einer je Schlüssel (Regel, Fassung, Anlass) – Wiederholungen und Doppelzustellungen wirken
- * nicht doppelt. Ergebnis und verständlicher Grund; keine Inhalte außer Titeln, keine Geheimnisse.
+ * Rule run: exactly one key (rule, version, occasion) – repetitions and double deliveries are not double.
+ * result and understandable reason; no content except titles, no secrets.
  */
 export const automationRun = pgTable(
   'automation_run',

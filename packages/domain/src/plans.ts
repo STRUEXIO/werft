@@ -128,7 +128,7 @@ export function effectiveElement<E extends { kind: string; label: string; seats:
   if (!t) return { ...e, taken: null, table: null };
   return { ...e, label: t.name, seats: t.seats, taken: t.taken, table: t };
 }
-/** „Fleisch 4 · Vegetarisch 2“ */
+/** ‘Meat 4 · Vegetarian 2’ */
 export function choicesText(choices: Record<string, number>): string {
   return Object.entries(choices)
     .filter(([, n]) => n > 0)

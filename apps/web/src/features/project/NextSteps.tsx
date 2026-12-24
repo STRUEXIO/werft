@@ -13,7 +13,7 @@ import { Popover } from '../../ui/Popover.js';
 const PickerPanel = lazy(() => import('./PickerPanels.js'));
 
 
-/* ---------- Persönliches Zurückstellen (nur in diesem Browser, ändert keinen Projektzustand) ---------- */
+/* ---------- Personal reset (only in this browser, does not change project state) ---------- */
 
 const listeners = new Set<() => void>();
 let version = 0;
@@ -26,14 +26,14 @@ function readSnoozed(me: string, pid: string): Record<string, string> {
   }
 }
 export function snoozeStep(me: string, pid: string, key: string) {
-  // F05: gespeichert wird der lokale Tag, an dem der Schritt wieder erscheint (ausschließlich)
+  // F05: saves the local day on which the step appears again (exclusively)
   const now = today();
   const all = Object.fromEntries(Object.entries(readSnoozed(me, pid)).filter(([, d]) => isSnoozed(d, now)));
   all[key] = showAgainOn(now);
   try {
     localStorage.setItem(storeKey(me, pid), JSON.stringify(all));
   } catch {
-    /* ohne Speicher: nur für diese Sitzung */
+    /* without memory: only for this session */
   }
   version++;
   for (const l of listeners) l();
@@ -43,13 +43,13 @@ export function useSnoozedSteps(me: string, pid: string) {
     (l) => (listeners.add(l), () => listeners.delete(l)),
     () => version,
   );
-  // F05: um Mitternacht, beim Zurückkehren in die App und bei Fokus neu prüfen – ohne Neuladen
+  // F05: At midnight, when returning to the app and rechecking with focus – without reloading
   const [tick, setTick] = useState(0);
   useEffect(() => {
     let timer = 0;
     const arm = () => {
       window.clearTimeout(timer);
-      // `today()` ist 30 s zwischengespeichert – kurz nach Mitternacht erneut rechnen
+      // `today()` is cached for 30 s – counting again shortly after midnight
       timer = window.setTimeout(() => (setTick((x) => x + 1), arm()), msToLocalMidnight() + 31_000);
     };
     const wake = () => {
@@ -74,8 +74,8 @@ export function useSnoozedSteps(me: string, pid: string) {
 const ICON = { approval: BadgeCheck, decide: Gavel, feedback: MessagesSquare, reply: MessageSquareReply, ready: PlayCircle, version: FileClock, unassigned: UserPlus, decision: Gavel, due: CalendarClock } as const;
 
 /**
- * Abnahme 0.58 F03: alle Anlässe einer Zeile knapp hintereinander – Termin zuerst („heute fällig“), dann die weiteren
- * Gründe desselben Inhalts. Die führende Aussage steht im Satz davor.
+ * Approval 0.58 F03: all events of a line just in a row – event first ("due today"), then the other reasons of
+ * the same content.
  */
 export function stepReasons(s: NextStepDto, now = today()): string[] {
   const out: string[] = [];
@@ -87,7 +87,7 @@ export function stepReasons(s: NextStepDto, now = today()): string[] {
   return out;
 }
 
-/** Satz mit Anlass – jede Empfehlung erklärt, warum sie da ist */
+/** Sentence with occasion – each recommendation explains why it is there */
 export function stepText(s: NextStepDto): string {
   const v = { title: s.target.title, n: s.n ?? 0, v: s.version ?? 0, c: s.current ?? 0, when: s.due ? formatDue(s.due) : '' };
   if (s.kind === 'feedback' && s.n === 1) return t('steps.feedback1', v);
@@ -95,9 +95,8 @@ export function stepText(s: NextStepDto): string {
 }
 
 /**
- * Projektinsel W12: „Deine nächsten Schritte“ – wenige begründete Einträge mit direkter Handlung, Rest hinter „Alle
- * zeigen“. Die Liste rechnet der Server (Rechte, Bereich, Gastumfang); live aktualisiert, sobald die Lage gelöst ist.
- * „Später“ stellt nur für mich zurück, bis morgen.
+ * Project Island W12: “Your next steps” – few justified entries with direct action, rest behind “Show all”. The
+ * list is counted by the server (rights, area, guest scope); updated live as soon as the situation is solved.
  */
 export function NextSteps({
   projectId,
@@ -113,9 +112,9 @@ export function NextSteps({
   area?: string;
   onOpenTask: (id: string) => void;
   limit?: number;
-  /** eigene Überschrift (Gast-Einstieg) – sonst „Jetzt wichtig“ */
+  /** own headline (guest entry) – otherwise “important now” */
   title?: string;
-  /** ohne eigene Karte (eingebettet in den Gast-Einstieg) */
+  /** without own card (embedded in the guest entry) */
   bare?: boolean;
 }) {
   const q = useNextSteps(projectId, area);
@@ -139,7 +138,7 @@ export function NextSteps({
     <section aria-label={title ?? t('steps.title')} data-next-steps="" className={bare ? '' : 'work-surface'}>
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-sm font-semibold text-zinc-600 dark:text-zinc-400">{title ?? t('steps.title')}</h2>
-        {/* 0.155 (ADR 0157): persönliche Empfehlung – unterscheidbar von den gemeinsamen Karten („Für alle im Projekt“) */}
+        {/* 0.155 (ADR 0157): personal recommendation – distinguishable from the common cards (“For all in the project”) */}
         {!title && (
           <span className="rounded-full bg-[var(--color-accent)]/10 px-2 py-0.5 text-xs text-[var(--color-accent-text)]" data-steps-personal="">
             {t('steps.personal')}
@@ -155,7 +154,7 @@ export function NextSteps({
           return (
             <li key={s.key} data-step={s.kind} data-also={s.also?.join(' ') || undefined} className="flex items-start gap-2 py-2">
               <Icon className={`mt-3 size-4 shrink-0 ${s.rank === 0 ? 'text-[var(--color-accent-text)]' : s.rank === 1 ? 'text-amber-700 dark:text-amber-400' : 'text-zinc-500'}`} aria-hidden />
-              {/* Etappe E (S8): am schmalen Bildschirm steht die Handlung unter dem Satz, nicht daneben */}
+              {/* Stage E (S8): on the narrow screen, the action is under the sentence, not next to it */}
               <div className="min-w-0 flex-1 sm:flex sm:items-center sm:gap-2">
                 <button type="button" onClick={() => open(s)} className="min-h-10 w-full min-w-0 py-1 text-left text-sm hover:underline sm:flex-1">
                   {stepText(s)}
@@ -165,7 +164,7 @@ export function NextSteps({
                     </span>
                   )}
                 </button>
-                {/* F03: die führende Handlung (z. B. „Prüfen“) und – bei fehlender Zuständigkeit – „Zuständig wählen“ */}
+                {/* F03: the leading action (e.g. “checking”) and – in the absence of competence – “choose competent” */}
                 {s.kind !== 'unassigned' && (
                   <button type="button" onClick={() => open(s)} className="hidden min-h-10 shrink-0 rounded-lg px-2 text-xs font-medium text-[var(--color-accent-text)] hover:bg-zinc-100 sm:block dark:hover:bg-zinc-800">
                     {t(`steps.action.${s.kind}` as MessageKey)}
@@ -203,7 +202,7 @@ export function NextSteps({
   );
 }
 
-/** „Zuständigkeit direkt vergeben“ – dasselbe Auswahlfenster wie an der Aufgabe, erst beim Öffnen geladen */
+/** “Responsibility assigned directly” – same selection window as the task, loaded only when opened */
 function AssignStep({ projectId, taskId, title, members }: { projectId: string; taskId: string; title: string; members: ProjectMemberDto[] }) {
   const [open, setOpen] = useState(false);
   const task = useTask(projectId, open ? taskId : undefined).data;

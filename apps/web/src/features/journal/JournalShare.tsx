@@ -15,8 +15,8 @@ import { copyLink, expiresOn, ExpiryPicker, ShareSummary, type Expiry } from '..
 import { journalPeriod, SharedJournal, type JournalFilters } from '../share/SharedJournal.js';
 
 /**
- * ADR 0214: Projektjournal per Link teilen. Mehrere Links je Projekt, jeder mit eigener Bezeichnung und eigenem
- * Umfang – ganzes Projekt oder ein Bereich samt Unterbereichen. Online-Aktion ohne Ausgangskorb (ADR 0023).
+ * ADR 0214: Share project journal by link. Multiple links per project, each with its own name and scope – whole
+ * project or one area including sub-areas. Online action without starting basket (ADR 0023).
  */
 const newScope = (): JournalShareScope => ({ kinds: [], from: null, until: null, people: false, attachments: true, links: false, areas: true, view: 'visual' });
 const kindLabel = (k: JournalKind) => t(`journal.kind.${k}` as MessageKey);
@@ -54,7 +54,7 @@ export function JournalShare({ project, areas, onClose }: { project: ProjectDto;
   );
 }
 
-/** Ziel, Arten, Zeitraum und zusätzliche Angaben – für neue Links und zum Ändern */
+/** Objective, types, period and additional information – for new links and changes */
 function ScopeControls({ value, onChange, disabled }: { value: JournalShareScope; onChange: (s: JournalShareScope) => void; disabled?: boolean }) {
   const set = (patch: Partial<JournalShareScope>) => onChange({ ...value, ...patch });
   const all = !value.kinds.length;
@@ -101,7 +101,7 @@ function ScopeControls({ value, onChange, disabled }: { value: JournalShareScope
   );
 }
 
-/** Empfängervorschau: dieselbe Ansicht wie über den Link, ohne Link und ohne Abruf */
+/** Recipient Preview: same view as via the link, without link and without retrieval */
 function Preview({ project, targetId, scope }: { project: ProjectDto; targetId: string; scope: JournalShareScope }) {
   const post = (f: JournalFilters, after?: string) => api.post<{ share: PublicShareDto; page: PublicJournalPage }>(`/api/projects/${project.id}/shares/journal-preview?${new URLSearchParams({ ...f, ...(after ? { after } : {}) })}`, { targetId, journalScope: scope });
   const key = JSON.stringify([targetId, scope]);

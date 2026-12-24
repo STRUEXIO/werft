@@ -7,10 +7,10 @@ import { entityCtx, projectCtx } from '../tasks/routes.js';
 import * as service from './service.js';
 import { calendarOf } from '../workspaces/calendar.js';
 
-/** Termine & Ablauf, Stufe 1 (ADR 0072). Lesen nach Bereich (auch Gäste), Schreiben Leitung und Mitglieder */
+/** Dates & Expiry, Level 1 (ADR 0072). Reading by area (including guests), Writing management and members */
 export const scheduleRoutes = new Hono<AppEnv>();
 
-/** Gäste lesen nur (Bericht: Bearbeitung durch Leitung/Koordination); Mitglieder mit Profil prüft `guardStage` */
+/** Guests only read (report: processing by management/coordination); members with profile checked `guardStage` */
 function writer<T extends { role: string }>(ctx: T): T {
   if (ctx.role === 'guest') throw forbidden('Termine bearbeiten Projektleitung und Mitglieder.');
   return ctx;
@@ -33,7 +33,7 @@ scheduleRoutes.get('/events/:id', async (c) => {
   return c.json(await service.detail(ctx, c.req.param('id')));
 });
 
-/** ADR 0089: Buchungsfolgen vor dem Verschieben (ändert nichts) */
+/** ADR 0089: Booking sequences before moving (does not change anything) */
 scheduleRoutes.post('/events/:id/move-preview', async (c) => {
   const ctx = writer(await eventCtx(c));
   return c.json(await service.movePreview(ctx, c.req.param('id'), await parseJson(c, movePreviewInput)));
@@ -62,7 +62,7 @@ scheduleRoutes.post('/events/:id/tasks', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/* ADR 0101: Beteiligung und „durchgeführt“ */
+/* ADR 0101: Participation and “carried out” */
 scheduleRoutes.put('/events/:id/attendees', async (c) => {
   const ctx = writer(await eventCtx(c));
   const r = await service.setAttendees(ctx, c.req.param('id'), await parseJson(c, eventAttendeesInput));

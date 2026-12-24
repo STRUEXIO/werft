@@ -1,18 +1,17 @@
 import { useEffect, useRef, useSyncExternalStore } from 'react';
 
 /**
- * 0.201.0: „Ansicht exportieren“. Jede Ansicht meldet, wie ihr Export GERADE aussieht (Bereich, Filter, Suche,
- * Sortierung, Spalten) – exportiert wird genau das Sichtbare, nie mehr. Berechnet im Browser aus den angezeigten
- * Daten; seitenweise geladene Ansichten (Tabelle) holen beim Export alle passenden Zeilen nach.
- * Klein gehalten: liegt im Startpaket, das Exportfenster selbst wird getrennt geladen.
+ * 0.201.0: “Export view” Each view reports how its export currently Looks (range, filter, search, sorting,
+ * columns) - exports exactly what is visible, never again. Calculated in the browser from the displayed data;
+ * page-by-page loaded views (table) fetch all suitable lines when exporting.
  */
 export interface ExportColumn {
   label: string;
-  /** ungefähre Breite in Zeichen (Excel) */
+  /** Approximate width in characters (Excel) */
   width?: number;
-  /** Zahlen rechtsbündig (Druck) */
+  /** Numbers right aligned (printing) */
   align?: 'right';
-  /** kurze Werte (Nr., Datum) im Druck nicht umbrechen */
+  /** short values (No., date) in the print do not break */
   nowrap?: boolean;
 }
 export interface ExportGroup {
@@ -20,13 +19,13 @@ export interface ExportGroup {
   rows: string[][];
 }
 export interface ExportModel {
-  /** z. B. „Aufgaben“ */
+  /** For example, ‘tasks’ */
   title: string;
-  /** Kontext für den Kopf: Bereich, Liste, Filter, Sortierung … */
+  /** Context for the head: area, list, filter, sorting... */
   scope: string[];
   columns: ExportColumn[];
   groups: ExportGroup[];
-  /** Dateiname ohne Endung */
+  /** File name without extension */
   file: string;
 }
 export type ExportSource = () => ExportModel | Promise<ExportModel>;
@@ -36,7 +35,7 @@ let seq = 0;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
-/** Ansicht meldet ihren Export an (der zuletzt eingehängte gilt); `null` = gerade nichts zu exportieren */
+/** View declares its export (the last one applies); `null` = just nothing to export */
 export function useExportSource(fn: ExportSource | null) {
   const ref = useRef(fn);
   ref.current = fn;
@@ -63,7 +62,7 @@ export function useHasExport(): boolean {
   );
 }
 
-/* ---------- Exportfenster öffnen (von Menü, Knopf oder Befehlspalette) ---------- */
+/* ---------- Open export window (from menu, button or command palette) ---------- */
 let open = false;
 const openListeners = new Set<() => void>();
 export function openViewExport(v = true) {

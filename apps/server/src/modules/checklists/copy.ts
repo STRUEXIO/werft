@@ -4,7 +4,7 @@ import { chunked, type CopyRun } from '../templates/types.js';
 
 const { checklistItem } = schema;
 
-/** Checklisten kopierter Aufgaben – alle Punkte wieder offen */
+/** Checklists of copied tasks – all points open again */
 export async function copyChecklists(run: CopyRun) {
   const ids = [...run.maps.task.keys()];
   const rows: (typeof checklistItem.$inferSelect)[] = [];

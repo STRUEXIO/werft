@@ -1,9 +1,9 @@
 import { useLayoutEffect, type RefObject } from 'react';
 
 /**
- * 0.156.4 (R156-08): fixierte Aktionsleisten am unteren Rand melden ihre Höhe (Abstand ihrer Oberkante zum unteren
- * Bildschirmrand). Hinweise (Toaster) und Vorschläge liegen dann darüber statt darauf – CSS-Variable
- * `--werft-bottom-bar` am Wurzelelement; ohne Leiste 0.
+ * 0.156.4 (R156-08): Fixed action bars at the bottom report their height (distance of their top edge from the
+ * bottom of the screen) and hints (toaster) and suggestions are then above it instead of on it – CSS variable
+ * `--werft-bottom-bar` on the root element; without bar 0.
  */
 const bars = new Map<symbol, number>();
 function apply() {

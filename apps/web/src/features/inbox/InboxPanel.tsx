@@ -17,7 +17,7 @@ import { offerUndo } from '../../platform/undo.js';
 import { reopenTask, setCompleted } from '../project/taskActions.js';
 import type { TaskDto } from '@werft/contracts';
 
-/** Eingang: Liste und Einstellungen – getrennt geladen, erst beim Öffnen */
+/** Entrance: List and settings – loaded separately, only when opened */
 export default function InboxBody({ onClose }: { onClose: () => void }) {
   const [settings, setSettings] = useState(false);
   if (settings)
@@ -113,9 +113,8 @@ function InboxList({ onClose, onSettings }: { onClose: () => void; onSettings: (
 }
 
 /**
- * Briefing AF25: direkte, getrennte Aktionen – „Erledigen“ (nur wenn die Aufgabe jetzt noch offen ist und man sie
- * bearbeiten darf; vor dem Ausführen erneut geprüft), „Später erinnern“ und „Gelesen“. Bei zu wenig Kontext gibt es
- * keine folgenreiche Aktion im Eingang – der Eintrag führt dann zur Stelle.
+ * Briefing AF25: direct, separate actions – “Done” (only if the task is now open and you are allowed to edit
+ * it; rechecked before running), “Remember later” and “Read”.
  */
 function EntryActions({ n }: { n: NotificationDto }) {
   const [later, setLater] = useState(false);

@@ -52,7 +52,7 @@ const setupInput = z.object({
 });
 
 /**
- * Ersteinrichtung: erstes Konto (Instanz-Admin) und erster Workspace in einem Schritt. Danach ist der Weg zu.
+ * Initial setup: first instance admin and first workspace in one step, then the path is closed.
  */
 accountPublic.post('/setup', async (c) => {
   await hit(`setup:${clientIp(c)}`, 10, 60_000);

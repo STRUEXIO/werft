@@ -2,8 +2,8 @@ import { TextColorMark } from './textColorSchema.js';
 import { TextHighlightMark } from './textHighlightSchema.js';
 import { CalloutNode } from './calloutSchema.js';
 /*
- * Schema der Seiten im Browser (Paket P12). MUSS zu `apps/server/src/modules/docs/richtext.ts` passen (gleiche
- * Knoten, Marken und Attribute) – der Server erzeugt daraus HTML, Text, Markdown und Word.
+ * Schema of the pages in the browser (package P12). must to `apps/server/src/modules/docs/richtext.ts` fit
+ * (same nodes, brands and attributes) – the server generates from it HTMLText, Markdown and Word.
  */
 import { getHTMLFromFragment, getSchema, Mark, mergeAttributes, Node, type Extensions } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
@@ -15,8 +15,8 @@ import { yXmlFragmentToProseMirrorRootNode } from '@tiptap/y-tiptap';
 import type * as Y from 'yjs';
 
 /**
- * 0.292 (ADR 0298): Sprungmarke an einer Textstelle – unsichtbar, `id="m-…"`, damit Links (`…#m-…`) dorthin springen.
- * Ein eigenes Merkmal (nicht der Link), damit Marke und Text beim gemeinsamen Schreiben zusammenbleiben.
+ * 0.292 (ADR 0298): Jump mark at a text passage – invisible, `id="m-…"`so that the left ()`…#m-…` Jump there. A
+ * distinct feature (not the link) to keep the brand and text together when writing together.
  */
 export const AnchorMark = Mark.create({
   name: 'anchor',
@@ -33,7 +33,7 @@ export const AnchorMark = Mark.create({
   },
 });
 
-/** Kommentar-Markierung: die Textstelle trägt die Thread-ID (Kommentare selbst liegen auf dem Server) */
+/** Comment marking: the text section bears the thread ID (comments themselves are on the server) */
 export const CommentMark = Mark.create({
   name: 'comment',
   inclusive: false,
@@ -50,8 +50,8 @@ export const CommentMark = Mark.create({
 });
 
 /**
- * ADR 0128 (Nachprüfung 0.111 U05): ruhige Hervorhebung einer Zelle – ein Merkmal, keine freie Farbe. Ausrichtung
- * (`align`) und Spaltenbreiten (`colwidth`) bringt die Tabellen-Erweiterung selbst mit.
+ * ADR 0128 (check 0.111 U05): quiet highlighting of a cell – a feature, not a free color. alignment (`align`)
+ * and column widths (`colwidth`) brings the table extension itself.
  */
 const highlight = {
   highlight: {
@@ -64,8 +64,8 @@ const WerftCell = TableCell.extend({ addAttributes() { return { ...this.parent?.
 const WerftHeader = TableHeader.extend({ addAttributes() { return { ...this.parent?.(), ...highlight }; } });
 
 /**
- * ADR 0129 (Nachprüfung 0.111 U05): lebende Einbettung (Aufgabenliste, Termin, Budget, Datei). Die Seite speichert nur
- * Art, Verweis und Filter – nie Titel oder Summen. Ohne Werft-Ansicht (Export, Freigabe, Fassung) steht nur ein Hinweis.
+ * ADR 0129 (check 0.111 U05): Living embedding (task list, date, budget, file) The page only stores type,
+ * reference and filters – never titles or sums.
  */
 export const EMBED_LABEL: Record<string, string> = { tasks: 'Aufgabenliste', event: 'Termin', budget: 'Budget', file: 'Datei' };
 export const embedPlaceholder = (kind: string) => `Eingebetteter Inhalt (${EMBED_LABEL[kind] ?? 'Werft'}) – nur in Werft für Berechtigte sichtbar`;
@@ -80,7 +80,7 @@ export const EmbedNode = Node.create({
       kind: { default: 'tasks', parseHTML: (el) => el.getAttribute('data-kind'), renderHTML: (a) => ({ 'data-kind': a.kind }) },
       ref: { default: null, parseHTML: (el) => el.getAttribute('data-ref'), renderHTML: (a) => (a.ref ? { 'data-ref': a.ref } : {}) },
       filter: { default: 'open', parseHTML: (el) => el.getAttribute('data-filter') ?? 'open', renderHTML: (a) => ({ 'data-filter': a.filter }) },
-      // ADR 0229: Aufgabenliste nur mit einer Spalte (Status), z. B. „Nächste Sitzung“
+      // ADR 0229: Task list with only one column (status), e.g. “Next session”
       status: { default: null, parseHTML: (el) => el.getAttribute('data-status'), renderHTML: (a) => (a.status ? { 'data-status': a.status } : {}) },
     };
   },
@@ -92,7 +92,7 @@ export const EmbedNode = Node.create({
   },
 });
 
-/** ADR 0136: Verweis auf eine Notiz über ihre stabile ID (Titel und Zustand zeigt die Ansicht mit eigenen Rechten) */
+/** ADR 0136: reference to a note about their stable ID (title and state shows the view with its own rights) */
 export const PAGE_LINK_FALLBACK = 'Verweis auf eine Notiz';
 export const PageLinkNode = Node.create({
   name: 'werftPageLink',
@@ -111,12 +111,12 @@ export const PageLinkNode = Node.create({
   },
 });
 
-/** Bilder nur aus den Seiten-Bildern dieses Servers (der Server entfernt andere) */
+/** Images only from the page images of this server (the server removes others) */
 
 export const docExtensions = (placeholder?: string): Extensions => [
   StarterKit.configure({
     heading: { levels: [1, 2, 3] },
-    // Beim gemeinsamen Schreiben macht Yjs „Rückgängig“ (nur eigene Änderungen)
+    // When writing together, Yjs makes “undo” (only own changes)
     undoRedo: false,
     link: {
       autolink: true,
@@ -128,7 +128,7 @@ export const docExtensions = (placeholder?: string): Extensions => [
   }),
   TaskList,
   TaskItem.configure({ nested: true }),
-  // ADR 0128: Spaltenbreiten per Ziehen (und per Menü), Tabelle in einem scrollenden Rahmen (`tableWrapper`)
+  // ADR 0128: Column widths by drag (and by menu), table in a scrolling frame (`tableWrapper`)
   TableKit.configure({ table: { resizable: true, renderWrapper: true, cellMinWidth: 90 }, tableCell: false, tableHeader: false }),
   WerftCell,
   WerftHeader,
@@ -152,7 +152,7 @@ export const FRAGMENT = 'default';
 let schemaCache: ReturnType<typeof getSchema> | null = null;
 export const docSchema = () => (schemaCache ??= getSchema(docExtensions()));
 
-/** Inhalt eines Y.Doc als HTML (nicht übernommener Text nach einem Neuanfang) */
+/** Content of a Y.Doc as HTML (unreceived text after a new beginning) */
 export function docHtml(doc: Y.Doc): string {
   try {
     const node = yXmlFragmentToProseMirrorRootNode(doc.getXmlFragment(FRAGMENT), docSchema());

@@ -1,7 +1,7 @@
 import { beforeAll, expect, it } from 'vitest';
 import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-dbDescribe('Aufgabenprotokoll', () => {
+dbDescribe('Task record', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, admin: string, ws: string, pid: string, tid: string, other: string, guest: string, hidden: string;
   const a = () => client(app, admin);
   const protocol = { kind: 'test', status: 'pending', expectation: 'Newsletter innerhalb von 24 Stunden', result: '' };
@@ -17,7 +17,7 @@ dbDescribe('Aufgabenprotokoll', () => {
     const accepted = await client(app).post('/api/invitations/' + invitation.data.acceptUrl.split('/').pop() + '/accept', { name: 'Gast', password: 'geheim-1234' });
     guest = cookieFrom(accepted.res);
   });
-  it('erhält alte Kommentare und speichert Testschritte idempotent mit Versionsschutz', async () => {
+  it('receives old comments and saves test steps idempotent with version protection', async () => {
     expect((await add('Alter Kommentar')).protocol).toBeNull();
     const input = { opId: op(), body: 'Profil aktualisiert, Newsletter aktiviert.', protocol };
     const first = await a().post('/api/tasks/' + tid + '/comments', input);
@@ -30,7 +30,7 @@ dbDescribe('Aufgabenprotokoll', () => {
     const legacy = await a().patch('/api/comments/' + first.data.id, { opId: op(), expectedVersion: 2, body: 'Ergänzt' });
     expect(legacy.data.protocol).toEqual(update.protocol);
   });
-  it('durchsucht Erwartung und Ergebnis über alle Seiten und kombiniert Art, Autor und Status', async () => {
+  it('Searches through expectation and outcome across all pages and combines type, author and status', async () => {
     const target = await add('Sonderfall', { protocol: { ...protocol, expectation: '100%_genau', result: 'Suchbegriff-Ziel', status: 'passed' } });
     for (let i = 0; i < 53; i++) await add('Neuer Kommentar ' + i);
     const url = '/api/tasks/' + tid + '/comments';
@@ -46,7 +46,7 @@ dbDescribe('Aufgabenprotokoll', () => {
     expect((await a().get(url + '?kind=unknown')).status).toBe(400);
     expect((await a().post(url, { opId: op(), body: 'x', protocol: { ...protocol, kind: 'decision' } })).status).toBe(400);
   });
-  it('behält Aufgabenzugriff und Autorenschutz für Gäste und fremde Personen bei', async () => {
+  it('maintains task access and author protection for guests and strangers', async () => {
     const g = client(app, guest), url = '/api/tasks/' + tid + '/comments';
     expect((await g.get(url + '?kind=test&search=Newsletter')).status).toBe(200);
     expect((await g.get('/api/tasks/' + hidden + '/comments?search=Intern')).status).toBe(404);
@@ -55,7 +55,7 @@ dbDescribe('Aufgabenprotokoll', () => {
     expect((await a().patch('/api/comments/' + created.data.id, { opId: op(), expectedVersion: 1, body: 'Übernehmen', protocol })).status).toBe(403);
     expect((await g.patch('/api/comments/' + created.data.id, { opId: op(), expectedVersion: 1, body: 'Ergebnis', protocol: { ...protocol, result: 'Klappt', status: 'passed' } })).status).toBe(200);
   });
-  it('speichert formatierte Prüffelder, leitet Suchtext ab und prüft Dokumente sowie Bildzugehörigkeit', async () => {
+  it('saves formatted test fields, derives search text and checks documents and image membership', async () => {
     const expectationDoc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Formatierte Erwartung', marks: [{ type: 'bold' }] }] }] };
     const resultDoc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Dokumentierte Beobachtung', marks: [{ type: 'italic' }] }] }] };
     const rich = { ...protocol, expectation: 'Veralteter Suchtext', result: '', expectationDoc, resultDoc };

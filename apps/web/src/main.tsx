@@ -13,9 +13,9 @@ import { AppUpdateNotice } from './ui/AppUpdate.js';
 import { startAppUpdateMonitor } from './platform/appUpdate.js';
 import './index.css';
 
-// P21: Vorschau „Als Gast ansehen“ – dann nichts aus dem Zwischenspeicher der Leitung zeigen
+// P21: Preview “View as a guest” – then show nothing from the intermediate memory of the line
 initPreview();
-// Zuletzt Gesehenes einlesen, bevor gezeichnet wird – auch ohne Netz steht die App sofort da (P10)
+// Read in the last seen before drawing – even without a network, the app is immediately there (P10)
 // Texts of the active language and the last seen data load in parallel, both before the first paint
 void Promise.all([initLanguage(), (preview() ? Promise.resolve() : restorePersisted()).catch(() => {})])
   .catch(() => {})

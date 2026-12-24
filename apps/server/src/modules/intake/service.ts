@@ -21,9 +21,9 @@ import { DAY_PATTERN, isPlausibleDay, type Priority } from '@werft/domain';
 import type { FormAnswer, FormField } from '@werft/contracts';
 
 /**
- * Projekteingang (ADR 0064, Entwicklerbericht G03/G04, Ergänzungsbericht „Eingang“): EINE Engine für alle Quellen.
- * Ein Vorgang ist keine Aufgabe – Arbeit entsteht ausdrücklich daraus (Herkunft „Entstanden aus“) oder wird
- * zugeordnet. Sichtbar für Leitung und Mitglieder mit „Bearbeiten“ (nie Gäste), innerhalb ihrer Bereiche.
+ * Project input ADR 0064, developer report G03/G04, supplementary report “Input”: one Engine for all sources. A
+ * task is not a task – work is explicitly created from it (origin “created from”) or assigned. Visible to
+ * management and members with “edit” (never guests), within their areas.
  */
 
 type Q = Tx | typeof db;
@@ -31,7 +31,7 @@ export type IntakeCtx = ProjectCtx & { role: string; access: Access };
 const { intakeItem, intakeMessage, intakeForm, contentLink, task, talkTopic, projectMember } = schema;
 const scopeOf = (projectId: string) => ({ type: 'project' as const, id: projectId });
 
-/** Quittungsnummer: 10 Zeichen ohne verwechselbare Zeichen, zufällig */
+/** Receipt number: 10 characters without confusing characters, random */
 export function newReceipt(): string {
   const abc = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   const b = randomBytes(10);
@@ -40,14 +40,14 @@ export function newReceipt(): string {
   return `${s.slice(0, 5)}-${s.slice(5)}`;
 }
 
-/** Zugang zum Eingang (sonst 404 – wie unbekannt) */
+/** Access to the entrance (other than 404 – as unknown) */
 export function requireIntake(ctx: { role: string; access?: Access }) {
   if (!seesData(ctx.access, 'intake')) throw notFound();
 }
 
 /**
- * ADR 0250: Zähler am Reiter „Eingang“ – was auf mich wartet: neue, noch nicht verteilte Vorgänge (für alle mit
- * Eingangsrecht) und offene Vorgänge, die mir zugewiesen sind. Gleiche Sichtbarkeit wie die Liste.
+ * ADR 0250: Counter on the "Entrance" tab - what's waiting for me: new, undistributed tasks (for all with
+ * access rights) and open tasks assigned to me.
  */
 export async function waitingCount(ctx: { projectId: string; actor: { id: string }; access?: Access; role: string }): Promise<number> {
   if (!ctx.access || !seesData(ctx.access, 'intake')) return 0;
@@ -64,7 +64,7 @@ export async function waitingCount(ctx: { projectId: string; actor: { id: string
   return r?.n ?? 0;
 }
 
-/** Sichtbare, verknüpfte Inhalte eines Vorgangs zählen (Aufgaben Aufgaben-genau, Themen nach Bereich) */
+/** Count visible, linked content of a task (tasks Task-exact, topics by area) */
 function relationCount(access: Access): SQL<number> {
   const other = (kind: string) => sql`(l.a_kind = ${kind} or l.b_kind = ${kind})`;
   const mine = sql`((l.a_kind = 'intake' and l.a_id = ${intakeItem.id}) or (l.b_kind = 'intake' and l.b_id = ${intakeItem.id}))`;
@@ -136,7 +136,7 @@ export async function itemDto(q: Q, ctx: IntakeCtx, id: string): Promise<IntakeI
   return r ? toDto(r) : null;
 }
 
-/** Liste mit Zählern je Zustand; Cursor = Eingangszeit|ID (neueste zuerst) */
+/** List of counters per state; cursor = input time|ID (latest first) */
 export async function list(ctx: IntakeCtx, opts: { state?: IntakeState; cursor?: string; limit?: number }): Promise<IntakePageDto> {
   const limit = Math.min(opts.limit ?? 50, 200);
   const visible = and(eq(intakeItem.projectId, ctx.projectId), intakeCondition(ctx.access, intakeItem.areaId, intakeItem.assigneeId));
@@ -168,7 +168,7 @@ export async function detail(ctx: IntakeCtx, id: string): Promise<IntakeDetailDt
   const files = await db.select({ id: schema.intakeAttachment.id, messageId: schema.intakeAttachment.messageId, name: schema.intakeAttachment.name, size: schema.intakeAttachment.size, mime: schema.intakeAttachment.mime }).from(schema.intakeAttachment).where(eq(schema.intakeAttachment.itemId, id)).orderBy(asc(schema.intakeAttachment.createdAt));
   const byMessage = new Map<string, { id: string; name: string; size: number; mime: string }[]>();
   for (const f of files) byMessage.set(f.messageId, [...(byMessage.get(f.messageId) ?? []), { id: f.id, name: f.name, size: f.size, mime: f.mime }]);
-  // W2: Verlauf aus den Ereignissen des Vorgangs (keine eigene Protokolltabelle); keine Titel verknüpfter Inhalte
+  // W2: History from the events of the operation (no own protocol table); no titles of linked content
   const ev = await db
     .select({ at: schema.event.createdAt, actorId: schema.event.actorId, meta: schema.event.meta })
     .from(schema.event)
@@ -189,7 +189,7 @@ async function lockItem(tx: Tx, ctx: IntakeCtx, id: string) {
     .from(intakeItem)
     .where(and(eq(intakeItem.id, id), eq(intakeItem.projectId, ctx.projectId)))
     .for('update');
-  // ADR 0113: „nur zugewiesene Vorgänge“ – fremde Vorgänge gibt es für diese Person nicht
+  // ADR 0113: “Only assigned tasks” – there are no external tasks for this person
   if (!row || !ctxSees(ctx, row.areaId) || (ctx.access.intakeOwner && row.assigneeId !== ctx.access.intakeOwner)) throw notFound('Diesen Vorgang gibt es nicht mehr.');
   return row;
 }
@@ -208,7 +208,7 @@ async function emitItem(tx: Tx, ctx: { workspaceId: string; projectId: string; a
   });
 }
 
-/** Bereich beim Anlegen/Ändern: muss es geben und die Person sehen */
+/** Area when creating/changing: must exist and must see the person */
 async function checkArea(tx: Tx, ctx: IntakeCtx, areaId: string | null | undefined) {
   if (!areaId) { if (!ctxSees(ctx, null)) throw unprocessable('Diesen Bereich gibt es nicht mehr.'); return null; }
   const at = await areaOf(tx, 'area', areaId);
@@ -216,14 +216,14 @@ async function checkArea(tx: Tx, ctx: IntakeCtx, areaId: string | null | undefin
   return areaId;
 }
 
-/** Manuell erfassen (Telefonnotiz, weitergeleitete Anfrage) */
+/** Manually capture (phone note, forwarded request) */
 export async function create(ctx: IntakeCtx, input: { opId: string; id: string; subject: string; body?: string; areaId?: string | null; senderName?: string | null; senderEmail?: string | null }) {
   const { opId, ...request } = input;
   return runOperation<IntakeItemDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'intake.create', request: { projectId: ctx.projectId, ...request } }, 201, async (tx) => {
     const areaId = await checkArea(tx, ctx, input.areaId);
     const [dup] = await tx.select({ id: intakeItem.id }).from(intakeItem).where(eq(intakeItem.id, input.id));
     if (dup) throw idTaken();
-    // ADR 0113: wer nur zugewiesene Vorgänge sieht, wird beim Erfassen selbst zuständig (sonst verschwände der Vorgang)
+    // ADR 0113: who sees only assigned tasks, becomes responsible for the acquisition itself (otherwise the task disappears)
     const row = { id: input.id, workspaceId: ctx.workspaceId, projectId: ctx.projectId, areaId, source: 'manual' as const, subject: input.subject, senderName: input.senderName ?? null, senderEmail: input.senderEmail ?? null, receipt: newReceipt(), createdBy: ctx.actor.id, ...(ctx.access.intakeOwner ? { assigneeId: ctx.access.intakeOwner } : {}) };
     await tx.insert(intakeItem).values(row);
     if (input.body) {
@@ -234,7 +234,7 @@ export async function create(ctx: IntakeCtx, input: { opId: string; id: string; 
   });
 }
 
-/** Wer kann zuständig sein? Leitung und Mitglieder mit „Bearbeiten“, die den Bereich sehen */
+/** Who can be in charge? management and members with "edit" who see the area */
 export async function canTriage(tx: Q, projectId: string, userId: string, areaId: string | null) {
   const [m] = await tx.select({ role: projectMember.role }).from(projectMember).where(and(eq(projectMember.projectId, projectId), eq(projectMember.userId, userId)));
   if (!m || m.role === 'guest') return false;
@@ -273,12 +273,12 @@ export async function update(
     if (p.result !== undefined) next.result = p.result;
     if (p.state !== undefined && p.state !== row.state) {
       next.state = p.state;
-      // Abschluss erledigt keine verknüpfte Aufgabe; Rückfragebedarf ist danach beantwortet
+      // Completion does not complete a linked task; then the request is answered
       if (p.state === 'closed' && p.needsReply === undefined) next.needsReply = false;
     }
     await tx.update(intakeItem).set(next).where(eq(intakeItem.id, id));
     const reopened = row.state === 'closed' && next.state && next.state !== 'closed';
-    // W2: Verlauf im Vorgang – Zustand, Zuständigkeit, Rückfrage, Ergebnis (nur Kennungen, kein Inhalt)
+    // W2: Process history – status, jurisdiction, query, result (identities only, no content)
     const assigned = next.assigneeId !== undefined && next.assigneeId !== row.assigneeId;
     const meta = next.waitlisted !== undefined && !next.state
       ? { kind: 'intake.waitlist', title: row.subject, to: next.waitlisted ? 'waitlist' : 'place' }
@@ -294,14 +294,14 @@ export async function update(
     if (next.assigneeId && next.assigneeId !== row.assigneeId) {
       await notify(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, taskId: null, intakeId: id, kind: 'intake_assigned', actorId: ctx.actor.id, title: next.subject ?? row.subject, userIds: [next.assigneeId] });
     }
-    // ADR 0113: wer einen eigenen Vorgang abgibt, bekommt die Antwort noch einmal – danach ist er für ihn verborgen
+    // ADR 0113: who gives off his own process, gets the answer again – after that he is hidden for him
     return (await itemDto(tx, ctx, id)) ?? (await itemDto(tx, { ...ctx, access: { ...ctx.access, intakeOwner: undefined } }, id))!;
   });
 }
 
 export const intakeMessageId = (messageId: string) => `<intake.${messageId}@${new URL(config.publicUrl).hostname}>`;
 
-/** Interne Notiz oder ausgehende Antwort (an die Absenderadresse, über die dauerhafte Ausgangswarteschlange) */
+/** Internal note or outgoing response (to the sender address, via the permanent exit queue) */
 export async function addMessage(ctx: IntakeCtx, itemId: string, input: { opId: string; id: string; direction: 'internal' | 'out'; body: string }) {
   const { opId, ...request } = input;
   return runOperation<IntakeMessageDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'intake.message', request: { itemId, ...request } }, 201, async (tx) => {
@@ -309,7 +309,7 @@ export async function addMessage(ctx: IntakeCtx, itemId: string, input: { opId: 
     const [dup] = await tx.select({ id: intakeMessage.id }).from(intakeMessage).where(eq(intakeMessage.id, input.id));
     if (dup) throw idTaken();
     const out = input.direction === 'out';
-    // ADR 0099: Formular-Vorgänge haben eine Statusseite – dort erscheint die Antwort auch ohne Mailadresse
+    // ADR 0099: Form operations have a status page – where the answer appears even without an email address
     if (out && !row.senderEmail && row.source !== 'form') throw unprocessable('Für diesen Vorgang ist keine Absenderadresse bekannt.');
     const byMail = out && !!row.senderEmail;
     const mailId = byMail ? intakeMessageId(input.id) : null;
@@ -327,11 +327,11 @@ export async function addMessage(ctx: IntakeCtx, itemId: string, input: { opId: 
       delivery: byMail ? 'queued' : null,
     });
     if (byMail) {
-      // Thread: auf die letzte eingehende Mail antworten (falls vorhanden)
+      // Thread: reply to the last incoming mail (if available)
       const refs = (await tx.select({ mailId: intakeMessage.mailId }).from(intakeMessage).where(and(eq(intakeMessage.itemId, itemId), sql`${intakeMessage.mailId} is not null`)).orderBy(asc(intakeMessage.createdAt))).map((r) => r.mailId!);
       const lastIn = refs.filter((r) => r !== mailId).at(-1);
       const subject = `Re: ${row.subject} [${row.receipt}]`;
-      // ADR 0300: Zeile im Versandprotokoll in derselben Transaktion
+      // ADR 0300: Line in the shipping log in the same transaction
       const deliveryId = await logMail(tx, { to: row.senderEmail!, subject, lines: [], log: { kind: 'intake-reply', workspaceId: ctx.workspaceId, projectId: ctx.projectId, actorId: ctx.actor.id } });
       await enqueueJob(tx, 'intake.reply', { messageId: input.id, deliveryId, to: row.senderEmail, subject, body: input.body, mailId, inReplyTo: lastIn ?? null, references: refs.filter((r) => r !== mailId), ...(row.source === 'form' ? { status: `${config.publicUrl}/stand/${statusToken(row.id)}` } : {}) });
       queueMicrotask(kickJobWorker);
@@ -347,7 +347,7 @@ export async function addMessage(ctx: IntakeCtx, itemId: string, input: { opId: 
   });
 }
 
-/** Mailadresse, an die Antworten zurückkommen (Mail-Eingang, G04) – registriert vom Mailadapter */
+/** Mail address, return to the answers (mail input, G04) – registered by the mail adapter */
 let replyAddressOf: (projectId: string) => Promise<string | null> = async () => null;
 export function setReplyAddress(fn: typeof replyAddressOf) {
   replyAddressOf = fn;
@@ -359,12 +359,12 @@ registerJob('intake.reply', async (payload) => {
   if (!m || m.delivery === 'sent') return;
   const replyTo = await replyAddressOf(m.projectId);
   const mail: Mail = { to: p.to, subject: p.subject, lines: [...p.body.split(/\n{2,}/), ...(p.status ? [`Stand und Rückfragen: ${p.status}`] : [])], messageId: p.mailId, ...(p.inReplyTo ? { inReplyTo: p.inReplyTo } : {}), references: p.references, ...(replyTo ? { replyTo } : {}), log: { kind: 'intake-reply', projectId: m.projectId, ...(p.actorId ? { actorId: p.actorId } : {}) } };
-  // ADR 0300: die Zeile entstand beim Einreihen (ältere Aufträge ohne Zeile bekommen jetzt eine)
+  // ADR 0300: the line was created when rowing in (older orders without a line now get one)
   await deliverLogged({ ...mail, deliveryId: p.deliveryId ?? (await logMail(db, mail)) });
   await db.update(intakeMessage).set({ delivery: 'sent' }).where(eq(intakeMessage.id, p.messageId));
 });
 
-/** Aufgaben, die schon aus dem Vorgang entstanden sind (für die Doppelschutz-Rückfrage) */
+/** Tasks that have already arisen from the process (for the double protection query) */
 async function derivedTasks(q: Q, ctx: IntakeCtx, itemId: string) {
   const links = await q
     .select({ aKind: contentLink.aKind, aId: contentLink.aId, bKind: contentLink.bKind, bId: contentLink.bId, origin: contentLink.origin })
@@ -377,10 +377,9 @@ async function derivedTasks(q: Q, ctx: IntakeCtx, itemId: string) {
 }
 
 /**
- * 0.131 (Nachprüfung 0.130.2 R03): Wer sähe die abgeleitete Aufgabe, ist aber vom Fall bewusst ausgeschlossen?
- * Das sind Mitglieder mit Eingangszugang, deren Profil auf zugewiesene Vorgänge begrenzt ist (`intakeOwner`) und denen
- * dieser Fall nicht gehört – der Bereich allein drückt diesen kleineren Kreis nicht aus. Ohne ausdrückliche Freigabe
- * entsteht die Aufgabe dann nicht (409 `wider_audience` mit den Namen).
+ * 0.131 (Review 0.130.2 R03): Who would see the derived task, but is deliberately excluded from the case? These
+ * are members with input access whose profile is limited to assigned tasks (`intakeOwner`) and to whom this
+ * case does not belong – the area alone does not express this smaller circle `wider_audience` with the names.
  */
 async function excludedReaders(tx: Tx, projectId: string, item: { areaId: string | null; assigneeId: string | null }, t: { id: string; areaId: string | null }) {
   const members = await tx.select({ userId: schema.projectMember.userId, role: schema.projectMember.role, name: schema.user.name }).from(schema.projectMember).innerJoin(schema.user, eq(schema.user.id, schema.projectMember.userId)).where(eq(schema.projectMember.projectId, projectId));
@@ -400,7 +399,7 @@ export async function guardCaseAudience(tx: Tx, projectId: string, item: { areaI
     throw new AppError(409, 'wider_audience', `Die Aufgabe wäre für ${extra.length === 1 ? 'eine Person' : `${extra.length} Personen`} sichtbar, die diesen Vorgang nicht sehen. Wähle eine Liste in einem Bereich nur für Beteiligte – oder gib sie ausdrücklich frei.`, { current: { people: extra.map((x) => x.name) } });
 }
 
-/** Aufgabe ableiten: Aufgabe + Herkunft atomar; ein zweites Ableiten fragt nach (409 mit der vorhandenen Arbeit) */
+/** Deduce task: task + origin atomic; a second derivation asks for (409 with existing work) */
 export async function toTask(ctx: IntakeCtx, itemId: string, input: { opId: string; title: string; description?: string | null; listId?: string; again?: boolean; safeList?: boolean; allowWider?: boolean; carry?: boolean }) {
   const { opId, ...request } = input;
   return runOperation<TaskDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'intake.task', request: { itemId, ...request } }, 201, async (tx) => {
@@ -427,9 +426,9 @@ export async function toTask(ctx: IntakeCtx, itemId: string, input: { opId: stri
 }
 
 /**
- * ADR 0315: several tasks from one item in one operation (AI suggestions after preview) – like `toTask`: in the item's
- * area, linked as derived work, „Neu/In Klärung“ → „Zugeordnet“, one history entry per task, audience guard (R03).
- * Suggested people who do not see the area are left out (counted), never an error; form answers are not carried.
+ * ADR 0315: several tasks from one item in one operation (AI suggestions after preview) – like `toTask`: in the
+ * item's area, linked as derived work, “New/In clarification” → “Assigned”, one history entry per task,
+ * audience guard (R03).
  */
 export async function toTasks(ctx: IntakeCtx, itemId: string, input: { opId: string; tasks: { title: string; description?: string | null; dueDate?: string | null; assigneeIds?: string[] }[]; safeList?: boolean; allowWider?: boolean }) {
   const { opId, ...request } = input;
@@ -454,7 +453,7 @@ export async function toTasks(ctx: IntakeCtx, itemId: string, input: { opId: str
   });
 }
 
-/** Bestehender Arbeit zuordnen oder lösen – „Zugeordnet“, kein Duplikat */
+/** Assign or solve existing work – “assigned”, not a duplicate */
 export async function setRelation(ctx: IntakeCtx, itemId: string, input: { opId: string; to: { kind: 'task' | 'topic'; id: string }; on: boolean }) {
   const { opId, ...request } = input;
   return runOperation<{ on: boolean }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'intake.relation', request: { itemId, ...request } }, 200, async (tx) => {
@@ -479,13 +478,13 @@ export async function setRelation(ctx: IntakeCtx, itemId: string, input: { opId:
 }
 
 /**
- * ADR 0080: Anmeldung aus einem Vorgang – in der Operation der Teilnahme: Absender lesen, Vorgang ↔ Termin verknüpfen,
- * „Neu“/„In Klärung“ → „Zugeordnet“, Verlauf „zugeordnet: Termin“.
+ * ADR 0080: Login from a task – in the operation of participation: Read sender, task ↔ Link event, “New”/“In
+ * clarification” → “Assigned”, history “Assigned: event”.
  */
-/** ADR 0100 (A09): Aufgabe aus einer Regel mit dem Vorgang verbinden – Herkunft, Zustand „Zugeordnet“, Verlauf */
+/** ADR 0100 (A09): Connect task from a rule to the task – origin, state “Assigned”, history */
 export async function linkDerivedTaskTx(tx: Tx, ctx: IntakeCtx, opId: string, itemId: string, t: { id: string; title: string; areaId: string | null }) {
   const row = await lockItem(tx, ctx, itemId);
-  // R03: Regeln geben nie still frei – ohne passenden Kreis bricht der Lauf mit Grund ab
+  // R03: Rules never release silently – without a suitable circle, the run breaks off with reason
   await guardCaseAudience(tx, ctx.projectId, row, t, false);
   await addLinkTx(tx, ctx, opId, { kind: 'intake', id: itemId }, { kind: 'task', id: t.id }, [row.areaId, t.areaId], true);
   if (row.state === 'new' || row.state === 'clarify') await tx.update(intakeItem).set({ state: 'assigned', updatedAt: new Date(), version: row.version + 1 }).where(eq(intakeItem.id, itemId));
@@ -504,7 +503,7 @@ function keyOrder<A extends { kind: string; id: string }, B extends { kind: stri
   return `${x.kind}:${x.id}` < `${y.kind}:${y.id}` ? [x, y] : [y, x];
 }
 
-/** Übersicht: neue Vorgänge (sichtbar, im gewählten Bereich) – die Summe führt in den Filter „Neu“ */
+/** Overview: new processes (visible, in the selected area) – the sum leads to the filter “New” */
 export async function intakeAttention(projectId: string, access: Access, scope: AreaScope | undefined): Promise<number> {
   const [r] = await db
     .select({ n: sql<number>`count(*)::int` })
@@ -513,27 +512,27 @@ export async function intakeAttention(projectId: string, access: Access, scope: 
   return r?.n ?? 0;
 }
 
-/** Bereich aufgelöst: Vorgänge und Formulare eine Ebene nach oben (in der Operation des Bereichs) */
+/** Area resolved: Tasks and forms one level up (in the area operation) */
 export async function reassignArea(tx: Tx, projectId: string, from: string, to: string | null) {
   await tx.update(intakeItem).set({ areaId: to, version: sql`${intakeItem.version} + 1` }).where(and(eq(intakeItem.projectId, projectId), eq(intakeItem.areaId, from)));
   await tx.update(intakeForm).set({ areaId: to, version: sql`${intakeForm.version} + 1` }).where(and(eq(intakeForm.projectId, projectId), eq(intakeForm.areaId, from)));
 }
 
-/** Leitung und Mitglieder mit „Bearbeiten“, die einen neuen Vorgang sehen – für den Hinweis „Neuer Vorgang“ */
+/** Leaders and members with "Edit" who see a new task - for the "New task" message */
 export async function intakeLeads(tx: Tx, projectId: string): Promise<string[]> {
   return (await tx.select({ id: projectMember.userId }).from(projectMember).where(and(eq(projectMember.projectId, projectId), eq(projectMember.role, 'lead')))).map((r) => r.id);
 }
 
 export { stageOf };
 
-/* ---------- Aufbewahrung (E5, ADR 0090) ---------- */
+/* ---------- storage (E5), ADR 0090 ---------- */
 
 export async function retentionInfo(ctx: IntakeCtx): Promise<IntakeRetentionDto> {
   const [p] = await db.select({ settings: schema.project.settings }).from(schema.project).where(eq(schema.project.id, ctx.projectId));
   return { days: p?.settings?.intakeRetentionDays ?? null, canEdit: ctx.role === 'lead' };
 }
 
-/** Frist setzen – nur die Projektleitung */
+/** Set deadline – only the project management */
 export async function setRetention(ctx: IntakeCtx, input: { opId: string; days: number | null }) {
   return runOperation<IntakeRetentionDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId: input.opId, kind: 'intake.retention', request: { projectId: ctx.projectId, days: input.days } }, 200, async (tx) => {
     if (ctx.role !== 'lead') throw forbidden('Die Aufbewahrung legt die Projektleitung fest.');
@@ -548,9 +547,9 @@ export async function setRetention(ctx: IntakeCtx, input: { opId: string; days: 
 }
 
 /**
- * Stündliches Aufräumen: abgeschlossene Vorgänge N Tage nach der letzten Änderung kürzen – Nachrichten, Anhänge (samt
- * Datei) und Absenderangaben entfernen; Betreff, Ergebnis, Quittung und Verknüpfungen bleiben (nachvollziehbar, was
- * daraus wurde). Spam wird nach derselben Frist ganz gelöscht. Offene Vorgänge bleiben unberührt.
+ * Hourly cleaning up: truncated tasks N days after the last change – removing messages, attachments (including
+ * file) and sender details; subject, result, receipt and links remain (traceable, what became of them). Spam is
+ * completely deleted after the same period. Open processes remain unaffected.
  */
 export async function purgeIntake(now = new Date()) {
   // ADR 0317: used form challenges are only needed until they expire
@@ -569,7 +568,7 @@ export async function purgeIntake(now = new Date()) {
     for (const it of closed) {
       const keys = (await db.select({ key: schema.intakeAttachment.storageKey }).from(schema.intakeAttachment).where(eq(schema.intakeAttachment.itemId, it.id))).map((x) => x.key);
       await db.transaction(async (tx) => {
-        await tx.delete(intakeMessage).where(eq(intakeMessage.itemId, it.id)); // Anhänge per Fremdschlüssel mit
+        await tx.delete(intakeMessage).where(eq(intakeMessage.itemId, it.id)); // attachments by foreign key with
         await tx.update(intakeItem).set({ senderName: null, senderEmail: null, needsReply: false, redactedAt: now, version: sql`${intakeItem.version} + 1` }).where(eq(intakeItem.id, it.id));
         // ADR 0304: the original answers in the delivery receipt go too (the receipt row stays for duplicate detection)
         await tx.update(schema.intakeReceipt).set({ payload: null }).where(eq(schema.intakeReceipt.itemId, it.id));

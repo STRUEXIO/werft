@@ -21,9 +21,8 @@ import { Button, Input, Notice, Select } from '../../ui/ui.js';
 import { FORM_PATTERNS, type FormPattern } from './formPatterns.js';
 
 /**
- * Formulare des Projekteingangs (G03, ADR 0064) – verwaltet von der Projektleitung. Neu ist immer ein Entwurf; erst
- * „Öffnen“ macht die Adresse nutzbar, „Pausieren“ nimmt nichts mehr an (Daten bleiben). Ausblenden des Eingangs
- * pausiert kein Formular – das ist ein eigener Schritt.
+ * Forms of the project input (G03, ADR 0064) – managed by the project management. A draft is always new; first
+ * “opening” makes the address usable, “pause” takes nothing more (data remains).
  */
 const key = (pid: string) => ['p', pid, 'intake', 'forms'];
 
@@ -66,7 +65,7 @@ export function FormsSheet({ projectId, areas, onClose }: { projectId: string; a
     }
     reload();
   }
-  // ADR 0252: Formular löschen – eingegangene Vorgänge bleiben im Eingang
+  // ADR 0252: Delete form – received operations remain in the input
   async function remove(f: IntakeFormDto) {
     try {
       await api.del(`/api/forms/${f.id}`, { opId: newOpId(), expectedVersion: f.version });
@@ -90,7 +89,7 @@ export function FormsSheet({ projectId, areas, onClose }: { projectId: string; a
           <Button variant="primary" onClick={() => void create()} data-form-new="">
             {t('forms.new')}
           </Button>
-          {/* ADR 0099: Muster mit nur den nötigen Fragen – ebenfalls als Entwurf */}
+          {/* ADR 0099: Samples with only the necessary questions – also as a draft */}
           <span className="text-xs text-zinc-500">{t('forms.patterns')}</span>
           {FORM_PATTERNS.map((p) => (
             <Button key={p.key} variant="secondary" onClick={() => void create(p)} data-form-pattern={p.key}>
@@ -190,8 +189,8 @@ export function FormsSheet({ projectId, areas, onClose }: { projectId: string; a
   );
 }
 
-/** ADR 0065: Mail-Eingang des Projekts – Plus-Adresse öffnen/pausieren (Mails an eine pausierte Adresse bleiben liegen) */
-/** ADR 0090: abgeschlossene Vorgänge nach Frist kürzen, Spam löschen */
+/** ADR 0065: Project mail input – Open/pause the plus address (mails to a paused address remain) */
+/** ADR 0090: Cut completed tasks by deadline, delete spam */
 function Retention({ projectId }: { projectId: string }) {
   const q = useQuery({ queryKey: ['p', projectId, 'intake', 'retention'], queryFn: () => api.get<IntakeRetentionDto>(`/api/projects/${projectId}/intake/retention`) });
   if (!q.data) return null;
@@ -283,7 +282,7 @@ function slug(label: string, taken: string[]) {
   return k;
 }
 
-/** ADR 0092: Bedingungen, die nach Verschieben/Entfernen/Optionsänderung nicht mehr passen, fallen weg (statt Speicherfehler) */
+/** ADR 0092: Conditions that no longer fit after moving/removing/option change are eliminated (instead of memory error) */
 function sanitize(fs: FormField[]): FormField[] {
   const out: FormField[] = [];
   for (const f of fs) {
@@ -297,7 +296,7 @@ function sanitize(fs: FormField[]): FormField[] {
 
 const SEP = '\u0000';
 
-/** „Nur zeigen, wenn …“ – Auswahl aus früheren Auswahl-/Ankreuzfeldern, je ein Wert */
+/** “Show only if...” – Selection from previous selection/tick boxes, one value each */
 function ConditionSelect({ field, before, onChange }: { field: FormField; before: FormField[]; onChange: (c: FormField['showIf']) => void }) {
   const sources = before.filter((x) => x.kind === 'choice' || x.kind === 'multi' || x.kind === 'check');
   if (!sources.length) return null;
@@ -484,7 +483,7 @@ function Editor({ form, areas, onSaved }: { form: IntakeFormDto; areas: AreaDto[
           </Select>
         </label>
       )}
-      {/* ADR 0099: Bestätigung der Absenderadresse – braucht ein immer sichtbares Pflichtfeld „E-Mail“ */}
+      {/* ADR 0099: Confirmation of the sender address – requires an always visible mandatory field “Email” */}
       <label className="flex items-start gap-2 text-sm">
         <input type="checkbox" className="mt-1" checked={verifyEmail} onChange={(e) => setVerifyEmail(e.target.checked)} data-form-verify="" />
         <span>

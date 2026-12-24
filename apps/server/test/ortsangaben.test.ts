@@ -1,7 +1,7 @@
 import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-dbDescribe('Ort des Projekts (ADR 0350)', () => {
+dbDescribe('Location of the project (ADR 0350)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, ws: string;
   let ana: { cookie: string; id: string };
   const c = () => client(app, ana.cookie);
@@ -13,7 +13,7 @@ dbDescribe('Ort des Projekts (ADR 0350)', () => {
     ana = await inviteNewUser(app, setup.cookie, ws, 'bau@werft.test');
   });
 
-  it('Bau-Vorlage legt den Ort als „Baustelle“ an; Adresse und Anfahrt ergänzen; Link zeigt sie', async () => {
+  it('Construction template creates the place as a “construction site”; address and approach supplement; link shows it', async () => {
     const pid = (await c().post(`/api/workspaces/${ws}/blueprints/T70/install`, { opId: op(), name: 'Neubau Lindenstraße', anchors: {}, roles: {}, modules: [] })).data.id;
     const p = (await c().get(`/api/projects/${pid}`)).data;
     const project = p.project ?? p;
@@ -36,7 +36,7 @@ dbDescribe('Ort des Projekts (ADR 0350)', () => {
     expect((none.data.project ?? none.data).site).toBeNull();
   });
 
-  it('allgemeine Vorlage hat keinen Ort', async () => {
+  it('General submission has no place', async () => {
     const pid = (await c().post(`/api/workspaces/${ws}/blueprints/T37/install`, { opId: op(), name: 'Release 2', anchors: {}, roles: {}, modules: [] })).data.id;
     const p = (await c().get(`/api/projects/${pid}`)).data;
     expect((p.project ?? p).site).toBeNull();

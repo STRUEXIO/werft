@@ -6,8 +6,8 @@ import { entityCtx, projectCtx } from '../tasks/routes.js';
 import * as service from './service.js';
 
 /**
- * Entscheidungsanfragen (ADR 0077). Lesen nach Bereich (Entwürfe nur die anlegende Person); anfragen, ändern und
- * zurückziehen Leitung und Mitglieder; entscheiden nur die verantwortliche Person (auch ein namentlicher Gast).
+ * Decision requests (ADR 0077). Read by area (designs only the creator); request, modify and withdraw
+ * management and members; decide only the responsible person (also a named guest).
  */
 export const decisionRoutes = new Hono<AppEnv>();
 
@@ -51,7 +51,7 @@ decisionRoutes.post('/decisions/:id/withdraw', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** Entscheidung festhalten – nur über diesen Weg, nie über PATCH */
+/** Holding on to the decision – only this way, never about PATCH */
 decisionRoutes.post('/decisions/:id/record', async (c) => {
   const ctx = await decisionCtx(c);
   const r = await service.decide(ctx, c.req.param('id'), await parseJson(c, decideRequestInput));

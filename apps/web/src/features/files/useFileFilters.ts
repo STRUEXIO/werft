@@ -3,7 +3,7 @@ import { useNavigate, useSearch } from '@tanstack/react-router';
 import type { FileFilters } from './FileOrder.js';
 import { entryFilters, rememberedFilters, rememberFilters, urlFilters } from './filePreferences.js';
 
-/** Adresse bleibt die Quelle während der Bedienung; der Speicher ergänzt nur den ersten Einstieg. */
+/** Address remains the source during operation; the memory only complements the first entry. */
 export function useFileFilters(projectId: string, viewer: string, mode: string): FileFilters {
   const raw = useSearch({ strict: false }) as Record<string, unknown>;
   const navigate = useNavigate();
@@ -11,7 +11,7 @@ export function useFileFilters(projectId: string, viewer: string, mode: string):
   const [entry, setEntry] = useState<{ raw: typeof raw; filters: FileFilters } | null>(() => ({
     raw, filters: entryFilters(raw, rememberedFilters(projectId, viewer), mode),
   }));
-  // Nur beim Einstieg wiederherstellen. Später ist auch eine leere Adresse gültig (Zurücksetzen/gespeicherte Ansicht).
+  // Only restore on entry. Later, an empty address is also valid (Reset/Saved view).
   if (entry && entry.raw !== raw) setEntry(null);
   const filters = entry?.raw === raw ? entry.filters : fromUrl;
   useEffect(() => {

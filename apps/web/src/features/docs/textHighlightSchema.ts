@@ -1,4 +1,4 @@
-/** In Browser und Server identisch halten: eine kleine, kontrastreiche Textmarker-Palette. */
+/** Keep the same in browser and server: a small, high-contrast text marker palette. */
 import { Mark } from '@tiptap/core';
 
 export const TEXT_HIGHLIGHTS = { yellow: '#fef08a', green: '#bbf7d0', blue: '#bfdbfe', pink: '#fbcfe8', orange: '#fed7aa', purple: '#e9d5ff' } as const;

@@ -4,7 +4,7 @@ import { db, type Tx } from './bridge.js';
 import { planAccount, planConnection, planSource } from './schema.js';
 import { planningFail } from './security.js';
 
-/** Eine Sperre je Person serialisiert Vorschau/Änderung und verhindert verlorene Revisionen. */
+/** One block per person serializes preview/change and prevents lost revisions. */
 export async function lockPlan(tx: Tx, userId: string) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtextextended(${'planning:' + userId},0))`);
 }

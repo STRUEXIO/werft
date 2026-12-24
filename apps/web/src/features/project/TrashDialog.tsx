@@ -8,8 +8,8 @@ import { toast } from '../../platform/toast.js';
 import { ConfirmDialog } from '../../ui/Dialog.js';
 
 /**
- * ADR 0125: „In den Papierkorb“ – sagt vorher, was passiert: für alle außer der Leitung sofort verschwunden, nur lesen,
- * Freigaben/Formulare/Regeln ruhen; Wiederherstellen über Lobby › Papierkorb bis zum Löschtag.
+ * ADR 0125: “Into the Trash” – predicts what will happen: for everyone except the line immediately disappeared,
+ * just read, releases/forms/rules rest; restore via Lobby › Trash until deletion day.
  */
 export function TrashDialog({ project, onClose }: { project: ProjectDto; onClose: () => void }) {
   const navigate = useNavigate();

@@ -7,29 +7,29 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * Paket P15 „Zugriffsbereich“, Teil 2: Gäste. Eingeladen auf ein ganzes Projekt oder Bereiche, Stufen Ansehen /
- * Kommentieren / Bearbeiten. Abnahme: Ein Gast findet über keinen Weg Inhalte außerhalb seiner Freigabe – geprüft
- * über alle Lesewege (Einzelabrufe, Listen, Zähler, Verlauf, Suche, Mein Tag, Eingang, Downloads, Exporte, Live,
- * Seiten-Räume) und alle Schreibwege (nie löschen, einstellen oder einladen).
+ * Package P15 “Access Area”, Part 2: Guests. Invited to an entire project or areas, View/Comment/Edit levels.
+ * Approval: A guest will not find content outside of his/her sharing via any way – checked through all reading
+ * paths (individual retrievals, lists, counters, history, search, My Day, entrance, downloads, exports, live,
+ * page rooms) and all writing paths (never delete, set or invite).
  */
-dbDescribe('Gäste', () => {
+dbDescribe('Guests', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let base: string;
   let close: () => Promise<void>;
   let ws: string;
   let admin: string;
-  let ana: User; // Projektleitung
-  let ben: User; // Mitglied, im Team „Personal“
-  let gina: User; // Gast: Bereich „Technik“, Kommentieren
-  let gerd: User; // Gast: ganzes Projekt, Ansehen
-  let edda: User; // Gast: Bereich „Programm“, Bearbeiten
+  let ana: User; // Project management
+  let ben: User; // Member, in the team "Personal"
+  let gina: User; // Guest: “Technology”, commenting area
+  let gerd: User; // Guest: whole project, view
+  let edda: User; // Guest: Area “Program”, Editing
   let pid: string;
-  let other: string; // anderes Projekt im Workspace
+  let other: string; // Other Projects in the Workspace
   const as = (u: User) => client(app, u.cookie);
   const A = { technik: randomUUID(), buehne: randomUUID(), intern: randomUUID(), programm: randomUUID(), personal: randomUUID() };
   const ids = {} as Record<string, string>;
   const json = JSON.stringify;
-  /** Texte außerhalb von Ginas Freigabe (Technik samt Bühne, ohne den Team-Bereich „Intern“) */
+  /** Texts outside of Gina’s release (technique including stage, without the team area “Internal”) */
   const OUTSIDE = ['ALLG-', 'PROG-', 'PERS-', 'INTERN-', 'CHAT-', 'FREMD-'];
   const leaks = (x: unknown, words = OUTSIDE) => {
     const s = json(x);
@@ -54,7 +54,7 @@ dbDescribe('Gäste', () => {
     return { cookie, id: (await client(app, cookie).get('/api/me')).data.user.id };
   }
 
-  /** Inhalte je Ort anlegen: Liste+Aufgabe(+Kommentar, Anhang, Checkliste), Ordner+Datei, Seite(+Kommentar, Bild), Thema(+Antwort) */
+  /** Create content by location: List+Task(+Comment, attachment, checklist), Folder+File, Page(+Comment, image), Topic(+Reply) */
   async function content(prefix: string, areaId: string | null) {
     const list = (await as(ana).post(`/api/projects/${pid}/lists`, { opId: op(), name: `${prefix}Liste`, areaId })).data.id;
     const task = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: `${prefix}Aufgabe`, listId: list, assigneeIds: [ben.id] })).data.id;
@@ -148,7 +148,7 @@ dbDescribe('Gäste', () => {
     ids.prog = (await content('PROG-', A.programm)) as never;
     ids.pers = (await content('PERS-', A.personal)) as never;
     await as(ana).post(`/api/projects/${pid}/chat`, { opId: op(), id: randomUUID(), body: 'CHAT-Nachricht' });
-    // Projektstatus mit Notiz (Projektebene)
+    // Project status with note (project level)
     const p2 = (await as(ana).get(`/api/projects/${pid}`)).data;
     await as(ana).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p2.version, patch: { health: { kind: 'at_risk', note: 'ALLG-Statusnotiz' } } });
   });
@@ -174,7 +174,7 @@ dbDescribe('Gäste', () => {
     return { sock, messages, opened, until, send: (m: unknown) => sock.send(json(m)) };
   }
 
-  it('einladen: nur Projektleitung; Mitglieder des Workspaces sind keine Gäste; Einladung nennt das Projekt', async () => {
+  it('invite: only project management; members of the workspace are not guests; invitation calls the project', async () => {
     const input = { opId: op(), email: 'gina@extern.test', access: 'comment', wholeProject: false, areaIds: [A.technik] };
     expect((await as(ben).post(`/api/projects/${pid}/guests`, input)).status).toBe(403);
     expect((await as(ana).post(`/api/projects/${pid}/guests`, { ...input, opId: op(), email: 'ben@werft.test' })).status).toBe(422);
@@ -194,7 +194,7 @@ dbDescribe('Gäste', () => {
     const list = (await as(ana).get(`/api/projects/${pid}/guests`)).data;
     expect(list.guests.map((x: { name: string; access: string }) => `${x.name}:${x.access}`)).toEqual(['Edda Gast:edit', 'Gerd Gast:view', 'Gina Gast:comment']);
     expect(list.invitations).toEqual([]);
-    // Lobby: nur das eine Projekt; Gäste sehen keine Mitgliederliste, legen keine Projekte an
+    // Lobby: only one project; guests do not see a list of members, do not create projects
     const me = (await as(gina).get('/api/me')).data;
     expect(me.workspaces.map((w: { role: string }) => w.role)).toEqual(['guest']);
     expect((await as(gina).get(`/api/workspaces/${ws}/projects`)).data.items.map((x: { name: string }) => x.name)).toEqual(['Sommercamp']);
@@ -205,10 +205,10 @@ dbDescribe('Gäste', () => {
     expect((await as(gina).get(`/api/projects/${other}/snapshot`)).status).toBe(404);
   });
 
-  it('Abnahme Lesen: Gina (Bereich Technik) findet über keinen Weg Inhalte außerhalb ihrer Freigabe', async () => {
-    // innerhalb: Technik und Bühne sichtbar
+  it('Gina (Technology) won’t find content outside of her release', async () => {
+    // within: technology and stage visible
     for (const path of [...reads(C('tech')), ...reads(C('buehne'))]) expect([path, await status(gina, path)]).toEqual([path, 200]);
-    // außerhalb: Allgemein, Programm, Team-Bereiche, auch der Team-Bereich INNERHALB der Freigabe, fremdes Projekt
+    // outside: General, program, team areas, also the team area within Release, third-party project
     for (const k of ['allg', 'prog', 'pers', 'intern']) for (const path of reads(C(k))) expect([k, path, await status(gina, path)]).toEqual([k, path, 404]);
     const lists = [
       `/api/projects/${pid}/snapshot`,
@@ -248,7 +248,7 @@ dbDescribe('Gäste', () => {
       const r = (await as(gina).get(`/api/search?q=${encodeURIComponent(w)}`)).data;
       expect([w, leaks(r)]).toEqual([w, []]);
     }
-    // Gerd (ganzes Projekt): sieht Allgemein und Chat, aber keine Team-Bereiche
+    // Gerd (whole project): sees general and chat, but no team areas
     expect(await status(gerd, `/api/tasks/${C('allg').task}`)).toBe(200);
     expect((await as(gerd).get(`/api/projects/${pid}/chat`)).status).toBe(200);
     for (const k of ['pers', 'intern']) for (const path of reads(C(k))) expect([k, path, await status(gerd, path)]).toEqual([k, path, 404]);
@@ -256,32 +256,32 @@ dbDescribe('Gäste', () => {
     expect(leaks((await as(gerd).get('/api/search?q=Aufgabe')).data, ['PERS-', 'INTERN-', 'FREMD-'])).toEqual([]);
   });
 
-  it('Abnahme Schreiben: Stufen wirken; Gäste löschen, stellen ein und laden nie ein', async () => {
+  it('Approval Writing: Stairs work; guests delete, hire and never invite', async () => {
     const t = C('tech');
     const task = (await as(ana).get(`/api/tasks/${t.task}`)).data;
-    // Ansehen: nichts schreiben (persönliche Dinge schon)
+    // View: not writing anything (personal things already)
     expect((await as(gerd).post(`/api/tasks/${t.task}/comments`, { opId: op(), body: 'x' })).status).toBe(403);
     expect((await as(gerd).put(`/api/tasks/${t.task}/follow`, { opId: op(), on: true })).status).toBe(200);
     expect((await as(gerd).put(`/api/tasks/${t.task}/my-day`, { opId: op(), on: true })).status).toBe(200);
     expect((await as(gerd).post(`/api/projects/${pid}/chat`, { opId: op(), id: randomUUID(), body: 'x' })).status).toBe(403);
-    // Kommentieren: Kommentare, Antworten, Reaktionen – keine Aufgaben
+    // Comments, responses, reactions – no tasks
     expect((await as(gina).post(`/api/tasks/${t.task}/comments`, { opId: op(), body: 'Gina fragt' })).status).toBe(201);
     expect((await as(gina).post(`/api/topics/${t.topic}/posts`, { opId: op(), id: randomUUID(), body: 'Gina antwortet' })).status).toBe(201);
     expect((await as(gina).post(`/api/pages/${t.page}/comments`, { opId: op(), id: randomUUID(), body: 'Gina merkt an', quote: 'x' })).status).toBe(201);
     expect((await as(gina).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'x', listId: t.list })).status).toBe(403);
     expect((await as(gina).patch(`/api/tasks/${t.task}`, { opId: op(), expectedVersion: task.version, patch: { title: 'x' } })).status).toBe(403);
-    // Bearbeiten (Edda, Programm): Aufgaben, Dateien, Seiten – in ihrer Freigabe
+    // Edit (Edda, program): tasks, files, pages – in their release
     const pr = C('prog');
     const neu = await as(edda).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Edda plant' });
     expect(neu.status).toBe(201);
-    expect(neu.data.listId).toBe(pr.list); // ohne Liste: erste sichtbare
+    expect(neu.data.listId).toBe(pr.list); // without list: first visible
     expect((await as(edda).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'x', listId: C('allg').list })).status).toBe(404);
     expect((await upload(edda, `/api/projects/${pid}/files?folder=${pr.folder}`, 'Plan.txt', 'x')).status).toBe(201);
-    expect((await upload(edda, `/api/projects/${pid}/files`, 'Lose.txt', 'x')).status).toBe(422); // oberste Ebene = Allgemein
+    expect((await upload(edda, `/api/projects/${pid}/files`, 'Lose.txt', 'x')).status).toBe(422); // Top level = General
     expect((await as(edda).post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Edda Seite', parentId: pr.page })).status).toBe(201);
-    expect((await as(edda).post(`/api/projects/${pid}/pages`, { opId: op(), title: 'x' })).status).toBe(422); // Allgemein
+    expect((await as(edda).post(`/api/projects/${pid}/pages`, { opId: op(), title: 'x' })).status).toBe(422); // General
     expect((await as(edda).post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Edda Bereichsseite', areaId: A.programm })).status).toBe(201);
-    // nie: löschen, einstellen, einladen, zuordnen
+    // never: delete, set, invite, assign
     const forbidden: [string, Promise<{ status: number }>][] = [
       ['Aufgabe löschen', as(edda).del(`/api/tasks/${neu.data.id}`, { opId: op() })],
       ['Datei löschen', as(edda).del(`/api/files/${pr.file}`, { opId: op() })],
@@ -306,18 +306,18 @@ dbDescribe('Gäste', () => {
       ['Workspace einladen', as(edda).post(`/api/workspaces/${ws}/invitations`, { opId: op(), email: 'x@y.test', role: 'member' })],
     ];
     for (const [what, p] of forbidden) expect([what, [403, 404].includes((await p).status)]).toEqual([what, true]);
-    // Reihenfolge: Verborgenes bleibt unbekannt (404), auch wenn die Aktion für Gäste ohnehin verboten wäre
+    // Order: Hidden remains unknown (404), even if the action for guests would be prohibited anyway
     expect((await as(gina).del(`/api/tasks/${C('allg').task}`, { opId: op() })).status).toBe(404);
     expect((await as(gina).del(`/api/tasks/${t.task}`, { opId: op() })).status).toBe(403);
-    // Gäste kommen in kein Team; als Mitglied hinzufügen geht nicht
+    // Guests do not come into any team; adding as a member does not go
     expect((await as(ana).put(`/api/areas/${A.technik}/members/${gina.id}`, { opId: op(), role: 'member' })).status).toBe(422);
     expect((await as(ana).post(`/api/projects/${other}/members`, { opId: op(), userId: gina.id })).status).toBe(422);
-    // Zuständig: nur, wer den Bereich sieht
+    // Responsible: only those who see the area
     expect((await as(ana).patch(`/api/tasks/${pr.task}/assignees`, { opId: op(), add: [gina.id], remove: [] })).status).toBe(422);
     expect((await as(ana).patch(`/api/tasks/${pr.task}/assignees`, { opId: op(), add: [edda.id], remove: [] })).status).toBe(200);
   });
 
-  it('Live und gemeinsames Schreiben: nur Freigegebenes; Stufen gelten auch im Seiten-Raum', async () => {
+  it('Live and joint writing: only shared; levels also apply in the page room', async () => {
     const g = connect(gina);
     const e = connect(edda);
     await Promise.all([g.opened, e.opened]);
@@ -327,18 +327,18 @@ dbDescribe('Gäste', () => {
     for (const x of [g, e]) x.send({ type: 'subscribe', scope: { type: 'project', id: pid }, after: 0 });
     await g.until((m) => m.type === 'subscribed');
     await e.until((m) => m.type === 'subscribed');
-    // Nachlieferung ab 0: nichts von außerhalb, keine Adressen
+    // Subsequent delivery from 0: nothing from outside, no addresses
     expect(leaks(g.messages)).toEqual([]);
     expect(json(g.messages)).not.toContain('@werft.test');
     expect(cursor).toBeGreaterThan(0);
-    // Neues außerhalb kommt nicht an, Neues innerhalb schon
+    // New outside is not coming, new inside already
     await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'ALLG-live', listId: C('allg').list });
     await as(ana).post(`/api/projects/${pid}/chat`, { opId: op(), id: randomUUID(), body: 'CHAT-live' });
     await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'TECH-live', listId: C('tech').list });
     await g.until((m) => m.type === 'event' && (m.event.payload as { title?: string })?.title === 'TECH-live');
     await new Promise((r) => setTimeout(r, 100));
     expect(leaks(g.messages)).toEqual([]);
-    // Seiten: Gina (Kommentieren) liest, schreibt nicht; außerhalb gar nicht
+    // Pages: Gina (Commenting) reads, does not write; outside not at all
     g.send({ type: 'y-join', pageId: C('allg').page, docId: null, sv: null });
     expect((await g.until((m) => (m.type === 'y-joined' || m.type === 'y-error') && m.pageId === C('allg').page)).type).toBe('y-error');
     g.send({ type: 'y-join', pageId: C('tech').page, docId: null, sv: null });
@@ -346,7 +346,7 @@ dbDescribe('Gäste', () => {
     g.send({ type: 'y-update', pageId: C('tech').page, update: Buffer.from([0, 0]).toString('base64'), seq: 1 });
     const err = await g.until((m) => m.type === 'y-error' && m.pageId === C('tech').page);
     expect(err.type === 'y-error' && err.message).toContain('nur lesen');
-    // Stufe ändern: Gina darf ab sofort bearbeiten – und der Wechsel kommt live an
+    // Change stage: Gina is now allowed to edit – and the change arrives live
     const gd = (await as(ana).get(`/api/projects/${pid}/guests`)).data.guests.find((x: { userId: string }) => x.userId === gina.id);
     await as(ana).patch(`/api/projects/${pid}/guests/${gina.id}`, { opId: op(), expectedVersion: gd.version, patch: { access: 'edit' } });
     await g.until((m) => m.type === 'event' && m.event.type === 'access.changed');
@@ -355,27 +355,27 @@ dbDescribe('Gäste', () => {
     e.sock.close();
   });
 
-  it('Freigabe ändern, Bereich auflösen, Gast entfernen: nie mehr als freigegeben', async () => {
-    // Bühne (Unterbereich der Freigabe) auflösen: Inhalt wandert nach Technik – bleibt sichtbar
+  it('Change sharing, resolve area, remove guest: never more than shared', async () => {
+    // Dissolve stage (sub-area of release): content moves to technology – remains visible
     await as(ana).del(`/api/areas/${A.buehne}`, { opId: op() });
     expect(await status(gina, `/api/tasks/${C('buehne').task}`)).toBe(200);
-    // Edda: Freigabe Programm → Programm wird aufgelöst → Inhalte in „Allgemein“, Edda sieht sie NICHT
+    // Edda loses access when the program is dissolved and its content moves to General
     await as(ana).del(`/api/areas/${A.programm}`, { opId: op() });
     expect(await status(edda, `/api/tasks/${C('prog').task}`)).toBe(404);
     expect((await as(edda).get(`/api/projects/${pid}/snapshot`)).data.lists).toEqual([]);
-    // Gina auf ganzes Projekt: Allgemein und Chat sichtbar, Team-Bereiche weiterhin nicht
+    // Gina on whole project: General and chat visible, team areas still not
     const gd = (await as(ana).get(`/api/projects/${pid}/guests`)).data.guests.find((x: { userId: string }) => x.userId === gina.id);
     expect(gd.areaIds).toEqual([A.technik]);
     await as(ana).patch(`/api/projects/${pid}/guests/${gina.id}`, { opId: op(), expectedVersion: gd.version, patch: { wholeProject: true } });
     expect(await status(gina, `/api/tasks/${C('allg').task}`)).toBe(200);
     expect(await status(gina, `/api/projects/${pid}/chat`)).toBe(200);
     expect(await status(gina, `/api/tasks/${C('pers').task}`)).toBe(404);
-    // Bestehender Gast ins zweite Projekt: sofort dabei, ohne Einladung
+    // Existing guest in the second project: immediately at the same, without invitation
     const r = await as(ana).post(`/api/projects/${other}/guests`, { opId: op(), email: 'gina@extern.test', access: 'view', wholeProject: true, areaIds: [] });
     expect(r.status).toBe(201);
     expect(r.data.guest).toMatchObject({ userId: gina.id, access: 'view' });
     expect((await as(gina).get(`/api/workspaces/${ws}/projects`)).data.items).toHaveLength(2);
-    // Entfernen: alles weg, Abo endet
+    // Remove: everything away, subscription ends
     const c = connect(gina);
     await c.opened;
     c.send({ type: 'subscribe', scope: { type: 'project', id: pid }, after: (await as(gina).get(`/api/projects/${pid}/snapshot`)).data.cursor });
@@ -386,7 +386,7 @@ dbDescribe('Gäste', () => {
     expect(await status(gina, `/api/projects/${pid}/snapshot`)).toBe(404);
     expect(leaks((await as(gina).get('/api/search?q=TECH')).data, ['TECH-'])).toEqual([]);
     c.sock.close();
-    // Einladung zurückziehen
+    // Request for an invitation
     const inv = await as(ana).post(`/api/projects/${pid}/guests`, { opId: op(), email: 'neu@extern.test', access: 'view', wholeProject: true, areaIds: [] });
     expect((await as(ana).del(`/api/projects/${pid}/guest-invitations/${inv.data.invitation.id}`, { opId: op() })).status).toBe(200);
     expect((await client(app).get(`/api/invitations/${inv.data.acceptUrl.split('/').pop()}`)).status).toBe(404);

@@ -6,11 +6,11 @@ type User = { cookie: string; id: string };
 type Req = { tools?: unknown[]; messages: { role: string; content: unknown; tool_calls?: unknown }[] };
 
 /**
- * ADR 0324: „@KI“ in Aufgabenkommentaren – eigener Schalter, Antwort als KI-Kommentar im selben Verlauf mit Belegen;
- * nur das Projekt der Aufgabe, nur was alle Lesenden der Aufgabe sehen dürfen (private Bereiche bleiben außen vor);
- * die Aufgabe selbst und der Verlauf gehen als Zusammenhang mit; Gäste können die KI nicht rufen; einmal je Frage.
+ * ADR 0324: “@AI” in task comments – own counter, answer as AI comment in the same course with receipts; only
+ * the project of the task, only what all readers of the task are allowed to see (private areas remain outside);
+ * the task itself and the course go as a connection; guests can not call the AI; once a question.
  */
-dbDescribe('KI in Kommentaren', () => {
+dbDescribe('AI in comments', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let admin: string, ana: User, ben: User, gast: User, w1: string, pid: string, task: string;
   let server: Server;
@@ -47,11 +47,11 @@ dbDescribe('KI in Kommentaren', () => {
     await as(ana).patch(`/api/tasks/${task}`, { opId: op(), expectedVersion: t.version, patch: { description: 'Stand 14 in Halle 2, Strom fehlt noch.' } });
     await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Strom bestellen', parentId: task });
     await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Messestand-Plakat', listId: list });
-    // privater Bereich von Ana: Ben und der Gast sehen ihn nicht
+    // Private Area of Ana: Ben and Guest Don't See Him
     const priv = (await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Für mich', private: true })).data.id;
     const privList = (await as(ana).post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Merken', areaId: priv })).data.id;
     await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Messestand-Budget privat', listId: privList });
-    // anderes Projekt nur mit Ana
+    // Other project only with Ana
     const other = (await as(ana).post(`/api/workspaces/${w1}/projects`, { opId: op(), name: 'Vorstand' })).data.id;
     const ol = (await as(ana).get(`/api/projects/${other}/snapshot`)).data.lists[0].id;
     await as(ana).post(`/api/projects/${other}/tasks`, { opId: op(), title: 'Messestand im Vorstand', listId: ol });
@@ -74,7 +74,7 @@ dbDescribe('KI in Kommentaren', () => {
   });
   afterAll(() => server?.close());
 
-  it('standardmäßig aus; der Schalter ist eigenständig neben dem Chat', async () => {
+  it('off standard; the switch is stand-alone next to the chat', async () => {
     got.length = 0;
     expect((await comment(ana, '<@ki> was fehlt noch?')).status).toBe(201);
     await settled();
@@ -85,7 +85,7 @@ dbDescribe('KI in Kommentaren', () => {
     expect((await as(ana).get('/api/me')).data.assistantChat).toBeUndefined();
   });
 
-  it('antwortet als KI-Kommentar: Aufgabe und Verlauf als Zusammenhang, Suche nur im Projekt und nur, was alle Lesenden sehen', async () => {
+  it('answers as an AI comment: task and progression as a context, search only in the project and only what all readers see', async () => {
     await comment(ben, 'Ich kümmere mich um den Strom.');
     got.length = 0;
     script = [() => call('search', { query: 'Messestand' }), () => say('Offen ist noch der Strom; siehe auch [1].')];
@@ -99,8 +99,8 @@ dbDescribe('KI in Kommentaren', () => {
     expect(String(got[0]!.messages.at(-1)!.content)).toBe('was fehlt noch für den Messestand?');
     const found = toolResults(got[1]!)[0]!;
     expect(found).toContain('Messestand-Plakat');
-    expect(found).not.toContain('Messestand-Budget privat'); // privater Bereich: Ben und der Gast sehen ihn nicht
-    expect(found).not.toContain('Messestand im Vorstand'); // anderes Projekt
+    expect(found).not.toContain('Messestand-Budget privat'); // Private area: Ben and the guest do not see him
+    expect(found).not.toContain('Messestand im Vorstand'); // Other project
     const answer = (await thread(gast)).find((c) => c.bot)!;
     expect(answer).toMatchObject({ bot: 'assistant', authorId: null, askedBy: ana.id, questionId: q.id, body: 'Offen ist noch der Strom; siehe auch [1].' });
     expect(answer.sources!.map((x) => x.hit.title)).toEqual([found.split('\n')[0]!.match(/„(.+?)“/)![1]]);
@@ -110,7 +110,7 @@ dbDescribe('KI in Kommentaren', () => {
     expect(notes.filter((n) => n.excerpt?.startsWith('KI-Assistent:'))).toHaveLength(1);
   });
 
-  it('Vorschläge mit Knopf: geprüft gegen das Projekt (Werkzeuge, Mitglieder, Datum, Treffer); übernehmen oder verwerfen wird festgehalten', async () => {
+  it('Suggestions with button: checked against the project (tools, members, date, hits); accept or discard is recorded', async () => {
     const pol = (await client(app, admin).get(`/api/workspaces/${w1}/policies`)).data;
     await client(app, admin).put(`/api/workspaces/${w1}/policies`, { opId: op(), expectedVersion: pol.version, policies: { ai: true } });
     const p = (await as(ana).get(`/api/projects/${pid}`)).data;
@@ -133,15 +133,15 @@ dbDescribe('KI in Kommentaren', () => {
     await settled();
     const back = toolResults(got[2]!).at(-1)!;
     expect(back).toMatch(/Gespeichert als Vorschläge mit Knopf: subtask „Strom beim Veranstalter bestellen“, checklist, event „Aufbau“, link/);
-    expect(back).toMatch(/note: hier nicht möglich/); // Notizen sind im Projekt nicht eingeschaltet
-    expect(back).toMatch(/„gast“ ist kein Projektmitglied/); // Gäste werden nicht vorgeschlagen
+    expect(back).toMatch(/note: hier nicht möglich/); // Notes are not turned on in the project
+    expect(back).toMatch(/„gast“ ist kein Projektmitglied/); // Guests are not proposed
     expect(back).toMatch(/Datum „2027-02-31“ ungültig/);
     const answer = (await thread(ben)).at(-1)! as unknown as { id: string; actions: { id: string; type: string; state: string; assigneeId?: string; items?: string[]; time?: string; minutes?: number; ref?: { hit: { title: string } } }[] };
     expect(answer.actions.map((a) => a.type)).toEqual(['subtask', 'checklist', 'event', 'link']);
     expect(answer.actions[0]).toMatchObject({ assigneeId: ben.id, state: 'open' });
     expect(answer.actions[2]).toMatchObject({ time: '08:30', minutes: 240 });
     expect(answer.actions[3]!.ref!.hit.title).toBe('Messestand-Plakat');
-    // übernehmen (durch Ben) und verwerfen; Gäste dürfen nicht; zweimal geht nicht
+    // take over (by Ben) and discard; guests may not; twice does not go
     const sub = (await as(ben).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Strom beim Veranstalter bestellen', parentId: task })).data;
     const done = await as(ben).patch(`/api/comments/${answer.id}/actions/${answer.actions[0]!.id}`, { opId: op(), state: 'done', result: [{ kind: 'task', id: sub.id, title: sub.title }] });
     expect(done.status).toBe(200);
@@ -151,7 +151,7 @@ dbDescribe('KI in Kommentaren', () => {
     expect((await as(ana).patch(`/api/comments/${answer.id}/actions/${answer.actions[0]!.id}`, { opId: op(), state: 'dismissed' })).status).toBe(422);
   });
 
-  it('Notiz mit Text anlegen (für übernommene Vorschläge)', async () => {
+  it('Create a note with text (for accepted proposals)', async () => {
     const p = (await as(ana).get(`/api/projects/${pid}`)).data;
     await as(ana).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['events', 'docs'] } });
     const page = await as(ana).post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Packliste', text: 'Bitte mitbringen:\n\n- Kabel\n- Stecker' });
@@ -162,7 +162,7 @@ dbDescribe('KI in Kommentaren', () => {
     expect(c!.text).toMatch(/Bitte mitbringen:[\s\S]*Kabel[\s\S]*Stecker/);
   });
 
-  it('ADR 0329: liest Verknüpftes mit – Notiz und Datei mit Text, Anhang, Geschwister-Aufgaben; Privates nicht', async () => {
+  it('ADR 0329: Reads linked to – note and file with text, attachment, sibling tasks; private not', async () => {
     const p = (await as(ana).get(`/api/projects/${pid}`)).data;
     await as(ana).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['events', 'docs', 'files'] } });
     const note = (await as(ana).post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Konzept Messeauftritt', text: 'Teil A: Standbau. Teil B: Programm am Stand. Teil C: Werbung. Teil D: Nachbereitung.' })).data;
@@ -187,7 +187,7 @@ dbDescribe('KI in Kommentaren', () => {
     expect(system).not.toMatch(/Geheime Kalkulation|Marge 40/);
   });
 
-  it('Gäste rufen die KI nicht; Text „@KI“ ohne Auswahl wirkt auch; Arbeitsgruppe mit KI aus: nur Hinweis', async () => {
+  it('Guests do not call the AI; text “@AI” without selection also affects; workspace with AI: only note', async () => {
     got.length = 0;
     await comment(gast, '<@ki> hallo?');
     await settled();

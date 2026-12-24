@@ -33,7 +33,7 @@ export function JournalExport({ projectId, filters, onClose }: { projectId: stri
     frame.current?.remove();
     const f = document.createElement('iframe'); frame.current = f;
     f.title = t('journal.exportPrint'); f.style.cssText = 'position:fixed;left:-10000px;top:0;width:210mm;height:297mm;border:0';
-    // Serverseitig aus dem geprüften Dokumentmodell erzeugt; keine Nutzerskripte oder externen Bilder.
+    // Created on the server side from the document model tested; no user scripts or external images.
     f.setAttribute('sandbox', 'allow-same-origin allow-modals');
     const loaded = new Promise<void>(resolve => { f.onload = () => resolve(); });
     f.srcdoc = html; document.body.append(f); await loaded;

@@ -7,7 +7,7 @@ import { projectCtx } from '../tasks/routes.js';
 import { requireWorkspace } from '../workspaces/policy.js';
 import * as service from './service.js';
 
-/** P17: Projekt duplizieren, Vorlagen (ADR 0020) – Gäste haben hier keinen Zugang */
+/** P17: Project duplicate, templates (ADR 0020) – guests do not have access here */
 export const templateRoutes = new Hono<AppEnv>();
 
 templateRoutes.get('/workspaces/:wid/templates', async (c) => {
@@ -29,7 +29,7 @@ templateRoutes.post('/projects/:pid/duplicate', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** ADR 0104: als Vorlage veröffentlichen (neue unveränderliche Fassung) bzw. nicht mehr anbieten – Projektleitung */
+/** ADR 0104: Publish as a template (new immutable version) or no longer offer – Project management */
 templateRoutes.post('/projects/:pid/template-release', async (c) => {
   const user = requireUser(c);
   const ctx = await projectCtx(c, c.req.param('pid'));
@@ -45,7 +45,7 @@ templateRoutes.delete('/projects/:pid/template-release', async (c) => {
   return c.json({ ok: true });
 });
 
-/** Eigene Vorlagen: vor dem Anbieten prüfen (Projektleitung) */
+/** Own templates: check before offering (project management) */
 templateRoutes.get('/projects/:pid/template-check', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   if (ctx.role !== 'lead') throw notFound();

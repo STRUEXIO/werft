@@ -14,9 +14,8 @@ import { Sheet } from '../../ui/Sheet.js';
 import { Button, Input, Select } from '../../ui/ui.js';
 
 /**
- * 0.152 (ADR 0154): Tags an Dateien. Ein Begriff ist nie nur Farbe – Name immer sichtbar, Farbe als getönter Grund mit
- * neutraler Schrift (lesbar bei jeder HEX-Farbe, auch im Dunkeln). Zuweisen ändert nur, was man anfasst: gemischte
- * Zustände bleiben gemischt, nichts ersetzt still alle Tags.
+ * 0.152 (ADR 0154): Tags on files. A term is never just color - name always visible, color as a tinted
+ * background with neutral font (readable for any HEX color, even in the dark).
  */
 export const tagSwatches = (): Swatch[] => LABEL_COLORS.map((c) => ({ value: PALETTE_HEX[c], name: t(`color.${c}` as 'color.red'), css: PALETTE_HEX[c] }));
 
@@ -34,7 +33,7 @@ export function TagChip({ tag, small }: { tag: Pick<FileTagDto, 'name' | 'color'
   );
 }
 
-/** Tags einer Zeile/Kachel: höchstens drei, dann „+n“ */
+/** Tags of one line/tile: maximum three, then ‘+n’ */
 export function TagChips({ ids, tags, max = 3 }: { ids: string[] | undefined; tags: FileTagDto[] | undefined; max?: number }) {
   const shown = useMemo(() => (ids ?? []).map((id) => tags?.find((x) => x.id === id)).filter((x): x is FileTagDto => !!x), [ids, tags]);
   if (!shown.length) return null;
@@ -59,8 +58,8 @@ export async function applyTags(projectId: string, fileIds: string[], add: strin
 type State = 'on' | 'off' | 'mixed';
 
 /**
- * Tags bearbeiten – für eine Datei oder eine Auswahl. Jeder Begriff zeigt seinen Stand (alle/keine/einige);
- * Antippen wechselt zu „hinzufügen“ bzw. „entfernen“, ein zweites Mal zurück. „Übernehmen“ ändert genau das.
+ * Edit tags – for a file or a selection. Each term shows its status (all/none/some); taps change to “add” or
+ * “remove” a second time.
  */
 export function TagSheet({ projectId, files, onClose, onDone }: { projectId: string; files: FileDto[]; onClose: () => void; onDone?: (r: FileTagsResultDto) => void }) {
   const rights = useRights();
@@ -153,7 +152,7 @@ export function TagSheet({ projectId, files, onClose, onDone }: { projectId: str
           })}
           {!list.length && !needle && <li className="px-2 py-3 text-sm text-zinc-500">{t('tags.none')}</li>}
         </ul>
-        {/* Neuer Begriff (Mitglieder): Name aus der Suche, Farbe frei wählbar */}
+        {/* New term (members): Name from the search, color freely selectable */}
         {needle && !exact && !rights.guest && (
           <div className="space-y-2 rounded-xl border border-dashed border-zinc-300 p-3 dark:border-zinc-700" data-tag-create="">
             <div className="flex items-center gap-2">
@@ -214,7 +213,7 @@ export function TagSheet({ projectId, files, onClose, onDone }: { projectId: str
 export const resultText = (r: FileTagsResultDto) =>
   [t('bulk.changed', { n: r.changed }), r.unchanged ? t('bulk.unchanged', { n: r.unchanged }) : '', r.skipped.length ? t('bulk.skipped', { n: r.skipped.length }) : ''].filter(Boolean).join(', ');
 
-/** Projektleitung: Begriffe pflegen – umbenennen, Farbe, „für alle vorschlagen“, zusammenführen, entfernen */
+/** Project management: Maintaining terms – renaming, color, “suggest for everyone”, merging, removing */
 export function TagManager({ projectId, onClose }: { projectId: string; onClose: () => void }) {
   const tags = useFileTags(projectId);
   const [removing, setRemoving] = useState<FileTagDto | null>(null);

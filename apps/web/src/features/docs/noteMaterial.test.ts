@@ -11,8 +11,8 @@ const S = '55555555-5555-4555-8555-555555555555';
 const link = (text: string, href: string) => ({ type: 'text', text, marks: [{ type: 'link', attrs: { href } }] });
 const h = (text: string) => ({ type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text }] });
 
-describe('ADR 0226: Material einer Notiz', () => {
-  it('liest Einbettungen, Werft-Links und Seitenverweise in Textreihenfolge mit Abschnitt; gleiche Inhalte einmal', () => {
+describe('ADR 0226: Material of a Note', () => {
+  it('reads embedments, Werft links and page references in text order with section; same content once', () => {
     const schema = getSchema(docExtensions());
     const doc = schema.nodeFromJSON({
       type: 'doc',

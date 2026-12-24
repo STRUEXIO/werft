@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { beforeAll, expect, it } from 'vitest';
 import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-/** ADR 0215: Aufgabe aus Kommentar – ganz oder markiert, eigene Aufgabe oder Unteraufgabe, verknüpft, Antwort-Vorgabe */
-dbDescribe('Aufgabe aus Kommentar', () => {
+/** ADR 0215: Task from comment – whole or marked, own task or subtask, linked, response default */
+dbDescribe('Task from Commentary', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, admin: string, ws: string, pid: string, tid: string, cid: string;
   let lea: { cookie: string; id: string }, tom: { cookie: string; id: string };
   const as = (cookie = lea.cookie) => client(app, cookie);
@@ -17,7 +17,7 @@ dbDescribe('Aufgabe aus Kommentar', () => {
     expect(c.status, JSON.stringify(c.data)).toBe(201); cid = c.data.id;
   });
 
-  it('ganzer Kommentar → eigene Aufgabe in derselben Liste, Herkunft verknüpft, ohne Zuständige', async () => {
+  it('entire comment → own task in the same list, origin linked, without responsible', async () => {
     const r = await as().post(`/api/comments/${cid}/task`, { opId: op(), title: 'Registernummer klären' });
     expect(r.status, JSON.stringify(r.data)).toBe(201);
     const t = r.data.task;
@@ -36,24 +36,24 @@ dbDescribe('Aufgabe aus Kommentar', () => {
     expect(back).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'comment', id: cid })]));
   });
 
-  it('markierte Stelle → Unteraufgabe; fremde Markierung wird abgelehnt; mehrere Aufgaben je Kommentar', async () => {
+  it('marked position → subtask; foreign mark is rejected; several tasks per comment', async () => {
     const r = await as().post(`/api/comments/${cid}/task`, { opId: op(), title: 'USt-Nummer anfragen', quote: 'brauchen wir die USt-Nummer vom SFZ?', mode: 'subtask' });
     expect(r.status, JSON.stringify(r.data)).toBe(201);
     expect(r.data.task.parentId).toBe(tid);
     const d = (await as().get(`/api/tasks/${r.data.task.id}`)).data.description as string;
     expect(d.startsWith('brauchen wir die USt-Nummer vom SFZ?')).toBe(true);
     expect(d).not.toContain('Registernummer');
-    // Markierung über eine Erwähnung hinweg (Anzeige „@lea“) passt ebenfalls
+    // Marking over a mention (advertisement "@lea") also fits
     expect((await as().post(`/api/comments/${cid}/task`, { opId: op(), title: 'Mit Erwähnung', quote: 'Rückfrage an @lea: Welche' })).status).toBe(201);
     expect((await as().post(`/api/comments/${cid}/task`, { opId: op(), title: 'Erfunden', quote: 'Das stand nie im Kommentar' })).status).toBe(422);
-    // Unteraufgabe einer Unteraufgabe gibt es nicht
+    // There is no subtask of a subtask
     const sub = await as().post(`/api/tasks/${r.data.task.id}/comments`, { opId: op(), body: 'Noch offen' });
     expect((await as().post(`/api/comments/${sub.data.id}/task`, { opId: op(), title: 'Zu tief', mode: 'subtask' })).status).toBe(422);
     const links = (await as().get(`/api/projects/${pid}/links?kind=comment&id=${cid}`)).data.items.filter((x: { kind: string }) => x.kind === 'task');
     expect(links.length).toBeGreaterThanOrEqual(3);
   });
 
-  it('Antwort im Verlauf erwähnt die kommentierende Person; idempotent über die Operations-ID', async () => {
+  it('Answer in the course mentions the commenting person; idempotent about the operation ID', async () => {
     const opId = op();
     const r = await as().post(`/api/comments/${cid}/task`, { opId, title: 'Mit Antwort', reply: true });
     expect(r.status).toBe(201);
@@ -63,13 +63,13 @@ dbDescribe('Aufgabe aus Kommentar', () => {
     expect(again.data.task.id).toBe(r.data.task.id);
     const notes = (await as(tom.cookie).get('/api/notifications')).data.items;
     expect(notes).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'mention', taskId: tid })]));
-    // Eigener Kommentar: keine Selbsterwähnung
+    // Own comment: no self-mentioned
     const own = await as().post(`/api/tasks/${tid}/comments`, { opId: op(), body: 'Eigene Notiz' });
     const r2 = await as().post(`/api/comments/${own.data.id}/task`, { opId: op(), title: 'Eigenes', reply: true });
     expect(r2.data.reply.body.startsWith('Daraus ist')).toBe(true);
   });
 
-  it('Vorgabe „Im Verlauf antworten“: Instanz → Arbeitsgruppe → Projekt', async () => {
+  it('Specification “Respond in the course”: instance → workspace → project', async () => {
     const d = async () => (await as().get(`/api/projects/${pid}/comment-task`)).data;
     expect(await d()).toEqual({ reply: false, origin: 'standard', inherited: false, inheritedOrigin: 'standard' });
     const limits = (await client(app, admin).get('/api/admin/storage')).data;
@@ -89,14 +89,14 @@ dbDescribe('Aufgabe aus Kommentar', () => {
     expect(await d()).toMatchObject({ reply: false, origin: 'workspace' });
   });
 
-  it('Gäste mit Kommentieren dürfen nicht, fremde Kommentare sehen aus wie unbekannte', async () => {
+  it('Guests with comments may not, strange comments look like unknown', async () => {
     const inv = (await as().post(`/api/projects/${pid}/guests`, { opId: op(), email: 'gast@werft.test', access: 'comment', wholeProject: true, areaIds: [] })).data;
     const guest = cookieFrom((await client(app).post(`/api/invitations/${inv.acceptUrl.split('/').pop()}/accept`, { name: 'Gast', password: 'geheim-1234' })).res);
     expect((await client(app, guest).post(`/api/comments/${cid}/task`, { opId: op(), title: 'Gast' })).status).toBe(403);
     expect((await as().post(`/api/comments/${randomUUID()}/task`, { opId: op(), title: 'Nichts' })).status).toBe(404);
   });
 
-  it('Gespräche, Chat und Datei-Rückmeldungen: markierte Stelle und Hinweis an Ort und Stelle', async () => {
+  it('Conversations, chat and file feedbacks: marked place and note in place', async () => {
     const p = (await as().get(`/api/projects/${pid}`)).data;
     await as().patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['talk', 'files'] } });
     const topic = randomUUID(), post = randomUUID();

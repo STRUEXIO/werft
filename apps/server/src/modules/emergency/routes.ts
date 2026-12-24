@@ -27,7 +27,7 @@ emergency.post('/projects/:pid/emergency-access', async (c) => {
   const pid = c.req.param('pid');
   const p = uuid.test(pid) ? await getProject(db, pid) : null;
   if (!p) throw notFound();
-  // Wer nicht Mitglied des Workspaces ist, erfährt nichts (404); Mitglieder ohne Admin-Rolle bekommen 403
+  // Those who are not members of the workspace will not learn (404); members without an admin role will get 403
   await requireWorkspace(actor, p.workspaceId, 'admin');
   const r = await service.enter(actor, p.workspaceId, pid, await parseJson(c, emergencyAccessInput));
   return c.json(r.body, r.status);

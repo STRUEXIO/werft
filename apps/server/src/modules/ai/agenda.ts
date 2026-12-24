@@ -1,7 +1,8 @@
 /*
- * ADR 0329: „Agenda mit KI“ at an event – a proposed order of business from what is open in the project: topics that
- * need a decision or moved recently, open decision requests, overdue and soon due tasks and milestones, and what is
- * linked to the event. Only what the person sees; nothing is changed – the person adds the points to the agenda.
+ * ADR 0329: “Agenda with AI” at an event – a proposed order of business from what is open in the project:
+ * topics that need a decision or moved recently, open decision requests, overdue and soon due tasks and
+ * milestones, and what is linked to the event. Only what the person sees; nothing is changed – the person adds
+ * the points to the agenda.
  */
 import { and, desc, eq, gte, isNull, or } from 'drizzle-orm';
 import type { AiAgendaDto } from '@werft/contracts';

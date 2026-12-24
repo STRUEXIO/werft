@@ -5,19 +5,19 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * F14 (ADR 0287): Betroffenenrechte – Export aller Daten einer Person (selbst und durch die Benutzerverwaltung) und
- * Löschen eines Kontos. Was andere brauchen, bleibt (Inhalte in gemeinsamen Projekten, als „ehemaliges Mitglied“);
- * Privates verschwindet vollständig, auch aus privaten Bereichen, Audit-Protokoll und Ereignisverlauf.
+ * F14 (ADR 0287): Data subject rights – exporting all data of a person (self and through user management) and
+ * deleting an account. What others need remains (content in joint projects, as a “former member”); private
+ * disappears completely, including from private areas, audit log and event history.
  */
-dbDescribe('Betroffenenrechte (F14)', () => {
+dbDescribe('Rights of the persons concerned (F14)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let admin: User;
   let ws: string;
-  let ana: User; // Projektleitung
-  let ben: User; // Mitglied, wird gelöscht
+  let ana: User; // Project management
+  let ben: User; // Member, will be deleted
   let cleo: User;
   let pid: string;
-  let other: string; // Projekt, aus dem Ben entfernt wird
+  let other: string; // Project from which Ben is removed
   let task: string;
   let privTask: string;
   let privPage: string;
@@ -55,7 +55,7 @@ dbDescribe('Betroffenenrechte (F14)', () => {
     expect((await as(ana).del(`/api/projects/${other}/members/${ben.id}`, { opId: op() })).status).toBeLessThan(300);
   });
 
-  it('Eigener Export: Konto, Mitgliedschaften, eigene Inhalte – ohne Geheimnisse, ohne Projekte ohne Zugang', async () => {
+  it('Own export: account, memberships, own content – without secrets, without projects without access', async () => {
     const r = await app.request('/api/me/data-export', { headers: { cookie: ben.cookie } });
     expect(r.status).toBe(200);
     expect(r.headers.get('content-disposition')).toContain('attachment');
@@ -70,7 +70,7 @@ dbDescribe('Betroffenenrechte (F14)', () => {
     expect(d.tables['account.user_id'][0]).not.toHaveProperty('password');
   });
 
-  it('Export durch die Benutzerverwaltung enthält auch Projekte ohne heutigen Zugang; andere dürfen nicht', async () => {
+  it('Export through user management also includes projects without today\'s access; others may not', async () => {
     const r = await app.request(`/api/admin/users/${ben.id}/data-export`, { headers: { cookie: admin.cookie } });
     expect(r.status).toBe(200);
     const d = await r.json();
@@ -81,13 +81,13 @@ dbDescribe('Betroffenenrechte (F14)', () => {
     expect((await sql`select count(*)::int as n from audit_log where action = 'user.export'`)[0]!.n).toBe(2);
   });
 
-  it('Nicht über einen API-Zugang', async () => {
+  it('Not with API access', async () => {
     const t = await as(ben).post('/api/me/tokens', { opId: op(), id: randomUUID(), name: 'Skript', scope: 'read', expiresInDays: 30 });
     const r = await app.request('/api/me/data-export', { headers: { authorization: `Bearer ${t.data.secret}` } });
     expect(r.status).toBe(403);
   });
 
-  it('Vorschau nennt, was die Löschung aufhält: einzige Projektleitung, einzige Administration', async () => {
+  it('Preview describes what is holding up the deletion: single project management, single administration', async () => {
     const pr = await as(ana).get('/api/me/deletion');
     expect(pr.data.blockers).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'last_project_lead', names: ['Sommercamp'] })]));
     expect((await as(ana).post('/api/me/deletion', { opId: op(), confirmEmail: 'ana@werft.test' })).status).toBe(422);
@@ -97,7 +97,7 @@ dbDescribe('Betroffenenrechte (F14)', () => {
     expect(b.data).toMatchObject({ blockers: [], counts: { projects: 1, privateAreas: 1, comments: 1 } });
   });
 
-  it('Selbst löschen: E-Mail bestätigen; danach weg – Gemeinsames bleibt ohne Namen, Privates verschwindet', async () => {
+  it('Delete yourself: confirm email; then go – common remains without name, private disappears', async () => {
     expect((await as(ben).post('/api/me/deletion', { opId: op(), confirmEmail: 'falsch@werft.test' })).status).toBe(400);
     const r = await as(ben).post('/api/me/deletion', { opId: op(), confirmEmail: 'BEN@werft.test' });
     expect(r.status).toBe(200);
@@ -105,35 +105,35 @@ dbDescribe('Betroffenenrechte (F14)', () => {
     const { sql } = await import('../src/platform/db/index.js');
     expect((await sql`select count(*)::int as n from "user" where id = ${ben.id}`)[0]!.n).toBe(0);
     expect((await sql`select count(*)::int as n from session where user_id = ${ben.id}`)[0]!.n).toBe(0);
-    // gemeinsame Aufgabe und Kommentar bleiben, ohne Person
+    // remain joint task and commentary, without person
     const t = (await as(ana).get(`/api/tasks/${task}`)).data;
     expect(t.title).toBe('Zelte zählen');
     expect((await sql`select author_id from comment where task_id = ${task}`)[0]!.author_id).toBeNull();
-    // privater Bereich samt Inhalten ist fort (und nicht etwa für alle sichtbar geworden)
+    // The private area and content has gone (and not become visible to everyone)
     expect((await sql`select count(*)::int as n from area where id = ${privArea}`)[0]!.n).toBe(0);
     expect((await sql`select count(*)::int as n from task where id = ${privTask}`)[0]!.n).toBe(0);
     expect((await sql`select count(*)::int as n from doc_page where id = ${privPage}`)[0]!.n).toBe(0);
     expect((await sql`select count(*)::int as n from folder where id = ${privFolder}`)[0]!.n).toBe(0);
     expect((await sql`select count(*)::int as n from file where name = 'Attest.txt'`)[0]!.n).toBe(0);
     expect((await sql`select count(*)::int as n from event where payload::text like '%Arzttermin%'`)[0]!.n).toBe(0);
-    // keine Adresse mehr im Audit-Protokoll, in Einladungen oder im Ereignisverlauf
+    // no more address in the audit log, invitations or event history
     expect((await sql`select count(*)::int as n from audit_log where actor_email = 'ben@werft.test' or detail::text like '%ben@werft.test%' or target = 'ben@werft.test'`)[0]!.n).toBe(0);
     expect((await sql`select count(*)::int as n from invitation where email = 'ben@werft.test'`)[0]!.n).toBe(0);
     expect((await sql`select count(*)::int as n from event where payload::text like '%ben@werft.test%'`)[0]!.n).toBe(0);
-    // die Löschung selbst ist festgehalten – ohne Adresse
+    // the deletion itself is recorded – without address
     expect((await sql`select count(*)::int as n from audit_log where action = 'user.delete' and target = ${ben.id}`)[0]!.n).toBe(1);
     const members = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.members as { userId: string }[];
     expect(members.map((m) => m.userId)).not.toContain(ben.id);
   });
 
-  it('Benutzerverwaltung löscht ein Konto; das eigene nur im Profil', async () => {
+  it('User management deletes an account; your own only in profile', async () => {
     expect((await as(admin).get(`/api/admin/users/${admin.id}/deletion`)).status).toBe(400);
     expect((await as(ana).post(`/api/admin/users/${cleo.id}/deletion`, { opId: op(), confirmEmail: 'cleo@werft.test' })).status).toBe(403);
     expect((await as(admin).post(`/api/admin/users/${cleo.id}/deletion`, { opId: op(), confirmEmail: 'ana@werft.test' })).status).toBe(400);
     const r = await as(admin).post(`/api/admin/users/${cleo.id}/deletion`, { opId: op(), confirmEmail: 'cleo@werft.test' });
     expect(r.status).toBe(200);
     expect((await as(cleo).get('/api/me')).status).toBe(401);
-    // dieselbe Adresse kann später neu eingeladen werden
+    // The same address can be re-invited later
     expect((await as(admin).post(`/api/workspaces/${ws}/invitations`, { opId: op(), email: 'cleo@werft.test', role: 'member' })).status).toBe(201);
   });
 });

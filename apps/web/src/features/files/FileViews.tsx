@@ -13,9 +13,9 @@ import { Button, Field, Input } from '../../ui/ui.js';
 import { FILTER_KEYS, type FileFilters, type SortState } from './FileOrder.js';
 
 /**
- * 0.152 (ADR 0154): Darstellung Liste/Raster und gespeicherte Ansichten der Ablage. Eine Ansicht merkt Filter,
- * Sortierung, Geltungsbereich und Darstellungsart; persönlich ist Standard, „für alle“ legt die Projektleitung an.
- * Geöffnet wird sie wie eine Adresse – der Server filtert für die aktuelle Person.
+ * 0.152 (ADR 0154): Display List/raster and stored views of the filing. A view notes filters, sorting, scope
+ * and display type; personal is standard, “for all” creates the project management. It opens like an address –
+ * the server filters for the current person.
  */
 export function LayoutSwitch({ layout, onChange }: { layout: 'liste' | 'raster'; onChange: (l: 'liste' | 'raster') => void }) {
   const item = (l: 'liste' | 'raster', label: string, Icon: typeof List) => (

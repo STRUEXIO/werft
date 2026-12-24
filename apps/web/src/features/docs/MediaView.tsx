@@ -11,7 +11,7 @@ import { Menu } from '../../ui/Menu.js';
 
 const displays = { full: 'docs.mediaFull', wide: 'docs.mediaWide', card: 'docs.mediaCard' } as const;
 
-/** Ein Medium bleibt derselbe Knoten, auch beim Wechsel zwischen Vorschau und Karte. */
+/** A medium remains the same node, even when switching between preview and card. */
 export function MediaView({ node, editor, selected, updateAttributes }: NodeViewProps) {
   const [open, setOpen] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -43,7 +43,7 @@ export function MediaView({ node, editor, selected, updateAttributes }: NodeView
         {editable && (
           <div className="flex min-h-11 min-w-0 items-center gap-2 text-sm">
             <span>{t('docs.mediaDisplay')}</span>
-            {/* Das außerhalb des Editors geöffnete Menü trennt Auswahl und Editor-Fokus. */}
+            {/* The menu that is open outside the editor separates Selection and Editor Focus. */}
             <Menu text label={t('docs.mediaDisplay')} trigger={<>{t(displays[display])}<ChevronDown className="ml-2 size-4" aria-hidden /></>}>
               <DropdownMenu.RadioGroup value={display} onValueChange={(value) => updateAttributes({ display: mediaDisplay(value) })}>
                 {Object.entries(displays).map(([value, label]) => (

@@ -8,7 +8,7 @@ import { db, schema } from '../../platform/db/index.js';
 import { projectCtx } from '../tasks/routes.js';
 import * as service from './service.js';
 
-/** Automationen (G02, ADR 0066): Verwaltung durch die Projektleitung; Knöpfe für alle mit „Bearbeiten“ */
+/** Automations (G02, ADR 0066): management by project management; buttons for everyone with "edit" */
 export const automationRoutes = new Hono<AppEnv>();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

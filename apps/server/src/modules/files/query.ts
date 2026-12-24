@@ -5,9 +5,9 @@ import { areaCondition, type Access } from '../access/service.js';
 import { fileDtos, folders as visibleFolders } from './repository.js';
 
 /**
- * 0.149 (ADR 0151): Ablage sortieren, suchen und eingrenzen. Der Server filtert und sortiert vor dem Seitenschnitt;
- * jede Sortierung hat beide Richtungen und den Gleichstandsschlüssel Name (natürlich) → ID. Sichtbarkeit wie überall
- * über den Bereich des Ordners (P15) – die Adresse transportiert nur Filter, nie Rechte.
+ * 0.149 (ADR 0151): Sort, search and confine filing. The server filters and sorts before the page cut; each
+ * sorting has both directions and the tie key name (natural) → ID. Visibility as anywhere over the folder area
+ * (P15) – the address only transports filters, never rights.
  */
 type Q = Tx | typeof db;
 const { file, fileVersion: v, folder, fileComment, fileSeen, approval, fileTag, fileTagLink } = schema;
@@ -23,7 +23,7 @@ const list = (xs: readonly string[]) =>
     sql`, `,
   );
 
-/** Typgruppe als SQL – aus derselben Tabelle wie `fileTypeGroup` in den Verträgen */
+/** Type group as SQL – from the same table as `fileTypeGroup` in the contracts */
 export const typeGroupSql: SQL = (() => {
   const cases = Object.entries(FILE_TYPE_GROUPS).map(([k, g]) => {
     const parts: SQL[] = [];
@@ -38,7 +38,7 @@ export const typeGroupSql: SQL = (() => {
 const latestApproval = sql`(select ${approval.state} from ${approval} where ${approval.targetKind} = 'file' and ${approval.targetId} = ${file.id} and ${approval.state} <> 'withdrawn' order by ${approval.createdAt} desc limit 1)`;
 const openComments = sql`exists (select 1 from ${fileComment} where ${fileComment.fileId} = ${file.id} and ${fileComment.parentId} is null and ${fileComment.state} = 'open' and ${fileComment.deletedAt} is null)`;
 
-/** „Für mich neu“ wie `unreadFor` (W08): neue fremde Fassung oder fremde Rückmeldung seit meinem letzten Öffnen */
+/** “New for me” like `unreadFor` (W08): new version or foreign feedback since my last opening */
 function unreadSql(viewer: string) {
   const seenAt = sql`(select ${fileSeen.seenAt} from ${fileSeen} where ${fileSeen.fileId} = ${file.id} and ${fileSeen.userId} = ${viewer})`;
   const foreignVersion = sql`${v.uploaderId} is distinct from ${viewer}`;
@@ -88,7 +88,7 @@ function conditions(projectId: string, input: FileQueryInput, access: Access | u
     isNull(file.deletedAt),
     access ? areaCondition(access, fileArea) : undefined,
     input.scope === 'folder' ? (input.folder ? eq(file.folderId, input.folder) : isNull(file.folderId)) : undefined,
-    // 0.152: Name oder Tag (Tags hängen an sichtbaren Dateien – die Datei-Sichtbarkeit gilt ohnehin)
+    // 0.152: Name or tag (tags are attached to visible files – file visibility applies anyway)
     q
       ? sql`(${file.name} ilike ${like(q)} or exists (select 1 from ${fileTagLink} join ${fileTag} on ${fileTag.id} = ${fileTagLink.tagId} where ${fileTagLink.fileId} = ${file.id} and ${fileTag.name} ilike ${like(q)}))`
       : undefined,
@@ -104,7 +104,7 @@ function conditions(projectId: string, input: FileQueryInput, access: Access | u
     input.open ? openComments : undefined,
     input.approval === 'none' ? sql`${latestApproval} is null` : input.approval ? sql`${latestApproval} = ${input.approval}` : undefined,
     input.new ? unreadSql(viewer) : undefined,
-    // ADR 0335: nur Links (Linkliste der Übersicht – gepflegt bleibt alles in der Ablage)
+    // ADR 0335: links only (link list of the overview – everything is maintained in the shelf)
     input.link ? sql`${v.linkUrl} is not null` : undefined,
   ];
 }
@@ -113,7 +113,7 @@ export async function queryFiles(q: Q, projectId: string, input: FileQueryInput,
   const where = and(...conditions(projectId, input, access, viewer, null));
   const key = sortKey(input);
   const dir = input.dir === 'desc' ? sql`desc` : sql`asc`;
-  // NULL (fehlende Fassung) immer ans Ende; Gleichstand: Name natürlich, dann ID – unabhängig von der Richtung
+  // NULL (missing version) always to the end; tie: name of course, then ID – regardless of direction
   const order =
     input.sort === 'type' ? [sql`${key} ${dir}`, sql`${ext} ${dir} nulls last`, sql`${natural} asc`, sql`${file.id} asc`] : [sql`${key} ${dir} nulls last`, sql`${natural} asc`, sql`${file.id} asc`];
   const rows = await q
@@ -157,7 +157,7 @@ export async function queryFiles(q: Q, projectId: string, input: FileQueryInput,
     viewer,
   );
   if (input.scope === 'project') {
-    // Pfad je Treffer aus den sichtbaren Ordnern (unsichtbare Vorfahren werden ausgelassen)
+    // Path per hit from the visible folders (invisible ancestors are omitted)
     const byId = new Map((await visibleFolders(q, projectId, access)).map((f) => [f.id, f]));
     for (const f of files) {
       const path: string[] = [];

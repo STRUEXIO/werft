@@ -1,4 +1,4 @@
-// Erzeugt mit tools/generate-symbols.mjs aus lucide-react 0.545.0.
+// Created with tools/generate-symbols.mjs from lucide-react 0.545.0.
 import { EarOff, Ear, EarthLock, Earth, Eclipse, EggFried, EggOff, Egg, EllipsisVertical, Ellipsis, EqualApproximately, EqualNot, Equal, Eraser, EthernetPort, Euro, EvCharger, Expand, ExternalLink, EyeClosed, EyeOff, Eye } from 'lucide-react';
 const symbols = {
   'ear-off': EarOff,

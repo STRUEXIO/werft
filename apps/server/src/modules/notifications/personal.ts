@@ -21,12 +21,11 @@ const { notifyPref, pushSubscription, reminder, notification, project, projectMe
 type Q = Tx | typeof db;
 
 /**
- * Persönliche Benachrichtigungswege (P23, ADR 0026): Einstellungen, Push-Geräte, E-Mail-Zusammenfassung und
- * „Später erinnern“. Alles gehört genau einer Person – kein Ereignis an andere, keine Projektrechte außer beim Lesen
- * der Aufgabe.
+ * Personal notification channels (P23, ADR 0026): Settings, push devices, email summary and “Remember later”;
+ * everything belongs to one person – no event to others, no project rights except when reading the task.
  */
 
-/* ---------- Einstellungen ---------- */
+/* ---------- Settlements ---------- */
 
 export const DEFAULT_DIGEST: DigestMode = 'daily';
 export const DEFAULT_PUSH: PushMode = 'all';
@@ -38,7 +37,7 @@ async function prefRow(q: Q, userId: string) {
 
 export async function prefs(q: Q, userId: string, forAdmin = false): Promise<NotifyPrefsDto> {
   const p = await prefRow(q, userId);
-  // ADR 0219: Instanz-Admins sehen keine Geräte und keinen Push-Schlüssel der Person
+  // ADR 0219: Instance admins do not see any devices and no push key of the person
   const devices = forAdmin
     ? []
     : await q
@@ -62,7 +61,7 @@ export async function prefs(q: Q, userId: string, forAdmin = false): Promise<Not
 
 type PrefsInput = { opId: string; expectedVersion: number; patch: { digest?: DigestMode; push?: PushMode; overrides?: NotifyOverrides } };
 
-/** Eigene Einstellungen; `targetId` = ADR 0219: eine Instanz-Admin stellt für eine andere Person ein (Rechte prüft die Route) */
+/** Own settings; `targetId` = ADR 0219: an instance admin sets for another person (rights checks the route) */
 export async function setPrefs(actor: SessionUser, input: PrefsInput, targetId = actor.id) {
   const { opId, ...request } = input;
   const forAdmin = targetId !== actor.id;
@@ -85,12 +84,12 @@ export async function setPrefs(actor: SessionUser, input: PrefsInput, targetId =
   });
 }
 
-/* ---------- Push-Geräte ---------- */
+/* ---------- Push devices ---------- */
 
 export async function subscribe(actor: SessionUser, input: { opId: string; endpoint: string; keys: { p256dh: string; auth: string }; label: string }) {
   const { opId, ...request } = input;
   return runOperation<NotifyPrefsDto>({ scope: 'instance', actorId: actor.id, opId, kind: 'push.subscribe', request: { label: request.label } }, 200, async (tx) => {
-    // Derselbe Endpunkt (Gerät neu angemeldet, anderes Konto im selben Browser) wechselt den Besitzer
+    // The same endpoint (re-registered device, different account in the same browser) changes owner
     await tx
       .insert(pushSubscription)
       .values({ userId: actor.id, endpoint: input.endpoint, p256dh: input.keys.p256dh, auth: input.keys.auth, label: input.label })
@@ -108,14 +107,14 @@ export async function unsubscribe(actor: SessionUser, input: { opId: string; id?
   });
 }
 
-/** Abmelden: Push für diesen Browser endet mit der Sitzung (sonst bekäme das nächste Konto fremde Hinweise) */
+/** Log out: Push for this browser ends with the session (otherwise the next account would get foreign information) */
 export async function forgetEndpoint(userId: string, endpoint: string) {
   await db.delete(pushSubscription).where(and(eq(pushSubscription.userId, userId), eq(pushSubscription.endpoint, endpoint)));
 }
 
-/* ---------- E-Mail-Zusammenfassung ---------- */
+/* ---------- E-mail summary ---------- */
 
-/** Ab dieser Stunde (Ortszeit der Instanz) geht die Zusammenfassung raus */
+/** From this hour (local time of the instance) the summary goes out */
 export const DIGEST_HOUR = 7;
 const MAX_ITEMS = 25;
 const canMail = () => mailEnabled() || process.env.WERFT_MAIL_CAPTURE === '1';
@@ -123,7 +122,7 @@ const canMail = () => mailEnabled() || process.env.WERFT_MAIL_CAPTURE === '1';
 const dayKey = (d: Date) => `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
 const sameDay = (a: Date, b: Date) => dayKey(a) === dayKey(b);
 
-/** Ist die Zusammenfassung jetzt fällig? Täglich ab 7 Uhr, wöchentlich montags ab 7 Uhr (nachgeholt nach 8 Tagen) */
+/** Is the summary now due? Daily from 7 a.m., weekly Mondays from 7 a.m. (recovered after 8 days) */
 export function digestDue(mode: DigestMode, last: Date | null, now: Date): boolean {
   if (mode === 'off' || now.getHours() < DIGEST_HOUR) return false;
   if (last && sameDay(last, now)) return false;
@@ -144,7 +143,7 @@ export function checkUnsubscribe(userId: string, sig: string) {
   return want.length === got.length && timingSafeEqual(want, got);
 }
 
-/** Abbestellen ohne Anmeldung (Link aus der Mail) – setzt nur die Zusammenfassung auf „aus“ */
+/** Unsubscribe without registration (link from the mail) – only sets the summary to “off” */
 export async function digestOff(userId: string) {
   const [u] = await db.select({ id: user.id }).from(user).where(eq(user.id, userId));
   if (!u) return;
@@ -155,13 +154,13 @@ export async function digestOff(userId: string) {
 }
 
 /**
- * Stündlich (und in Tests direkt): Zusammenfassungen verschicken. Je Person in einer eigenen Transaktion mit
- * Zeilensperre – mehrere Instanzen schicken nicht doppelt. Nur ungelesene Hinweise, die die Person noch sehen darf,
- * und nur, was seit der letzten Zusammenfassung dazukam. Ohne Neues keine Mail.
+ * Hourly (and in tests directly): Send summaries. Per person in their own transaction with line lock — multiple
+ * instances don't send double; just unread hints that the person is still allowed to see, and just what's been
+ * added since the last summation. No mail without new things.
  */
 export async function runDigests(now = new Date()): Promise<number> {
   if (!canMail() || now.getHours() < DIGEST_HOUR) return 0;
-  // Kandidaten: wer seit einer Woche ungelesene Hinweise hat und die Zusammenfassung nicht abbestellt hat
+  // Candidates: who has had unread hints for a week and has not unsubscribed the summary
   const candidates = await db
     .selectDistinct({ userId: notification.userId })
     .from(notification)
@@ -200,7 +199,7 @@ export async function runDigests(now = new Date()): Promise<number> {
         log: { kind: 'digest' },
         subject: `${config.instanceName}: ${n === 1 ? tr(lang, 'ein neuer Hinweis') : tr(lang, '{n} neue Hinweise', { n })}`,
         lines: [tr(lang, 'Hallo {name},', { name: me.name }), tr(lang, weekly ? 'das ist in der letzten Woche für dich passiert:' : 'das ist seit gestern für dich passiert:')],
-        // ADR 0217: mit Auszug, damit die Zusammenfassung ohne Wechsel ins System informiert; ADR 0220: je Hinweis „Antworten“
+        // ADR 0217: with excerpt, so that the summary is informed without switching to the system; ADR 0220: per note "Reply"
         items: await Promise.all(items.map(async (r) => {
           const address = await replyAddressFor(tx, r.n);
           return {
@@ -222,7 +221,7 @@ export async function runDigests(now = new Date()): Promise<number> {
   return sent;
 }
 
-/* ---------- Später erinnern ---------- */
+/* ---------- Remember later ---------- */
 
 export async function reminderOf(q: Q, taskId: string, userId: string): Promise<ReminderDto | null> {
   const [r] = await q
@@ -248,8 +247,8 @@ export async function setReminder(actor: SessionUser, ctx: { workspaceId: string
 }
 
 /**
- * Auftrag „reminder“ zur Erinnerungszeit: Hinweis „Erinnerung“ in den eigenen Eingang (und per Push). Gelöscht oder
- * verschoben (neue Zeile) → nichts tun. Wer die Aufgabe nicht mehr sieht, bekommt nichts.
+ * Reminder task at reminder time: Note "reminder" in your own entrance (and by push). Deleted or moved (new
+ * line) → do nothing. If you don't see the task anymore, you get nothing.
  */
 registerJob('reminder', async (payload) => {
   const { id } = payload as { id: string };

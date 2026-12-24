@@ -15,7 +15,7 @@ import { FORM_UPLOAD_MAX_BYTES, intakeRetentionInput, setChannelInput, aiReplyIn
 import * as service from './service.js';
 import { audit } from '../../platform/audit.js';
 
-/** Projekteingang (ADR 0064) – Leitung und Mitglieder mit „Bearbeiten“; Formulare verwaltet die Leitung */
+/** Project Entry (ADR 0064) – Management and members with “Edit”; forms manage the management */
 export const intakeRoutes = new Hono<AppEnv>();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
@@ -25,7 +25,7 @@ async function intakeCtx(c: Context<AppEnv>, projectId: string) {
   return ctx as service.IntakeCtx & typeof ctx;
 }
 
-/** Über die ID eines Vorgangs: Projekt ermitteln, dann wie oben (fremd/verborgen = 404) */
+/** About the ID of a task: Determine project, then as above (foreign/hidden = 404) */
 async function byItem(c: Context<AppEnv>) {
   const id = c.req.param('id') ?? '';
   if (!uuid.test(id)) throw notFound();
@@ -34,7 +34,7 @@ async function byItem(c: Context<AppEnv>) {
   return { ctx: await intakeCtx(c, row.projectId), id };
 }
 
-/** ADR 0090: Aufbewahrung abgeschlossener Vorgänge */
+/** ADR 0090: Keeping of completed operations */
 intakeRoutes.get('/projects/:pid/intake/retention', async (c) => c.json(await service.retentionInfo(await intakeCtx(c, c.req.param('pid')))));
 intakeRoutes.put('/projects/:pid/intake/retention', async (c) => {
   const r = await service.setRetention(await intakeCtx(c, c.req.param('pid')), await parseJson(c, intakeRetentionInput));
@@ -107,7 +107,7 @@ intakeRoutes.put('/intake/:id/relations', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** ADR 0065: Anhang einer eingehenden Mail – nur Berechtigte des Vorgangs, immer als Download mit `nosniff` */
+/** ADR 0065: attachment of an incoming mail – only authorized persons of the process, always as a download with `nosniff` */
 intakeRoutes.get('/intake-attachments/:id', async (c) => {
   const id = c.req.param('id') ?? '';
   if (!uuid.test(id)) throw notFound();
@@ -130,7 +130,7 @@ intakeRoutes.get('/intake-attachments/:id', async (c) => {
   });
 });
 
-/* ---------- Mail-Eingang (G04, Leitung) ---------- */
+/* ---------- Mail input (G04, line) ---------- */
 
 intakeRoutes.get('/projects/:pid/intake/channel', async (c) => {
   const ctx = await leadCtx(c, c.req.param('pid'));
@@ -143,7 +143,7 @@ intakeRoutes.put('/projects/:pid/intake/channel', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/* ---------- Formulare: Verwaltung (Leitung) ---------- */
+/* ---------- Forms: management (direction) ---------- */
 
 async function leadCtx(c: Context<AppEnv>, projectId: string) {
   const ctx = await intakeCtx(c, projectId);
@@ -216,7 +216,7 @@ intakeRoutes.delete('/forms/:id', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/* ---------- Öffentlich: Formular ausfüllen (ohne Anmeldung) ---------- */
+/* ---------- Public: Complete the form (without registration) ---------- */
 
 export const intakePublic = new Hono<AppEnv>();
 
@@ -226,7 +226,7 @@ intakePublic.get('/f/:token', async (c) => {
   return c.json(await forms.publicForm(c.req.param('token')));
 });
 
-/** ADR 0073: Datei vor dem Absenden hochladen (Rohdaten, Name im Kopf `x-file-name`) – eng begrenzt */
+/** ADR 0073: Upload file before sending (raw data, name in head `x-file-name`) – narrowly limited */
 intakePublic.post('/f/:token/files', async (c) => {
   await hit(`form-upload:${clientIp(c)}`, 20, 10 * 60_000);
   await hit(`form-upload:${c.req.param('token')}`, 300, 60 * 60_000);
@@ -249,14 +249,14 @@ intakePublic.get('/f/:token/challenge', async (c) => {
 });
 
 intakePublic.post('/f/:token', async (c) => {
-  // Begrenzung je Absender und je Formular – schützt vor Fluten, ohne normale Nutzung zu stören
+  // Limitation per sender and per form – protects against flooding without disturbing normal use
   await hit(`form-send:${clientIp(c)}`, 10, 10 * 60_000);
   await hit(`form-send:${c.req.param('token')}`, 200, 60 * 60_000);
   c.header('Cache-Control', 'no-store');
   return c.json(await forms.submit(c.req.param('token'), await parseJson(c, submitFormInput)), 201);
 });
 
-/* ---------- 0.99 (ADR 0099): Bestätigen und Statusseite (ohne Anmeldung, eng begrenzt) ---------- */
+/* ---------- 0.99 (ADR 0099): Confirm and status page (without registration, narrowly limited) ---------- */
 
 intakePublic.post('/f/confirm/:link', async (c) => {
   await hit(`form-confirm:${clientIp(c)}`, 20, 10 * 60_000);

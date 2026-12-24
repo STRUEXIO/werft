@@ -35,7 +35,7 @@ planning.onError((err, c) => {
     );
   throw err;
 });
-// State + PKCE + dieselbe Kontositzung: verhindert Zuordnung eines fremden Kalenderkontos durch Login-CSRF.
+// State + PKCE + same account session: prevents allocation of a third party calendar account by login CSRF.
 planning.use('/me/planning/oauth/callback', plannerAuth);
 planning.get('/me/planning/oauth/callback', async (c) => {
   try {

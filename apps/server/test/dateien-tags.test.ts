@@ -7,14 +7,14 @@ type User = { cookie: string; id: string };
 type Tag = { id: string; name: string; n: number; curated: boolean; version: number; color: string | null };
 
 /**
- * 0.152 (ADR 0154): Tags an Dateien – mehrere je Datei, hinzufügen/entfernen ohne Ersetzen, Pflege durch die Leitung,
- * nichts Verborgenes in Vorschlägen und Zählern, Filter „einer“/„alle“, Suche, Transfer, Kopie; Datei-Ansichten.
+ * 0.152 (ADR 0154): Tags on files – several per file, add/remove without replacing, maintain by line, nothing
+ * hidden in suggestions and counters, filters “one”/“all”, search, transfer, copy; file views.
  */
-dbDescribe('Dateien: Tags und Ansichten', () => {
+dbDescribe('Files: Tags and Views', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
-  let ana: User; // Leitung
-  let ben: User; // Mitglied
+  let ana: User; // Manager
+  let ben: User; // Member
   let pid: string;
   let dst: string;
   let geheim: string;
@@ -54,12 +54,12 @@ dbDescribe('Dateien: Tags und Ansichten', () => {
     geheim = (await as(ana).post(`/api/projects/${pid}/folders`, { opId: op(), name: 'Intern', areaId: area.id })).data.id;
   });
 
-  it('Rechte: Mitglieder legen an und weisen zu; Pflege nur Leitung; Gäste nur zuweisen', async () => {
+  it('Rights: Members create and assign; care only leadership; assign guests only', async () => {
     const presse = await mk(ben, 'Presse', '#1d4ed8');
     expect(presse.status).toBe(201);
     expect(presse.data).toMatchObject({ name: 'Presse', curated: false });
-    expect((await mk(ben, 'presse')).status).toBe(422); // gleicher Name (ohne Groß/Klein)
-    expect((await mk(ana, 'Vertrag')).data.curated).toBe(true); // Leitung = gepflegter Begriff
+    expect((await mk(ben, 'presse')).status).toBe(422); // Same name (without big/small)
+    expect((await mk(ana, 'Vertrag')).data.curated).toBe(true); // Line = well-kept term
     expect((await as(ben).patch(`/api/projects/${pid}/file-tags/${presse.data.id}`, { opId: op(), expectedVersion: 1, patch: { name: 'PR' } })).status).toBe(403);
     expect((await as(ben).del(`/api/projects/${pid}/file-tags/${presse.data.id}`, { opId: op() })).status).toBe(403);
     expect(guestMay('edit', 'POST', `/api/projects/${pid}/files/tags`)).toBe(true);
@@ -67,7 +67,7 @@ dbDescribe('Dateien: Tags und Ansichten', () => {
     expect(guestMay('edit', 'POST', `/api/projects/${pid}/file-tags`)).toBe(false);
   });
 
-  it('Zuweisen: mehrere Tags, hinzufügen/entfernen ersetzt nie alles; Wiederholung gleich; Ergebnis mit Gründen', async () => {
+  it('Assign: multiple tags, add/remove never replaces everything; repetition equals; result with reasons', async () => {
     const all = await tags(ana);
     const presse = all.find((t) => t.name === 'Presse')!;
     const vertrag = all.find((t) => t.name === 'Vertrag')!;
@@ -79,22 +79,22 @@ dbDescribe('Dateien: Tags und Ansichten', () => {
     r = await set(ben, [a], [bild.id]);
     expect(r.data.changed).toBe(1);
     const fa = (await as(ben).get(`/api/files/${a}`)).data;
-    expect(new Set(fa.tagIds)).toEqual(new Set([presse.id, bild.id])); // Presse blieb
-    // Wiederholung derselben Operation: kein Doppel
+    expect(new Set(fa.tagIds)).toEqual(new Set([presse.id, bild.id])); // The press remained
+    // Repeat the same operation: no double
     const opId = op();
     const once = await as(ben).post(`/api/projects/${pid}/files/tags`, { opId, fileIds: [b], add: [vertrag.id], remove: [presse.id] });
     const twice = await as(ben).post(`/api/projects/${pid}/files/tags`, { opId, fileIds: [b], add: [vertrag.id], remove: [presse.id] });
     expect(twice.data).toEqual(once.data);
     expect((await as(ben).get(`/api/files/${b}`)).data.tagIds).toEqual([vertrag.id]);
-    // unverändert + nicht mehr da
+    // unchanged + no longer
     r = await set(ben, [a, randomUUID()], [presse.id]);
     expect(r.data).toMatchObject({ changed: 0, unchanged: 1, skipped: [{ reason: 'gone' }] });
     expect((await set(ben, [a], [randomUUID()])).status).toBe(422);
   });
 
-  it('Sichtbarkeit: Begriffe nur an verborgenen Dateien bleiben verborgen; Zähler zählen nur Sichtbares', async () => {
+  it('Visibility: terms only remain hidden on hidden files; counters only count visible', async () => {
     const intern = (await mk(ana, 'Geheimprojekt')).data as Tag;
-    // gepflegt → für alle sichtbar; ungepflegter Begriff nur an verborgener Datei → für Ben unsichtbar
+    // Then, the name is hidden from the idols of the idols.
     await as(ana).patch(`/api/projects/${pid}/file-tags/${intern.id}`, { opId: op(), expectedVersion: 1, patch: { curated: false } });
     const doc = await upload('Interner Vertrag.pdf', geheim);
     const presse = (await tags(ana)).find((t) => t.name === 'Presse')!;
@@ -102,15 +102,15 @@ dbDescribe('Dateien: Tags und Ansichten', () => {
     expect((await tags(ana)).find((t) => t.id === intern.id)?.n).toBe(1);
     const forBen = await tags(ben);
     expect(forBen.some((t) => t.name === 'Geheimprojekt')).toBe(false);
-    expect(forBen.find((t) => t.name === 'Presse')?.n).toBe(1); // nur Pressefoto, nicht der verborgene Vertrag
+    expect(forBen.find((t) => t.name === 'Presse')?.n).toBe(1); // only press photo, not the hidden contract
     expect((await tags(ana)).find((t) => t.name === 'Presse')?.n).toBe(2);
     expect(await names(ben, 'q=geheimprojekt')).toEqual([]);
     expect(await names(ana, 'q=geheimprojekt')).toEqual(['Interner Vertrag.pdf']);
-    // Zuweisen an verborgene Datei: übersprungen, nicht verraten
+    // Assign to hidden file: skipped, not revealed
     expect((await set(ben, [doc], [presse.id])).data).toMatchObject({ changed: 0, skipped: [{ id: doc, reason: 'gone' }] });
   });
 
-  it('Filter: einer der Tags (Standard) oder alle; Zähler je Tag; Suche findet Tag-Namen', async () => {
+  it('Filter: one of the tags (standard) or all; counters per day; search finds tag names', async () => {
     const all = await tags(ana);
     const id = (n: string) => all.find((t) => t.name === n)!.id;
     expect(await names(ben, `tag=${id('Presse')},${id('Vertrag')}`)).toEqual(['Pressefoto.pdf', 'Vertrag Bühne.pdf']);
@@ -121,7 +121,7 @@ dbDescribe('Dateien: Tags und Ansichten', () => {
     expect(await names(ben, 'q=bildmat')).toEqual(['Pressefoto.pdf']);
   });
 
-  it('Pflege: umbenennen, zusammenführen, löschen (Dateien bleiben)', async () => {
+  it('Maintenance: renaming, merging, deleting (remaining files)', async () => {
     const all = await tags(ana);
     const bild = all.find((t) => t.name === 'Bildmaterial')!;
     const presse = all.find((t) => t.name === 'Presse')!;
@@ -137,7 +137,7 @@ dbDescribe('Dateien: Tags und Ansichten', () => {
     expect(await names(ana, 'q=vertrag')).toContain('Vertrag Bühne.pdf');
   });
 
-  it('Transfer: Vorschau nennt zugeordnete und neue Tags; im Ziel hängen sie an der Datei; Kopie nimmt Sichtbares mit', async () => {
+  it('Transfer: preview names assigned and new tags; in the destination they hang on the file; copy takes visible', async () => {
     const a = (await as(ana).get(`/api/projects/${pid}/files/query?scope=project&q=Pressefoto`)).data.files[0];
     await as(ana).post(`/api/projects/${dst}/file-tags`, { opId: op(), id: randomUUID(), name: 'presse', color: null });
     const pv = (await as(ana).post(`/api/projects/${pid}/files/transfer`, { opId: op(), targetProjectId: dst, fileIds: [a.id], dryRun: true })).data;
@@ -150,7 +150,7 @@ dbDescribe('Dateien: Tags und Ansichten', () => {
     expect(target).toHaveLength(1);
   });
 
-  it('Ansichten: persönlich Standard, geteilt nur Leitung, für jede Person neu gefiltert', async () => {
+  it('Views: personal standard, shared only line, refiltered for each person', async () => {
     const state = { umfang: 'projekt', sort: 'updated', dir: 'desc', layout: 'raster', tag: randomUUID() };
     expect((await as(ben).post(`/api/projects/${pid}/file-views`, { opId: op(), name: 'Meine Bilder', state, shared: true })).status).toBe(403);
     const mine = await as(ben).post(`/api/projects/${pid}/file-views`, { opId: op(), name: 'Meine Bilder', state });

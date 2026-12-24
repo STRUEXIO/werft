@@ -189,7 +189,7 @@ export async function timeline(
     days.push(calculatePlanDay(day, a.prefs, bounded, complete, Date.now(), noBuffer));
   const runtime = calendarRuntime();
   let keyReady = false;
-  try { calendarKey(); keyReady = true; } catch { /* Fehlende oder ungültige Instanzverschlüsselung. */ }
+  try { calendarKey(); keyReady = true; } catch { /* Missing or invalid instance encryption. */ }
   return {
     from,
     to,
@@ -564,7 +564,7 @@ function applicationFor(provider: 'google' | 'microsoft', saved?: CalendarApplic
   return { clientId: cfg.clientId, clientSecret: cfg.clientSecret, tenant: provider === 'microsoft' ? saved?.tenant ?? microsoftApp()?.tenant ?? 'common' : 'common' };
 }
 
-/** Nur Metadaten zum Bearbeiten; Client-Secret und Tokens verlassen den Server nie. */
+/** Metadata only for editing; client secret and tokens never leave the server. */
 export async function calendarApplication(userId: string, id: string) {
   const c = await connectionOf(db, userId, id);
   if (c.provider !== 'google' && c.provider !== 'microsoft')

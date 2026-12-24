@@ -12,9 +12,9 @@ vi.mock('../src/modules/planning/security.js', async (original) => ({
   planHttp: vi.fn(),
 }));
 
-// Echter PostgreSQL-Rundlauf: Discovery, Auswahl speichern, Worker-Abruf und jsonb-Snapshot.
-// Keine echten Kalender, Zugangsdaten oder externen Netzwerkanfragen.
-dbDescribe('Kalenderimport in PostgreSQL', () => {
+// Real PostgreSQL Circuit: Discovery, Save Selection, Worker Retrieval and jsonb Snapshot.
+// No real calendars, access data or external network requests.
+dbDescribe('Import of calendars in PostgreSQL', () => {
   let userId: string;
   const oldKey = process.env.WERFT_PLAN_KEY;
   const day = new Date().toISOString().slice(0, 10).replaceAll('-', '');
@@ -55,7 +55,7 @@ dbDescribe('Kalenderimport in PostgreSQL', () => {
     await sql.end();
   });
 
-  it.each(['caldav', 'ics'] as const)('speichert %s-Termine und Wiederholungen nach dem Aktivieren', async (provider) => {
+  it.each(['caldav', 'ics'] as const)('save %s dates and repetitions after activation', async (provider) => {
     vi.mocked(planHttp).mockReset();
     await db.delete(planConnection).where(eq(planConnection.userId, userId));
     if (provider === 'ics') {

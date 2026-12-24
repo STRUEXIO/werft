@@ -7,7 +7,7 @@ import { hit } from '../../platform/ratelimit.js';
 import { requireInstanceAdmin } from '../workspaces/policy.js';
 import * as service from './service.js';
 
-/** Betriebsansicht (ADR 0068) – nur Instanz-Admins, nur Betriebsdaten */
+/** Operation view (ADR 0068) – only instance admins, only operational data */
 export const operationRoutes = new Hono<AppEnv>();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

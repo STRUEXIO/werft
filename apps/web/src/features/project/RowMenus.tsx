@@ -12,8 +12,8 @@ import { useTaskAreaDropEnabled } from '../areas/TaskAreaDrop.js';
 import type { RowProps } from './TaskList.js';
 
 /**
- * 0.150/0.151 (ADR 0152): Inhalt des Aufgabenmenüs in der Liste – Reihenfolge laut Menü-Matrix
- * (1 Öffnen/Bearbeiten · 2 Organisieren · 3 Zusammenarbeiten · 5 Entfernen). Getrennt geladen (Startpaket F13).
+ * 0.150/0.151 (ADR 0152): Contents of the task menu in the list – order according to the menu matrix (1
+ * Open/Edit · 2 Organize · 3 Collaborate · 5 Remove).
  */
 export function TaskRowMenuItems({ task, p, onMove, onPin }: { task: TaskDto; p: Omit<RowProps, 'tabbable'>; onMove: () => void; onPin: () => void }) {
   const rights = useRights();
@@ -22,7 +22,7 @@ export function TaskRowMenuItems({ task, p, onMove, onPin }: { task: TaskDto; p:
 
               const { index, count } = actions.position(task);
               const canMoveElsewhere = !p.fixedOrder && rights.edit && (p.lists.some((l) => l.id !== p.currentList.id && !l.id.startsWith('tmp-')) || actions.sections().length > 0);
-              // 0.150 (ADR 0152): 1 Öffnen/Bearbeiten · 2 Organisieren · 3 Zusammenarbeiten · 5 Entfernen
+              // 0.150 (ADR 0152): 1 Open/Edit · 2 Organize · 3 Collaborate · 5 Remove
               return (
                 <MenuGroups
                   groups={[
@@ -36,7 +36,7 @@ export function TaskRowMenuItems({ task, p, onMove, onPin }: { task: TaskDto; p:
                           {rights.edit && <MenuItem onSelect={() => setTimeout(() => actions.picker(task.id, 'people'), 0)}>{t('people.set')}</MenuItem>}
                           {p.labels && rights.edit && <MenuItem onSelect={() => setTimeout(() => actions.picker(task.id, 'priority'), 0)}>{t('priority.set')}</MenuItem>}
                           {p.labels && rights.edit && <MenuItem onSelect={() => setTimeout(() => actions.picker(task.id, 'labels'), 0)}>{t('labels.set')}</MenuItem>}
-                          {/* Abnahme 0.49 F04: erste Unteraufgabe/Checkliste direkt aus der Zeile */}
+                          {/* Approval 0.49 F04: first subtask/checklist directly from the line */}
                           {rights.edit && !task.parentId && <MenuItem onSelect={() => setTimeout(() => actions.picker(task.id, 'subtasks'), 0)}>{t('task.addSubtaskShort')}</MenuItem>}
                           {rights.edit && !task.parentId && <MenuItem onSelect={() => setTimeout(() => actions.picker(task.id, 'checklist'), 0)}>{t('task.addChecklistShort')}</MenuItem>}
                           {rights.edit && !task.completedAt && !p.fixedOrder && (

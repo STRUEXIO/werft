@@ -3,7 +3,7 @@ import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /** 0.311: waiting list on the form quota – full form still accepts, list does not count, lead moves people up */
-dbDescribe('Formular-Warteliste', () => {
+dbDescribe('Form waiting list', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: { cookie: string; id: string };
   let pid: string;
@@ -21,7 +21,7 @@ dbDescribe('Formular-Warteliste', () => {
     await as(ana).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['intake'] } });
   });
 
-  it('voll mit Warteliste: annehmen, Platz nennen, nicht mitzählen; nachrücken und zurück', async () => {
+  it('full of waiting list: accept, call place, do not count; move and return', async () => {
     const id = randomUUID();
     const f = (await as(ana).post(`/api/projects/${pid}/forms`, { opId: op(), id, title: 'Anmeldung', fields, limit: 1, waitlist: true })).data;
     expect(f.waitlist).toBe(true);
@@ -57,13 +57,13 @@ dbDescribe('Formular-Warteliste', () => {
     expect((await send('Dora')).status).toBe(410);
   });
 
-  it('nur Formular-Vorgänge', async () => {
+  it('Form only operations', async () => {
     const id = randomUUID();
     const r = await as(ana).post(`/api/projects/${pid}/intake`, { opId: op(), id, subject: 'Telefon' });
     expect((await as(ana).patch(`/api/intake/${id}`, { opId: op(), expectedVersion: r.data.version, patch: { waitlisted: true } })).status).toBe(422);
   });
 
-  it('0.315: die Warteliste kommt beim Duplizieren mit', async () => {
+  it('0.315: the waiting list comes with duplication', async () => {
     expect((await as(ana).post(`/api/projects/${pid}/forms`, { opId: op(), id: randomUUID(), title: 'Workshop Mai', fields, limit: 20, waitlist: true })).status).toBe(201);
     const copy = await as(ana).post(`/api/projects/${pid}/duplicate`, { opId: op(), name: 'Kopie mit Formular' });
     expect(copy.status).toBe(201);

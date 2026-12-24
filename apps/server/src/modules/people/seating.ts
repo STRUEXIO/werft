@@ -106,7 +106,7 @@ export async function updateSeating(ctx: PeopleCtx, eventId: string, input: { op
 const fmtWhen = (e: typeof projectEvent.$inferSelect) =>
   [e.startDay ? new Intl.DateTimeFormat('de-DE', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }).format(new Date(`${e.startDay}T12:00:00Z`)) : '', !e.allDay && e.startAt ? `${new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: e.timeZone }).format(e.startAt)} Uhr` : '', e.location ?? ''].filter(Boolean).join(' · ');
 
-/** Counts for the kitchen: persons, children, per menu (persons without choice as „ohne Angabe“) */
+/** Counts for the kitchen: persons, children, per menu (persons without choice as “without indication”) */
 export function menuCounts(persons: Person[], menus: string[]) {
   const by = new Map<string, number>(menus.map((m) => [m, 0]));
   for (const p of persons) by.set(p.menu || '', (by.get(p.menu || '') ?? 0) + 1);

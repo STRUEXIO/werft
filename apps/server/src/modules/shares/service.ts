@@ -25,16 +25,16 @@ import { projectSettings } from '../projects/repository.js';
 import type { ProjectCtx } from '../tasks/service.js';
 
 /**
- * Freigabelinks (P20, ADR 0023): Seite, Datei oder Aufgabe ohne Konto lesbar. Jeder Abruf prüft neu: Link aktiv und
- * nicht abgelaufen, Teilen im Projekt nicht abgeschaltet, Projekt nicht archiviert, Inhalt da und nicht in einem
- * Bereich „nur fürs Team“. Sonst 404 – ohne zu verraten, warum.
+ * Share links (P20, ADR 0023): Page, file or task without account readable. Every retrieval checks: link active
+ * and not expired, parts in the project not switched off, project not archived, content there and not in an
+ * area “only for the team”.
  */
 const { shareLink, shareAccess, project } = schema;
 const scrypt = promisify(scryptCb) as (pw: string, salt: Buffer, len: number) => Promise<Buffer>;
 type Ctx = ProjectCtx & { role: string };
 type Q = Tx | typeof db;
 
-/* ---------- Geheimnisse ---------- */
+/* ---------- Secrets ---------- */
 
 const key = createHash('sha256').update(`${config.secret}:share-link`).digest();
 export const hash = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -65,7 +65,7 @@ export async function checkPassword(pw: string, stored: string): Promise<boolean
   return got.length === want.length && timingSafeEqual(got, want);
 }
 
-/** Nach richtigem Passwort: Ausweis für 12 Stunden, gebunden an Link und Passwort (neues Passwort = alle raus) */
+/** Correct password: ID for 12 hours, linked to link and password (new password = all out) */
 const PASS_MS = 12 * 3_600_000;
 function passFor(linkId: string, pwHash: string, exp = Date.now() + PASS_MS): string {
   const sig = createHmac('sha256', key).update(`${linkId}:${pwHash}:${exp}`).digest('base64url');
@@ -83,8 +83,8 @@ function passOk(linkId: string, pwHash: string, pass: string | undefined): boole
 
 const today = () => todayIn(config.timeZone);
 /**
- * 0.154 (ADR 0156): Vorgaben der Instanz für NEUE Freigabelinks – Standardlaufzeit und längste Laufzeit. Bestehende
- * Links bleiben unberührt; eine spätere Änderung des Ablaufs darf die längste Laufzeit nicht überschreiten.
+ * 0.154 (ADR 0156): Specifications of the instance for new Share links – Standard runtime and longest runtime.
+ * Existing links remain unaffected; any subsequent change to the expiry must not exceed the longest runtime.
  */
 function linkExpiry(requested: string | null): string | null {
   const l = instanceLimits();
@@ -96,7 +96,7 @@ function linkExpiry(requested: string | null): string | null {
 }
 const urlOf = (token: string) => `${config.publicUrl}/s/${token}`;
 
-/* ---------- Inhalte ---------- */
+/* ---------- Content ---------- */
 
 interface Target {
   projectId: string;
@@ -107,7 +107,7 @@ interface Target {
 
 async function target(q: Q, kind: ShareKind, id: string): Promise<Target | null> {
   const s = schema;
-  // ADR 0214: Journal-Links zeigen auf das Projekt (ganzes Journal) oder einen Bereich (samt Unterbereichen)
+  // ADR 0214: Journal links point to the project (whole journal) or a section (including sub-sections)
   if (kind === 'journal') {
     const [p] = await q.select({ id: project.id }).from(project).where(eq(project.id, id));
     if (p) return { projectId: p.id, areaId: null, title: 'Projektjournal', gone: false };
@@ -141,7 +141,7 @@ async function target(q: Q, kind: ShareKind, id: string): Promise<Target | null>
   return r ? { ...a, title: r.t, gone: !!r.gone } : null;
 }
 
-/** Liegt der Bereich (oder ein Bereich darüber) „nur fürs Team“? Solche Inhalte werden nie öffentlich. */
+/** Is the area (or an area above) “only for the team”? such content never becomes public. */
 async function teamOnly(q: Q, projectId: string, areaId: string | null): Promise<boolean> {
   if (!areaId) return false;
   const rows = await q.select({ id: schema.area.id, parentId: schema.area.parentId, visibility: schema.area.visibility }).from(schema.area).where(eq(schema.area.projectId, projectId));
@@ -184,7 +184,7 @@ async function toDto(q: Q, row: typeof shareLink.$inferSelect, ctx: Ctx, title: 
   return dto;
 }
 
-/** Aktive Links des Projekts, die die Person sieht (optional für einen Inhalt) */
+/** Active links of the project that the person sees (optional for content) */
 export async function list(ctx: Ctx, targetId?: string, kind?: ShareKind): Promise<ShareLinkDto[]> {
   const rows = await db
     .select()
@@ -213,14 +213,14 @@ const eventsOn = (p: typeof project.$inferSelect) => (projectSettings(p).tools a
 /** ADR 0357: plan links rest while the plans tool is off */
 const plansOn = (p: typeof project.$inferSelect) => (projectSettings(p).tools as string[]).includes('plans');
 
-/** ADR 0214: Wer einen Journal-Link anlegt oder erweitert, muss alles sehen, was der Link öffentlich zeigt. */
+/** ADR 0214: Who creates or extends a journal link, must see everything that the link shows publicly. */
 async function assertJournalCovered(q: Q, ctx: Ctx, t: Target) {
   if (!covers(ctx.access, await publicAccess(q, ctx.projectId, t.areaId))) throw forbidden('Dieser Link würde Bereiche zeigen, die du selbst nicht siehst. Teile einen einzelnen Bereich.');
 }
 
 /**
- * Link erzeugen; ein bestehender aktiver Link zum selben Inhalt wird dabei zurückgezogen (neue Adresse). Ausnahme
- * Journal (ADR 0214): mehrere Links je Ziel, je Empfängerkreis mit eigenem Umfang und eigener Bezeichnung.
+ * Create a link; an existing active link to the same content is withdrawn (new address).Exception Journal (ADR
+ * 0214): several links per destination, per recipient group with its own scope and its own name.
  */
 export async function create(ctx: Ctx, input: CreateShareInput) {
   await requirePolicy(ctx.workspaceId, 'shareLinks');
@@ -326,7 +326,7 @@ export async function update(ctx: Ctx, id: string, input: UpdateShareInput) {
         .where(eq(shareLink.id, row.id))
         .returning();
       await emitShare(tx, ctx, opId, id, area, null);
-      // Wer gerade über den Link mitschreibt, meldet sich neu an (neues Passwort, kein Mitschreiben mehr …)
+      // Anyone who is currently writing via the link, logs in again (new password, no more writing...)
       dropAfterCommit([id]);
       return toDto(tx, u!, ctx, title, true);
     },
@@ -351,7 +351,7 @@ export async function get(ctx: Ctx, id: string): Promise<ShareLinkDto> {
   return toDto(db, row, ctx, t.title, true);
 }
 
-/* ---------- Öffentlich ---------- */
+/* ---------- Public ---------- */
 
 interface Resolved {
   link: typeof shareLink.$inferSelect;
@@ -359,19 +359,19 @@ interface Resolved {
   projectName: string;
 }
 
-/** Gilt dieser Link gerade? null = 404 (unbekannt, zurückgezogen, abgelaufen, abgeschaltet, Inhalt weg oder verborgen) */
+/** Does this link apply right now? null = 404 (unknown, retracted, expired, disabled, contents hidden or hidden) */
 export async function resolve(token: string, q: Q = db): Promise<Resolved | null> {
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
   const [link] = await q.select().from(shareLink).where(eq(shareLink.tokenHash, hash(token)));
   if (!link || link.revokedAt || (link.expiresOn && link.expiresOn < today())) return null;
   const [p] = await q.select().from(project).where(eq(project.id, link.projectId));
-  // W10: Notfallsperre gilt beim Zugriffsentscheid – kein Abruf, kein Download, kein Mitschreiben
+  // W10: Emergency block applies to the access decision – no retrieval, no download, no transcript
   if (!p || p.archivedAt || projectSettings(p).sharing === 'off' || p.settings?.externalLock) return null;
   // ADR 0282: policy off = existing links rest as well
   if (!(await policyAllows(p.workspaceId, 'shareLinks', q))) return null;
   const t = await target(q, link.kind, link.targetId);
   if (!t || t.gone || t.projectId !== link.projectId || (await teamOnly(q, link.projectId, t.areaId))) return null;
-  // ADR 0214: Journal-Links ruhen, solange das Werkzeug ausgeschaltet ist
+  // ADR 0214: Journal links rest while the tool is turned off
   if (link.kind === 'journal' && !journalOn(p)) return null;
   if (link.kind === 'runsheet' && !eventsOn(p)) return null;
   if (link.kind === 'plan' && !plansOn(p)) return null;
@@ -390,7 +390,7 @@ export async function record(linkId: string, result: 'view' | 'download' | 'deni
   await db.transaction(async (tx) => {
     await tx.insert(shareAccess).values({ linkId, result });
     if (result !== 'denied') await tx.update(shareLink).set({ accessCount: sql`${shareLink.accessCount} + 1`, lastAccessAt: new Date() }).where(eq(shareLink.id, linkId));
-    // Protokoll begrenzen: die letzten 200 Einträge reichen
+    // Limit protocol: the last 200 entries are sufficient
     await tx.execute(sql`delete from ${shareAccess} where link_id = ${linkId} and id not in (select id from ${shareAccess} where link_id = ${linkId} order by at desc limit 200)`);
   });
 }
@@ -497,7 +497,7 @@ async function currentVersion(fileId: string) {
   return f?.v ?? null;
 }
 
-/** Datei (aktuelle Fassung) zum Herunterladen; zählt als Abruf */
+/** File (current version) for download; counts as retrieval */
 export async function download(token: string, pass: string | undefined, inline: boolean) {
   const r = await resolve(token);
   if (!r || r.link.kind !== 'file') return null;
@@ -509,7 +509,7 @@ export async function download(token: string, pass: string | undefined, inline: 
   return { name: r.target.title, mime: v.mime, storageKey: v.storageKey };
 }
 
-/** Bild einer geteilten Seite – nur Bilder genau dieser Seite */
+/** Image of a split page – only images of this page */
 export async function asset(token: string, pass: string | undefined, assetId: string) {
   const r = await resolve(token);
   if (!r || r.link.kind !== 'page') return null;
@@ -519,8 +519,8 @@ export async function asset(token: string, pass: string | undefined, assetId: st
 }
 
 /**
- * Inhalt für die Öffentlichkeit: Bilder auf den Freigabe-Weg, interne Links (Aufgaben, Projekte) werden zu Text,
- * Kommentarmarken entfallen. Externe Links bleiben.
+ * Content for the public: Images on the release path, internal links (tasks, projects) to text, comment marks
+ * are omitted.
  */
 function publicJson(n: JSONContent, img: (assetId: string) => string): JSONContent {
   const out: JSONContent = { ...n };
@@ -537,21 +537,21 @@ function publicJson(n: JSONContent, img: (assetId: string) => string): JSONConte
   return out;
 }
 
-/* ---------- P22: Mitschreiben per Link ---------- */
+/* ---------- P22: Co-writing by link ---------- */
 
 let dropLinks: (ids: string[]) => void = () => {};
-/** Die Räume (docs/rooms) melden sich hier an, um Link-Bearbeiter hinauszuwerfen */
+/** The rooms (docs/rooms) log in here to throw out link editors */
 export function onLinkDropped(fn: (ids: string[]) => void) {
   dropLinks = fn;
 }
-/** Nach dem Commit: Link-Bearbeiter dieser Links verlassen ihre Räume (sie verbinden sich neu und werden neu geprüft) */
+/** After commit: link editors of these links leave their rooms (they reconnect and are rechecked) */
 function dropAfterCommit(ids: string[]) {
   if (ids.length) setTimeout(() => dropLinks(ids), 50);
 }
 
 /**
- * Darf über diesen Link (noch) an genau dieser Seite geschrieben werden? Prüft alles wie ein Abruf (Ablauf, Teilen
- * im Projekt, Team-Bereich, Papierkorb) plus Passwort-Ausweis. null = nein.
+ * Can you write on this link (still) on this page? Checks everything like a call (expiration, sharing in the
+ * project, team area, wastepaper basket) plus password ID. null = no.
  */
 export async function linkAccess(token: string, pass: string | undefined, pageId: string): Promise<{ write: boolean; shareId: string } | null> {
   const r = await resolve(token);
@@ -560,13 +560,13 @@ export async function linkAccess(token: string, pass: string | undefined, pageId
   return { write: r.link.edit, shareId: r.link.id };
 }
 
-/** Wer über den Link mitschreibt, steht im Protokoll (einmal je Sitzung) */
+/** Anyone who writes via the link is in the Minutes (once per session) */
 export async function recordEditor(shareId: string, name: string) {
   await db.insert(shareAccess).values({ linkId: shareId, result: 'edit', name });
   await db.update(shareLink).set({ accessCount: sql`${shareLink.accessCount} + 1`, lastAccessAt: new Date() }).where(eq(shareLink.id, shareId));
 }
 
-/** Bilder im Editor (Seite mit Mitschreib-Link): Zugang über ein Cookie nur für /api/doc-assets */
+/** Images in the editor (page with co-write link): Access via a cookie only for /api/doc-assets */
 export const SHARE_COOKIE = 'werft_s';
 export const cookieOf = (token: string, pass: string | undefined) => `${token}~${pass ?? ''}`;
 export async function assetViaCookie(cookie: string, assetId: string) {
@@ -576,9 +576,8 @@ export async function assetViaCookie(cookie: string, assetId: string) {
 }
 
 /**
- * Briefing AF26: Wer hat Zugang zu diesem Inhalt – tatsächliche, effektive Sicht je Person (dieselben Prüfungen wie
- * beim Lesen: Rolle, Bereich, Gast-Ausschnitt, Aufgaben-genaue Sicht) und der Link als „Person mit diesem Link“. Nur
- * Lesen: Die Vorschau erteilt keine Rechte. Personen sieht nur die Projektleitung.
+ * Briefing AF26: Who has access to this content – actual, effective view per person (the same exams as when
+ * reading: role, area, guest clipping, task-accurate view) and the link as “person with this link”.
  */
 export async function audience(ctx: Ctx, kind: ShareKind, id: string): Promise<AudienceDto> {
   const t = await target(db, kind, id);
@@ -609,9 +608,9 @@ export async function audience(ctx: Ctx, kind: ShareKind, id: string): Promise<A
   return { title: t.title, kind, sharing: settings.sharing, linkable, people };
 }
 
-/* ---------- W10: Externe Zugriffe ---------- */
+/* ---------- W10: External access ---------- */
 
-/** Links der Projekte für die Übersicht – ohne Token und Passwort; Titel nur auf Wunsch (Mitglieder) */
+/** Links of projects for the overview – without tokens and password; title only on request (members) */
 export async function linksOf(projectIds: string[], titlesFor: ReadonlySet<string>, viewerId?: string) {
   if (!projectIds.length) return [];
   const rows = await db
@@ -650,7 +649,7 @@ export async function linksOf(projectIds: string[], titlesFor: ReadonlySet<strin
   return out;
 }
 
-/** Link aus der Verwaltung beenden (Rechte prüft die Übersicht); bleibt auch nach Entsperren beendet */
+/** End link from administration (rights checks the overview); remains ended even after unlocking */
 export async function revokeLink(tx: Tx, actorId: string, linkId: string, opId: string) {
   const [row] = await tx.select().from(shareLink).where(and(eq(shareLink.id, linkId), isNull(shareLink.revokedAt))).for('update');
   if (!row) return null;
@@ -661,18 +660,18 @@ export async function revokeLink(tx: Tx, actorId: string, linkId: string, opId: 
   return row;
 }
 
-/** Aktive Links eines Projekts (Vorschau/Sperre) */
+/** Active links of a project (preview/lock) */
 export async function activeLinkIds(q: Q, projectId: string): Promise<string[]> {
   const rows = await q.select({ id: shareLink.id, exp: shareLink.expiresOn }).from(shareLink).where(and(eq(shareLink.projectId, projectId), isNull(shareLink.revokedAt)));
   return rows.filter((r) => !r.exp || r.exp >= today()).map((r) => r.id);
 }
 
-/** Offene Mitschreib-Verbindungen dieser Links sofort trennen (nach dem Commit) */
+/** Disconnect open co-write connections of these links immediately (after committing) */
 export function dropLinksLater(ids: string[]) {
   dropAfterCommit(ids);
 }
 
-/** Vorschau des gewählten Umfangs erzeugt keinen Link und verändert keine Abrufzahlen. */
+/** Preview of the selected volume does not create a link and does not change any call-up numbers. */
 export async function previewTask(ctx: Ctx, taskId: string, scope: TaskShareScope): Promise<PublicShareDto> {
   const [p] = await db.select().from(project).where(eq(project.id, ctx.projectId));
   if (!p || !mayShare(projectSettings(p), ctx.role)) throw forbidden();
@@ -685,7 +684,7 @@ export async function previewTask(ctx: Ctx, taskId: string, scope: TaskShareScop
   }) };
 }
 
-/** Kein öffentlicher Abruf darf auf angemeldete Datei-Routen oder fremde Anhänge ausweichen. */
+/** No public retrieval may switch to logged-in file routes or external attachments. */
 export async function taskFile(token: string, pass: string | undefined, kind: FileKind, id: string, download = false) {
   const r = await resolve(token);
   if (!r || r.link.kind !== 'task') throw notFound();
@@ -697,13 +696,13 @@ export async function taskFile(token: string, pass: string | undefined, kind: Fi
   return { ...file, projectId: r.link.projectId };
 }
 
-/* ---------- ADR 0214: Projektjournal per Link ---------- */
+/* ---------- ADR 0214: Project journal by link ---------- */
 
 async function journalSource(r: Resolved): Promise<journal.JournalSource> {
   return { workspaceId: r.link.workspaceId, projectId: r.link.projectId, root: r.target.areaId, scope: r.link.journalScope ?? defaultJournalScope(), access: await publicAccess(db, r.link.projectId, r.target.areaId) };
 }
 
-/** Einträge seitenweise; Suche/Filter nur innerhalb des Link-Umfangs. Zählt nicht als weiterer Abruf. */
+/** Entries page by page; search/filter only within the link scope. */
 export async function journalPage(token: string, pass: string | undefined, f: journal.PublicFilters): Promise<PublicJournalPage | null> {
   const r = await resolve(token);
   if (!r || r.link.kind !== 'journal') return null;
@@ -715,7 +714,7 @@ export async function journalPage(token: string, pass: string | undefined, f: jo
   });
 }
 
-/** Anhang eines geteilten Journaleintrags – Umfang, Eintrag und Anhang werden bei jedem Abruf neu geprüft. */
+/** Attachment of a split journal entry – scope, entry and attachment are re-checked at each retrieval. */
 export async function journalFile(token: string, pass: string | undefined, attachmentId: string, download: boolean) {
   const r = await resolve(token);
   if (!r || r.link.kind !== 'journal') throw notFound();
@@ -726,7 +725,7 @@ export async function journalFile(token: string, pass: string | undefined, attac
   return row;
 }
 
-/** Empfängervorschau eines Journal-Umfangs – erzeugt keinen Link, zählt keinen Abruf. */
+/** Recipient preview of a journal scope – does not create a link, does not count any retrieval. */
 export async function previewJournal(ctx: Ctx, targetId: string, scope: JournalShareScope, f: journal.PublicFilters): Promise<{ share: PublicShareDto; page: PublicJournalPage }> {
   const [p] = await db.select().from(project).where(eq(project.id, ctx.projectId));
   if (!p || !mayShare(projectSettings(p), ctx.role) || !journalOn(p)) throw forbidden();

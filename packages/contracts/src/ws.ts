@@ -1,41 +1,41 @@
 import type { CollabClientMessage, CollabServerMessage } from './docs.js';
 import type { EventDto, Scope } from './events.js';
 
-/** Nachrichten vom Browser an den Server über die eine WebSocket-Verbindung */
+/** Messages from the browser to the server via the one WebSocket connection */
 export type ClientMessage =
   | { type: 'ping' }
-  /** Strom abonnieren; `after` = letzte bekannte seq (Snapshot-Cursor), Verpasstes wird nachgeliefert */
+  /** Subscribe to stream; `after` = last known seq (snapshot cursor), missed is delivered */
   | { type: 'subscribe'; scope: Scope; after: number }
   | { type: 'unsubscribe'; scope: Scope }
-  /** Präsenz (P9): ich bin in diesem Projekt (null = nirgends) und habe ggf. diese Aufgabe offen */
+  /** Presence (P9): I am in this project (zero = nowhere) and have this task open if necessary */
   | { type: 'presence'; projectId: string | null; taskId: string | null }
-  /** ADR 0364: ich schreibe gerade in diesem Chat (gedrosselt; flüchtig, nichts wird gespeichert) */
+  /** ADR 0364: I am writing in this chat (diluted; fleeting, nothing is saved) */
   | { type: 'chat-typing'; conversationId: string }
   | CollabClientMessage;
 
-/** Wer gerade im Projekt ist (eine Person, auch mit mehreren Tabs, erscheint einmal) */
+/** Who is currently in the project (one person, even with several tabs, appears once) */
 export interface PresenceDto {
   userId: string;
   name: string;
   taskIds: string[];
 }
 
-/** Nachrichten vom Server an den Browser */
+/** Messages from the server to the browser */
 export type ServerMessage =
   | { type: 'pong' }
-  /** ADR 0364: jemand schreibt gerade in einem Chat, in dem ich Mitglied bin */
+  /** ADR 0364: someone is writing in a chat where I am a member */
   | { type: 'chat-typing'; conversationId: string; userId: string }
   | { type: 'event'; event: EventDto }
   | { type: 'subscribed'; scope: Scope; lastSeq: number }
-  /** Cursor zu alt oder Lücke: Stand neu laden und erneut abonnieren */
+  /** Cursor to old or gap: Reload stand and subscribe again */
   | { type: 'resync'; scope: Scope }
-  /** Zugriff entzogen: Abo beendet, Client räumt Cache und lokale Daten des Stroms */
+  /** Access withdrawn: subscription terminated, client clears cache and local data of the stream */
   | { type: 'revoked'; scope: Scope }
-  /** Persönlicher Hinweis, dass sich die eigene Workspace-Liste geändert hat */
+  /** Personal note that your own workspace list has changed */
   | { type: 'me-changed' }
-  /** Neue oder gelesene Benachrichtigungen der angemeldeten Person (Paket P6) */
+  /** New or read notifications of the registered person (package P6) */
   | { type: 'inbox' }
-  /** Präsenz eines abonnierten Projekts (P9) – nicht im Ereignisprotokoll, nur an Abonnenten */
+  /** Presence of a subscribed project (P9) – not in the event log, only to subscribers */
   | { type: 'presence'; projectId: string; people: PresenceDto[] }
   | CollabServerMessage
   | { type: 'error'; message: string };

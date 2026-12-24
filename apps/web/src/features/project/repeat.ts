@@ -5,7 +5,7 @@ export function repeatWeekdayName(value: number): string {
   return new Intl.DateTimeFormat(locale, { weekday: 'long', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, 0, 7 + value)));
 }
 
-/** „wöchentlich“, „alle 2 Wochen“, „monatlich ab Erledigen“ … */
+/** “weekly”, “every 2 weeks”, “monthly from completion”... */
 export function repeatText(r: Repeat): string {
   let base = r.interval === 1 ? t(`repeat.every1.${r.unit}` as MessageKey) : t(`repeat.everyN.${r.unit}` as MessageKey, { n: r.interval });
   if (r.monthWeek) base += ` · ${t(`repeat.ordinal.${r.monthWeek.occurrence}`)} ${repeatWeekdayName(r.monthWeek.weekday)}`;

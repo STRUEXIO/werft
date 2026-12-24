@@ -11,7 +11,7 @@ import { fingerprint } from '../projects/workspaceMove.js';
 import { requireWorkspace } from './policy.js';
 
 type Q = Tx | typeof db;
-// Alle dauerhaften Binärinhalte; Projektverschiebungen dürfen dieselben Speicherobjekte weiterverwenden.
+// All permanent binary content; project shifts may continue to use the same storage objects.
 const BLOBS = ['file_version', 'attachment', 'talk_attachment', 'doc_asset', 'intake_attachment', 'intake_upload', 'file_preview'] as const;
 registerJob('workspace.blobs', async payload => {
   const { keys } = payload as { keys: string[] };
@@ -44,8 +44,8 @@ export async function purgeWorkspace(actor: SessionUser, workspaceId: string, in
   const [existing] = await db.select().from(schema.workspace).where(eq(schema.workspace.id, workspaceId));
   if (existing) await requireWorkspace(actor, workspaceId, 'admin');
   else {
-    // Nach erfolgreicher Löschung gibt es keine Mitgliedschaft mehr. Nur dieselbe Person darf ihre eigene
-    // quittierte Operation wiederholen; runOperation prüft anschließend auch den gesamten Request-Hash.
+    // After successful deletion, there is no longer a membership. Only the same person can own their own
+    // Repeat the acknowledged operation; runOperation then checks the entire request hash.
     const [receipt] = await db.select().from(schema.operation).where(and(eq(schema.operation.scope, 'instance'), eq(schema.operation.actorId, actor.id), eq(schema.operation.opId, input.opId), eq(schema.operation.kind, 'workspace.purge')));
     if (!receipt?.response) throw notFound();
   }
@@ -66,7 +66,7 @@ export async function purgeWorkspace(actor: SessionUser, workspaceId: string, in
     }
     const projectIds = projects.map(p => p.id);
     const linkUsers = projectIds.length ? await tx.select({ id: schema.linkGuest.userId }).from(schema.linkGuest).where(inArray(schema.linkGuest.projectId, projectIds)) : [];
-    // workspace_id ohne FK: Ereignisse und Idempotenzdaten enthalten ebenfalls ehemalige Inhalte.
+    // workspace_id without FK: Events and idempotency data also contain former content.
     await tx.delete(schema.event).where(eq(schema.event.workspaceId, workspaceId));
     await tx.delete(schema.operation).where(eq(schema.operation.scope, workspaceId));
     await tx.delete(schema.workspace).where(eq(schema.workspace.id, workspaceId));

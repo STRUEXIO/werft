@@ -2,15 +2,15 @@ import { createServer, type Server } from 'node:http';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-describe('fetchPublic: Abruf-Regel (ADR 0318)', () => {
-  it('ruft nur öffentliche http(s)-Adressen auf üblichen Ports ohne Zugangsdaten', async () => {
+describe('fetchPublic: Retrieval rule (ADR 0318)', () => {
+  it('Calls only public http(s) addresses on common ports without access data', async () => {
     delete process.env.WERFT_LINK_ALLOW_PRIVATE;
     const { checkTarget, FetchRefused } = await import('../src/platform/fetchPublic.js');
     for (const bad of ['http://127.0.0.1/', 'http://localhost/', 'http://intranet.local/', 'http://10.0.0.5/', 'http://192.168.1.1/', 'http://[::1]/', 'http://[::ffff:127.0.0.1]/', 'http://169.254.169.254/latest', 'ftp://example.org/', 'https://a:b@example.org/', 'https://example.org:22/', 'kein link'])
       expect(() => checkTarget(bad), bad).toThrow(FetchRefused);
     for (const good of ['https://example.org/', 'http://example.org:8080/x', 'https://93.184.216.34/']) expect(checkTarget(good).toString()).toContain(new URL(good).host);
   });
-  it('liest den Titel: og:title vor <title>, Entitäten, Leerraum', async () => {
+  it('reads the title: og:title before <title>, Entities, Empty Space', async () => {
     const { titleOfHtml } = await import('../src/platform/fetchPublic.js');
     expect(titleOfHtml('<html><head><title>  Förder&amp;portal\n  Land </title></head></html>')).toBe('Förder&portal Land');
     expect(titleOfHtml('<meta content="Antrag &#8211; Schritt 1" property="og:title"><title>x</title>')).toBe('Antrag – Schritt 1');
@@ -18,8 +18,8 @@ describe('fetchPublic: Abruf-Regel (ADR 0318)', () => {
   });
 });
 
-/** ADR 0318: Linktitel holen und Links prüfen – nur mit Einstellung der Instanz, standardmäßig aus */
-dbDescribe('Linkprüfung', () => {
+/** ADR 0318: Get link titles and check links – only with the instance setup, default */
+dbDescribe('Link check', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let admin: string, user: { cookie: string; id: string }, guest: { cookie: string; id: string }, pid: string, base: string;
   let server: Server;
@@ -56,7 +56,7 @@ dbDescribe('Linkprüfung', () => {
     await new Promise((r) => server.close(r));
   });
 
-  it('aus: kein Titel, keine Prüfung, kein Hinweis im Konto; nur Instanz-Admins schalten', async () => {
+  it('off: no title, no check, no account reference; only place instance admins', async () => {
     expect((await c().get('/api/me')).data.linkLookup).toBeUndefined();
     expect((await c().post(`/api/projects/${pid}/files/link-title`, { url: `${base}/seite` })).data).toEqual({ title: null });
     const f = await create('Seite', `${base}/seite`);
@@ -69,7 +69,7 @@ dbDescribe('Linkprüfung', () => {
     expect((await c().get('/api/me')).data.linkLookup).toBe(true);
   });
 
-  it('an: Titel vorschlagen (auch nach Weiterleitung), Prüfen mit HEAD und GET, „seit“ bleibt beim zweiten Fehlschlag', async () => {
+  it('to: Suggest title (also after forwarding), check with HEAD and GET, "since" remains in the second failure', async () => {
     expect((await c().post(`/api/projects/${pid}/files/link-title`, { url: `${base}/weiter` })).data).toEqual({ title: 'Förderportal Land' });
     expect((await c().post(`/api/projects/${pid}/files/link-title`, { url: `${base}/gibtsnicht` })).data).toEqual({ title: null });
     expect((await client(app, guest.cookie).post(`/api/projects/${pid}/files/link-title`, { url: `${base}/seite` })).status).toBe(403);
@@ -81,15 +81,15 @@ dbDescribe('Linkprüfung', () => {
     expect(second.brokenSince).toBe(first.brokenSince);
     const noHead = await create('Ohne HEAD', `${base}/ohne-head`);
     expect((await c().post(`/api/files/${noHead.id}/link-check`, {})).data).toMatchObject({ ok: true, status: 200, reason: null });
-    // Die Dateiliste trägt das Ergebnis
+    // The file list carries the result
     const list = (await c().get(`/api/projects/${pid}/files`)).data;
     const items = (list.items ?? list.files ?? list) as { id: string; linkCheck?: { ok: boolean } }[];
     expect(items.find((x) => x.id === gone.id)?.linkCheck).toMatchObject({ ok: false });
-    // tägliche Runde: Ungeprüftes zuerst, Geprüftes nicht noch einmal
+    // Daily Round: Unchecked First, Not Tested Again
     const { checkLinks } = await import('../src/modules/files/linkLookup.js');
-    expect(await checkLinks(new Date(), 60, 0)).toBe(1); // „Seite“ aus dem ersten Test
+    expect(await checkLinks(new Date(), 60, 0)).toBe(1); // “Page” from the first test
     expect(await checkLinks(new Date(), 60, 0)).toBe(0);
-    // nach einem Tag: nur die fehlerhaften erneut, nach einer Woche alle
+    // after one day: only the faulty ones again, after one week all
     expect(await checkLinks(new Date(Date.now() + 25 * 3_600_000), 60, 0)).toBe(1);
     expect(await checkLinks(new Date(Date.now() + 8 * 86_400_000), 60, 0)).toBe(3);
   });

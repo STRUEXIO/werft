@@ -6,27 +6,25 @@ import { realtime, type CollabChannel, type CollabMessage } from '../../platform
 import { docHtml } from './extensions.js';
 
 /**
- * Gemeinsames Schreiben an einer Seite (Paket P12, Muster aus KaBa 0.48). Eine Sitzung hält das Y.Doc einer Seite
- * und spricht über die bestehende WebSocket-Verbindung mit dem Raum auf dem Server (`modules/docs/rooms.ts`).
- *
- * - Bricht die Verbindung ab, wird lokal weitergeschrieben; beim Wiederverbinden führt Yjs beides zusammen.
- * - Nicht Gespeichertes liegt zusätzlich im Browser (localStorage, je Person und Seite) – auch ein Neuladen oder
- *   Schließen des Tabs offline verliert nichts. Beim nächsten Öffnen wird es mit dem Server zusammengeführt.
- * - Wurde der Inhalt inzwischen als Ganzes ersetzt (Version wiederhergestellt), beginnt ein neues Dokument.
- *   Nicht Übertragenes geht dabei nicht still verloren: Es steht als `lost` zur Wahl.
+ * Writing together on a page (package P12, pattern from KaBa 0.48) A session holds the Y.Doc of a page and
+ * talks about the existing WebSocket connection to the room on the server (`modules/docs/rooms.ts`* - If the
+ * connection is disconnected, it is rewritten locally; when reconnected, Yjs brings both together. - What is
+ * not stored is also in the browser ()localStorage, per person and page) – even a reload or closing of the tab
+ * offline loses nothing. The next time it opens, it is merged with the server. - If the content has been
+ * replaced as a whole (recovered version), a new document starts `lost` for the election.
  */
 export type CollabState = 'connecting' | 'live' | 'offline' | 'error';
 
 export interface CollabSnapshot {
   state: CollabState;
-  /** wechselt, wenn das Dokument ersetzt wurde (Editor neu aufbauen) */
+  /** changes when the document has been replaced (rebuild editor) */
   generation: number;
-  /** Dokument hat seinen Inhalt (Editor zeigen); bleibt bei kurzem Verbindungsabbruch bestehen */
+  /** Document has its contents (show editor); remains in case of short connection break */
   ready: boolean;
-  /** alles Eigene gespeichert? */
+  /** All your own stored? */
   saved: boolean;
   error: string | null;
-  /** Eigener Text (HTML), der wegen eines ersetzten Dokuments nicht übernommen wurde */
+  /** Own text (HTML) that was not adopted due to a replaced document */
   lost: string | null;
 }
 
@@ -39,7 +37,7 @@ const fromB64 = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 
 const REMOTE = 'remote';
 
-/** Wie eine Sitzung mit dem Raum spricht (P22: angemeldet über /api/ws oder über einen Freigabelink) */
+/** How a session speaks to the room (P22: logged in via /api/ws or via a share link) */
 export interface CollabTransport {
   attach(pageId: string, ch: CollabChannel): () => void;
   send(msg: ClientMessage): boolean;
@@ -70,19 +68,19 @@ export class CollabSession {
   private closed = false;
   private storeTimer: ReturnType<typeof setTimeout> | undefined;
   private readonly key: string;
-  /** Kennzeichen dieser Person in der Awareness – erkennt eigene andere Tabs/Geräte, ohne die Benutzer-ID zu zeigen */
+  /** This person’s identifier in the awareness – recognizes other tabs/devices without showing the user ID */
   readonly self: string;
 
   constructor(
     readonly pageId: string,
     userId: string,
     private user: { name: string; color: string },
-    /** P22: Verbindung – Standard ist die angemeldete; über einen Freigabelink eine eigene */
+    /** P22: Connection – standard is the registered; via a release link, a separate */
     private tx: CollabTransport = accountTransport,
   ) {
     this.key = draftKey(userId, pageId);
     this.self = selfTag(userId);
-    // Offline Geschriebenes aus einer früheren Sitzung: wieder aufnehmen, beim Beitreten wird es zusammengeführt
+    // Offline Written from a previous session: resume, when joining it is merged
     const stored = readDraft(this.key);
     if (stored) {
       try {
@@ -106,7 +104,7 @@ export class CollabSession {
     window.addEventListener('online', this.onOnline);
   }
 
-  // Der Browser meldet „offline“ oft vor dem Abbruch der WebSocket-Verbindung
+  // The browser often reports “offline” before the WebSocket connection is cancelled
   private onOffline = () => {
     if (this.snap.state !== 'error') this.set({ state: 'offline' });
   };
@@ -127,7 +125,7 @@ export class CollabSession {
     this.listeners.forEach((l) => l());
   }
 
-  /** Ungespeichertes gebündelt im Browser ablegen (nur mit bekannter docId – sonst ließe es sich nicht zuordnen) */
+  /** Unstored bundled in the browser (only with known docId – otherwise it could not be assigned) */
   private storeLater() {
     clearTimeout(this.storeTimer);
     this.storeTimer = setTimeout(() => {
@@ -142,7 +140,7 @@ export class CollabSession {
       this.seq++;
       this.set({ saved: false });
       this.storeLater();
-      if (this.snap.state !== 'live') return; // wird beim Wiederverbinden als Ganzes übertragen
+      if (this.snap.state !== 'live') return; // is transferred as a whole when reconnected
       this.tx.send({ type: 'y-update', pageId: this.pageId, update: toB64(u), seq: this.seq });
     });
     this.awareness.on('update', ({ added, updated, removed }: { added: number[]; updated: number[]; removed: number[] }, origin: unknown) => {
@@ -159,7 +157,7 @@ export class CollabSession {
     this.tx.send({ type: 'y-join', pageId: this.pageId, docId: this.joined ? this.docId : null, sv });
   }
 
-  /** Neues, leeres Dokument (Editor baut sich über `generation` neu auf) */
+  /** New, empty document (editor rebuilds over `generation`) */
   private replaceDoc() {
     const unsaved = this.joined && this.seq > this.savedSeq ? docHtml(this.doc) : '';
     if (unsaved) this.set({ lost: unsaved });
@@ -186,9 +184,9 @@ export class CollabSession {
         const hadOffline = !fresh && this.seq > this.savedSeq;
         this.joined = true;
         this.set({ state: 'live', ready: true, error: null, saved: this.seq === this.savedSeq, generation: Math.max(1, this.snap.generation) });
-        // Offline Geschriebenes nachreichen (Yjs übernimmt nur, was fehlt)
+        // Postscripting offline (Yjs only takes over what is missing)
         if (hadOffline) this.tx.send({ type: 'y-update', pageId: this.pageId, update: toB64(Y.encodeStateAsUpdate(this.doc)), seq: this.seq });
-        // Eigenen Cursor/Namen bekannt machen
+        // Advertise your own cursor/name
         if (!this.awareness.getLocalState()?.user) this.awareness.setLocalStateField('user', { ...this.user, self: this.self });
         else this.tx.send({ type: 'y-awareness', pageId: this.pageId, update: toB64(encodeAwarenessUpdate(this.awareness, [this.doc.clientID])) });
         return;
@@ -205,7 +203,7 @@ export class CollabSession {
           clearTimeout(this.storeTimer);
           writeDraft(this.key, null);
         }
-        // Gespeichert heißt auch: ein früherer Speicherfehler ist erledigt
+        // Saved also means: a previous memory error is done
         this.set({ saved: this.savedSeq >= this.seq, ...(this.savedSeq >= this.seq ? { error: null } : {}) });
         if (this.savedSeq >= this.seq) this.flushWaiters.splice(0).forEach((w) => w());
         return;
@@ -217,13 +215,13 @@ export class CollabSession {
         return;
       case 'y-error':
         this.set(m.fatal ? { state: 'error', error: m.message } : { error: m.message });
-        // „Jetzt speichern“ wartet nicht weiter – es hat nicht geklappt
+        // “Save now” does not wait – it did not work out
         this.flushWaiters.splice(0).forEach((w) => w());
         return;
     }
   }
 
-  /** Jetzt speichern lassen; erfüllt sich, wenn alles Eigene gespeichert ist (oder nach 5 s) */
+  /** Let's save now; fulfilled if everything own is stored (or after 5 s) */
   flush(): Promise<boolean> {
     if (this.snap.saved) return Promise.resolve(true);
     if (this.snap.state !== 'live') return Promise.resolve(false);
@@ -241,8 +239,8 @@ export class CollabSession {
     this.set({ lost: null });
   }
 
-  /** Raum verlassen (der Server speichert dabei). Ungespeichertes bleibt im Browser liegen. */
-  /** Gehört dieser Awareness-Eintrag der angemeldeten Person (anderer Tab, anderes Gerät)? */
+  /** Leave room (the server saves it).Unstored remains in the browser. */
+  /** Does this awareness entry belong to the registered person (other tab, other device)? */
   isOwn(state: unknown): boolean {
     return (state as { user?: { self?: unknown } } | null)?.user?.self === this.self;
   }
@@ -255,7 +253,7 @@ export class CollabSession {
     window.removeEventListener('offline', this.onOffline);
     window.removeEventListener('online', this.onOnline);
     removeAwarenessStates(this.awareness, [this.doc.clientID], 'close');
-    // Hat eine neue Sitzung dieser Seite den Platz im Raum schon übernommen, ihn nicht wegnehmen
+    // Has a new session of this side already taken the space in the room, not take it away
     if (this.tx.count(this.pageId) <= 1) this.tx.send({ type: 'y-leave', pageId: this.pageId });
     this.detach();
     this.awareness.destroy();
@@ -270,7 +268,7 @@ export function useCollab(s: CollabSession | null): CollabSnapshot | null {
   );
 }
 
-/** Andere Personen in der Awareness (für „schreibt gerade mit“) */
+/** Other people in awareness (for “writes with”) */
 export function useCoEditors(s: CollabSession | null, generation: number): { name: string; color: string }[] {
   const [list, setList] = useState<{ name: string; color: string }[]>([]);
   useEffect(() => {
@@ -280,7 +278,7 @@ export function useCoEditors(s: CollabSession | null, generation: number): { nam
       const seen = new Map<string, string>();
       aw.getStates().forEach((st, id) => {
         const u = (st as { user?: { name?: string; color?: string } }).user;
-        // Eigene Sitzungen auf anderen Geräten oder in anderen Tabs zählen nicht als „schreibt mit“
+        // Own sessions on other devices or in other tabs do not count as "writes with"
         if (id !== s.doc.clientID && u?.name && !s.isOwn(st)) seen.set(u.name, u.color ?? '#888');
       });
       setList([...seen].map(([name, color]) => ({ name, color })));
@@ -292,7 +290,7 @@ export function useCoEditors(s: CollabSession | null, generation: number): { nam
   return list;
 }
 
-/** Feste, gut lesbare Farbe je Person (Cursor und Name); weiße Schrift auf allen Farben mit mindestens 4,5 : 1 */
+/** Fixed, legible colour per person (cursor and name); white font on all colours with a minimum of 4,5: 1 */
 const COLORS = ['#1d4ed8', '#be185d', '#047857', '#b45309', '#6d28d9', '#b91c1c', '#0e7490', '#4d7c0f'];
 export function personColor(id: string): string {
   let h = 0;
@@ -300,7 +298,7 @@ export function personColor(id: string): string {
   return COLORS[h % COLORS.length]!;
 }
 
-/** Nicht umkehrbares Kennzeichen (64 Bit, zwei FNV-Varianten) – genügt zum Wiedererkennen der eigenen Sitzungen */
+/** Non-reversible mark (64 bits, two FNV variants) – sufficient to recognize your own sessions */
 export function selfTag(userId: string): string {
   let a = 0x811c9dc5, b = 0x01000193 ^ 0x5bd1e995;
   for (let i = 0; i < userId.length; i++) {

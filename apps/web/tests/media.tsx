@@ -1,5 +1,5 @@
 import { initLanguage } from '../src/i18n/index.js';
-/** Isolierter Browsertest der echten Notizknoten und Upload-Handler (API im Test ersetzt). */
+/** Isolated browser test of real note nodes and upload handlers (replaced API in the test). */
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { EditorContent, ReactNodeViewRenderer, useEditor } from '@tiptap/react';

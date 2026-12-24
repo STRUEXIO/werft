@@ -41,7 +41,7 @@ export function WorkspaceSettingsPage({ workspaceId }: { workspaceId: string }) 
   const invitations = useInvitations(workspaceId, isAdmin);
   useWorkspaceLive(workspaceId, members.data?.cursor);
 
-  // Zugriff entzogen (live oder beim Laden): zurück in die Lobby
+  // Access withdrawn (live or when loading): back to the lobby
   useEffect(
     () =>
       realtime.onRevoked((scope) => {
@@ -81,7 +81,7 @@ function RenameCard({ ws }: { ws: WorkspaceDto }) {
   const [base, setBase] = useState(ws.version);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
-  // Live-Änderungen anderer übernehmen, solange hier nichts Eigenes eingetippt ist
+  // Live changes of others, as long as nothing of your own is typed in here
   const [seen, setSeen] = useState(ws);
   if (seen !== ws) {
     if (name === seen.name) setName(ws.name);
@@ -102,7 +102,7 @@ function RenameCard({ ws }: { ws: WorkspaceDto }) {
       setMsg({ kind: 'success', text: t('common.save') + ' ✓' });
     } catch (err) {
       if (err instanceof ApiError && err.code === 'version_conflict') {
-        // Konflikt: aktuellen Stand übernehmen, eigene Eingabe bleibt als Entwurf im Feld
+        // Conflict: take current status, own input remains as a draft in the field
         const current = err.body.current as WorkspaceDto;
         queryClient.setQueryData(keys.workspace(ws.id), current);
         setBase(current.version);
@@ -249,7 +249,7 @@ function InvitationsCard({ workspaceId, items }: { workspaceId: string; items: I
     if (!link || !created || sending || queued) return;
     setSending(true); setError(null);
     try {
-      // Der Einladungs-Token bleibt ausschließlich im Arbeitsspeicher, nie im dauerhaften Ausgangskorb.
+      // The invitation token remains exclusively in memory, never in the permanent starting basket.
       await api.post('/api/workspaces/' + workspaceId + '/invitations/' + created.id + '/send', { opId: sendOp, token: new URL(link).pathname.split('/').at(-1) });
       setQueued(true);
     } catch (err) { setError((err as Error).message); }

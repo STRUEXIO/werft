@@ -47,10 +47,10 @@ journalRoutes.patch('/journal/:id', async c => { const r = await service.update(
 
 journalRoutes.post('/journal/:id/area-move',async c=>{const ctx=await entityCtx(c,'journal',c.req.param('id'));const r=await service.moveArea(ctx,c.req.param('id'),await parseJson(c,moveBusinessAreaInput));return c.json(r.body,r.status);});
 
-// Gleicher versionierter Schreibweg für die explizite Bereichszuordnung.
+// Same versioned writing path for explicit area assignment.
 journalRoutes.put('/journal/:id/area', async c => { const input = await parseJson(c, updateJournalInput); if (input.areaId === undefined) throw badRequest('Bitte einen Bereich angeben.'); const r = await service.update(await entityCtx(c, 'journal', c.req.param('id')), c.req.param('id'), { opId: input.opId, expectedVersion: input.expectedVersion, areaId: input.areaId }); return c.json(r.body, r.status); });
 
-/* ADR 0220: Kommentare am Eintrag */
+/* ADR 0220: Comments on the entry */
 journalRoutes.get('/journal/:id/comments', async c => {
   const ctx = await entityCtx(c, 'journal', c.req.param('id'));
   return c.json({ items: await comments.list(ctx.projectId, c.req.param('id')) });

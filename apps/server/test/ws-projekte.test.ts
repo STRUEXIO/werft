@@ -1,8 +1,8 @@
 import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-/** 0.331: Projekte & Boards in den Arbeitsgruppen-Einstellungen nennen den Zustand (aktiv, archiviert, Papierkorb). */
-dbDescribe('Arbeitsgruppe: Projekte mit Zustand', () => {
+/** 0.331: Projects & Boards in the workgroup settings name the state (active, archived, wastepaper basket). */
+dbDescribe('Workspace: projects with status', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let admin: string, ws: string;
   const as = () => client(app, admin);
@@ -14,7 +14,7 @@ dbDescribe('Arbeitsgruppe: Projekte mit Zustand', () => {
     ({ cookie: admin, workspaceId: ws } = await setupInstance(app));
   });
 
-  it('aktiv, archiviert und im Papierkorb mit Löschdatum; endgültig gelöscht verschwindet', async () => {
+  it('active, archived and in the trash with deletion date; finally deleted disappears', async () => {
     await make('Aktiv');
     const b = await make('Archiv');
     const c = await make('Weg');

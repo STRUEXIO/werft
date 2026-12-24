@@ -5,16 +5,16 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * ADR 0210: Privater Bereich „Für mich“ – sichtbar nur für die Person, der er gehört. Die Projektleitung, die
- * Administration und andere Mitglieder sehen weder Bereich noch Inhalte (Direktaufruf, Listen, Suche, Verlauf).
- * Nur oben, ohne Team und Unterbereiche, höchstens einer je Person. Nichts, was anderen zugewiesen ist oder von
- * anderen stammt, verschwindet darin. Auflösen bringt die Inhalte nach „Allgemein“ (Rückweg).
+ * ADR 0210: Private area "For me" - visible only to the person to whom it belongs. Project management,
+ * administration and other members see neither area nor content (direct call, lists, search, history). Only at
+ * the top, without team and sub-areas, at most one per person. Nothing assigned to or from others disappears.
+ * Resolution brings the content to "General" (return).
  */
-dbDescribe('Private Bereiche', () => {
+dbDescribe('Private sector', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
-  let admin: User; // Administration, nicht im Projekt
-  let ana: User; // Projektleitung
-  let ben: User; // Mitglied, besitzt den privaten Bereich
+  let admin: User; // Administration, not in the project
+  let ana: User; // Project management
+  let ben: User; // Member, owns the private area
   let pid: string;
   let priv: { id: string; version: number };
   let privList: string;
@@ -40,20 +40,20 @@ dbDescribe('Private Bereiche', () => {
     general = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.lists[0].id;
   });
 
-  it('Mitglied legt „Für mich“ an – privat, oben, ohne Team; höchstens einer je Person', async () => {
+  it('Member creates “For me” – private, upstairs, without a team; maximum one per person', async () => {
     const r = await as(ben).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Für mich', private: true });
     expect(r.status).toBe(201);
     expect(r.data).toMatchObject({ visibility: 'private', ownerId: ben.id, parentId: null, members: [] });
     priv = r.data;
     expect((await as(ben).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Noch einer', private: true })).status).toBe(422);
-    // nur oberste Ebene
+    // only upper level
     const top = (await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Technik' })).data;
     expect((await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Privat unten', parentId: top.id, private: true })).status).toBe(422);
-    // die Leitung darf ihren eigenen privaten Bereich haben
+    // The management may have its own private area
     expect((await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Anas Notizen', private: true })).status).toBe(201);
   });
 
-  it('Keine Unterbereiche, kein Team, kein Umschalten, nicht unter andere Bereiche', async () => {
+  it('No sub-areas, no team, no switching, no to other areas', async () => {
     expect((await as(ben).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Unterbereich', parentId: priv.id })).status).toBe(422);
     expect((await as(ben).put(`/api/areas/${priv.id}/members/${ana.id}`, { opId: op(), role: 'member' })).status).toBe(422);
     expect((await as(ben).patch(`/api/areas/${priv.id}`, { opId: op(), expectedVersion: priv.version, patch: { visibility: 'project' } })).status).toBe(422);
@@ -62,7 +62,7 @@ dbDescribe('Private Bereiche', () => {
     priv = r.data;
   });
 
-  it('Inhalte darin sieht nur die Besitzerin – nicht die Leitung, nicht die Administration', async () => {
+  it('Content in it only the owner sees – not the management, not the administration', async () => {
     privList = (await as(ben).post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Merken', areaId: priv.id })).data.id;
     task = (await as(ben).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Zahnarzttermin verschieben', listId: privList })).data;
     page = (await as(ben).post(`/api/projects/${pid}/pages`, { opId: op(), id: randomUUID(), title: 'Gedächtnisstütze Fördermittel', areaId: priv.id })).data;
@@ -73,7 +73,7 @@ dbDescribe('Private Bereiche', () => {
     expect(await titles(ben)).toContain('Zahnarzttermin verschieben');
     expect((await as(ben).get(`/api/tasks/${task.id}`)).status).toBe(200);
 
-    // Leitung: Bereich, Liste, Aufgabe, Notiz, Gespräch unbekannt
+    // Line: Area, List, Task, Note, Conversation Unknown
     expect(await areaIds(ana)).not.toContain(priv.id);
     expect(((await as(ana).get(`/api/projects/${pid}/snapshot`)).data.lists as { id: string }[]).map((l) => l.id)).not.toContain(privList);
     expect(await titles(ana)).not.toContain('Zahnarzttermin verschieben');
@@ -86,43 +86,43 @@ dbDescribe('Private Bereiche', () => {
     const act = JSON.stringify((await as(ana).get(`/api/projects/${pid}/activity`)).data ?? {});
     for (const x of ['Zahnarzt', 'Gedächtnis', 'Sommerkurs', 'Meine Merkzettel']) expect(act).not.toContain(x);
 
-    // Administration ohne Projektmitgliedschaft: wie bisher nichts
+    // Administration without project membership: as before nothing
     expect((await as(admin).get(`/api/tasks/${task.id}`)).status).toBe(404);
     expect((await as(admin).get(`/api/projects/${pid}/areas`)).status).toBe(404);
 
-    // die Besitzerin sieht den privaten Bereich der Leitung ebenso wenig
+    // the owner does not see the private area of the line either
     expect(((await as(ben).get(`/api/projects/${pid}/areas`)).data.items as { name: string }[]).map((a) => a.name)).not.toContain('Anas Notizen');
   });
 
-  it('Zuständig nur die Besitzerin; Aufgaben anderer wandern nicht hinein', async () => {
+  it('Responsible only the owner; tasks of others do not wander into', async () => {
     expect((await as(ben).patch(`/api/tasks/${task.id}/assignees`, { opId: op(), add: [ana.id], remove: [] })).status).toBe(422);
     expect((await as(ben).patch(`/api/tasks/${task.id}/assignees`, { opId: op(), add: [ben.id], remove: [] })).status).toBe(200);
 
-    // Aufgabe, die Ana zugewiesen ist, kann Ben nicht in seinen privaten Bereich holen
+    // Task assigned to Ana can not bring Ben into his private realm
     const shared = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Material bestellen', listId: general })).data;
     await as(ana).patch(`/api/tasks/${shared.id}/assignees`, { opId: op(), add: [ana.id], remove: [] });
     const cur = (await as(ben).get(`/api/tasks/${shared.id}`)).data;
     expect((await as(ben).post(`/api/tasks/${shared.id}/move`, { opId: op(), expectedVersion: cur.version, listId: privList })).status).toBe(422);
     expect(await titles(ana)).toContain('Material bestellen');
 
-    // eigene, nicht zugewiesene Aufgabe darf hinein
+    // Your own, unassigned task may enter
     const own = (await as(ben).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Notiz an mich', listId: general })).data;
     expect((await as(ben).post(`/api/tasks/${own.id}/move`, { opId: op(), expectedVersion: own.version, listId: privList })).status).toBe(200);
     expect(await titles(ana)).not.toContain('Notiz an mich');
 
-    // Gespräch mit Beiträgen anderer bleibt draußen
+    // Talking to Others' Posts Stay Out
     const t2 = randomUUID();
     await as(ana).post(`/api/projects/${pid}/topics`, { opId: op(), id: t2, title: 'Gemeinsame Planung', body: 'Was meint ihr?' });
     expect((await as(ben).put(`/api/topics/${t2}/area`, { opId: op(), areaId: priv.id })).status).toBe(422);
   });
 
-  it('Auflösen bringt die Inhalte nach „Allgemein“ – dann sieht sie wieder das Projekt', async () => {
+  it('Resolution brings the content to “general” – then she sees the project again', async () => {
     expect((await as(ben).del(`/api/areas/${priv.id}`, { opId: op() })).status).toBe(200);
     expect(await titles(ana)).toEqual(expect.arrayContaining(['Zahnarzttermin verschieben', 'Notiz an mich']));
     expect((await as(ana).get(`/api/pages/${page.id}`)).status).toBe(200);
-    // im Verlauf steht der Name des privaten Bereichs auch nach dem Auflösen nicht
+    // in the course, the name of the private area is not even after the resolution
     expect(JSON.stringify((await as(ana).get(`/api/projects/${pid}/activity`)).data ?? {})).not.toContain('Meine Merkzettel');
-    // danach darf Ben wieder einen anlegen
+    // After that, Ben can put on another one.
     expect((await as(ben).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Für mich', private: true })).status).toBe(201);
   });
 });

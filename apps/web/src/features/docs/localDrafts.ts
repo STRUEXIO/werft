@@ -1,4 +1,4 @@
-/* Offline-Stand gemeinsam geschriebener Seiten im Browser (klein, ohne Yjs – auch beim Abmelden geladen) */
+/* Offline status of jointly written pages in the browser (small, without Yjs – also loaded when logging out) */
 
 export const draftKey = (userId: string, pageId: string) => `werft.ydoc.${userId}.${pageId}`;
 export interface StoredDraft {
@@ -18,15 +18,15 @@ export function writeDraft(key: string, d: StoredDraft | null) {
     if (d) localStorage.setItem(key, JSON.stringify(d));
     else localStorage.removeItem(key);
   } catch {
-    /* Speicher voll oder gesperrt: dann nur im Speicher dieses Tabs */
+    /* Memory full or blocked: then only in the memory of this tab */
   }
 }
-/** Abmelden: alle Offline-Stände dieser Person entfernen */
+/** Log out: Remove all offline stands of this person */
 export function clearDocDrafts(userId: string) {
   try {
     for (const k of Object.keys(localStorage)) if (k.startsWith(`werft.ydoc.${userId}.`)) localStorage.removeItem(k);
   } catch {
-    /* egal */
+    /* Any */
   }
 }
 

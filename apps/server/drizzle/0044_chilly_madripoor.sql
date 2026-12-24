@@ -25,7 +25,7 @@ ALTER TABLE "project_event" ADD CONSTRAINT "project_event_created_by_user_id_fk"
 ALTER TABLE "project_event" ADD CONSTRAINT "project_event_workspace_id_project_id_project_workspace_id_id_fk" FOREIGN KEY ("workspace_id","project_id") REFERENCES "public"."project"("workspace_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "project_event_project_idx" ON "project_event" USING btree ("project_id","start_day");--> statement-breakpoint
 CREATE INDEX "project_event_at_idx" ON "project_event" USING btree ("project_id","start_at");--> statement-breakpoint
--- ADR 0072 (von Hand): Ende nie vor Beginn; ganztägig = Tage, mit Uhrzeit = Zeitpunkte – keine Mischformen
+-- ADR 0072: The end must not precede the start. Use dates for all-day events and timestamps for timed events. Never mix them.
 ALTER TABLE "project_event" ADD CONSTRAINT "project_event_span_check" CHECK (
 	("start_day" IS NULL AND "start_at" IS NULL AND "end_day" IS NULL AND "end_at" IS NULL)
 	OR ("all_day" AND "start_day" IS NOT NULL AND "end_day" IS NOT NULL AND "end_day" >= "start_day" AND "start_at" IS NULL AND "end_at" IS NULL)

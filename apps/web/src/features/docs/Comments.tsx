@@ -22,9 +22,9 @@ import { removeThreadMark, threadOrder } from './PageEditor.js';
 import { nameOr } from '../../platform/names.js';
 
 /**
- * Kommentare an Textstellen (Paket P12). Ein Thread hängt an einer markierten Stelle im Text; Antworten,
- * Erledigen (alle) und Wieder öffnen. Jeder Kommentar gehört seiner Person – bearbeiten nur sie selbst, löschen
- * sie selbst oder die Projektleitung. @Name erwähnt jemanden (Benachrichtigung).
+ * Comments on text sections (package P12). A thread hangs in a marked position in the text; answers, finish
+ * (all) and reopen. Each comment belongs to its person – edit only itself, delete it itself or the project
+ * management. @Name mentions someone (notification).
  */
 
 function usePageCommentList(projectId: string, pageId: string) {
@@ -34,7 +34,7 @@ function usePageCommentList(projectId: string, pageId: string) {
   return { items, loading: !q.data };
 }
 
-/** Hervorhebung im Text: nur offene Threads, der gewählte stärker (Erledigtes stört den Lesefluss nicht) */
+/** Highlighting in the text: only open threads, the selected stronger (done does not disturb the reading flow) */
 export function useThreadStyles(projectId: string, pageId: string, active: string | null) {
   const { items } = usePageCommentList(projectId, pageId);
   const css = useMemo(() => {
@@ -70,7 +70,7 @@ export function CommentsPanel({
   active: string | null;
   onActive: (id: string | null) => void;
   draft: { id: string; quote: string } | null;
-  /** true = abgeschickt, false = verworfen (Markierung wieder entfernen) */
+  /** True = sent, false = rejected (remove mark again) */
   onDraftDone: (sent: boolean) => void;
   onClose: () => void;
 }) {
@@ -93,7 +93,7 @@ export function CommentsPanel({
   const done = threads.filter((x) => x.root.resolvedAt);
   const shown = showDone ? threads : open;
 
-  // Gewählten Thread in der Leiste sichtbar machen
+  // Make the selected thread visible in the bar
   useEffect(() => {
     if (!active) return;
     document.getElementById(`thread-${active}`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
@@ -255,8 +255,8 @@ function CommentLine({
 }
 
 /**
- * ADR 0230: Eingabe wie bei Aufgabenkommentaren – derselbe Editor mit Formatierung, Links, Listen, @Erwähnungen und
- * #Aufgaben (ohne Bilder). Strg/⌘+Enter sendet. Antworten behalten einen Entwurf (Neuladen, Verbindungsabbruch).
+ * ADR 0230: Enter as for task comments – same editor with formatting, links, lists, @mentions and #tasks
+ * (without images). Ctrl/➳+Enter sends.
  */
 function Composer({
   projectId,
@@ -286,8 +286,8 @@ function Composer({
   const doc = commentDocument(v);
   const body = descriptionText(doc).trim();
   const box = useRef<HTMLDivElement>(null);
-  // Der Editor entsteht erst nach dem ersten Zeichnen – so lange (höchstens ~1 s) warten, dann fokussieren. Sonst ginge
-  // auf langsamen Geräten das erste Tippen ins Leere (0.224.1).
+  // The editor is created only after the first drawing – wait as long (at most ~1 s), then focus.
+  // on slow devices, the first tap into the void (0.224.1).
   useEffect(() => {
     if (!autoFocus) return;
     let frame = 0;
@@ -347,7 +347,7 @@ function Composer({
   );
 }
 
-/** Antwort: erst „Antworten“, dann der Editor – die Leiste bleibt ruhig; mit Entwurf gleich offen */
+/** Answer: first “answers”, then the editor – the bar remains calm; with draft immediately open */
 function Reply({ projectId, pageId, meId, members, root }: { projectId: string; pageId: string; meId: string; members: ProjectMemberDto[]; root: PageCommentDto }) {
   const key = `pagecomment:${root.id}`;
   const [draft] = useDraftText(key);

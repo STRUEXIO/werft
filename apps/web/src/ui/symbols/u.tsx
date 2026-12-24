@@ -1,4 +1,4 @@
-// Erzeugt mit tools/generate-symbols.mjs aus lucide-react 0.545.0.
+// Created with tools/generate-symbols.mjs from lucide-react 0.545.0.
 import { UmbrellaOff, Umbrella, Underline, Undo2, UndoDot, Undo, UnfoldHorizontal, UnfoldVertical, Ungroup, University, Unlink2, Unlink, Unplug, Upload, Usb, UserCheck, UserCog, UserLock, UserMinus, UserPen, UserPlus, UserRoundCheck, UserRoundCog, UserRoundMinus, UserRoundPen, UserRoundPlus, UserRoundSearch, UserRoundX, UserRound, UserSearch, UserStar, UserX, UsersRound, UtensilsCrossed, Utensils, UtilityPole } from 'lucide-react';
 const symbols = {
   'umbrella-off': UmbrellaOff,

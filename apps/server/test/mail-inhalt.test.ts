@@ -2,9 +2,9 @@ import { randomUUID } from 'node:crypto';
 import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-/** ADR 0217: Benachrichtigungs-Mails mit vollem Inhalt und Gestaltung Projekt → Arbeitsgruppe → Instanz */
+/** ADR 0217: notification mails with full content and design Project → Workspace → Instance */
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
-dbDescribe('Benachrichtigungs-Mails mit Inhalt und Gestaltung', () => {
+dbDescribe('Notification mails with content and design', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, admin: ReturnType<typeof client>, member: ReturnType<typeof client>, ws: string, pid: string, taskId: string, memberId: string;
   const drain = async () => { const { runOneJob } = await import('../src/platform/jobs.js'); while (await runOneJob()) {} };
   const mails = async () => { const { sentMails } = await import('../src/platform/mail.js'); return sentMails.filter((m) => m.to === 'franzi@werft.test'); };
@@ -18,7 +18,7 @@ dbDescribe('Benachrichtigungs-Mails mit Inhalt und Gestaltung', () => {
     const p = (await admin.get(`/api/projects/${pid}`)).data;
     await admin.patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['talk', 'files'] } });
     taskId = (await admin.post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Logo: Aktueller Stand', dueDate: '2026-12-01' })).data.id;
-    // Alle Anlässe sofort per Mail
+    // All events immediately by mail
     const notify = (await admin.get('/api/admin/notify')).data;
     const rules = Object.fromEntries(Object.entries(notify.rules).map(([k, v]) => [k, { ...(v as object), email: 'instant' }]));
     expect((await admin.patch('/api/admin/notify', { opId: op(), expectedVersion: notify.version, patch: { rules } })).status).toBe(200);
@@ -26,7 +26,7 @@ dbDescribe('Benachrichtigungs-Mails mit Inhalt und Gestaltung', () => {
     await drain();
   });
 
-  it('Kommentar: voller Text mit Namen und Protokollangaben', async () => {
+  it('Comment: full text with names and protocols', async () => {
     await reset();
     const body = `Hallo <@${memberId}>, hier der aktuelle Stand.\nBitte bis Freitag prüfen – Farben wie besprochen.`;
     expect((await admin.post(`/api/tasks/${taskId}/comments`, { opId: op(), body, protocol: { kind: 'test', expectation: 'Logo erscheint oben links', result: 'Logo zu klein', expectationDoc: null, resultDoc: null, status: 'failed' } })).status).toBe(201);
@@ -42,7 +42,7 @@ dbDescribe('Benachrichtigungs-Mails mit Inhalt und Gestaltung', () => {
     expect(JSON.stringify(m)).not.toContain(memberId);
   });
 
-  it('Zuweisung: Angaben der Aufgabe und Beschreibung', async () => {
+  it('Assignment: Task and description', async () => {
     await reset();
     const t = await admin.post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Impressum anpassen', dueDate: '2026-12-05', priority: 2, assigneeIds: [memberId] });
     expect(t.status).toBe(201);
@@ -52,7 +52,7 @@ dbDescribe('Benachrichtigungs-Mails mit Inhalt und Gestaltung', () => {
     expect(m.facts).toEqual(expect.arrayContaining([['Termin', '05.12.2026'], ['Priorität', 'Hoch'], ['Zuständig', 'franzi']]));
   });
 
-  it('Gesprächsbeitrag: voller Text', async () => {
+  it('Conversation: full text', async () => {
     await reset();
     const topic = randomUUID();
     await member.post(`/api/projects/${pid}/topics`, { opId: op(), id: topic, title: 'Push', body: 'Frage' });
@@ -61,7 +61,7 @@ dbDescribe('Benachrichtigungs-Mails mit Inhalt und Gestaltung', () => {
     expect((await last()).quote).toBe('Die Glocke fehlt noch.\nSD hat bestätigt.');
   });
 
-  it('Gestaltung: Projekt vor Arbeitsgruppe vor Instanz; Logo als eingebettetes Bild, Knopf in der Farbe', async () => {
+  it('Design: Project before workspace before instance; logo as embedded image, button in color', async () => {
     const { renderWithBrand } = await import('../src/platform/mail.js');
     const mail = { to: 'x@werft.test', subject: 's', lines: ['Hallo'], quote: 'Zeile 1\nZeile <2>', facts: [['Termin', '01.12.2026']] as [string, string][], files: [{ name: 'Plan.pdf', size: 2048 }], button: { label: 'In Werft öffnen', url: 'http://localhost:3999/p/x' }, brand: { projectId: pid, workspaceId: ws, name: 'booking.MINT' } };
     let r = await renderWithBrand(mail);
@@ -77,7 +77,7 @@ dbDescribe('Benachrichtigungs-Mails mit Inhalt und Gestaltung', () => {
     expect((await admin.put(`/api/appearance/project/${pid}`, { opId: op(), expectedVersion: 0, branding: { color: '#0f766e', logo: null, teamId: null } })).status).toBe(200);
     r = await renderWithBrand(mail);
     expect(r.brand.color).toBe('#0f766e'); expect(r.brand.logo?.contentType).toBe('image/png');
-    // ohne Projekt: Arbeitsgruppe; ohne alles: Instanz
+    // without project: workspace; without everything: authority
     expect((await renderWithBrand({ ...mail, brand: { workspaceId: ws } })).brand.color).toBe('#1d4ed8');
     expect((await renderWithBrand({ ...mail, brand: undefined })).brand.color).toBe('#111111');
   });

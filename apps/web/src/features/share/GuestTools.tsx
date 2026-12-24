@@ -5,10 +5,10 @@ import '../../i18n/deLazy.js';
 import { areaTree } from '../areas/AreaBar.js';
 
 /**
- * ADR 0235–0237: Werkzeuge und Bereiche für Gäste, Projektlinks und Zugangsprofile von Mitgliedern. Aufgaben sind immer
- * dabei. `null` = die übliche Vorgabe: für Mitglieder alle Werkzeuge, für Gäste und Links alle üblichen Gast-Werkzeuge
- * OHNE Datenwerkzeuge (Personen, Eingang, Budget, Einsatzplanung – die stehen immer ausdrücklich in der Liste).
- * Zur Wahl stehen nur Werkzeuge, die im Projekt zugeschaltet sind – die übrigen behalten ihren Stand.
+ * ADR 0235–0237: Tools and areas for guests, project links and access profiles of members. Tasks are always
+ * included. `null` = the usual default: for members all tools, for guests and links all usual guest tools
+ * without Data tools (persons, input, budget, task planning – these are always explicitly listed) and only
+ * tools that are connected in the project are available for selection – the rest keep their status.
  */
 export type ToolChoice = ScopeTool[] | null;
 export type ToolKind = 'guest' | 'link' | 'member';
@@ -19,14 +19,14 @@ const KINDS: Record<ToolKind, { order: readonly ScopeTool[]; full: readonly Scop
   member: { order: MEMBER_TOOLS, full: MEMBER_TOOLS },
 };
 
-/** Wählbare Werkzeuge in fester Reihenfolge (nur im Projekt zugeschaltete) */
+/** Selectable tools in fixed order (only those connected in the project) */
 export function toolChoices(projectTools: readonly string[], kind: ToolKind = 'guest'): ScopeTool[] {
   return KINDS[kind].order.filter((x) => projectTools.includes(x));
 }
 export const guestToolChoices = (projectTools: readonly string[]) => toolChoices(projectTools, 'guest');
 export const memberToolChoices = (projectTools: readonly string[]) => toolChoices(projectTools, 'member');
 
-/** Bestand (ADR 0063): „Material aus“ heißt: Material-Werkzeuge abgewählt */
+/** Stock (ADR 0063): “Material from” means: Material tools selected out of stock */
 export function toolChoiceOf(tools: ScopeTool[] | null | undefined, material = true, kind: ToolKind = 'guest'): ToolChoice {
   if (material) return tools ?? null;
   const base = tools ?? [...KINDS[kind].full];
@@ -44,13 +44,13 @@ export function toggleTool(value: ToolChoice, tool: ScopeTool, on: boolean, kind
   return next.length === full.length && full.every((x) => set.has(x)) ? null : next;
 }
 
-/** Kurztext für Zusammenfassungen: „Aufgaben, Notizen, Termine“ – in der Reihenfolge der Werkzeugleiste (`order`) */
+/** Short text for summaries: “Tasks, notes, events” – in the order of the toolbar (in German)`order` */
 export function toolsText(value: ToolChoice, choices: ScopeTool[], order: readonly string[] = ['tasks', ...choices], kind: ToolKind = 'guest'): string {
   const shown = order.filter((x): x is ScopeTool => (choices as string[]).includes(x) && allowsTool(value, x as ScopeTool, kind));
   return [t('tools.tasks'), ...shown.map((x) => t(`tools.${x}`))].join(', ');
 }
 
-/** Für die Vorschau „So sieht diese Person das Projekt“ (`:w=` in der Vorschau-Kennung) */
+/** For the preview “This is how this person sees the project” (`:w=` in the preview identifier) */
 export const toolsPreview = (value: ToolChoice) => (value ? value.join(',') : null);
 
 const isData = (x: string) => (DATA_TOOLS as readonly string[]).includes(x);
@@ -84,7 +84,7 @@ export function ToolPicker({ choices, value, onChange, name = 'guest-tools', kin
   );
 }
 
-/** Bereiche wählen (samt Unterbereichen); Bereiche „nur fürs Team“ sind für Gäste ohnehin verborgen */
+/** Select areas (including sub-areas); areas "only for the team" are hidden for guests anyway */
 export function AreaChoice({ areas, value, onChange }: { areas: AreaDto[]; value: string[]; onChange: (v: string[]) => void }) {
   return (
     <ul className="ml-6 space-y-0.5">

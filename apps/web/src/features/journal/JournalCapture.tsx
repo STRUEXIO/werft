@@ -6,7 +6,7 @@ import { t } from '../../i18n/index.js';
 import { MenuItem } from '../../ui/Menu.js';
 import { Button } from '../../ui/ui.js';
 import { captureJournal, type JournalSource } from './captureState.js';
-/** Inhaltsaktion: nie zwischen Anhängen oder vorhandenen Verknüpfungen. */
+/** Content action: never between attachments or existing links. */
 export function JournalCapture({ source, menu = false }: { source: JournalSource; menu?: boolean }) {
   const rights = useRights(), q = useProjectSnapshot(source.projectId);
   if (!rights.edit || rights.guest || !q.data?.project.tools.includes('journal') || source.id.startsWith('tmp-')) return null;

@@ -10,8 +10,8 @@ vi.mock('./storage.js', () => ({ storage: {
 const workspaces = [{ id: 'first' }, { id: 'second' }];
 beforeEach(() => { entries.clear(); vi.mocked(storage.set).mockClear(); });
 
-describe('Arbeitsbereich der Lobby', () => {
-  it('behält die Auswahl je Konto und gibt ausdrücklichen Links Vorrang', () => {
+describe('Working area of the lobby', () => {
+  it('retains the selection per account and gives priority to explicit links', () => {
     rememberWorkspace('mara', 'second');
     expect(lobbyWorkspace(workspaces, 'mara')?.id).toBe('second');
     expect(lobbyWorkspace(workspaces, 'lea')?.id).toBe('first');
@@ -20,7 +20,7 @@ describe('Arbeitsbereich der Lobby', () => {
     rememberWorkspace('mara', 'first');
     expect(lobbyWorkspace(workspaces, 'mara')?.id).toBe('first');
   });
-  it('überspringt unzugängliche Links und gespeicherte Arbeitsbereiche', () => {
+  it('Skips inaccessible links and stored workspaces', () => {
     rememberWorkspace('mara', 'second');
     expect(lobbyWorkspace(workspaces, 'mara', 'deleted')?.id).toBe('second');
     expect(lobbyWorkspace([workspaces[0]!], 'mara')?.id).toBe('first');
@@ -28,12 +28,12 @@ describe('Arbeitsbereich der Lobby', () => {
     entries.set('werft.lobby.workspace.mara', { invalid: true });
     expect(lobbyWorkspace(workspaces, 'mara')?.id).toBe('first');
   });
-  it('behält bei gesperrtem Speicher die Auswahl für die Sitzung', () => {
+  it('retains the selection for the session when the memory is locked', () => {
     vi.mocked(storage.set).mockReturnValueOnce(false);
     rememberWorkspace('private', 'second');
     expect(lobbyWorkspace(workspaces, 'private')?.id).toBe('second');
     expect(lobbyWorkspace(workspaces, 'mara')?.id).toBe('first');
-    // Wieder verfügbarer Speicher löst den vorübergehenden Zustand ab.
+    // Re-available memory replaces the temporary state.
     rememberWorkspace('private', 'first');
     expect(lobbyWorkspace(workspaces, 'private')?.id).toBe('first');
   });

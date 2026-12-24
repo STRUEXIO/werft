@@ -11,8 +11,9 @@ import { Sheet } from '../../ui/Sheet.js';
 import { Button, Field, Notice, Select } from '../../ui/ui.js';
 
 /**
- * ADR 0141 (Briefing Paket F, Teil 3): Seite mit Unterseiten in ein anderes Projekt verschieben. Erst Ziel (Projekt und
- * optional Ober-Seite), dann Vorschau – was mitgeht, was nicht mehr funktioniert –, dann ausdrücklich bestätigen.
+ * ADR 0141 (Briefing Package F, Part 3): Move the page with the subpages to another project. First the goal
+ * (project and optionally the top page), then preview – what goes along, what no longer works – then explicitly
+ * confirm.
  */
 export function PageTransferSheet({ projectId, page, onClose }: { projectId: string; page: PageDto; onClose: () => void }) {
   const navigate = useNavigate();

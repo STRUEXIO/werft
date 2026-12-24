@@ -66,9 +66,9 @@ import { requests } from '../hints/hints.js';
 export type TalkMode = 'themen' | 'chat';
 
 /**
- * Gespräche (Paket P13, Bedienvertrag „Gespräche“): Themen (Beitrag + Antworten, erledigt markieren) und Projektchat
- * (kurz, live). Beiträge sind autorengebunden (ADR 0015). Benachrichtigungen je Projekt: alles / nur Erwähnungen /
- * stumm. Aus jeder Nachricht lässt sich eine Aufgabe machen.
+ * Conversations (package P13, contract “Conversations”): topics (contribution + answers, mark completed) and
+ * project chat (short, live). Contributions are author-bound (ADR 0015). Notifications per project: everything
+ * / only mentions / mute. Every message can be made a task.
  */
 export function TalkView({
   snapshot,
@@ -82,14 +82,14 @@ export function TalkView({
   onOpenTask,
 }: {
   snapshot: ProjectSnapshotDto;
-  /** Bereiche (P14): Themen des gewählten Bereichs; der Chat gilt fürs ganze Projekt */
+  /** Areas (P14): Topics of the selected area; the chat applies to the entire project */
   areas?: AreaDto[];
   areaFilter?: AreaFilter;
   meId: string;
   mode: TalkMode;
   topicId?: string;
   messageId?: string;
-  /** Audit F07: direkt mit einem neuen Thema beginnen (Erstellen auf der Startseite) */
+  /** Audit F07: Start directly with a new topic (create on the homepage) */
   startNew?: boolean;
   onOpenTask: (id: string) => void;
 }) {
@@ -99,7 +99,7 @@ export function TalkView({
   const navigate = useNavigate();
   const go = (m: TalkMode, thema?: string) => void navigate({ to: '/p/$projectId/gespraeche', params: { projectId }, search: { ...(m === 'chat' ? { ansicht: 'chat' as const } : {}), ...(thema ? { thema } : {}) } });
   const [newTopic, setNewTopic] = useState(!!startNew);
-  // ADR 0250: Themen als Zeilen oder Karten, gemerkt je Person
+  // ADR 0250: themes as lines or cards, noted per person
   const [view, setView] = useViewMode('talk');
 
   usePaletteActions('talk', [
@@ -120,7 +120,7 @@ export function TalkView({
             onChange={(m) => go(m)}
             items={[
               { id: 'themen' as TalkMode, label: t('talk.topics'), icon: <MessagesSquare className="size-4" aria-hidden />, badge: s?.topicsUnread ?? 0, badgeLabel: t('talk.unread', { n: s?.topicsUnread ?? 0 }), href: `/p/${projectId}/gespraeche` },
-              // Der Projektchat gehört zu „Allgemein“ – Gäste mit Bereichsfreigabe sehen ihn nicht (P15)
+              // The project chat belongs to “General” – guests with area release do not see it (P15)
               ...(!rights.guest || snapshot.project.guest?.wholeProject ? [{ id: 'chat' as TalkMode, label: t('talk.chat'), icon: <MessageCircle className="size-4" aria-hidden />, badge: s?.chatUnread ?? 0, badgeLabel: t('talk.unread', { n: s?.chatUnread ?? 0 }), href: `/p/${projectId}/gespraeche?ansicht=chat` }] : []),
             ]}
           />
@@ -167,7 +167,7 @@ function LevelMenu({ projectId, level }: { projectId: string; level: TalkLevel }
   );
 }
 
-/* ---------- Themen ---------- */
+/* ---------- Topics ---------- */
 
 function TopicList({
   view,
@@ -243,7 +243,7 @@ function TopicList({
   );
 }
 
-/** ADR 0250: Thema als Karte – wer mitredet, neue Antworten für mich, Vorschau der jüngsten Antwort */
+/** ADR 0250: Topic as a card – who has a say, new answers for me, preview of the latest answer */
 function TopicCard({ x, members, names, onOpen }: { x: TopicDto & Partial<Pick<TopicListItemDto, 'unread' | 'participants' | 'newReplies' | 'lastPreview'>>; members: ProjectMemberDto[]; names: Map<string, string>; onOpen: (id: string) => void }) {
   const drag = useContentDrag({kind:'topic',projectId:x.projectId,item:x});
   const people = (x.participants ?? (x.authorId ? [x.authorId] : [])).map((id) => ({ id, name: nameOr(names, id), src: members.find((m) => m.userId === id)?.image ?? null }));
@@ -311,7 +311,7 @@ function TopicRow({ x, names, onOpen, areaTag }: { x: TopicDto & { unread?: bool
           )}
         </span>
       </button>
-      {/* ADR 0232: Herkunft aus Unterbereich, neben dem Zeilenknopf */}
+      {/* ADR 0232: Origin from sub-area, next to the line button */}
       <AreaOriginChip areaId={x.areaId} className="mt-3 mr-3 max-w-40" />
       <ContentInlineMenu content={{kind:'topic',projectId:x.projectId,item:x}} />
     </li>
@@ -339,7 +339,7 @@ function NewTopic({ projectId, meId, members, areaId, onDone }: { projectId: str
     >
       <Input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} maxLength={200} placeholder={t('talk.topicTitle')} aria-label={t('talk.topicTitle')} />
       <TalkComposer projectId={projectId} draftId={`topic-new:${projectId}`} value={body} onChange={setBody} members={members} label={t('talk.topicBody')} onSubmit={submit} onBusy={setBusy} />
-      {/* Audit 0.36 F09: Entscheidungen von Anfang an als solche führen */}
+      {/* Audit 0.36 F09: Leading decisions as such from the beginning */}
       <label className="flex min-h-10 items-center gap-2 text-sm">
         <input type="checkbox" checked={decide} onChange={(e) => setDecide(e.target.checked)} className="size-4 accent-[var(--color-accent)]" /> {t('decision.needed')}
       </label>
@@ -375,7 +375,7 @@ function TopicView({
   const isPinned = usePinned(snapshot.project.id, !rights.guest && snapshot.project.tools.includes('overview'));
   const projectId = snapshot.project.id;
   const q = useTopic(projectId, topicId);
-  // AF14: geöffnetes Thema für „Weiterarbeiten“ merken
+  // AF14: Remember open topic for “Continuing work”
   const topicLoaded = !!q.data;
   useEffect(() => {
     if (topicLoaded) touchRecent('topic', topicId);
@@ -385,7 +385,7 @@ function TopicView({
   const isLead = snapshot.project.role === 'lead';
   const kiOn = !!useMe().data?.assistantTalk;
   const shown = useMemo(() => [...snapshot.members, KI_MEMBER], [snapshot.members]);
-  // Überlagerungen auch für ein eben (noch nicht gesendet) angelegtes Thema
+  // Then, the theme of the verse is also a theme of the verse.
   const local = useMemo(() => {
     for (const e of pending) if (e.overlay?.type === 'talkTopic' && e.overlay.topic.id === topicId) return e.overlay.topic;
     return null;
@@ -400,7 +400,7 @@ function TopicView({
   const [replyBusy, setReplyBusy] = useState(false);
   const [editing, setEditing] = useState(false);
   const [taskFor, setTaskFor] = useState<{ kind: TalkKind; id: string; body: string; quote?: string } | null>(null);
-  // AF09: Vorschlag „Entsteht daraus eine Aufgabe?“ angenommen → hier das Anlegen öffnen
+  // AF09: Proposal “Does this create a task?” adopted → Open the creation here
   const topicForTask = d?.topic.version ? d.topic : null;
   useEffect(() => {
     const take = () => {
@@ -412,7 +412,7 @@ function TopicView({
     window.addEventListener('werft:hint-request', take);
     return () => window.removeEventListener('werft:hint-request', take);
   }, [topicForTask]);
-  // Bei mir offen: Neues gilt als gelesen
+  // Open to me: new is read
   const readAt = useRef<string | null | undefined>(undefined);
   if (readAt.current === undefined && q.data) readAt.current = q.data.readAt;
   useEffect(() => {
@@ -430,7 +430,7 @@ function TopicView({
   if (!d) return <ViewSkeleton kind="list" />;
   const tp = d.topic;
   const canEdit = tp.authorId === meId || isLead;
-  // AF24: Ergebnis festhalten dürfen Projektleitung und wer das Thema angelegt hat – keine Gäste (Server prüft ebenso)
+  // AF24: Project management and who created the topic – no guests (server checks as well)
   const canResult = canEdit && !rights.guest && tp.version > 0;
   const firstNew = d.posts.find((p) => readAt.current && p.createdAt > readAt.current && p.authorId !== meId)?.id;
   const send = () => {
@@ -490,7 +490,7 @@ function TopicView({
             <TalkBody x={tp} members={snapshot.members} groupFiles />
           </div>
           <Footer kind="topic" x={tp} meId={meId} names={names} onOpenTask={onOpenTask} />
-          {/* Audit F10: Verknüpfungen des Themas (Entscheidung ↔ Umsetzung) */}
+          {/* Audit F10: Linking of the topic (decision ↔ implementation) */}
           {tp.version > 0 && (
             <div className="mt-3 border-t border-zinc-100 pt-3 dark:border-zinc-800">
               <Linked projectId={tp.projectId} self={{ kind: 'topic', id: tp.id }} tools={snapshot.project.tools} projectKey={snapshot.project.key} onOpenTask={onOpenTask} />
@@ -569,9 +569,9 @@ function EditTopic({ tp, members, onDone }: { tp: TopicDto; members: ProjectMemb
 }
 
 /**
- * Briefing AF24: Ergebnis am Themenanfang – klar unterscheidbar von Antworten, mit Urheber, Zeitpunkt und Weg zur
- * ursprünglichen Antwort. Bearbeitet oder gelöscht wurde die Antwort danach? Das steht dabei (gespeichert ist der Stand
- * beim Festhalten). Ändern und Zurücknehmen bleiben im Verlauf nachvollziehbar.
+ * Briefing AF24: Result at the beginning of the topic - clearly distinguishable from answers, with author, time
+ * and way to the original answer. Was the answer edited or deleted afterwards? This is the status (stored is
+ * the status when holding).
  */
 function ResultPanel({ tp, results, names, members, canResult }: { tp: TopicDto; results: TopicResultDto[]; names: Map<string, string>; members: ProjectMemberDto[]; canResult: boolean }) {
   const [editing, setEditing] = useState(false);
@@ -664,7 +664,7 @@ function ResultPanel({ tp, results, names, members, canResult }: { tp: TopicDto;
   );
 }
 
-/* ---------- Gemeinsame Bausteine ---------- */
+/* ---------- Common building blocks ---------- */
 
 function useNames(members: ProjectMemberDto[]) {
   return useMemo(() => new Map(members.map((m) => [m.userId, m.name])), [members]);
@@ -681,7 +681,7 @@ function Byline({ name, image, at, edited, pending }: { name: string; image?: st
   );
 }
 
-/** Reaktionen und Link zur daraus angelegten Aufgabe */
+/** Reactions and link to the task created */
 function Footer({
   kind,
   x,
@@ -756,7 +756,7 @@ function ReactionPicker({ onPick }: { onPick: (emoji: string) => void }) {
   );
 }
 
-/** Antwort oder Chat-Nachricht mit Menü (bearbeiten/löschen nur Autorin oder Leitung) */
+/** Reply or chat message with menu (edit/delete only author or director) */
 function Entry({
   kind,
   x,
@@ -779,14 +779,14 @@ function Entry({
   names: Map<string, string>;
   meId: string;
   isLead: boolean;
-  /** Chat: gleiche Person kurz hintereinander – ohne Kopf */
+  /** Chat: same person shortly after each other – without head */
   compact?: boolean;
   highlight?: boolean;
   onTask: (quote?: string) => void;
   onOpenTask: (id: string) => void;
-  /** Briefing AF24: diese Antwort ist das aktuelle Ergebnis */
+  /** Briefing AF24: this answer is the current result */
   isResult?: boolean;
-  /** Briefing AF24: als Ergebnis festhalten (nur Projektleitung/Themenautor) */
+  /** Briefing AF24: to be recorded as a result (only project management/thematic author) */
   onResult?: () => void;
 }) {
   const rights = useRights();
@@ -847,7 +847,7 @@ function Entry({
       {!pending && !editing && (
         <div className="flex shrink-0 items-start gap-0.5 opacity-100 pointer-fine:opacity-0 pointer-fine:group-focus-within:opacity-100 pointer-fine:group-hover:opacity-100">
           {x.reactions.length === 0 && rights.comment && <ReactionPicker onPick={(e) => react(kind, { ...x, topicId }, e, meId)} />}
-          {/* AF24: „Als Aufgabe“ leichter auffindbar – dezent bei Hover/Fokus, am Handy sichtbar; gibt es schon eine Aufgabe, steht sie im Fuß */}
+          {/* AF24: “As a task” is easier to find – discreetly at Hover/Focus, visible on the mobile phone; if there is already a task, it stands in the foot */}
           {!x.taskId && rights.edit && (
             <button type="button" onClick={() => onTask()} aria-label={t('talk.toTaskFrom', { name })} title={t('talk.toTask')} className="grid size-8 place-items-center rounded-full text-zinc-400 hover:bg-zinc-100 hover:text-zinc-700 dark:hover:bg-zinc-800 dark:hover:text-zinc-200">
               <ListTodo className="size-4" aria-hidden />
@@ -879,7 +879,7 @@ function Entry({
   );
 }
 
-/** Aufgabe aus einer Nachricht: Titel vorgeschlagen (erste Zeile), Liste wählbar, Text samt Herkunft als Beschreibung */
+/** Task from a message: Title proposed (first line), list selectable, text and origin as description */
 function ToTaskSheet({ snapshot, target, onClose }: { snapshot: ProjectSnapshotDto; target: { kind: TalkKind; id: string; body: string; quote?: string }; onClose: () => void }) {
   const [title, setTitle] = useState(() => target.quote ? suggestFrom(target.quote) : suggestTitle(toEditable(target.body, snapshot.members)));
   const lists = snapshot.lists;
@@ -957,7 +957,7 @@ export function Chat({ snapshot, meId, messageId, onOpenTask, embedded = false }
   const prevFirst = useRef<string | undefined>(undefined);
   const prevHeight = useRef(0);
 
-  // Bei mir offen: Neues gilt als gelesen (nur sichtbarer Tab)
+  // Open to me: New is considered read (only visible tab)
   useEffect(() => {
     const owner = {};
     const on = () => viewChat(owner, document.visibilityState === 'visible' && scroller.current && !scroller.current.closest('[aria-hidden="true"], [inert]') ? projectId : null);
@@ -976,7 +976,7 @@ export function Chat({ snapshot, meId, messageId, onOpenTask, embedded = false }
     if (last && last.version > 0 && document.visibilityState === 'visible' && scroller.current && !scroller.current.closest('[aria-hidden="true"], [inert]')) markChatRead(projectId, last.createdAt);
   }, [projectId, last?.id, last?.version]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Scrollen: anfangs ans Ende (oder zur gesuchten Nachricht); neue unten nur, wenn man unten war; ältere oben ohne Sprung
+  // Scroll: initially to the end (or to the searched message); new below only if you were below; older above without jumping
   useLayoutEffect(() => {
     const el = scroller.current;
     if (!el || !messages.length) return;

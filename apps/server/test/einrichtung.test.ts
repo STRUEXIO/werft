@@ -5,10 +5,10 @@ type User = { cookie: string; id: string };
 type Step = { kind: string; key: string; label: string; done: boolean };
 
 /**
- * ADR 0121 (Nachprüfung 0.111, Paket C): Einrichtung eines Vorlagenprojekts als gezielte nächste Schritte. Stichtage,
- * Rollen, Formular-Entwürfe und pausierte Regeln der Vorlage; Erledigtes ist erledigt. Nur die Leitung sieht die Schritte.
+ * ADR 0121 (Review 0.111, Package C): Setting up a template project as targeted next steps: deadlines, roles,
+ * draft forms and paused template rules; done. Only the line sees the steps.
  */
-dbDescribe('Einrichtung aus Vorlagen', () => {
+dbDescribe('Template set-up', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -25,7 +25,7 @@ dbDescribe('Einrichtung aus Vorlagen', () => {
     ben = await inviteNewUser(app, admin, ws, 'ben@werft.test');
   });
 
-  it('T50: Formular veröffentlichen und Regel einschalten sind Schritte – erledigt, sobald getan', async () => {
+  it('T50: Publish form and turn on rule are steps – done as soon as done', async () => {
     const pid = (await as(ana).post(`/api/workspaces/${ws}/blueprints/T50/install`, { opId: op(), name: 'Service', anchors: {}, roles: {}, modules: ['formular'] })).data.id;
     let s = (await steps(ana, pid))!;
     expect(s.filter((x) => x.kind === 'form')).toEqual([expect.objectContaining({ label: 'Service-Anfrage', done: false })]);
@@ -34,12 +34,12 @@ dbDescribe('Einrichtung aus Vorlagen', () => {
     expect((await as(ana).patch(`/api/forms/${form.id}`, { opId: op(), expectedVersion: form.version, patch: { state: 'open' } })).status).toBe(200);
     s = (await steps(ana, pid))!;
     expect(s.find((x) => x.kind === 'form')!.done).toBe(true);
-    // Mitglied: Plan ja, Einrichtungsschritte (Formular-/Regelnamen) nein
+    // Member: Plan yes, setup steps (form/rule name) no
     await as(ana).post(`/api/projects/${pid}/members`, { opId: op(), userId: ben.id });
     expect(await steps(ben, pid)).toBeNull();
   });
 
-  it('T08: Stichtage und Rollen – benannt und nach dem Eintragen erledigt', async () => {
+  it('T08: Deadlines and roles – named and completed after entry', async () => {
     const pid = (await as(ana).post(`/api/workspaces/${ws}/blueprints/T08/install`, { opId: op(), name: 'Messe', anchors: {}, roles: {}, modules: [] })).data.id;
     let s = (await steps(ana, pid))!;
     expect(s.filter((x) => x.kind === 'anchor').map((x) => `${x.label}:${x.done}`)).toEqual(['Messebeginn:false', 'Messeende:false']);

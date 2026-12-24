@@ -1,8 +1,8 @@
 import { LABEL_COLORS, type LabelColor } from './tasks.js';
 
 /**
- * ADR 0134 (Briefing Paket C): fachliche Farbwerte – entweder ein Palettenname (behält seine Hell-/Dunkelvarianten)
- * oder eine eigene, normalisierte sechsstellige HEX-Farbe (`#146B62`). Keine CSS-Ausdrücke, Namen oder URLs.
+ * ADR 0134 (Briefing Package C): technical color values – either a palette name (keeps its light/dark variants)
+ * or its own normalized six-digit HEX color`#146B62`No CSS expressions, names or URLs.
  */
 export type HexColor = `#${string}`;
 export type ColorValue = LabelColor | HexColor;
@@ -12,7 +12,7 @@ export const isPaletteColor = (c: unknown): c is LabelColor => typeof c === 'str
 export const isHexColor = (c: unknown): c is HexColor => typeof c === 'string' && HEX_COLOR.test(c);
 export const isColorValue = (c: unknown): c is ColorValue => isPaletteColor(c) || isHexColor(c);
 
-/** Eingabe normalisieren: Palettenname bleibt, HEX mit oder ohne `#` wird zu `#RRGGBB` (Großbuchstaben); sonst null */
+/** Normalize input: Palette name remains, HEX with or without `#` becomes `#RRGGBB` (capital); otherwise zero */
 export function normalizeColor(input: string | null | undefined): ColorValue | null {
   if (typeof input !== 'string') return null;
   const s = input.trim();
@@ -21,7 +21,7 @@ export function normalizeColor(input: string | null | undefined): ColorValue | n
   return /^[0-9a-fA-F]{6}$/.test(h) ? (`#${h.toUpperCase()}` as HexColor) : null;
 }
 
-/** Repräsentative HEX-Werte der Palette (für Lesbarkeit, Exporte und den Wähler) */
+/** Representative HEX values of the range (for readability, exports and voters) */
 export const PALETTE_HEX: Record<LabelColor, HexColor> = {
   red: '#EF4444',
   orange: '#F97316',
@@ -35,7 +35,7 @@ export const PALETTE_HEX: Record<LabelColor, HexColor> = {
 };
 export const toHex = (c: ColorValue): HexColor => (isPaletteColor(c) ? PALETTE_HEX[c] : c);
 
-/** Relative Leuchtdichte nach WCAG 2.x */
+/** Relative luminance according to WCAG 2.x */
 export function luminance(hex: string): number {
   const n = parseInt(hex.slice(1), 16);
   const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((v) => {
@@ -48,7 +48,7 @@ export function contrastRatio(a: string, b: string): number {
   const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
   return (x! + 0.05) / (y! + 0.05);
 }
-/** Lesbare Schrift auf einer Fläche dieser Farbe */
+/** Readable writing on a surface of this color */
 export const readableOn = (hex: string): '#000000' | '#FFFFFF' => (contrastRatio(hex, '#000000') >= contrastRatio(hex, '#FFFFFF') ? '#000000' : '#FFFFFF');
-/** Taugt die Farbe als Schrift auf diesem Hintergrund (≥ 4,5:1)? Sonst nur als Marker zeigen, Text neutral lassen */
+/** Does the color fit as a font on this background (≥ 4,5:1)? otherwise only show as a marker, leave text neutral */
 export const readableAsText = (hex: string, background: string) => contrastRatio(hex, background) >= 4.5;

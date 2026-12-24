@@ -31,7 +31,7 @@ import { CommandPalette, openPalette } from '../features/palette/CommandPalette.
 import { openSwitcher, recordProject } from '../features/switcher/ProjectSwitcher.js';
 import { PreviewBanner } from '../features/project/PreviewBanner.js';
 
-/** AF08: höchstens ein situativer Vorschlag; die Karte lädt erst, wenn es einen gibt */
+/** AF08: at most one situational suggestion; the card loads only when there is one */
 function HintHost() {
   const hint = useActiveHint();
   return hint ? (
@@ -41,7 +41,7 @@ function HintHost() {
   ) : null;
 }
 
-/** Rahmen für angemeldete Seiten. Projekte zeigen später ihren eigenen, ruhigen Kopf (Insel-Prinzip). */
+/** Projects later show their own calm head (island principle). */
 export function Shell({
   children,
   island,
@@ -49,7 +49,7 @@ export function Shell({
   wide,
 }: {
   children: ReactNode;
-  /** `pending`: Projektname noch unbekannt – Kopf steht mit Ladestruktur (0.157, ADR 0163) */
+  /** `pending`: Project name still unknown – head stands with loading structure (0.157, ADR 0163) */
   island?: { name: string; color?: string | null; id?: string; workspaceId?:string; pending?: boolean };
   actions?: ReactNode;
   wide?: boolean;
@@ -62,14 +62,14 @@ export function Shell({
     const measure = () => {
       const h = header.hasAttribute('data-shell-hidden') ? '0px' : `${header.getBoundingClientRect().height}px`;
       shellRef.current?.style.setProperty('--shell-header-height', h);
-      // 0.206.0 (ADR 0213): angedockte Seitenleisten (Portal außerhalb des Rahmens) beginnen unter der Kopfzeile
+      // 0.206.0 (ADR 0213): docked sidebars (portal outside the frame) start under the header
       document.documentElement.style.setProperty('--shell-header-height', h);
     };
     const observer = new ResizeObserver(measure);
     observer.observe(header);
     measure();
-    // 0.338.0: am Handy (unter sm) verschwindet die Kopfzeile beim Herunterscrollen und kommt beim Hochscrollen zurück –
-    // mehr Platz für Aufgaben und Board. Ab sm (Tablet, Desktop) bleibt sie fest wie bisher.
+    // 0.338.0: on the mobile phone (under sm), the header disappears when scrolling down and comes back when scrolling up –
+    // more space for tasks and board. From sm (tablet, desktop) it remains fixed as before.
     const small = matchMedia('(max-width: 639.98px)');
     let last = scrollY;
     let hidden = false;
@@ -83,7 +83,7 @@ export function Shell({
     };
     const onScroll = () => {
       const y = scrollY;
-      // Beim Ziehen (Board) bleibt die Kopfzeile, wie sie ist – sonst verschiebt sich alles unter dem Finger
+      // When pulling (board) the header remains as it is – otherwise everything moves under the finger
       if (document.documentElement.hasAttribute('data-dragging')) { last = y; return; }
       if (!small.matches || header.contains(document.activeElement)) set(false);
       else if (y < header.offsetHeight) set(false);
@@ -113,7 +113,7 @@ export function Shell({
   const fitted = !!island && prefs.width !== 'full';
   const lobbyTarget = island?.workspaceId && me.data?.workspaces.some((w) => w.id === island.workspaceId) ? island.workspaceId : undefined;
   const projectLogo = appearance.data?.effective.logo;
-  // ADR 0225: zuletzt geöffnete Projekte für „Projekt wechseln“ (nur Kennungen, nur auf diesem Gerät)
+  // ADR 0225: Recently opened projects for “Change project” (identities only, only on this device)
   useEffect(() => { if (island?.id && !island.pending && me.data?.user.id) recordProject(me.data.user.id, island.id); }, [island?.id, island?.pending, me.data?.user.id]);
   useEffect(() => { document.title = island ? `${island.name} · ${config.data?.instanceName ?? t('app.name')}` : config.data?.instanceName ?? t('app.name'); }, [island?.name, config.data?.instanceName]);
   const status = useConnectionStatus();
@@ -121,11 +121,11 @@ export function Shell({
   const navigate = useNavigate();
   const [profile, setProfile] = useState(() => new URLSearchParams(location.search).has('loginMethods'));
   const [look, setLook] = useState(false);
-  // 0.151 (ADR 0153): Kontowahl der Darstellung übernehmen (bzw. eine Gerätewahl ins Konto bringen)
+  // 0.151 (ADR 0153): Account selection of the display (or bring a device selection into the account)
   useEffect(() => syncDisplay(me.data), [me.data]);
   useEffect(() => syncLanguage(me.data), [me.data]);
   const theme = useResolvedTheme();
-  // Logo je Modus; fehlt die passende Fassung, steht die andere auf einer kontrastierenden Plakette (nie Weiß auf Weiß)
+  // Logo per mode; if the appropriate version is missing, the other one is on a contrasting plaque (never white on white)
   const lightLogo = config.data?.logo ?? null,
     darkLogo = config.data?.logoDark ?? null;
   const logoSrc = theme === 'dark' ? (darkLogo ?? lightLogo) : (lightLogo ?? darkLogo);
@@ -142,8 +142,8 @@ export function Shell({
   const linkGuest = isLinkGuestEmail(me.data?.user.email);
 
   async function signOut(force = false) {
-    // Offene Änderungen nicht stillschweigend verwerfen
-    // Briefing Arbeitsalltag A0.1: auch Entwürfe, die nur im Arbeitsspeicher liegen, gehen beim Abmelden verloren
+    // Do not tacitly reject open changes
+    // Briefing Working day A0.1: even drafts that are only in memory are lost when logging out
     const unsafe = hasUnsafe();
     if (!force && (box.pending > 0 || unsafe)) {
       toast(box.pending > 0 ? t('sync.signOutPending', { n: box.pending }) : t('save.signOutUnsafe'), {
@@ -157,9 +157,9 @@ export function Shell({
     if (me.data) clearDocDrafts(me.data.user.id);
     outbox.setUser(null);
     realtime.stop();
-    // P23: Push für diesen Browser endet mit der Sitzung
+    // P23: Push for this browser ends with session
     await import('../platform/push.js').then(m => m.disablePush()).catch(() => null);
-    // 0.200.0: Auth-Client erst beim Abmelden laden – better-auth gehört nicht ins Startpaket (F13)
+    // 0.200.0: Auth client load only when logging out – better-auth does not belong in the start package (F13)
     await (await import('../platform/auth.js')).authClient.signOut();
     queryClient.clear();
     await clearPersisted();
@@ -180,13 +180,13 @@ export function Shell({
             </Link>
             <Link
               to="/"
-              // 0.315.1: aus einem Projekt in die Lobby SEINER Arbeitsgruppe – auch wenn der Browser nichts speichern darf (iPad)
+              // 0.315.1: from a project to the lobby Sone Workgroup – even if the browser is not allowed to store anything ()iPad
               search={lobbyTarget ? { w: lobbyTarget } : {}}
               activeOptions={{ exact: true, includeSearch: false }}
               activeProps={{ className: 'bg-zinc-100 font-semibold dark:bg-zinc-800' }}
               className="flex min-h-11 min-w-11 items-center justify-center gap-2 rounded-lg px-2 text-sm whitespace-nowrap sm:px-3"
             >
-              {/* ADR 0249: am Handy nur Symbole (die breitere Schrift ließ die Beschriftungen ineinanderlaufen) – Beschriftung bleibt für Screenreader */}
+              {/* ADR 0249: on mobile only symbols (the wider font let the captions run into each other) – caption remains for screen readers */}
               <Home className="size-4 shrink-0" aria-hidden /> <span data-shell-nav-label="" className="max-sm:sr-only">{t('lobby.title')}</span>
             </Link>
             <Link
@@ -196,7 +196,7 @@ export function Shell({
             >
               <Sun className="size-4 shrink-0" aria-hidden /> <span data-shell-nav-label="" className="max-sm:sr-only">{t('myday.title')}</span>
             </Link>
-            {/* ADR 0225: Projekt wechseln – auch in andere Arbeitsgruppen, ohne Umweg über die Lobby */}
+            {/* ADR 0225: Change project – also to other workspaces, without detour via the lobby */}
             {!!me.data?.workspaces.length && (
               <button
                 type="button"
@@ -266,7 +266,7 @@ export function Shell({
                     <p className="truncate text-sm font-semibold">{me.data.user.name}</p>
                     <p className="truncate text-xs text-zinc-500">{linkGuest ? t('linkGuest.session') : me.data.user.email}</p>
                   </div>
-                  {/* N01: Linkgäste haben kein Konto zum Verwalten und keine Arbeitsgruppen */}
+                  {/* N01: Link guests have no account to manage and no workgroups */}
                   {!linkGuest && (
                     <MenuItem onSelect={() => setTimeout(() => setProfile(true), 0)}>
                       <UserRound className="size-4" aria-hidden />
@@ -277,14 +277,14 @@ export function Shell({
                     <SunMoon className="size-4" aria-hidden />
                     {t('look.menu')}
                   </MenuItem>
-                  {/* F12 (ADR 0288): Meine Zeiten und Auswertung */}
+                  {/* F12 (ADR 0288): My Times and Evaluation */}
                   {!linkGuest && me.data.workspaces.some((w) => w.role && w.role !== 'guest') && (
                     <MenuItem onSelect={() => void navigate({ to: '/zeiten' })} data-menu-action="times">
                       <Clock3 className="size-4" aria-hidden />
                       {t('shell.times')}
                     </MenuItem>
                   )}
-                  {/* ADR 0348: Dienstleisterverzeichnis */}
+                  {/* ADR 0348: Service provider directory */}
                   {!linkGuest && me.data.workspaces.some((w) => w.role && w.role !== 'guest') && (
                     <MenuItem onSelect={() => void navigate({ to: '/dienstleister', search: lobbyTarget ? { w: lobbyTarget } : {} })} data-menu-action="providers">
                       <Building2 className="size-4" aria-hidden />
@@ -327,7 +327,7 @@ export function Shell({
               <span aria-hidden className="block h-5 w-48 max-w-[50%] flex-1 rounded-md bg-zinc-200/70 dark:bg-zinc-800/70" />
             ) : (
               <h1 className="min-w-0 flex-1 text-base font-semibold">
-                {/* ADR 0225: der Projekttitel öffnet den Wechsler */}
+                {/* ADR 0225: the project title opens the changer */}
                 <button type="button" disabled={!island.workspaceId} onClick={() => openSwitcher(island.workspaceId)} title={t('switcher.titleButton', { name: island.name })} aria-label={t('switcher.titleButton', { name: island.name })} data-island-switch="" className="group -ml-2 inline-flex max-w-full items-center gap-1 rounded-lg px-2 py-1 text-left hover:bg-zinc-100 dark:hover:bg-zinc-800">
                   <span className="min-w-0 max-sm:line-clamp-2 sm:truncate">{island.name}</span>
                   <ChevronDown className="size-4 shrink-0 text-zinc-400 group-hover:text-zinc-600 dark:group-hover:text-zinc-300" aria-hidden />
@@ -360,12 +360,12 @@ export function Shell({
 }
 
 /**
- * Speicherstand im Kopf: still, solange alles gespeichert und verbunden ist. Offene Änderungen erscheinen erst nach
- * kurzer Zeit (kein Flackern bei normalem Speichern); offline steht die Zahl der wartenden Änderungen da.
+ * Memory level in the head: silent as long as everything is stored and connected. Open changes appear only
+ * after a short time (no flicker with normal storage); offline is the number of waiting changes.
  */
 /**
- * ADR 0175 (A09): Nicht gespeicherte Änderungen bleiben nach dem Schließen erreichbar – ein dauerhafter Hinweis im
- * Kopf führt zur betroffenen Aufgabe zurück, bis der Fehler behoben oder bewusst ausgeblendet ist.
+ * ADR 0175 (A09): Unsaved changes remain accessible after closing – a permanent warning in the head returns to
+ * the affected task until the error is fixed or deliberately hidden.
  */
 const UnsavedPanel = lazy(() => import('./UnsavedButton.js'));
 function UnsavedButton() {

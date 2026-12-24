@@ -3,8 +3,8 @@ import type { Tx } from '../../platform/db/index.js';
 import type { Access } from '../access/service.js';
 
 /**
- * Gemeinsamer Zustand eines Kopiervorgangs (P17). Jedes Modul kopiert seine eigenen Tabellen über eine exportierte
- * `copy…`-Funktion und trägt neue IDs in `maps` ein – so bleiben die Modulgrenzen gewahrt.
+ * Common state of a copy operation (P17) Each module copies its own tables via an exported `copy…`-function and
+ * carries new IDs in `maps` a – so the module boundaries are maintained.
  */
 export interface CopyRun {
   tx: Tx;
@@ -12,10 +12,10 @@ export interface CopyRun {
   to: string;
   workspaceId: string;
   actorId: string;
-  /** was die handelnde Person im Quellprojekt sieht – nur das wird kopiert */
+  /** what the acting person sees in the source project – only that is copied */
   access: Access;
   include: DuplicateInclude;
-  /** Termine verschieben (Tage); 0 = unverändert */
+  /** Modify dates (days); 0 = unchanged */
   shiftDays: number;
   maps: {
     status: Map<string, string>;
@@ -25,26 +25,26 @@ export interface CopyRun {
     section: Map<string, string>;
     task: Map<string, string>;
     folder: Map<string, string>;
-    /** Audit F02: für Verknüpfungen Datei ↔ Aufgabe */
+    /** Audit F02: for shortcuts file ↔ task */
     file: Map<string, string>;
     page: Map<string, string>;
-    /** ADR 0072: Termine (für Verknüpfungen) */
+    /** ADR 0072: Dates (for shortcuts) */
     event: Map<string, string>;
-    /** P18: neue ID und Art je Feld */
+    /** P18: new ID and species by field */
     field: Map<string, { id: string; kind: string }>;
-    /** ADR 0093: Ziele/Risiken (für Maßnahmen-Verknüpfungen) */
+    /** ADR 0093: Objectives/Risks (for action links) */
     goal: Map<string, string>;
-    /** ADR 0116: Budgetpositionen (für Kosten-Verknüpfungen) */
+    /** ADR 0116: Budget items (for cost links) */
     budget: Map<string, string>;
     risk: Map<string, string>;
-    /** ADR 0100: Formulare (für A01/A09-Regeln) */
+    /** ADR 0100: Forms (for A01/A09 rules) */
     form: Map<string, string>;
   };
-  /** Quelle ist eine Vorlage: Struktur ja, Beträge nie (ADR 0087) */
+  /** Source is a template: structure yes, amounts never (ADR 0087) */
   fromTemplate?: boolean;
-  /** Personen im neuen Projekt (für Zuständige und Teams) */
+  /** Persons in the new project (for responsible persons and teams) */
   members: Set<string>;
-  /** neu abgelegte Dateien – bei Fehlern wieder entfernen */
+  /** Retrieve new files – remove them again in the event of errors */
   stored: string[];
 }
 
@@ -66,7 +66,7 @@ export const newMaps = (): CopyRun['maps'] => ({
   form: new Map(),
 });
 
-/** In Paketen einfügen (Parameter-Grenze von PostgreSQL) */
+/** Insert in packages (Parameter limit of PostgreSQL) */
 export async function chunked<T>(items: T[], size: number, fn: (part: T[]) => Promise<unknown>) {
   for (let i = 0; i < items.length; i += size) await fn(items.slice(i, i + size));
 }

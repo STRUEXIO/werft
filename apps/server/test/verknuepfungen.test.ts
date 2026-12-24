@@ -7,10 +7,10 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * Audit F10: Rückverweise einer Aufgabe – aus welchem Thema, welcher Antwort oder Chatnachricht sie entstand und
- * welche Seiten auf sie verlinken. Nur Sichtbares, nur aus zugeschalteten Werkzeugen.
+ * Audit F10: Referring back to a task -- which topic, response or chat message it came from, and which pages
+ * link to it -- only visible, only from connected tools.
  */
-dbDescribe('Verknüpfungen einer Aufgabe (Audit F10)', () => {
+dbDescribe('Linking of a task (audit F10)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: User;
   let ben: User;
@@ -33,10 +33,10 @@ dbDescribe('Verknüpfungen einer Aufgabe (Audit F10)', () => {
     const topic = randomUUID();
     await as(ana).post(`/api/projects/${pid}/topics`, { opId: op(), id: topic, title: 'Catering', body: 'Wer kümmert sich?' });
     task = (await as(ana).post(`/api/topics/${topic}/task`, { opId: op(), title: 'Catering anfragen' })).data.task.id;
-    // Seite mit Aufgaben-Link (wie der Editor ihn schreibt)
+    // Page with task link (as the editor writes it)
     const page = (await as(ana).post(`/api/projects/${pid}/pages`, { opId: op(), id: randomUUID(), title: 'Ablaufplan' })).data.id;
     await db.update(schema.docContent).set({ html: `<p><a href="/p/${pid}?aufgabe=${task}">Catering</a></p>` }).where(eq(schema.docContent.pageId, page));
-    // Seite in einem Team-Bereich ohne Ben
+    // Page in a team area without Ben
     const area = randomUUID();
     await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), id: area, name: 'Leitung' });
     const secret = (await as(ana).post(`/api/projects/${pid}/pages`, { opId: op(), id: randomUUID(), title: 'Budget', areaId: area })).data.id;
@@ -45,12 +45,12 @@ dbDescribe('Verknüpfungen einer Aufgabe (Audit F10)', () => {
     await as(ana).patch(`/api/areas/${area}`, { opId: op(), expectedVersion: a.version, patch: { visibility: 'team' } });
   });
 
-  it('Herkunft und verlinkende Seiten, im Zugriffsbereich', async () => {
+  it('Origin and linking pages, in the access area', async () => {
     expect(await links(ana)).toEqual(['page:Ablaufplan', 'page:Budget', 'topic:Catering']);
     expect(await links(ben)).toEqual(['page:Ablaufplan', 'topic:Catering']);
   });
 
-  it('ausgeblendete Werkzeuge liefern nichts; fremde Aufgabe 404', async () => {
+  it('hidden tools do not deliver anything; foreign task 404', async () => {
     await tools(['talk']);
     expect(await links(ana)).toEqual(['topic:Catering']);
     await tools([]);
@@ -59,7 +59,7 @@ dbDescribe('Verknüpfungen einer Aufgabe (Audit F10)', () => {
     expect((await as(ana).get(`/api/tasks/${randomUUID()}/links`)).status).toBe(404);
   });
 
-  it('Verknüpfen: Aufgabe ↔ Seite ↔ Thema in beide Richtungen; Datei ↔ Aufgabe über die Ablage; lösen', async () => {
+  it('Link: Task ↔ Page ↔ Topic in both directions; File ↔ Task via filing; Solve', async () => {
     await tools(['docs', 'talk', 'files']);
     const page = (await as(ana).post(`/api/projects/${pid}/pages`, { opId: op(), id: randomUUID(), title: 'Entscheidung Caterer' })).data.id;
     const topic = randomUUID();
@@ -75,28 +75,28 @@ dbDescribe('Verknüpfungen einer Aufgabe (Audit F10)', () => {
     const opId = op();
     expect((await as(ana).put(`/api/projects/${pid}/links`, { opId, from: { kind: 'task', id: task }, to: { kind: 'page', id: page }, on: true })).status).toBe(200);
     expect((await as(ana).put(`/api/projects/${pid}/links`, { opId, from: { kind: 'task', id: task }, to: { kind: 'page', id: page }, on: true })).status).toBe(200);
-    // andersherum angelegt = dieselbe Verknüpfung
+    // applied the other way around = same link
     await link(ben, { kind: 'page', id: page }, { kind: 'task', id: task });
     await link(ben, { kind: 'topic', id: topic }, { kind: 'page', id: page });
     await link(ana, { kind: 'file', id: fileId }, { kind: 'page', id: page });
-    // W11: die Aufgabe entstand aus dem Thema „Catering“ – das Thema steht als Anlass mit in der Liste
+    // W11: the task arose from the topic “Catering” – the topic is included in the list as an occasion
     expect(await items(ana, 'task', task)).toEqual(['page:Entscheidung Caterer', 'topic:Catering']);
     expect(await items(ana, 'page', page)).toEqual(['task:Catering anfragen', 'file:Angebot.txt', 'topic:Caterer wählen']);
     expect(await items(ben, 'topic', topic)).toEqual(['page:Entscheidung Caterer']);
-    // Datei ↔ Aufgabe: über die Ablage, erscheint aber in der gemeinsamen Liste
+    // File ↔ Task: about the filing, but appears in the common list
     expect((await link(ana, { kind: 'file', id: fileId }, { kind: 'task', id: task })).status).toBe(422);
     await as(ana).put(`/api/files/${fileId}/links`, { opId: op(), taskId: task, on: true });
     expect(await items(ana, 'file', fileId)).toEqual(['task:Catering anfragen', 'page:Entscheidung Caterer']);
-    // mit sich selbst, Unbekanntes
+    // with himself, unknown
     expect((await link(ana, { kind: 'page', id: page }, { kind: 'page', id: page })).status).toBe(422);
     expect((await link(ana, { kind: 'page', id: page }, { kind: 'topic', id: randomUUID() })).status).toBe(404);
-    // lösen
+    // Detach
     await link(ana, { kind: 'page', id: page }, { kind: 'task', id: task }, false);
     expect(await items(ana, 'task', task)).toEqual(['file:Angebot.txt', 'topic:Catering']);
     expect((await as(ana).get(`/api/projects/${pid}/links?kind=foo&id=${page}`)).status).toBe(400);
   });
 
-  it('Grenzen: Verborgenes nicht verknüpfbar und nicht sichtbar; Papierkorb; Gäste nicht; Kopie nimmt mit', async () => {
+  it('Limits: Hidden non-linkable and invisible; Trash; Guests not; Copy takes with', async () => {
     const pages = (await as(ana).get(`/api/projects/${pid}/pages`)).data.items as { id: string; title: string }[];
     const secret = pages.find((p) => p.title === 'Budget')!.id;
     const open = pages.find((p) => p.title === 'Ablaufplan')!.id;
@@ -106,10 +106,10 @@ dbDescribe('Verknüpfungen einer Aufgabe (Audit F10)', () => {
     expect(await titles(ana)).toEqual(['Ablaufplan', 'Angebot.txt', 'Budget', 'Catering']);
     expect(await titles(ben)).toEqual(['Ablaufplan', 'Angebot.txt', 'Catering']);
     expect((await as(ben).put(`/api/projects/${pid}/links`, { opId: op(), from: { kind: 'page', id: secret }, to: { kind: 'task', id: task }, on: false })).status).toBe(404);
-    // Papierkorb
+    // Recycle bin
     await as(ana).del(`/api/pages/${open}`, { opId: op() });
     expect(await titles(ana)).toEqual(['Angebot.txt', 'Budget', 'Catering']);
-    // Kopie: Verknüpfung zeigt auf die kopierten Inhalte
+    // Copy: Link points to the copied content
     const copy = (await as(ana).post(`/api/projects/${pid}/duplicate`, { opId: op(), name: 'Kopie', include: {} })).data.id;
     const copied = (await as(ana).get(`/api/projects/${copy}/table?state=all`)).data.items.find((x: { title: string }) => x.title === 'Catering anfragen');
     const cl = ((await as(ana).get(`/api/projects/${copy}/links?kind=task&id=${copied.id}`)).data.items as { title: string; id: string }[]);

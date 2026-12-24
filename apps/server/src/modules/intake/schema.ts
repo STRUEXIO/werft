@@ -4,10 +4,10 @@ import { ts } from '../../platform/db/types.js';
 import { project } from '../projects/schema.js';
 
 /**
- * Projekteingang (ADR 0064): EINE Engine für manuelle Erfassung, Formular und Mail. Ein Vorgang (`intake_item`) hält
- * Betreff, Zustand, Zuständigkeit und den Absender als Schnappschuss; Nachrichten (`intake_message`) sind Original,
- * interne Notizen und ausgehende Antworten. Zustellungen (`intake_receipt`) sichern Idempotenz je Quelle.
- * Zuordnungen zu Aufgaben/Themen laufen über `content_link` (Art `intake`).
+ * Project input ADR 0064: one Engine for manual collection, form and mail`intake_item` holds subject,
+ * condition, jurisdiction and sender as a snapshot; messages (`intake_message`) are original, internal notes
+ * and outgoing replies`intake_receipt` ensure Idempotence per source. Assignments to tasks/topics run over
+ * `content_link` (species) `intake`.
  */
 export const intakeItem = pgTable(
   'intake_item',
@@ -15,7 +15,7 @@ export const intakeItem = pgTable(
     id: uuid('id').primaryKey(),
     workspaceId: uuid('workspace_id').notNull(),
     projectId: uuid('project_id').notNull(),
-    /** Bereich (null = „Allgemein“) – Sichtbarkeit wie Material */
+    /** Area (zero = “general”) – visibility as material */
     areaId: uuid('area_id'),
     source: text('source').$type<'manual' | 'form' | 'mail'>().notNull(),
     subject: text('subject').notNull(),
@@ -26,14 +26,14 @@ export const intakeItem = pgTable(
     senderEmail: text('sender_email'),
     formId: uuid('form_id'),
     result: text('result'),
-    /** Quittung: zufällig, nicht erratbar, kurz */
+    /** Receipt: random, non-guessable, short */
     receipt: text('receipt').notNull(),
     /** 0.311: waiting list (quota was full on submission) – does not count as a place */
     waitlisted: boolean('waitlisted').notNull().default(false),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     receivedAt: ts('received_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
-    /** ADR 0090: nach Frist gekürzt – Betreff, Ergebnis und Verknüpfungen bleiben */
+    /** ADR 0090: Shortened by deadline – Subject, result and links remain */
     redactedAt: ts('redacted_at'),
     version: integer('version').notNull().default(1),
   },
@@ -54,13 +54,13 @@ export const intakeMessage = pgTable(
       .notNull()
       .references(() => intakeItem.id, { onDelete: 'cascade' }),
     direction: text('direction').$type<'in' | 'internal' | 'out'>().notNull(),
-    /** bereinigter Text (kein HTML) */
+    /** clean text (not HTML) */
     body: text('body').notNull(),
     authorId: text('author_id').references(() => user.id, { onDelete: 'set null' }),
     fromName: text('from_name'),
     fromEmail: text('from_email'),
     toEmail: text('to_email'),
-    /** Message-ID (Mail) – für Antworten und Threadzuordnung */
+    /** Message ID (Mail) – for answers and thread assignment */
     mailId: text('mail_id'),
     delivery: text('delivery').$type<'queued' | 'sent' | 'failed'>(),
     auto: boolean('auto').notNull().default(false),
@@ -73,7 +73,7 @@ export const intakeMessage = pgTable(
   ],
 );
 
-/** Zustellquittung: eindeutig je Projekt, Quelle und stabiler Zustell-ID (Formular-Einreichung, Message-ID) */
+/** Delivery receipt: unique per project, source and stable delivery ID (form submission, message ID) */
 export const intakeReceipt = pgTable(
   'intake_receipt',
   {
@@ -84,7 +84,7 @@ export const intakeReceipt = pgTable(
     externalId: text('external_id').notNull(),
     itemId: uuid('item_id').references(() => intakeItem.id, { onDelete: 'set null' }),
     messageId: uuid('message_id'),
-    /** Formularfassung und ursprüngliche Antworten bzw. Mail-Kopfdaten */
+    /** Form version and original replies or mail header data */
     payload: jsonb('payload'),
     createdAt: ts('created_at').notNull().defaultNow(),
   },
@@ -106,7 +106,7 @@ export interface FormFieldRow {
   prefill?: boolean;
 }
 
-/** Formular (G03): Entwurf → offen → pausiert; öffentlich nur über `token`, nie über Projekt-IDs */
+/** Form (G03): Draft → open → paused; public only via `token`, never via project IDs */
 export const intakeForm = pgTable(
   'intake_form',
   {
@@ -124,7 +124,7 @@ export const intakeForm = pgTable(
     /** 0.317 (ADR 0317): proof-of-work check in the browser (ALTCHA protocol) in addition to the honeypot */
     challenge: boolean('challenge').notNull().default(false),
     token: text('token').notNull(),
-    /** 0.99 (ADR 0099): Einreichung erst nach Bestätigung der E-Mail-Adresse annehmen */
+    /** 0.99 (ADR 0099): Accept submission only after confirmation of the email address */
     verifyEmail: boolean('verify_email').notNull().default(false),
     /** 0.296 (ADR 0303): quota – the form takes at most this many submissions (null = unlimited) */
     submissionLimit: integer('submission_limit'),
@@ -144,8 +144,8 @@ export const intakeForm = pgTable(
 );
 
 /**
- * Mail-Eingang eines Projekts (G04, ADR 0065): Plus-Adresse `<lokal>+<token>@<domain>` der Instanz-Adresse. Offen nimmt
- * an, pausiert lässt eingehende Mails liegen (nicht verloren), bis wieder geöffnet wird.
+ * mail receipt of a project (G04), ADR 0065: Plus address `<lokal>+<token>@<domain>` Open accepts, pauses,
+ * leaves incoming mail (not lost) until it is opened again.
  */
 export const intakeChannel = pgTable(
   'intake_channel',
@@ -168,7 +168,7 @@ export const intakeChannel = pgTable(
   ],
 );
 
-/** Anhang einer eingehenden Mail – im Sichtbereich des Vorgangs, nie öffentlich; Download nur mit `nosniff` */
+/** attachment of an incoming mail – in the field of view of the process, never public; download only with `nosniff` */
 export const intakeAttachment = pgTable(
   'intake_attachment',
   {
@@ -192,8 +192,8 @@ export const intakeAttachment = pgTable(
 );
 
 /**
- * Nicht zuordenbare Mails (unbekannte oder pausierte Adresse, Fehler): Kopfdaten zur Nachverfolgung – die Mail bleibt im
- * Postfach (markiert), nichts geht still verloren. Kein Inhalt, keine Anhänge.
+ * Unassignable mails (unknown or paused address, error): header data for tracking – the mail remains in the
+ * mailbox (marked), nothing is quietly lost.
  */
 export const intakeQuarantine = pgTable(
   'intake_quarantine',
@@ -211,9 +211,8 @@ export const intakeQuarantine = pgTable(
 );
 
 /**
- * W2 (ADR 0073): Datei aus einem öffentlichen Formular, hochgeladen VOR dem Absenden. Gehört zu genau einer
- * Einreichungs-ID; erst das Absenden macht daraus Anhänge des Vorgangs (`used_at`). Nicht verwendete werden nach 24 h
- * samt Datei gelöscht.
+ * W2 (ADR 0073): file from a public form uploaded BEFORE submission, belongs to exactly one submission ID; only
+ * the submission makes it attachments of the process (`used_at`).
  */
 export const intakeUpload = pgTable(
   'intake_upload',
@@ -237,9 +236,9 @@ export const intakeUpload = pgTable(
 );
 
 /**
- * 0.99 (ADR 0099): Einreichung, die auf die Bestätigung der E-Mail-Adresse wartet. Liegt AUSSERHALB des Eingangs
- * (keine Lesewege, keine Hinweise, keine Regeln), bis der Link geklickt wird; nach 23 h verfällt sie (vor dem
- * Aufräumen der Uploads). Gespeichert ist nur der Hash des Bestätigungslinks.
+ * 0.99 (ADR 0099): Submission waiting for confirmation of the email address outside the input (no reading
+ * paths, no hints, no rules) until the link is clicked; after 23 h it expires (before the uploads are cleaned
+ * up).
  */
 export const formPending = pgTable(
   'form_pending',
@@ -253,7 +252,7 @@ export const formPending = pgTable(
     tokenHash: text('token_hash').notNull(),
     email: text('email').notNull(),
     answers: jsonb('answers').$type<Record<string, unknown>>().notNull(),
-    /** nach der Bestätigung: der entstandene Vorgang (zweiter Klick → dieselbe Quittung) */
+    /** after confirmation: the resulting process (second click → same receipt) */
     itemId: uuid('item_id').references(() => intakeItem.id, { onDelete: 'set null' }),
     createdAt: ts('created_at').notNull().defaultNow(),
     expiresAt: ts('expires_at').notNull(),

@@ -10,8 +10,8 @@ import { Sheet } from '../../ui/Sheet.js';
 import { Button } from '../../ui/ui.js';
 
 /**
- * 0.151 (ADR 0153): persönliche Darstellung. Jede Wahl ist sofort als Vorschau sichtbar; „Übernehmen“ speichert im
- * Konto (alle Geräte), „Verwerfen“ stellt den vorigen Stand her, „Zurücksetzen“ wählt System/Normal/Dezent.
+ * 0.151 (ADR 0153): personal representation. Each choice is immediately visible as a preview; "Take" saves to
+ * the account (all devices), "Discard" restores the previous status, "Reset" selects System/Normal/Decent.
  */
 export function DisplaySettings({ signedIn, onDone }: { signedIn: boolean; onDone?: () => void }) {
   const before = useRef(currentDisplay());
@@ -22,12 +22,12 @@ export function DisplaySettings({ signedIn, onDone }: { signedIn: boolean; onDon
   const pick = (patch: Partial<DisplayPrefs>) => {
     const next = { ...d, ...patch };
     setD(next);
-    applyDisplay(next, false); // Vorschau – erst „Übernehmen“ merkt es sich
+    applyDisplay(next, false); // Preview – only “take over” it remembers
   };
   const [lang, setLang] = useState<Language | 'auto'>(storedLanguage() ?? 'auto');
   return (
     <section className="space-y-6" aria-label={t('look.title')} data-display-settings="">
-      {/* ADR 0244: takes effect at once (the interface reloads in the new language), independent of „Übernehmen“ */}
+      {/* ADR 0244: takes effect at once (the interface reloads in the new language), independent of “Accept” */}
       <Choice
         label={t('look.language')}
         value={lang}
@@ -110,7 +110,7 @@ export function DisplaySettings({ signedIn, onDone }: { signedIn: boolean; onDon
         hint={t(d.toolbar === 'auto' ? 'look.toolbarAutoHint' : d.toolbar === 'icons' ? 'look.toolbarIconsHint' : 'look.toolbarTextHint')}
         data="toolbar"
       />
-      {/* ADR 0359/0360: Detailansichten – eine Wahl für alle, Abweichungen je Art (auch über den Knopf im Kopf jeder Ansicht) */}
+      {/* ADR 0359/0360: Detailed views – one choice for all, deviations of each type (also via the button in the head of each view) */}
       <Choice
         label={t('look.detailAll')}
         value={d.details?.all ?? meDefault ?? 'sheet'}
@@ -242,14 +242,14 @@ function Choice({ label, value, options, onChange, hint, data }: { label: string
   );
 }
 
-/** Aus dem Profilmenü: nur die Darstellung, ohne das ganze Profil */
+/** From the profile menu: only the representation, without the entire profile */
 export default function DisplaySheet({ signedIn, onClose }: { signedIn: boolean; onClose: () => void }) {
   const start = useRef(currentDisplay());
   return (
     <Sheet
       open
       onClose={() => {
-        // Schließen ohne „Übernehmen“ = Vorschau verwerfen
+        // Close without “Accept” = discard preview
         if (JSON.stringify(currentDisplay()) !== JSON.stringify(start.current)) applyDisplay(start.current, false);
         onClose();
       }}

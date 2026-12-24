@@ -17,7 +17,7 @@ async function asOfFixtures<T>(fn: () => T | Promise<T>): Promise<T> {
 }
 
 describe('iCalendar', () => {
-  it('maskiert Text, faltet lange Zeilen (UTF-8 heil), ganztägig mit Folgetag als Ende', () => {
+  it('Masks text, folds long lines (UTF-8 whole), full day with the following day as the end', () => {
     const ics = toIcs('Camp, Sommer', [{ uid: 'a@werft', day: '2026-12-31', summary: 'Zelte; Plane, Seil\nneu', stamp: new Date('2026-10-27T10:00:00Z') }]);
     expect(ics).toContain('X-WR-CALNAME:Camp\\, Sommer\r\n');
     expect(ics).toContain('DTSTART;VALUE=DATE:20261231\r\nDTEND;VALUE=DATE:20270101');
@@ -30,10 +30,10 @@ describe('iCalendar', () => {
 });
 
 /**
- * Paket P16 „Ansichten“: Tabelle (Server sortiert und filtert, seitenweise), Kalender (Zeitraum), Kalender-Abo (ICS
- * über geheime Adresse) – alles im Zugriffsbereich (Team-Bereiche, Gäste).
+ * Package P16 “Views”: Table (server sorted and filtered, page by page), calendar (time period), calendar
+ * subscription (ICS via secret address) – all in the access area (team areas, guests).
  */
-dbDescribe('Ansichten: Tabelle, Kalender, Abo', () => {
+dbDescribe('Views: Table, Calendar, Subscription', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -65,9 +65,9 @@ dbDescribe('Ansichten: Tabelle, Kalender, Abo', () => {
     listB = (await as(ana).post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Verpflegung' })).data.id;
     label = (await as(ana).post(`/api/projects/${pid}/labels`, { opId: op(), name: 'Wichtig', color: 'red' })).data.id;
     const mk = async (title: string, extra: Record<string, unknown> = {}, listId = listA) => (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title, listId, ...extra })).data;
-    const zelte = await mk('Zelte, Planen', { dueDate: '2026-10-20' }); // überfällig
-    const busse = await mk('Busse buchen', { dueDate: '2026-10-27', assigneeIds: [ben.id] }); // heute
-    await mk('Anmeldung prüfen', { dueDate: '2026-10-30' }); // diese Woche
+    const zelte = await mk('Zelte, Planen', { dueDate: '2026-10-20' }); // Overdue
+    const busse = await mk('Busse buchen', { dueDate: '2026-10-27', assigneeIds: [ben.id] }); // Today
+    await mk('Anmeldung prüfen', { dueDate: '2026-10-30' }); // This week
     await mk('Ausweise drucken', { dueDate: '2026-11-15' });
     const essen = await mk('Essen bestellen', {}, listB);
     await mk('Getränke', { dueDate: '2026-11-02' }, listB);
@@ -77,7 +77,7 @@ dbDescribe('Ansichten: Tabelle, Kalender, Abo', () => {
     const done = await mk('Platz reservieren', { dueDate: '2026-10-25' });
     await as(ana).patch(`/api/tasks/${done.id}`, { opId: op(), expectedVersion: done.version, patch: { completed: true } });
     await mk('Unteraufgabe Busse', { parentId: busse.id, dueDate: '2026-10-28' });
-    // Team-Bereich mit eigener Liste (Cara nicht im Team)
+    // Team area with own list (cara not in the team)
     const personal = randomUUID();
     await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), id: personal, name: 'Personal' });
     await as(ana).put(`/api/areas/${personal}/members/${ben.id}`, { opId: op(), role: 'member' });
@@ -87,7 +87,7 @@ dbDescribe('Ansichten: Tabelle, Kalender, Abo', () => {
     await as(ana).patch(`/api/areas/${personal}`, { opId: op(), expectedVersion: a.version, patch: { visibility: 'team' } });
   });
 
-  it('Tabelle: Reihenfolge wie die Liste, Sortieren nach Spalte (leere Termine zuletzt), Seiten mit Gesamtzahl', async () => {
+  it('Table: Order as the list, sort by column (empty dates last), pages with total number', async () => {
     expect(titles(await T(ana, ''))).toEqual(['Zelte, Planen', 'Busse buchen', 'Anmeldung prüfen', 'Ausweise drucken', 'Essen bestellen', 'Getränke', 'Gehaltsliste']);
     expect(titles(await T(ana, 'sort=due'))).toEqual(['Zelte, Planen', 'Busse buchen', 'Gehaltsliste', 'Anmeldung prüfen', 'Getränke', 'Ausweise drucken', 'Essen bestellen']);
     expect(titles(await T(ana, 'sort=due&dir=desc'))[0]).toBe('Ausweise drucken');
@@ -105,7 +105,7 @@ dbDescribe('Ansichten: Tabelle, Kalender, Abo', () => {
     expect((await T(ana, 'sort=quatsch')).status).toBe(400);
   });
 
-  it('Tabelle: Filter nach Text, Status, Liste, Label, Zuständigen, Priorität, Termin', async () => {
+  it('Table: Filters by text, status, list, label, responsible, priority, event', async () => {
     expect(titles(await T(ana, 'q=bu'))).toEqual(['Busse buchen']);
     expect(titles(await T(ana, 'q=%25'))).toEqual([]);
     expect(titles(await T(ana, `lists=${listB}`))).toEqual(['Essen bestellen', 'Getränke']);
@@ -118,7 +118,7 @@ dbDescribe('Ansichten: Tabelle, Kalender, Abo', () => {
     expect(titles(await T(ana, 'due=today'))).toEqual(['Busse buchen']);
     expect(titles(await T(ana, 'due=week&sort=due'))).toEqual(['Busse buchen', 'Gehaltsliste', 'Anmeldung prüfen', 'Getränke']);
     expect(titles(await T(ana, 'due=none'))).toEqual(['Essen bestellen']);
-    // Audit F05: „Noch nicht eingeplant“ = weder Beginn noch Termin (nur Beginn zählt als eingeplant)
+    // Audit F05: “Not yet scheduled” = neither start nor date (only start counts as scheduled)
     expect(titles(await T(ana, 'unplanned=1'))).toEqual(['Essen bestellen']);
     const essen = (await T(ana, 'unplanned=1')).data.items[0];
     await as(ana).patch(`/api/tasks/${essen.id}`, { opId: op(), expectedVersion: essen.version, patch: { startDate: '2026-11-01' } });
@@ -131,7 +131,7 @@ dbDescribe('Ansichten: Tabelle, Kalender, Abo', () => {
     expect((await T(ana, `status=${open},${statuses.find((s) => s.category === 'done')!.id}&state=all`)).data.total).toBe(8);
   });
 
-  it('Kalender: Zeitraum mit Unteraufgaben und Erledigten; höchstens zwei Monate', async () => {
+  it('Calendar: period of subtasks and accomplishments; maximum two months', async () => {
     const r = await as(ana).get(`/api/projects/${pid}/calendar?from=2026-10-26&to=2026-11-01`);
     expect(r.data.items.map((x: { title: string }) => x.title)).toEqual(['Busse buchen', 'Gehaltsliste', 'Unteraufgabe Busse', 'Anmeldung prüfen']);
     const wide = await as(ana).get(`/api/projects/${pid}/calendar?from=2026-10-01&to=2026-11-30`);
@@ -141,7 +141,7 @@ dbDescribe('Ansichten: Tabelle, Kalender, Abo', () => {
     expect((await as(ana).get(`/api/projects/${pid}/calendar?from=2026-11-01&to=2026-11-31`)).status).toBe(400);
   });
 
-  it('Zugriffsbereich: Tabelle, Gesamtzahl und Kalender zeigen Verborgenes nicht', async () => {
+  it('Access area: Table, total number and calendar do not show hidden', async () => {
     expect(titles(await T(cara, 'sort=due'))).not.toContain('Gehaltsliste');
     expect((await T(cara, '')).data.total).toBe(6);
     expect(titles(await T(cara, `lists=${hidden}`))).toEqual([]);
@@ -150,13 +150,13 @@ dbDescribe('Ansichten: Tabelle, Kalender, Abo', () => {
     expect(titles(await T(ben, `lists=${hidden}`))).toEqual(['Gehaltsliste']);
   });
 
-  it('Kalender-Abo: geheime Adresse, nur Sichtbares, erneuern und beenden machen die alte ungültig', async () => {
+  it('Calendar subscription: secret address, only visible, renew and terminate make the old invalid', async () => {
     expect((await as(cara).get(`/api/projects/${pid}/calendar-feed`)).data).toEqual({ active: false, createdAt: null });
     const opId = op();
     const r = await as(cara).post(`/api/projects/${pid}/calendar-feed`, { opId });
     expect(r.status).toBe(201);
     expect(r.data.url).toMatch(/\/api\/ics\/[A-Za-z0-9_-]{40,}\.ics$/);
-    // Wiederholung: gleiche Wirkung, aber die Adresse steht nur in der ersten Antwort
+    // Repeat: same effect, but the address is only in the first answer
     const again = await as(cara).post(`/api/projects/${pid}/calendar-feed`, { opId });
     expect(again.data.url).toBeUndefined();
     expect((await as(cara).get(`/api/projects/${pid}/calendar-feed`)).data.active).toBe(true);
@@ -170,26 +170,26 @@ dbDescribe('Ansichten: Tabelle, Kalender, Abo', () => {
     expect(body).toContain('SUMMARY:Zelte\\, Planen');
     expect(body).toContain('SUMMARY:✓ Platz reservieren');
     expect(body).toContain('DTSTART;VALUE=DATE:20261027');
-    expect(body).not.toContain('Gehaltsliste'); // verborgener Bereich
+    expect(body).not.toContain('Gehaltsliste'); // hidden area
     expect((body.match(/BEGIN:VEVENT/g) ?? []).length).toBe(7);
-    // Ben hat sein eigenes Abo – mit dem Team-Bereich
+    // Ben has his own subscription – with the team area
     const benUrl = (await as(ben).post(`/api/projects/${pid}/calendar-feed`, { opId: op() })).data.url;
     expect(await (await asOfFixtures(() => app.request(new URL(benUrl).pathname))).text()).toContain('Gehaltsliste');
-    // erneuern: alte Adresse ungültig
+    // Renew: old address invalid
     const renewed = (await as(cara).post(`/api/projects/${pid}/calendar-feed`, { opId: op() })).data.url;
     expect((await app.request(path)).status).toBe(404);
     expect((await app.request(new URL(renewed).pathname)).status).toBe(200);
-    // beenden
+    // Stop
     await as(cara).del(`/api/projects/${pid}/calendar-feed`, { opId: op() });
     expect((await app.request(new URL(renewed).pathname)).status).toBe(404);
     expect((await app.request('/api/ics/kaputt.ics')).status).toBe(404);
-    // Projekt verlassen: Abo weg
+    // Leaving Project: Abo Away
     const benPath = new URL(benUrl).pathname;
     await as(ben).del(`/api/projects/${pid}/members/${ben.id}`, { opId: op() });
     expect((await app.request(benPath)).status).toBe(404);
   });
 
-  it('Gäste: Tabelle, Kalender und Abo nur in der Freigabe', async () => {
+  it('Guests: Table, calendar and subscription only in release', async () => {
     const technik = randomUUID();
     await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), id: technik, name: 'Technik' });
     await as(ana).put(`/api/lists/${listB}/area`, { opId: op(), areaId: technik });

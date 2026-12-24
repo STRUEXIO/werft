@@ -4,14 +4,14 @@ import { CATALOG } from '../src/modules/blueprints/catalog.js';
 import { validateBlueprint } from '../src/modules/blueprints/service.js';
 
 /**
- * 0.98.0 (ADR 0098): Manifest-Erweiterungen – Labels, eigene Felder, Abschnitte, Priorität/Wiederholung, geteilte
- * Ansichten und Gesprächsentwürfe. Schlüssel werden auf neue IDs abgebildet; Gespräche ohne nachgebildete Verläufe.
+ * 0.98.0 (ADR 0098): Manifest Extensions – labels, custom fields, sections, priority/repetition, shared views
+ * and conversation drafts. Keys are mapped to new IDs; conversations without replicated history.
  */
 type User = { cookie: string; id: string };
 const bp = (key: string) => structuredClone(CATALOG.find((b) => b.key === key)!);
 
-describe('Manifest-Erweiterungen – Prüfung', () => {
-  it('unbekannte Labels, Felder, Abschnitte und ungültige Werte werden erkannt', () => {
+describe('Manifest Extensions – Examination', () => {
+  it('unknown labels, fields, sections and invalid values are detected', () => {
     const t25 = bp('T25');
     t25.tasks[0]!.labels = ['gibtsnicht'];
     expect(() => validateBlueprint(t25)).toThrow(/unbekanntes Label/);
@@ -33,7 +33,7 @@ describe('Manifest-Erweiterungen – Prüfung', () => {
   });
 });
 
-dbDescribe('Manifest-Erweiterungen – Installation (0.98.0)', () => {
+dbDescribe('Manifest Extensions – Installation (0.98.0)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -49,7 +49,7 @@ dbDescribe('Manifest-Erweiterungen – Installation (0.98.0)', () => {
     ben = await inviteNewUser(app, admin, ws, 'ben@werft.test');
   });
 
-  it('T25: Feld „Kanal“ mit Wert, Abschnitte, Wiederholung, geteilte Ansicht mit Feld-ID; Vorschau zählt mit', async () => {
+  it('T25: Channel field with value, sections, repetition, split view with field ID; preview counts with', async () => {
     const plan = (await as(ana).post(`/api/workspaces/${ws}/blueprints/T25/plan`, {})).data;
     expect(plan.counts).toMatchObject({ fields: 1, views: 1, sections: 2, labels: 0, topics: 0 });
     const r = await as(ana).post(`/api/workspaces/${ws}/blueprints/T25/install`, { opId: op(), name: 'Redaktion', anchors: {}, roles: { redaktion: ben.id }, modules: [] });
@@ -66,7 +66,7 @@ dbDescribe('Manifest-Erweiterungen – Installation (0.98.0)', () => {
     expect(beitrag.fields).toEqual({ [kanal.id]: 'blog' });
     expect(beitrag.sectionId).toBe(snap.sections[0].id);
     expect(tasks.find((t) => t.title.startsWith('Themen für'))!.repeat).toEqual({ unit: 'month', interval: 1, basis: 'due' });
-    // Ansicht: für alle geteilt, Eigentum der anlegenden Person, Feldfilter mit neuer ID
+    // View: shared for all, property of the person creating, field filter with new ID
     for (const u of [ana, ben]) {
       const views = (await as(u).get(`/api/projects/${pid}/views`)).data.items as { name: string; shared: boolean; filters: Record<string, unknown>; mine: boolean }[];
       expect(views).toHaveLength(1);
@@ -75,7 +75,7 @@ dbDescribe('Manifest-Erweiterungen – Installation (0.98.0)', () => {
     }
   });
 
-  it('T49: Labels an Ansicht gebunden; Gesprächsentwurf der anlegenden Person ohne Antworten, als Entscheidung markiert', async () => {
+  it('T49: Labels tied to view; conversation draft of the person creating without answers, marked as decision', async () => {
     const r = await as(ana).post(`/api/workspaces/${ws}/blueprints/T49/install`, { opId: op(), name: 'Anfragen', anchors: {}, roles: {}, modules: [] });
     const pid = r.data.id;
     const snap = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data;
@@ -91,7 +91,7 @@ dbDescribe('Manifest-Erweiterungen – Installation (0.98.0)', () => {
     expect(topics[0]).toMatchObject({ title: 'Antwortbausteine abstimmen', authorId: ana.id, replyCount: 0, decisionNeeded: true });
   });
 
-  it('T05: Label an Aufgabe, wöchentliche Vorbereitung; Entwurf nur im Projekt', async () => {
+  it('T05: Label on task, weekly preparation; draft only in project', async () => {
     const r = await as(ana).post(`/api/workspaces/${ws}/blueprints/T05/install`, { opId: op(), name: 'Jour fixe', anchors: {}, roles: {}, modules: [] });
     const pid = r.data.id;
     const snap = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data;
@@ -100,6 +100,6 @@ dbDescribe('Manifest-Erweiterungen – Installation (0.98.0)', () => {
     expect(tasks.find((t) => t.title.startsWith('Offene Beschlüsse'))!.labelIds).toEqual([beschluss]);
     expect(tasks.find((t) => t.title.startsWith('Agenda'))!.repeat).toMatchObject({ unit: 'week', basis: 'done' });
     const topics = (await as(ben).get(`/api/projects/${pid}/topics`)).status;
-    expect(topics).toBe(404); // Ben ist kein Mitglied – der Entwurf gehört zum Projekt, nicht zur Arbeitsgruppe
+    expect(topics).toBe(404); // Ben is not a member – the draft belongs to the project, not to the workspace
   });
 });

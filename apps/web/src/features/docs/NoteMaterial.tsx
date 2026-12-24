@@ -11,9 +11,9 @@ import { Input } from '../../ui/ui.js';
 import { internalTarget } from './TextActions.js';
 
 /**
- * ADR 0226: Reiter „Material“ – alles, was die Notiz verlinkt oder einbettet, ohne zur Stelle scrollen zu müssen.
- * Wird nur im Browser aus dem Editor-Dokument abgeleitet (keine Abfrage, kein Speichern); Rechte prüft wie bisher
- * das Öffnen selbst. Je Inhalt ein Eintrag (erste Stelle im Text), mit dem Abschnitt, in dem er steht.
+ * ADR 0226: "Material" tab - anything that links or embeds the note without scrolling to the location. Derives
+ * from the editor document only in the browser (no query, no saving); rights checks the opening itself as
+ * before. One entry (first place in the text) for each content, with the section in which it stands.
  */
 export type MaterialKind = 'file' | 'event' | 'task' | 'page';
 export type MaterialItem = { kind: MaterialKind; id: string; text: string | null; heading: string | null; pos: number; embed: boolean; count: number };
@@ -21,7 +21,7 @@ export type MaterialItem = { kind: MaterialKind; id: string; text: string | null
 const ORDER: MaterialKind[] = ['file', 'event', 'task', 'page'];
 const ICON = { file: FileText, event: CalendarDays, task: CheckSquare, page: NotebookText } as const;
 
-/** Verweise aus dem Dokument lesen – in Textreihenfolge, gleiche Inhalte zusammengefasst */
+/** Read references from the document – in text order, same content summarized */
 export function materialOf(doc: Editor['state']['doc']): MaterialItem[] {
   const byKey = new Map<string, MaterialItem>();
   let heading: string | null = null;
@@ -59,7 +59,7 @@ export function materialOf(doc: Editor['state']['doc']): MaterialItem[] {
   return [...byKey.values()];
 }
 
-/** Material der Notiz, aktuell bei jeder Änderung im Text */
+/** Material of the note, current at each change in the text */
 export function useNoteMaterial(editor: Editor | null) {
   const [items, setItems] = useState<MaterialItem[]>([]);
   useEffect(() => {
@@ -90,10 +90,10 @@ export function useNoteMaterial(editor: Editor | null) {
   return { items, jump };
 }
 
-/** ADR 0232: `areaId` – Bereich des Inhalts (Seite über ihre oberste Seite, Aufgabe über ihre Liste, Termin aus der geladenen Terminliste) */
+/** ADR 0232: `areaId` – area of content (page about their top page, task about their list, event from the loaded event list) */
 export type MaterialRow = MaterialItem & { label: string; areaId?: string | null };
 
-/** Anzeigenamen: Seiten und Aufgaben aus den geladenen Listen, Dateien/Termine aus Einbettungen bzw. Linkvorschauen */
+/** Display names: Pages and tasks from the loaded lists, files/dates from embeds or link previews */
 export function useMaterialRows(projectId: string, items: MaterialItem[], pages: PageDto[], tasks: TaskDto[], lists: { id: string; areaId: string | null }[] = []): MaterialRow[] {
   const qc = useQueryClient();
   const label = (i: MaterialItem): string => {
@@ -121,8 +121,7 @@ export function useMaterialRows(projectId: string, items: MaterialItem[], pages:
 }
 
 /**
- * Das Material der offenen Notiz auch in der Leiste daneben anbieten (Datei/Termin liegen über dem Kopf der Notiz).
- * Flüchtig, nur im Speicher dieses Tabs.
+ * The material of the open note also in the bar next to it (file/dates are above the head of the note).
  */
 let published: { pageId: string; rows: MaterialRow[] } = { pageId: '', rows: [] };
 const listeners = new Set<() => void>();
@@ -154,7 +153,7 @@ export function Material({
   material: ReturnType<typeof useNoteMaterial>;
   rows: MaterialRow[];
   onOpen: (item: MaterialItem) => void;
-  /** schmale Fläche: erst Fenster schließen, dann springen */
+  /** narrow surface: first close windows, then jump */
   onNavigate: (run: () => void) => void;
 }) {
   const [search, setSearch] = useState('');

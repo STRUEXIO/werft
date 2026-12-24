@@ -4,8 +4,8 @@ import { beforeAll, expect, it } from 'vitest';
 import { db, schema as s } from '../src/platform/db/index.js';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-/** ADR 0214: Projektjournal per Link – Intern-Markierung, mehrere Links, Projekt/Bereich, Umfang, Suche und Filter */
-dbDescribe('Projektjournal per Link', () => {
+/** ADR 0214: Project journal by link – internal marking, multiple links, project/area, scope, search and filter */
+dbDescribe('Project journal by link', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, ws: string, pid: string, owner: { cookie: string; id: string }, member: { cookie: string; id: string };
   let messe: string, halle: string, kern: string, taskId: string, imageId: string;
   const as = (u = owner) => client(app, u.cookie);
@@ -52,7 +52,7 @@ dbDescribe('Projektjournal per Link', () => {
     expect((await as().patch(`/api/journal/${old.id}`, { opId: op(), expectedVersion: 1, archived: true })).status).toBe(200);
   });
 
-  it('Intern-Markierung: anlegen, umschalten und filtern', async () => {
+  it('Internal marking: Create, switch and filter', async () => {
     const e = await entry({ title: 'Nur intern', internal: true });
     expect(e.internal).toBe(true);
     expect((await as().get(`/api/projects/${pid}/journal?internal=1`)).data.items.map((x: { title: string }) => x.title)).toEqual(expect.arrayContaining(['Nur intern', 'Budgetstreit']));
@@ -62,7 +62,7 @@ dbDescribe('Projektjournal per Link', () => {
     expect((await as().patch(`/api/journal/${e.id}`, { opId: op(), expectedVersion: 2, archived: true })).status).toBe(200);
   });
 
-  it('ganzes Projekt: ohne Interne, Archiv und Team-Bereiche; mehrere Links bleiben nebeneinander aktiv', async () => {
+  it('whole project: without internal, archive and team areas; several links remain active side by side', async () => {
     const a = await share(pid, undefined, { label: 'Förderverein' });
     const b = await share(pid, { kinds: ['decision', 'meeting'] }, { label: 'Presse' });
     expect(a.label).toBe('Förderverein'); expect(a.journalScope).toMatchObject({ kinds: [], people: false, attachments: false });
@@ -78,7 +78,7 @@ dbDescribe('Projektjournal per Link', () => {
     expect(raw).toContain('Person'); expect(raw).toContain('https://example.org/stand');
   });
 
-  it('Suche und Filter wirken nur innerhalb des Umfangs', async () => {
+  it('Search and filter only work within the scope', async () => {
     const l = await share(pid, { kinds: ['decision', 'meeting', 'update'], from: '2026-11-01', areas: true, view: 'simple' });
     expect((await anon().get(l.path)).data.journal.view).toBe('simple');
     expect(await titles(l.path)).toEqual(['Hallenplan', 'Standentwurf']);
@@ -95,19 +95,19 @@ dbDescribe('Projektjournal per Link', () => {
     expect((await anon().get(`${l.path}/journal?from=kaputt`)).status).toBe(400);
   });
 
-  it('Bereich: nur der Bereich samt Unterbereichen; Team-Bereiche lassen sich nicht teilen', async () => {
+  it('Area: only the area including sub-areas; Team areas cannot be divided', async () => {
     const l = await share(messe, { areas: true });
     expect(l.title).toBe('Projektjournal · Messe');
     expect((await anon().get(l.path)).data.journal.area).toBe('Messe');
     expect(await titles(l.path)).toEqual(['Hallenplan', 'Standentwurf']);
     expect((await as().post(`/api/projects/${pid}/shares`, { opId: op(), kind: 'journal', targetId: kern })).status).toBe(422);
-    // Wird ein Unterbereich „nur fürs Team“, verschwinden seine Einträge sofort aus dem Link
+    // If a sub-area becomes “only for the team”, his entries disappear immediately from the link
     await db.update(s.area).set({ visibility: 'team' }).where(eq(s.area.id, halle));
     expect(await titles(l.path)).toEqual(['Standentwurf']);
     await db.update(s.area).set({ visibility: 'project' }).where(eq(s.area.id, halle));
   });
 
-  it('Personen, Anhänge und Verknüpfungen nur mit Freigabe; Dateien werden bei jedem Abruf geprüft', async () => {
+  it('Persons, attachments and links only with sharing; files are checked at every retrieval', async () => {
     const off = await share(pid);
     const plain = (await anon().get(`${off.path}/journal?q=Standentwurf`)).data.items[0];
     expect(plain.html).not.toContain('<img'); expect(plain.files).toBeUndefined(); expect(plain.author).toBeUndefined(); expect(plain.links).toBeUndefined();
@@ -122,22 +122,22 @@ dbDescribe('Projektjournal per Link', () => {
     expect(rich.html).toContain('rel="noopener noreferrer nofollow"');
     const img = await app.request(rich.files[0].previewUrl);
     expect(img.status).toBe(200); expect(img.headers.get('content-type')).toBe('image/png'); expect(img.headers.get('cache-control')).toContain('no-store');
-    // Fremde Anhänge (andere Einträge, interne Einträge) gehen über diesen Link nie
+    // Foreign attachments (other entries, internal entries) never go through this link
     const other = await upload('Intern.png');
     await entry({ title: 'Interner Beleg', internal: true, attachmentIds: [other] });
     expect((await app.request(`${on.path}/journal-files/${other}`)).status).toBe(404);
-    // Eintrag wird intern → der bekannte Dateipfad ist gesperrt
+    // Entry becomes internal → the known file path is locked
     const se = (await as().get(`/api/projects/${pid}/journal?q=Standentwurf`)).data.items[0];
     expect((await as().patch(`/api/journal/${se.id}`, { opId: op(), expectedVersion: se.version, internal: true })).status).toBe(200);
     expect((await app.request(rich.files[0].downloadUrl)).status).toBe(404);
     expect(await titles(on.path)).toEqual(['Hallenplan', 'Kickoff']);
     expect((await as().patch(`/api/journal/${se.id}`, { opId: op(), expectedVersion: se.version + 1, internal: false })).status).toBe(200);
-    // Mit Personen: Namen statt „Person“
+    // With people: Names instead of “Person”
     const names = JSON.stringify((await anon().get(`${on.path}/journal?q=Kickoff`)).data);
     expect(names).not.toContain('Person'); expect(names).not.toContain(member.id);
   });
 
-  it('Vorschau ohne Link, Umfang ändern mit Version, Passwort, Zurückziehen und Abschalten', async () => {
+  it('Preview without link, change scope with version, password, retract and disconnect', async () => {
     const before = (await as().get(`/api/projects/${pid}/shares?kind=journal`)).data.items.length;
     const pre = await as().post(`/api/projects/${pid}/shares/journal-preview`, { targetId: pid, journalScope: { kinds: ['meeting'] } });
     expect(pre.status).toBe(200); expect(pre.data.page.items.map((x: { title: string }) => x.title)).toEqual(['Kickoff']);

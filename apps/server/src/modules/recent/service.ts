@@ -12,20 +12,20 @@ const { userRecent, task, docPage, file, talkTopic, project } = schema;
 type Q = Tx | typeof db;
 const KEEP = 30;
 
-/** Darf die Person den Inhalt (noch) sehen? null = nein/gelöscht */
+/** Can the person see the content (still)? null = no/deleted */
 async function visible(q: Q, userId: string, kind: RecentKind, id: string) {
   const at = await areaOf(q, kind, id);
   if (!at) return null;
   const access = await projectAccess(userId, at.projectId);
   if (!access) return null;
-  // ADR 0235: Inhalte verborgener Werkzeuge
+  // ADR 0235: Contents of hidden tools
   const tool = toolOfKind(kind);
   if (tool && !seesTool(access, tool)) return null;
   const ok = kind === 'task' ? seesTask(access, { id, areaId: at.areaId }) : access.sees(at.areaId);
   return ok ? at : null;
 }
 
-/** Benutzung merken (ausdrückliches Öffnen) – Sichtbarkeit wird geprüft, sonst 404 */
+/** Remember usage (explicit opening) – visibility is checked, otherwise 404 */
 export async function touch(actor: SessionUser, input: { opId: string; kind: RecentKind; id: string; context?: string | null }) {
   const { opId, ...request } = input;
   return runOperation<{ ok: true }>({ scope: 'instance', actorId: actor.id, opId, kind: 'recent.touch', request }, 200, async (tx) => {
@@ -35,7 +35,7 @@ export async function touch(actor: SessionUser, input: { opId: string; kind: Rec
       .insert(userRecent)
       .values({ userId: actor.id, kind: input.kind, targetId: input.id, projectId: at.projectId, context: input.context ?? null })
       .onConflictDoUpdate({ target: [userRecent.userId, userRecent.kind, userRecent.targetId], set: { usedAt: new Date(), context: input.context ?? null, projectId: at.projectId } });
-    // nur die letzten 30 behalten
+    // Only keep the last 30
     const keep = tx.select({ id: userRecent.targetId }).from(userRecent).where(eq(userRecent.userId, actor.id)).orderBy(desc(userRecent.usedAt)).limit(KEEP);
     await tx.delete(userRecent).where(and(eq(userRecent.userId, actor.id), notInArray(userRecent.targetId, keep)));
     return { ok: true };
@@ -43,8 +43,8 @@ export async function touch(actor: SessionUser, input: { opId: string; kind: Rec
 }
 
 /**
- * Weiterarbeiten: die zuletzt genutzten, noch zugänglichen Inhalte eines Workspaces. Was gelöscht, archiviert oder nicht
- * mehr erlaubt ist, fällt heraus und wird aus der Liste entfernt.
+ * Continue working: the last used, still accessible content of a workspace, and what is deleted, archived or no
+ * longer allowed, falls out and is removed from the list.
  */
 export async function recent(userId: string, workspaceId: string, limit = 6): Promise<RecentItemDto[]> {
   const rows = await db
@@ -84,7 +84,7 @@ export async function recent(userId: string, workspaceId: string, limit = 6): Pr
   return out;
 }
 
-/** Auf Wunsch löschen (Profil) */
+/** Delete on request (profile) */
 export async function clear(actor: SessionUser, opId: string) {
   return runOperation<{ ok: true }>({ scope: 'instance', actorId: actor.id, opId, kind: 'recent.clear', request: {} }, 200, async (tx) => {
     await tx.delete(userRecent).where(eq(userRecent.userId, actor.id));

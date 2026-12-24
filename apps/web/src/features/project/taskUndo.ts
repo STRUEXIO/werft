@@ -9,22 +9,22 @@ import { crossingOk } from '../areas/privateCrossing.js';
 import { boardMove, changeAssignees, fresh, lastOp, moveTask, updateTask } from './taskActions.js';
 
 /**
- * Briefing „Arbeitsfreude“ Etappe B (AF11/AF12): Änderungen mit Rückmeldung in Worten und „Rückgängig“ als geprüfte
- * Gegenoperation. Nachgeladen (Startpaket): Ansichten, die es brauchen, laden es ohnehin bei Bedarf; die Liste lädt
- * es im Leerlauf vor.
+ * Briefing "Joy of Work" Stage B (AF11/AF12): Changes with feedback in words and "Undo" as a verified
+ * counter-operation. Reloaded (Start Package): Views that need it, load it anyway, if necessary; the list
+ * preloads it idle.
  */
 
 type Patch = UpdateTaskInput['patch'];
 const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 
-/** DTO-Feld zu einem Patch-Schlüssel */
+/** DTO field for a patch key */
 const fieldOf = (k: string): keyof TaskDto => (k === 'completed' ? 'completedAt' : (k as keyof TaskDto));
 const valueOf = (task: TaskDto, k: string): unknown => (k === 'completed' ? !!task.completedAt : task[fieldOf(k)]);
 
 
 /**
- * Rückweg für Feldänderungen: nur Felder zurücksetzen, die noch den Wert MEINER Änderung haben. Hat inzwischen
- * jemand anderes dasselbe Feld geändert, bleibt dessen Stand – die Rückmeldung erklärt es.
+ * Return for field changes: only reset fields that still have the value Mone If someone else has now changed
+ * the same field, it remains the same - the feedback explains it.
  */
 export function fieldRevert(before: TaskDto, patch: Patch): Revert {
   return async () => {
@@ -47,7 +47,7 @@ export function fieldRevert(before: TaskDto, patch: Patch): Revert {
   };
 }
 
-/** Was eine Änderung bewirkt – in Worten (AF11) */
+/** What Change Does – In Words (AF11) */
 function describe(task: TaskDto, patch: Patch, label?: string): string {
   const p = patch as Record<string, unknown>;
   if ('startDate' in p) return t('feedback.dates', { title: task.title });
@@ -58,11 +58,11 @@ function describe(task: TaskDto, patch: Patch, label?: string): string {
 }
 
 /**
- * Ändern mit Rückmeldung und Rückgängig (Pickers, Tabelle, Board, Kalender, Zeitachse). `label` benennt den neuen
- * Wert, wo er sich nicht aus dem Patch ergibt (Status).
+ * Change with feedback and undo (Pickers, Table, Board, Calendar, Timeline). `label` indicates the new value
+ * where it does not result from the patch (status).
  */
 export function changeTask(task: TaskDto, patch: Patch, fields: Partial<TaskDto>, label?: string, text?: string): Promise<TaskDto> {
-  // ADR 0114: von Hand geänderte Fälligkeit löst die Terminbindung – die Rückmeldung sagt es, Rückgängig bindet wieder
+  // ADR 0114: manually changed due date releases the deadline – the feedback says it, undoing ties again
   const b = task.binding;
   const releases = !!b && 'dueDate' in patch && patch.dueDate !== task.dueDate;
   const done = updateTask(task, patch, releases ? { ...fields, binding: null } : fields);
@@ -87,7 +87,7 @@ export function changeTask(task: TaskDto, patch: Patch, fields: Partial<TaskDto>
   return done;
 }
 
-/** Mehrere Aufgaben auf einmal (Auswahlleiste): eine Rückmeldung, ein Rückgängig für alle */
+/** Multiple tasks at once (select bar): one feedback, one undo for all */
 export function changeTasks(tasks: TaskDto[], patch: Patch, fields: Partial<TaskDto>, text: string): void {
   const steps = tasks.map((task) => {
     const done = updateTask(task, patch, fields);
@@ -97,7 +97,7 @@ export function changeTasks(tasks: TaskDto[], patch: Patch, fields: Partial<Task
   if (steps.length) offerUndo(text, steps);
 }
 
-/** Zuständige mit Rückmeldung; der Rückweg ist das umgekehrte Delta, nur soweit noch zutreffend */
+/** Responsible person with feedback; the way back is the reverse delta, only if still applicable */
 export function changeAssigneesUndoable(task: TaskDto, add: string[], remove: string[], text: string): void {
   const done = changeAssignees(task, add, remove);
   const opId = lastOp();
@@ -118,11 +118,11 @@ export function changeAssigneesUndoable(task: TaskDto, add: string[], remove: st
 }
 
 /**
- * Verschieben mit Rückweg: vorherige Liste/Abschnitt und Nachbarn merken. Rückgängig nur, solange die Aufgabe noch
- * dort steht, wohin ich sie gebracht habe; ein verschwundener Nachbar führt ans Ende des früheren Abschnitts.
+ * Move back with return: previous list/section and remember neighbors. Undo only as long as the task is still
+ * where I took it; a disappeared neighbor leads to the end of the earlier section.
  */
 export function moveTaskUndoable(task: TaskDto, listId: string, prev: TaskDto | null, next: TaskDto | null, sectionId: string | null | undefined, before: { prevId: string | null; nextId: string | null }, text: string): void {
-  // ADR 0210: über die Grenze des privaten Bereichs erst nach Rückfrage
+  // ADR 0210: over the private area border only after request
   if (listId !== task.listId) {
     void crossingOk(task.projectId, [task.listId], listId).then((ok) => ok && moveNow(task, listId, prev, next, sectionId, before, text));
     return;
@@ -159,8 +159,8 @@ function moveNow(task: TaskDto, listId: string, prev: TaskDto | null, next: Task
 
 
 /**
- * ADR 0172: Ablegen im Board mit Rückweg. Rückgängig ist ein neuer, geprüfter Vorgang zurück in die frühere Spalte
- * zwischen die früheren Nachbarn – nur solange die Karte noch dort steht, wohin ich sie gebracht habe.
+ * ADR 0172: Drop in the board with return. Undoing is a new, tested process back to the previous column between
+ * the previous neighbors - only as long as the card is still where I took it.
  */
 export function boardMoveUndoable(
   task: TaskDto,

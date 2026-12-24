@@ -5,11 +5,11 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * Projekteingang (ADR 0064, G03 + Ergänzungsbericht „Eingang“): manueller Vorgang, Zustände, Zuständigkeit,
- * Aufgabe ableiten (atomar, Doppelschutz), Zuordnen, interne Notiz vs. Antwort, Formular (öffentlich, Quittung,
- * doppelte Zustellung), Rechte (Gäste/eingeschränkte Mitglieder sehen nichts), Duplizieren (Formular als Entwurf).
+ * Project input (ADR 0064, G03 + Supplementary report “Input”): manual operation, states, jurisdiction, task
+ * derivation (nuclear, double protection), task, internal note vs. response, form (public, receipt, double
+ * delivery), rights (guests/restricted members see nothing), duplication (form as draft).
  */
-dbDescribe('Projekteingang', () => {
+dbDescribe('Project input', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -21,7 +21,7 @@ dbDescribe('Projekteingang', () => {
   const drain = async () => {
     const { runOneJob } = await import('../src/platform/jobs.js');
     while (await runOneJob()) {
-      /* alle fälligen */
+      /* All due */
     }
   };
   const mails = async () => (await import('../src/platform/mail.js')).sentMails;
@@ -44,7 +44,7 @@ dbDescribe('Projekteingang', () => {
     gast = { cookie, id: (await client(app, cookie).get('/api/me')).data.user.id };
   });
 
-  it('manueller Vorgang: anlegen, Zähler, Zuständigkeit (nur Berechtigte), Hinweis an die Zuständige', async () => {
+  it('manual process: creation, counter, jurisdiction (only authorized), notification to the responsible person', async () => {
     const id = randomUUID();
     const r = await as(ana).post(`/api/projects/${pid}/intake`, { opId: op(), id, subject: 'Anfrage Robotik-Workshop', body: 'Hallo, wir möchten im März einen Workshop.', senderName: 'Schule Nord', senderEmail: 'info@schule-nord.test' });
     expect(r.status).toBe(201);
@@ -59,11 +59,11 @@ dbDescribe('Projekteingang', () => {
     expect(u.data).toMatchObject({ assigneeId: ben.id, state: 'clarify' });
     const inbox = (await as(ben).get('/api/notifications')).data.items;
     expect(inbox[0]).toMatchObject({ kind: 'intake_assigned', intakeId: id, title: 'Anfrage Robotik-Workshop' });
-    // veraltete Version: Konflikt, kein stilles Überschreiben
+    // Outdated version: conflict, no silent overwriting
     expect((await as(ben).patch(`/api/intake/${id}`, { opId: op(), expectedVersion: v, patch: { state: 'closed' } })).status).toBe(409);
   });
 
-  it('Gäste und eingeschränkte Mitglieder sehen den Eingang nicht – weder Liste, Werkzeug, Verlauf noch Verknüpfung', async () => {
+  it('Guests and restricted members do not see the entrance – neither list, tool, history nor link', async () => {
     expect((await as(gast).get(`/api/projects/${pid}/intake`)).status).toBe(404);
     const snap = (await as(gast).get(`/api/projects/${pid}/snapshot`)).data;
     expect(snap.project.tools).not.toContain('intake');
@@ -72,7 +72,7 @@ dbDescribe('Projekteingang', () => {
     expect((await as(gast).post(`/api/projects/${pid}/intake`, { opId: op(), id: randomUUID(), subject: 'x' })).status).toBe(403);
     const act = (await as(gast).get(`/api/projects/${pid}/activity`)).data.items as { type?: string; meta: { kind?: string } }[];
     expect(act.some((a) => String(a.meta?.kind ?? '').startsWith('intake'))).toBe(false);
-    // Mitglied mit „Ausführen“: kein Eingang
+    // Member with “Execute”: no entrance
     const m = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.members.find((x: { userId: string }) => x.userId === ben.id);
     await as(ana).patch(`/api/projects/${pid}/members/${ben.id}`, { opId: op(), expectedVersion: m.version, patch: { profile: { access: 'execute', onlyAssigned: false, ownCreated: false, material: true } } });
     expect((await as(ben).get(`/api/projects/${pid}/intake`)).status).toBe(404);
@@ -81,7 +81,7 @@ dbDescribe('Projekteingang', () => {
     expect((await as(ben).get(`/api/projects/${pid}/intake`)).status).toBe(200);
   });
 
-  it('Aufgabe ableiten: atomar mit Herkunft; zweites Ableiten zeigt vorhandene Arbeit; Zuordnen ohne Duplikat', async () => {
+  it('Deduce task: atomic with origin; second derivation shows existing work; task without duplicate', async () => {
     const id = (await as(ana).get(`/api/projects/${pid}/intake`)).data.items[0].id;
     const t = await as(ben).post(`/api/intake/${id}/tasks`, { opId: op(), title: 'Workshop Robotik planen' });
     expect(t.status).toBe(201);
@@ -89,31 +89,31 @@ dbDescribe('Projekteingang', () => {
     expect(after.item).toMatchObject({ state: 'assigned', relations: 1 });
     const linked = (await as(ana).get(`/api/projects/${pid}/links?kind=task&id=${t.data.id}`)).data.items;
     expect(linked).toEqual([expect.objectContaining({ kind: 'intake', id, relation: 'origin', title: 'Anfrage Robotik-Workshop' })]);
-    // Gast sieht die Aufgabe, aber nicht den Vorgang
+    // Guest sees the task, but not the process
     expect((await as(gast).get(`/api/projects/${pid}/links?kind=task&id=${t.data.id}`)).data.items).toEqual([]);
     const again = await as(ben).post(`/api/intake/${id}/tasks`, { opId: op(), title: 'Nochmal' });
     expect(again.status).toBe(409);
     expect(again.data.code).toBe('already_derived');
     expect(again.data.current).toEqual([{ id: t.data.id, title: 'Workshop Robotik planen' }]);
-    // Wiederholung derselben Operation liefert dasselbe Ergebnis (keine zweite Aufgabe)
+    // Repeat of the same operation gives the same result (no second task)
     const opId = op();
     const x1 = await as(ben).post(`/api/intake/${id}/tasks`, { opId, title: 'Bewusst zweite', again: true });
     const x2 = await as(ben).post(`/api/intake/${id}/tasks`, { opId, title: 'Bewusst zweite', again: true });
     expect(x1.data.id).toBe(x2.data.id);
-    // zweiter Vorgang wird derselben Aufgabe zugeordnet
+    // second operation is assigned to the same task
     const id2 = randomUUID();
     await as(ana).post(`/api/projects/${pid}/intake`, { opId: op(), id: id2, subject: 'Nachfrage Robotik' });
     expect((await as(ana).put(`/api/intake/${id2}/relations`, { opId: op(), to: { kind: 'task', id: t.data.id }, on: true })).status).toBe(200);
     expect((await item(id2)).item).toMatchObject({ state: 'assigned', relations: 1 });
     const both = (await as(ana).get(`/api/projects/${pid}/links?kind=task&id=${t.data.id}`)).data.items;
     expect(both.map((x: { relation: string | null }) => x.relation).sort()).toEqual([null, 'origin'].sort());
-    // Abschließen erledigt die Aufgabe nicht
+    // Completing does not complete the task
     const v = (await item(id)).item.version;
     await as(ana).patch(`/api/intake/${id}`, { opId: op(), expectedVersion: v, patch: { state: 'closed', result: 'Termin vereinbart' } });
     expect((await as(ana).get(`/api/tasks/${t.data.id}`)).data.completedAt).toBeNull();
   });
 
-  it('interne Notiz bleibt intern; Antwort geht als Mail mit Thread-Kopfdaten an die Absenderadresse', async () => {
+  it('internal note remains internal; response goes as mail with thread header data to the sender address', async () => {
     const id = (await as(ana).get(`/api/projects/${pid}/intake?state=closed`)).data.items[0].id;
     (await mails()).length = 0;
     await as(ana).post(`/api/intake/${id}/messages`, { opId: op(), id: randomUUID(), direction: 'internal', body: 'Intern: Budget prüfen' });
@@ -130,7 +130,7 @@ dbDescribe('Projekteingang', () => {
     expect(d.messages.map((m: { direction: string; delivery: string | null }) => `${m.direction}:${m.delivery}`)).toEqual(['in:null', 'internal:null', 'out:sent']);
   });
 
-  it('Formular: Entwurf nicht öffentlich; offen → Quittung; doppelte Zustellung = ein Vorgang; Prüfung; Honigtopf', async () => {
+  it('Form: Draft not public; open → receipt; double delivery = one operation; examination; honeypot', async () => {
     const fid = randomUUID();
     const f = await as(ana).post(`/api/projects/${pid}/forms`, {
       opId: op(),
@@ -175,7 +175,7 @@ dbDescribe('Projekteingang', () => {
     expect(d.messages[0].body).toContain('Format: online');
     expect(d.messages[0].body).toContain('Datenschutz gelesen: ja');
     expect((await as(ana).get('/api/notifications')).data.items.some((n: { kind: string; intakeId: string }) => n.kind === 'intake' && n.intakeId === list[0].id)).toBe(true);
-    // pausiert → nimmt nichts an
+    // paused, does not accept
     const cur = (await as(ana).get(`/api/projects/${pid}/forms`)).data.items[0];
     expect(cur.submissions).toBe(1);
     await as(ana).patch(`/api/forms/${fid}`, { opId: op(), expectedVersion: cur.version, patch: { state: 'paused' } });
@@ -183,7 +183,7 @@ dbDescribe('Projekteingang', () => {
     expect((await pub().get('/api/f/kein-gueltiges-token-123')).status).toBe(404);
   });
 
-  it('Duplizieren: Formular als Entwurf mit neuer Adresse, keine Vorgänge', async () => {
+  it('Duplicate: Form as a draft with a new address, no operations', async () => {
     const copy = (await as(ana).post(`/api/projects/${pid}/duplicate`, { opId: op(), name: 'Workshops 2027' })).data;
     const forms = (await as(ana).get(`/api/projects/${copy.id}/forms`)).data.items;
     const orig = (await as(ana).get(`/api/projects/${pid}/forms`)).data.items;
@@ -193,7 +193,7 @@ dbDescribe('Projekteingang', () => {
     expect((await as(ana).get(`/api/projects/${copy.id}/intake`)).data.items).toEqual([]);
   });
 
-  it('ADR 0250: Reiterzähler – Neues für alle mit Eingangsrecht, Zugewiesenes nur für die Zuständige, Gäste 0', async () => {
+  it('ADR 0250: Rider counter – New for all with right of entry, Assigned only for the responsible, guests 0', async () => {
     const waiting = async (u: User) => (await as(u).get(`/api/projects/${pid}/waiting`)).data as { intake: number; approvals: number };
     const all = (await as(ana).get(`/api/projects/${pid}/intake`)).data.items as { id: string; state: string; assigneeId: string | null }[];
     const fresh = all.filter((x) => x.state === 'new').length;
@@ -205,7 +205,7 @@ dbDescribe('Projekteingang', () => {
     expect(await waiting(gast)).toEqual({ intake: 0, approvals: 0 });
   });
 
-  it('ADR 0252: Formular löschen – nur Leitung, Versionsprüfung, Adresse ungültig, Vorgänge bleiben', async () => {
+  it('ADR 0252: Delete form – only line, version check, address invalid, operations remain', async () => {
     const fid = randomUUID();
     const f = (await as(ana).post(`/api/projects/${pid}/forms`, { opId: op(), id: fid, title: 'Wegwerfformular', fields: [{ key: 'thema', label: 'Thema', kind: 'text', required: true, role: 'subject' }] })).data;
     const opened = (await as(ana).patch(`/api/forms/${fid}`, { opId: op(), expectedVersion: f.version, patch: { state: 'open' } })).data;

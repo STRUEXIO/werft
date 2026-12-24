@@ -7,11 +7,11 @@ type User = { cookie: string; id: string };
 type Task = { id: string; version: number; statusId: string; completedAt: string | null };
 
 /**
- * ADR 0170 (Briefing „Zusammenhänge“ W3): optionale Voraussetzungen für Statuswechsel – ein Prüfdienst für alle Wege
- * (PATCH Status, Haken, Anlegen im Zielstatus, Import, Wiedereröffnen), Hinweis oder Sperre, Ausnahme nur Leitung mit
- * Begründung, kaputte Regel sperrt, verborgene Vorgänger nur als allgemeines Hindernis, Regeln nur Leitung.
+ * ADR 0170 (briefing “Contexts” W3): optional requirements for status change – a test service for all paths
+ * (PATCH status, ticks, creation in the target status, import, reopening), note or lock, exception only line
+ * with justification, broken rule locks, hidden predecessors only as a general obstacle, rules only line.
  */
-dbDescribe('W3: verbindliche Übergänge', () => {
+dbDescribe('W3: Mandatory transitions', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: User;
   let ben: User;
@@ -39,12 +39,12 @@ dbDescribe('W3: verbindliche Übergänge', () => {
     review = (await as(ana).post(`/api/projects/${pid}/statuses`, { opId: op(), name: 'Prüfung', category: 'active' })).data.id;
   });
 
-  it('ohne Regel bleibt alles wie bisher', async () => {
+  it('Without a rule, everything remains as before', async () => {
     const t = await mk('Frei');
     expect((await patch(ana, t.id, { completed: true })).status).toBe(200);
   });
 
-  it('Regeln verwaltet nur die Projektleitung; Anlegen verschiebt keine bestehenden Aufgaben', async () => {
+  it('Rules only manage project management; creation does not postpone existing tasks', async () => {
     const t = await mk('Schon erledigt');
     await patch(ana, t.id, { completed: true });
     expect((await rule(ben, done, 'assignee')).status).toBe(403);
@@ -53,7 +53,7 @@ dbDescribe('W3: verbindliche Übergänge', () => {
     expect((await as(ben).get(`/api/projects/${pid}/status-rules`)).data.items).toHaveLength(1);
   });
 
-  it('Sperre gilt auf allen Wegen: Haken, Statuswahl, Anlegen im Zielstatus, Import; Ausgangszustand bleibt', async () => {
+  it('Lock applies in all ways: hook, status selection, creation in the target status, import; starting state remains', async () => {
     const t = await mk('Programm');
     const r = await patch(ana, t.id, { completed: true });
     expect(r.status).toBe(409);
@@ -69,14 +69,14 @@ dbDescribe('W3: verbindliche Übergänge', () => {
     expect(imp.status).toBe(201);
     expect(imp.data.held).toBe(2);
     expect(imp.data.items.every((x: Task) => x.statusId === open)).toBe(true);
-    // erfüllt → geht durch; dieselbe opId liefert dasselbe Ergebnis
+    // meets → goes through; the same opId gives the same result
     await as(ana).patch(`/api/tasks/${t.id}/assignees`, { opId: op(), add: [ben.id], remove: [] });
     const body = { opId: op(), expectedVersion: (await get(t.id)).version, patch: { completed: true } };
     expect((await as(ben).patch(`/api/tasks/${t.id}`, body)).status).toBe(200);
     expect((await as(ben).patch(`/api/tasks/${t.id}`, body)).status).toBe(200);
   });
 
-  it('Hinweis lässt durch; verborgene Vorgänger nur als allgemeines Hindernis', async () => {
+  it('Note passes through; hidden predecessors only as a general obstacle', async () => {
     expect((await rule(ana, review, 'predecessors', { mode: 'hint' })).status).toBe(201);
     const area = randomUUID();
     await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), id: area, name: 'Leitung' });
@@ -92,7 +92,7 @@ dbDescribe('W3: verbindliche Übergänge', () => {
     expect((await patch(ben, t.id, { statusId: review })).status).toBe(200);
   });
 
-  it('Abnahme als Voraussetzung: erst nach erteilter Abnahme', async () => {
+  it('Requirement as a prerequisite: only after approval has been granted', async () => {
     const approvedState = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.statuses;
     const signed = (await as(ana).post(`/api/projects/${pid}/statuses`, { opId: op(), name: 'Abgenommen', category: 'active' })).data.id;
     expect(approvedState.length).toBeGreaterThan(0);
@@ -105,7 +105,7 @@ dbDescribe('W3: verbindliche Übergänge', () => {
     expect((await patch(ana, t.id, { statusId: signed })).status).toBe(200);
   });
 
-  it('Pflichtangabe; gelöschtes Feld macht die Sperre reparaturbedürftig statt still durchzulassen', async () => {
+  it('Mandatory information; deleted field makes the lock need repair instead of silently passing through', async () => {
     const field = (await as(ana).post(`/api/projects/${pid}/fields`, { opId: op(), id: randomUUID(), name: 'Rechnungsnummer', kind: 'text' })).data.id;
     const shipped = (await as(ana).post(`/api/projects/${pid}/statuses`, { opId: op(), name: 'Geliefert', category: 'active' })).data.id;
     expect((await rule(ana, shipped, 'field', { ref: field, exception: true })).status).toBe(201);
@@ -116,13 +116,13 @@ dbDescribe('W3: verbindliche Übergänge', () => {
     expect(r.data.message).toContain('Rechnungsnummer');
     await as(ana).patch(`/api/tasks/${t.id}/fields`, { opId: op(), set: { [field]: 'R-17' } });
     expect((await patch(ana, t.id, { statusId: shipped })).status).toBe(200);
-    // Ausnahme: nur Leitung, nur mit Begründung, im Verlauf
+    // Exception: only management, only with justification, in the course
     const t2 = await mk('Lieferung 2');
     expect((await patch(ben, t2.id, { statusId: shipped }, { override: { reason: 'Kunde wartet' } })).status).toBe(403);
     expect((await patch(ana, t2.id, { statusId: shipped }, { override: { reason: 'Kunde wartet' } })).status).toBe(200);
     const act = (await as(ana).get(`/api/projects/${pid}/activity`)).data.items as { meta: { action?: string; name?: string } | null }[];
     expect(act.some((x) => x.meta?.action === 'status-override' && x.meta.name === 'Kunde wartet')).toBe(true);
-    // Feld gelöscht: Regel kaputt, sperrt, keine Ausnahme
+    // Field deleted: Rule broken, locked, no exception
     await as(ana).del(`/api/fields/${field}`, { opId: op() });
     expect((await as(ana).get(`/api/projects/${pid}/status-rules`)).data.items.find((x: { ref: string }) => x.ref === field).broken).toBe(true);
     const t3 = await mk('Lieferung 3');
@@ -133,11 +133,11 @@ dbDescribe('W3: verbindliche Übergänge', () => {
     expect(c.data.current.problems[0].kind).toBe('broken');
   });
 
-  it('Wiedereröffnen ohne Spaltenwechsel löst keine Eintrittsregel aus', async () => {
+  it('Reopening without column change does not trigger an entry rule', async () => {
     const rid = randomUUID();
     await as(ana).post(`/api/projects/${pid}/status-rules`, { opId: op(), id: rid, statusId: open, kind: 'field', ref: 'dueDate' });
     const t = await mk('Mit Frist', { dueDate: '2027-05-01', assigneeIds: [ben.id] });
-    // im ersten offenen Status angelegt (Standard) – keine Prüfung beim normalen Anlegen
+    // created in the first open status (standard) – no examination during normal creation
     const plain = await mk('Ohne Frist');
     expect(plain.statusId).toBe(open);
     await patch(ana, t.id, { completed: true });

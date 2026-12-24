@@ -3,7 +3,7 @@ import { preview } from '../../platform/preview.js';
 export const SVG_MAX = 25 * 1024 * 1024;
 export const isSvg = (mime: string, name: string) => mime.split(';')[0]!.trim().toLowerCase() === 'image/svg+xml' || /\.svg$/i.test(name);
 
-/** Nur als img-Quelle verwenden: kein HTML, iframe oder object. Data-URLs haben einen eigenen Ursprung. */
+/** Use only as img source: no HTML, iframe or object. Data URLs have their own origin. */
 export function svgImageSource(blob: Blob): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -13,7 +13,7 @@ export function svgImageSource(blob: Blob): Promise<string> {
   });
 }
 
-/** Der Server liefert SVG weiterhin ausschließlich als Download. Rechte und Vorschaurolle bleiben erhalten. */
+/** The server continues to deliver SVG exclusively as a download. Rights and preview role are retained. */
 export async function loadSvgImage(url: string, signal: AbortSignal): Promise<string> {
   const guest = preview();
   const response = await fetch(url, { signal, headers: guest ? { 'x-werft-als': guest.userId } : undefined });

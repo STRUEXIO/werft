@@ -6,10 +6,10 @@ type User = { cookie: string; id: string };
 type Person = { name: string; level: string | null; reason: string; areaName: string | null };
 
 /**
- * Briefing „Arbeitsfreude“ Etappe C5 (AF26): Empfängervorschau zeigt die tatsächliche Sicht – Mitglied, verborgener
- * Bereich, Gast auf einer Aufgabe, Gast außerhalb – und erteilt selbst keine Rechte. Personen sieht nur die Leitung.
+ * Stage C5 (AF26) briefing “Jobby”: Recipient preview shows the actual view – member, hidden area, guest on a
+ * task, guest outside – and grants no rights.
  */
-dbDescribe('Teilen mit Empfängervorschau', () => {
+dbDescribe('Share with receiver preview', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -48,7 +48,7 @@ dbDescribe('Teilen mit Empfängervorschau', () => {
     tara = { cookie, id: (await client(app, cookie).get('/api/me')).data.user.id };
   });
 
-  it('Leitung sieht die tatsächliche Sicht je Person', async () => {
+  it('The line sees the actual view per person', async () => {
     const stand = await audience(ana, 'task', tasks.stand!);
     expect(stand.status).toBe(200);
     const s = byName(stand.data.people);
@@ -66,13 +66,13 @@ dbDescribe('Teilen mit Empfängervorschau', () => {
     expect(b.cara).toMatchObject({ level: null, reason: 'area-hidden', areaName: 'Finanzen' });
     expect(budget.data.linkable).toBe(false);
 
-    // Abgleich mit der echten Sicht der Personen
+    // Comparison with the real view of the persons
     expect((await as(cara).get(`/api/tasks/${tasks.budget}`)).status).toBe(404);
     expect((await as(tara).get(`/api/tasks/${tasks.stand}`)).status).toBe(200);
     expect((await as(tara).get(`/api/tasks/${tasks.flyer}`)).status).toBe(404);
   });
 
-  it('Mitglieder sehen keine Personenliste, Gäste und Unbefugte gar nichts; die Vorschau ändert nichts', async () => {
+  it('Members do not see a list of people, guests and unauthorized persons nothing; the preview does not change anything', async () => {
     const m = await audience(ben, 'task', tasks.stand!);
     expect(m.status).toBe(200);
     expect(m.data.people).toBeNull();

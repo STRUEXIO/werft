@@ -9,7 +9,7 @@ export function columnWidth(value: unknown): number {
     : COLUMN_WIDTH.default;
 }
 
-/** Breiten sind persönliche Ansichten, getrennt nach Konto, Projekt und Spalte. */
+/** Broadnesses are personal views, separated by account, project, and column. */
 export function useColumnWidth(projectId: string, statusId: string) {
   const key = `werft.column-width.${draftUser() ?? 'x'}.${projectId}.${statusId}`;
   const [width, preview] = useState(() => columnWidth(storage.get(key)));
@@ -21,7 +21,7 @@ export function useColumnWidth(projectId: string, statusId: string) {
   return { width, preview, save };
 }
 
-/** Tatsächlicher Werkzeugkopf statt fester Pixelannahmen: Bereiche, Banner und mobile Navigation dürfen umbrechen. */
+/** Actual tool head instead of fixed pixel assumptions: areas, banners and mobile navigation are allowed to break over. */
 export function useBoardHeight(root: RefObject<HTMLDivElement | null>) {
   useLayoutEffect(() => {
     const surface = root.current?.closest<HTMLElement>('.project-workspace');
@@ -29,8 +29,8 @@ export function useBoardHeight(root: RefObject<HTMLDivElement | null>) {
     let frame = 0;
     const measure = () => {
       const top = surface.getBoundingClientRect().top + window.scrollY;
-      // 0.338.0: am Handy (unter sm) so hoch wie der Bildschirm – beim Herunterscrollen verschwindet die Kopfzeile und das
-      // Board füllt die ganze Fläche; ab sm wie bisher bis zum unteren Rand
+      // 0.338.0: on the mobile phone (under sm) as high as the screen – when scrolling down, the header disappears and the
+      // Board fills the entire surface; from sm as before to the lower edge
       const height = window.innerWidth < 640 ? Math.max(360, window.innerHeight - 24) : Math.max(360, window.innerHeight - top - 16);
       surface.style.setProperty('--board-height', `${Math.round(height)}px`);
     };

@@ -15,11 +15,11 @@ export const appearance = pgTable(
 export const instanceSettings = pgTable('instance_settings', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
-  /** Gesamte SMTP-Konfiguration verschlüsselt; kein Klartext-Passwort in Backups. */
+  /** Entire SMTP configuration encrypted; no plaintext password in backups. */
   smtp: text('smtp'),
-  /** ADR 0221: IMAP-Postfach für den Mail-Eingang, ebenfalls verschlüsselt */
+  /** ADR 0221: IMAP mailbox for the mail input, also encrypted */
   imap: text('imap'),
-  /** 0.154 (ADR 0156): instanzweite Grenzen und Fristen – Servervorgaben sind harte Obergrenzen */
+  /** 0.154 (ADR 0156): Instance-wide limits and deadlines – server specifications are hard upper limits */
   limits: jsonb('limits').$type<InstanceLimits>(),
   version: integer('version').notNull().default(1),
   /** ADR 0280: file storage chosen in the administration, sealed ({ active, previous } with S3 keys); null = volume */

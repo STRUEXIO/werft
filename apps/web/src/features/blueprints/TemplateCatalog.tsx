@@ -48,10 +48,10 @@ import { homeRoute } from '../project/home.js';
 import { chipStyle } from '../project/Labels.js';
 
 /**
- * Vorlagen verwenden (ADR 0062; 0.97.0 als breites Fenster nach dem Vorbild der Kaba-Vorlagenauswahl): links „Leer
- * starten“, Kategorien mit Anzahl und eigene Vorlagen; rechts Suche und Kacheln (empfohlene zuerst, zuletzt
- * verwendete oben). Eine Vorlage öffnet ihre Detailseite: links die Vorschau des Arbeitszusammenhangs (Listen mit
- * Aufgaben, Notizen, Termine, Ablage), rechts Erklärung, Rechte und Einrichten – angelegt wird erst dort.
+ * Use templates (ADR 0062; 0.97.0 as a wide window, following the model of the Kaba template selection): on the
+ * left, “Start empty”, categories with number and own templates; on the right, search and tiles (recommended
+ * first, last used above). A template opens its detail page: on the left, the preview of the working context
+ * (lists of tasks, notes, events, filing), on the right, explanation, rights and setup – only created there.
  */
 type Cat = 'all' | BlueprintCategory | 'own';
 type View = { kind: 'browse' } | { kind: 'detail'; key: string } | { kind: 'empty' } | { kind: 'ai' };
@@ -116,7 +116,7 @@ export function TemplateCatalog({ workspaceId, own, onUseOwn, onClose }: { works
             ? (b.industries ?? []).includes(ind)
             : cat === 'all' || b.category === cat),
     );
-    // empfohlener Einstieg zuerst, sonst Katalogreihenfolge
+    // recommended entry first, otherwise catalog order
     return [...base.filter((b) => b.recommended), ...base.filter((b) => !b.recommended)];
   }, [all, needle, cat, ind, ready]);
   const recent = useMemo(() => all.filter((b) => b.lastUsedAt).sort((a, b) => b.lastUsedAt!.localeCompare(a.lastUsedAt!)).slice(0, 3), [all]);
@@ -132,7 +132,7 @@ export function TemplateCatalog({ workspaceId, own, onUseOwn, onClose }: { works
 
   return (
     <WideModal open onClose={onClose} title={t('bp.title')} heading={heading} {...(view.kind !== 'browse' ? { onBack: () => setView({ kind: 'browse' }), backLabel: t('bp.back') } : {})}>
-      {/* Seitenleiste ab Tablet */}
+      {/* Sidebar from tablet */}
       <nav aria-label={t('bp.categories')} className={`hidden w-64 shrink-0 flex-col gap-0.5 overflow-y-auto border-r border-zinc-200 p-3 dark:border-zinc-800 ${view.kind === 'detail' ? '' : 'md:flex'}`}>
         <button type="button" className={navItem(view.kind === 'empty')} onClick={() => setView({ kind: 'empty' })} data-catalog-empty="">
           <Plus className="size-4" aria-hidden /> {t('bp.empty')}
@@ -181,7 +181,7 @@ export function TemplateCatalog({ workspaceId, own, onUseOwn, onClose }: { works
               <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400" aria-hidden />
               <Input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('bp.search')} aria-label={t('bp.search')} className="pl-8" />
             </label>
-            {/* Handy: Kategorien als Leiste */}
+            {/* Mobile phone: categories as bar */}
             <div className="relative -mx-4 flex gap-2 overflow-x-auto px-4 pb-1 md:hidden" role="group" aria-label={t('bp.categories')}>
               {cats.map((c) => (
                 <button key={c} type="button" aria-pressed={catOn(c)} onClick={() => go(c)} className={chip(catOn(c))}>
@@ -233,7 +233,7 @@ export function TemplateCatalog({ workspaceId, own, onUseOwn, onClose }: { works
                         <span className="min-w-0 truncate">{x.name}</span>
                       </span>
                       <span className="text-sm text-zinc-600 dark:text-zinc-400">{t('bp.ownHint')}</span>
-                      {/* ADR 0104: veröffentlichte, unveränderliche Fassung */}
+                      {/* ADR 0104: published, unchangeable version */}
                       {x.release && (
                         <span className="text-xs text-zinc-500" data-own-release={x.release.version}>
                           {t('tplrel.chip', { n: x.release.version, date: formatDate(x.release.publishedAt) })}
@@ -338,17 +338,17 @@ function EmptyStart({ workspaceId, onDone }: { workspaceId: string; onDone: () =
   );
 }
 
-/** ADR 0345: „15. März“, „1. Jan, Apr, Jul, Okt“ or „monatlich am 1.“ */
+/** ADR 0345: “15 March”, “1 Jan, Apr, Jul, Oct” or “monthly on the 1st” */
 function onDateText(o: { months: number[]; day: number }) {
   if (o.months.length === 12) return t('bp.onDateMonthly', { day: o.day });
   const f = new Intl.DateTimeFormat(document.documentElement.lang || 'de', { month: o.months.length > 1 ? 'short' : 'long', timeZone: 'UTC' });
   return t('bp.onDate', { day: o.day, months: o.months.map((m) => f.format(new Date(Date.UTC(2026, m - 1, 15)))).join(', ') });
 }
 
-/** Vorschau des Arbeitszusammenhangs aus dem Manifest: Listen mit Aufgaben, Notizen, Termine, Ablage */
+/** Preview of the working context from the manifesto: lists of tasks, notes, events, filing */
 function Preview({ b }: { b: BlueprintDto }) {
   const lists = b.lists.length ? b.lists : [{ key: '', name: t('bp.previewTasks'), sections: undefined }];
-  // ohne Liste landet eine Aufgabe in der ersten
+  // Without a list, a task lands in the first
   const tasksOf = (key: string, i: number) => b.tasks.filter((x) => (b.lists.length ? (x.list ? x.list === key : i === 0) : true));
   const role = (k?: string) => (k ? b.roles.find((r) => r.key === k)?.name : undefined);
   const label = (k: string) => b.labels.find((l) => l.key === k);
@@ -358,7 +358,7 @@ function Preview({ b }: { b: BlueprintDto }) {
       <span className="min-w-0 flex-1">
         {x.title}
         {x.repeat && <Repeat className="ml-1 inline size-3 text-zinc-400" aria-label={t('bp.previewRepeat')} />}
-        {/* ADR 0345: fixed calendar dates („jedes Jahr am 15. März“) */}
+        {/* ADR 0345: fixed calendar dates (“every year on March 15”) */}
         {x.onDate && <span className="ml-1 text-[11px] text-zinc-500" data-preview-ondate="">{onDateText(x.onDate)}</span>}
         {role(x.role) && <span className="ml-1 rounded bg-zinc-100 px-1 text-[11px] text-zinc-500 dark:bg-zinc-800">{role(x.role)}</span>}
         {(x.labels ?? []).map((k) => {
@@ -470,14 +470,14 @@ function BlueprintSetup({ workspaceId, bpKey, summary, onDone }: { workspaceId: 
   const [modules, setModules] = useState<string[] | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // eine opId je geöffneter Einrichtung: Doppelklick oder Wiederholung legt kein zweites Projekt an
+  // one opId for each open facility: Double click or repetition does not create a second project
   const opId = useRef(newOpId());
   const b = bp.data;
   useEffect(() => {
     if (b && modules === null) setModules(b.modules.filter((m) => m.defaultOn).map((m) => m.key));
     if (b && !name) setName(b.name);
   }, [b]); // eslint-disable-line react-hooks/exhaustive-deps
-  // ADR 0103: Fachrolle → Person oder Team („team:<id>“)
+  // ADR 0103: Professional role → Person or team (“team:<id>”)
   const teams = useTeamNames(workspaceId);
   const setup = {
     anchors: Object.fromEntries(Object.entries(anchors).filter(([, v]) => v)),
@@ -512,7 +512,7 @@ function BlueprintSetup({ workspaceId, bpKey, summary, onDone }: { workspaceId: 
   return (
     <div className="grid grid-cols-1 gap-6 p-4 sm:p-4 lg:grid-cols-[minmax(0,1fr)_22rem]" data-blueprint-setup={b.key}>
       {lively && b.coverUrl && <img src={b.coverUrl} alt="" width={2048} height={682} decoding="async" data-blueprint-cover="" className="order-first h-28 w-full rounded-xl object-cover sm:h-36 lg:col-span-2 lg:h-40" />}
-      {/* Handy: erst Erklärung und Einrichten, dann die Vorschau; ab Desktop Vorschau links */}
+      {/* Mobile phone: first explanation and setup, then the preview; from desktop preview left */}
       <div className="order-2 min-w-0 space-y-6 lg:order-1">
         <Preview b={b} />
       </div>
@@ -572,7 +572,7 @@ function BlueprintSetup({ workspaceId, bpKey, summary, onDone }: { workspaceId: 
           </p>
         )}
         <p className="mt-1 text-xs text-zinc-600 dark:text-zinc-400" data-plan-tools="">
-          {/* F03: Werkzeuge aus Grundpaket UND gewählten Bausteinen – dieselbe Auflösung wie die Installation */}
+          {/* F03: Tools from basic package AND selected building blocks – same resolution as the installation */}
           {t('bp.tools')}: {[t('tools.tasks'), ...(pl?.tools ?? b.tools).filter((x) => x !== 'overview').map((x) => t(`tools.${x}` as MessageKey)), ...((pl?.tools ?? b.tools).includes('overview') ? [t('tools.overview')] : [])].join(', ')}
         </p>
         {pl && (
@@ -586,7 +586,7 @@ function BlueprintSetup({ workspaceId, bpKey, summary, onDone }: { workspaceId: 
       <section aria-label={t('bp.rights')} className="flex gap-2 text-sm">
         <ShieldCheck className="mt-0.5 size-4 shrink-0 text-zinc-500" aria-hidden />
         <p>
-          {/* Rechtetext beginnt oft schon mit dem Profilnamen – nicht doppelt nennen */}
+          {/* Rights text often begins with the profile name – not double calling */}
           {b.rightsText.startsWith(t(`bp.rights.${b.rights}` as MessageKey)) ? (
             b.rightsText
           ) : (
@@ -686,7 +686,7 @@ function BlueprintSetup({ workspaceId, bpKey, summary, onDone }: { workspaceId: 
             {pl.openRoles.length > 0 && <p className="text-xs text-zinc-500">{t('bp.openRoles', { roles: pl.openRoles.join(', ') })}</p>}
           </section>
         )}
-        {/* Ergänzungsbericht: Fähigkeiten – vorhandene genutzt, geplante nur als geplant (nie als fertige Funktion) */}
+        {/* Complementary report: Capabilities – existing ones used, planned only as planned (never as finished function) */}
         {b.capabilities.length > 0 && (
           <section aria-label={t('bp.capabilities')} className="space-y-1 text-xs" data-capabilities="">
             {b.capabilities.filter((c) => c.state === 'available').length > 0 && (

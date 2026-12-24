@@ -1,4 +1,4 @@
-// Erzeugt mit tools/generate-symbols.mjs aus lucide-react 0.545.0.
+// Created with tools/generate-symbols.mjs from lucide-react 0.545.0.
 import { Ham, Hamburger, Hammer, HandCoins, HandFist, HandGrab, HandHeart, HandHelping, HandMetal, HandPlatter, Hand, Handbag, Handshake, HardDriveDownload, HardDriveUpload, HardDrive, HardHat, Hash, HatGlasses, Haze, HdmiPort, Heading1, Heading2, Heading3, Heading4, Heading5, Heading6, Heading, HeadphoneOff, Headphones, Headset, HeartCrack, HeartHandshake, HeartMinus, HeartOff, HeartPlus, HeartPulse, Heater, Hexagon, Highlighter, History, HopOff, Hop, Hospital, Hotel, HouseHeart, HousePlug, HousePlus, HouseWifi } from 'lucide-react';
 const symbols = {
   'ham': Ham,

@@ -48,6 +48,8 @@ docker compose up -d --build
 docker compose logs app
 ```
 
+The server defaults to English for email and messages without a user preference. To change the server default to German, set `WERFT_LANGUAGE=de` in `.env`. The web interface uses the saved language or the first supported browser language and falls back to English.
+
 Open http://localhost:8080 and use the setup key from the private log to create the first account. Keep the generated .env file private and backed up. The script refuses to overwrite an existing file. For a public installation set WERFT_URL to the external HTTPS origin before starting. Proxy WebSockets and HTTP to the loopback port. Read [.env.example](.env.example) for settings. Only configure integrations you intend to use. Back up the database, uploaded files and secrets off-host and test restoration before upgrades. Local backup volumes alone do not protect against host loss.
 
 ## Develop

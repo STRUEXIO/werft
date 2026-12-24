@@ -2,8 +2,8 @@ import { beforeAll, expect, it } from 'vitest';
 import sharp from 'sharp';
 import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-/** ADR 0339: Protokolle vor Ort – Punkte, Fotos, Unterschriften, PDF in der Ablage, Mängel als Aufgaben */
-dbDescribe('Protokolle vor Ort', () => {
+/** ADR 0339: Minutes on site – points, photos, signatures, PDF in the shelf, defects as tasks */
+dbDescribe('Local minutes', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, ws: string, pid: string, folderId: string, listId: string, admin: string;
   let ana: { cookie: string; id: string }, gina: { cookie: string; id: string };
   const c = () => client(app, ana.cookie);
@@ -32,7 +32,7 @@ dbDescribe('Protokolle vor Ort', () => {
     gina = { cookie: cookieFrom(acc.res), id: '' };
   });
 
-  it('Entwurf aus Vorlage, Fotos (verkleinert), Punkte bewerten; Gäste lesen nur', async () => {
+  it('Draft from template, photos (reduced), score points; guests only read', async () => {
     const r = await c().post(`/api/projects/${pid}/inspections`, { opId: op(), title: 'Abnahme Haus A', template: 'construction', folderId });
     expect(r.status, JSON.stringify(r.data)).toBe(201);
     const d = r.data;
@@ -61,7 +61,7 @@ dbDescribe('Protokolle vor Ort', () => {
     expect(img.res.headers.get('content-type')).toBe('image/jpeg');
   });
 
-  it('Unterschreiben: PDF im Ordner, Mangel als Aufgabe mit Foto, danach unveränderlich', async () => {
+  it('Sign: PDF in the folder, lack as a task with photo, then unchangeable', async () => {
     const [d] = (await c().get(`/api/projects/${pid}/inspections`)).data.items;
     const bauleitung = d.parties.find((x: { role: string }) => x.role === 'Bauleitung');
     expect((await c().post(`/api/inspections/${d.id}/sign`, { opId: op(), expectedVersion: d.version, signatures: [{ partyId: bauleitung.id, image: await sig() }] })).status).toBe(422);
@@ -92,7 +92,7 @@ dbDescribe('Protokolle vor Ort', () => {
     expect((await c().post(`/api/inspections/${d.id}/remove`, { opId: op() })).status).toBe(422);
   });
 
-  it('Entwürfe lassen sich löschen; fremde Projekte sehen nichts', async () => {
+  it('Designs can be deleted; another projects see nothing', async () => {
     const d = (await c().post(`/api/projects/${pid}/inspections`, { opId: op(), title: 'Probe', template: 'apartment', folderId: null })).data;
     expect(d.sections.find((x: { title: string }) => x.title.startsWith('Zählerstände'))).toBeTruthy();
     expect((await c().post(`/api/inspections/${d.id}/remove`, { opId: op() })).status).toBe(200);

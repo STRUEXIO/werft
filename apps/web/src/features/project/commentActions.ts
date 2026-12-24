@@ -62,7 +62,7 @@ export function deleteComment(c: CommentDto) {
   });
 }
 
-/** Reaktion umschalten – sofort sichtbar, als Delta gespeichert */
+/** Switch reaction – instantly visible, saved as delta */
 export function toggleReaction(c: CommentDto, emoji: string, userId: string) {
   const has = c.reactions.some((r) => r.emoji === emoji && r.userIds.includes(userId));
   const reactions = has
@@ -84,7 +84,7 @@ export function toggleReaction(c: CommentDto, emoji: string, userId: string) {
     .catch(() => {});
 }
 
-/** ADR 0215: Aufgabe aus Kommentar – Ausgangskorb; Verknüpfung und Hinweis im Verlauf entstehen auf dem Server */
+/** ADR 0215: Task from comment – starting basket; link and note in the course are created on the server */
 outbox.register('comment.task', {
   done: (e, r) => {
     const x = r as { task: TaskDto; reply: CommentDto | null };

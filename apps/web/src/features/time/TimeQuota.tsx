@@ -8,8 +8,8 @@ import { Section } from '../../ui/Tool.js';
 import { formatMinutes, timeKey } from './timeShared.js';
 
 /**
- * ADR 0344: Stundenkontingent eines Projekts je Monat – Ampel (unter der Warnschwelle grün, ab der Schwelle gelb, ab
- * 100 % rot), Verteilung nach Person und Tätigkeit, Monatsbericht als PDF. Nur für die Projektleitung.
+ * ADR 0344: hourly quota of a project per month – traffic lights (below the warning threshold green, from the
+ * threshold yellow, from 100% red), distribution by person and activity, monthly report as PDF.
  */
 const TONE: Record<QuotaLevel, string> = { ok: 'bg-emerald-600', alert: 'bg-amber-500', over: 'bg-red-600' };
 
@@ -68,7 +68,7 @@ export function TimeQuota({ pid, month }: { pid: string; month: string }) {
   );
 }
 
-/** Kontingente aller Projekte im Auswertungsumfang */
+/** Quotas of all projects in the scope of evaluation */
 export function QuotaList({ ws, month }: { ws: string; month: string }) {
   const q = useQuery({ queryKey: ['time-quotas', ws, month], queryFn: () => api.get<TimeQuotasDto>(`/api/workspaces/${ws}/time-quotas?month=${month}`), enabled: !!ws });
   const items = q.data?.items ?? [];

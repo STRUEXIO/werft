@@ -5,7 +5,7 @@ import { t } from '../../i18n/index.js';
 import { storage } from '../../platform/storage.js';
 import { Popover } from '../../ui/Popover.js';
 
-/** Persönlich pro Konto und Arbeitsgruppe, niemals eine Änderung der gemeinsamen Gestaltung. */
+/** Personal per account and workgroup, never a change in the joint design. */
 export function useLobbyHeader(userId: string | undefined, workspaceId: string | undefined) {
   const key = 'werft.lobby.header.' + userId + '.' + workspaceId;
   const [values, setValues] = useState<Record<string, boolean>>({});
@@ -29,7 +29,7 @@ export function LobbyHeaderSettings({ workspaceId, guest, visible, onChange, onC
         <span aria-hidden className={`flex h-6 w-11 shrink-0 items-center rounded-full p-0.5 ${visible ? 'justify-end bg-[var(--color-accent)]' : 'justify-start bg-zinc-300 dark:bg-zinc-700'}`}><span className="size-5 rounded-full bg-white shadow-sm" /></span>
       </button>
       <p className="text-xs text-zinc-500">{t('lobby.headerPersonal')}</p>
-      {/* ADR 0332: Widgets über und unter den Projekten */}
+      {/* ADR 0332: Widgets above and below the projects */}
       <button type="button" onClick={() => (setOpen(false), onArrange())} className="flex min-h-11 w-full items-center gap-2 rounded-lg text-left text-sm hover:underline" data-lobby-arrange="">
         <LayoutDashboard className="size-4" aria-hidden />
         {t('lw.arrange')}

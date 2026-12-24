@@ -6,8 +6,9 @@ import { outbox } from '../../platform/sync.js';
 import { toast } from '../../platform/toast.js';
 
 /**
- * Abnahme (Audit 0.36 Etappe C, ADR 0035): Schreibwege über den Ausgangskorb. Wird beim Start geladen (Handler müssen
- * registriert sein), deshalb klein und ohne Oberfläche – die steht in `ApprovalPanel.tsx` (getrennt geladen).
+ * Approval (Audit 0.36 Stage C, ADR 0035): Writing paths over the starting basket. loaded at start (handlers
+ * must be registered), therefore small and without surface – which is in `ApprovalPanel.tsx` (loaded
+ * separately).
  */
 const reload = (pid: string, a?: Pick<ApprovalDto, 'kind' | 'targetId'>) => {
   void queryClient.invalidateQueries({ queryKey: a ? ['p', pid, 'approvals', a.kind, a.targetId] : ['p', pid, 'approvals'] });

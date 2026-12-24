@@ -6,14 +6,14 @@ import { AppError } from '../app/errors.js';
 import { db, schema, sql } from './db/index.js';
 
 /**
- * Ersteinrichtung (aus KaBa übernommen): Das erste Konto lässt sich nur mit dem Einrichtungsschlüssel anlegen.
- * Der Schlüssel kommt aus WERFT_SETUP_KEY oder wird beim Start zufällig erzeugt und nur ins Log geschrieben.
+ * Initial setup (taken from KaBa): The first account can only be created with the setup key, which comes from
+ * WERFT_SETUP_KEY or is generated randomly at start and written only to the log.
  */
 let mintedKey: string | null = null;
 
 /**
- * Registrierung läuft nur über geprüfte Wege (für den Better-Auth-Hook):
- * setup = Einrichtungsschlüssel, invite = gültiger Einladungstoken (Postfach damit nachgewiesen).
+ * Registration only runs through verified paths (for the Better-Auth-Hook): setup = setup key, invite = valid
+ * invitation token (postbox thus proven).
  */
 export const signupContext = new AsyncLocalStorage<{ kind: 'setup' | 'invite'; email: string }>();
 
@@ -30,10 +30,10 @@ export async function announceSetup(): Promise<void> {
     [
       '',
       line,
-      '  Werft ist noch nicht eingerichtet.',
-      `  Öffne ${config.publicUrl} und lege das erste Konto an.`,
-      config.setupKey ? '  Einrichtungsschlüssel: Wert der Variable WERFT_SETUP_KEY' : `  Einrichtungsschlüssel: ${mintedKey}`,
-      config.adminEmail ? `  Nur für die E-Mail-Adresse: ${config.adminEmail}` : '',
+      '  Werft has not been set up yet.',
+      `  Open ${config.publicUrl} to create the first account.`,
+      config.setupKey ? '  Setup key: use the value of WERFT_SETUP_KEY' : `  Setup key: ${mintedKey}`,
+      config.adminEmail ? `  Allowed email address: ${config.adminEmail}` : '',
       line,
       '',
     ]
@@ -48,14 +48,14 @@ function safeEqual(a: string, b: string): boolean {
   return timingSafeEqual(ha, hb);
 }
 
-/** Nur für Tests: festen Schlüssel setzen */
+/** For tests only: Set a fixed key */
 export function setSetupKeyForTests(key: string): void {
   mintedKey = key;
 }
 
 /**
- * Prüft Schlüssel und Adresse und führt `create` aus. Parallele Versuche laufen über eine Advisory-Sperre
- * nacheinander; nach dem ersten Konto ist der Weg zu.
+ * Checks key and address and leads `create` Parallel attempts run through an advisory lock one after the other;
+ * after the first account, the path is closed.
  */
 export async function runSetup<T>(key: string, email: string, create: () => Promise<T>): Promise<T> {
   const conn = await sql.reserve();

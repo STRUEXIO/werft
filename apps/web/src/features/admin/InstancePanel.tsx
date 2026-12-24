@@ -146,7 +146,7 @@ function UserRow({ user }: { user: AdminUserDto }) {
  return <li className="flex flex-wrap items-center gap-3 py-4"><div className="min-w-0 flex-1"><p className="break-words font-medium">{user.name}</p><p className="break-all text-sm text-zinc-500">{user.email}</p>{user.isInstanceAdmin && <p className="mt-1 text-xs text-zinc-500">{t('admin.instanceAdmin')}</p>}</div><UserAdminButton user={user} /></li>;
 }
 
-/** ADR 0221: Mail-Eingang (IMAP) – Projekteingang und Antworten per Mail, ohne Serverkonfiguration einstellbar */
+/** ADR 0221: Mail input (IMAP) – project input and responses by mail, without server configuration */
 function ImapForm({ data }: { data: InstanceDto }) {
   const [imap, setImap] = useState(data.imap),
     [password, setPassword] = useState(''),
@@ -158,7 +158,7 @@ function ImapForm({ data }: { data: InstanceDto }) {
     setTesting(true);
     setTestMessage(null);
     try {
-      // ADR 0222: mit den Angaben im Formular prüfen (ohne neues Passwort: das gespeicherte) – auch vor dem Speichern
+      // ADR 0222: Check with the information in the form (without new password: the saved one) – also before saving
       const { hasPassword: _p, source: _s, ...fields } = imap;
       const r = await api.post<ImapVerifyDto>('/api/admin/imap/verify', { imap: { ...fields, enabled: true, ...(password && !clearPassword ? { password } : {}) } });
       setTestMessage(r.ok ? { error: false, text: t('admin.imapVerified', { messages: r.messages ?? 0, unseen: r.unseen ?? 0 }) } : { error: true, text: `${t(`admin.imapStep.${r.step ?? 'connect'}` as MessageKey)}: ${r.message ?? ''}${r.code ? ` (${r.code})` : ''}` });

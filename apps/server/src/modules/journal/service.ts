@@ -26,7 +26,7 @@ async function changed(tx: Tx, ctx: JournalCtx, opId: string, row: repo.Row) {
   await emitEvent(tx, { scope: { type: 'project', id: ctx.projectId }, workspaceId: ctx.workspaceId, actorId: ctx.actor.id, opId, type: 'journal.changed', entityId: row.id, area: row.areaId, payload: result });
   return result;
 }
-/** ADR 0217: Journaleintrag für die Benachrichtigungs-Mail – Art, Datum, Text (Namen), Anhänge (nur Namen) */
+/** ADR 0217: Journal entry for the notification mail – type, date, text (names), attachments (names only) */
 async function journalDetail(tx: Tx, projectId: string, row: repo.Row) {
   const files = ((await attachmentsFor(tx, row.workspaceId, [row.id])).get(row.id) ?? []).map((f) => ({ name: f.name, size: f.size }));
   return { text: await excerptOf(tx, projectId, row.body, true), facts: [['Art', kindNames[row.kind] ?? row.kind], ['Datum', row.occurredOn.split('-').reverse().join('.')]] as [string, string][], files };

@@ -6,11 +6,11 @@ type User = { cookie: string; id: string };
 type Run = { state: string; reason: string; effects: string[] };
 
 /**
- * ADR 0127 (Nachprüfung 0.111 U01 „Rezepte zu konfigurierbaren Regeln erweitern“): eigene Regel A14 – Auslöser Spalte bzw.
- * Zuweisung, Bedingungen über stabile IDs, Aktionen zuständig/Fälligkeit/Etikett/Hinweis/nächster Schritt; Vorschau,
- * Protokoll, einmalige Wirkung, Schleifenschutz; nie Status oder Erledigt.
+ * ADR 0127 (check 0.111 U01 “Extend recipes to configurable rules”): own rule A14 – trigger column or
+ * assignment, conditions over stable IDs, actions responsible/due/label/note/next step; preview, protocol,
+ * one-time effect, loop protection; never status or done.
  */
-dbDescribe('Eigene Regeln (A14)', () => {
+dbDescribe('Own rules (A14)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -23,7 +23,7 @@ dbDescribe('Eigene Regeln (A14)', () => {
   const drain = async () => {
     const { runOneJob } = await import('../src/platform/jobs.js');
     while (await runOneJob()) {
-      /* alle */
+      /* all */
     }
   };
   const rule = async (name: string, params: object) => {
@@ -48,7 +48,7 @@ dbDescribe('Eigene Regeln (A14)', () => {
     listId = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.lists[0].id;
   });
 
-  it('Spalte betreten → Ben zuständig, Fälligkeit, Hinweis; Vorschau = Ergebnis; einmal', async () => {
+  it('Enter column → Ben responsible, due date, note; preview = result; once', async () => {
     const r = await rule('Korrektur übernehmen', {
       when: { kind: 'status', statusId: review },
       then: [
@@ -60,7 +60,7 @@ dbDescribe('Eigene Regeln (A14)', () => {
     expect(r.params).toMatchObject({ if: { openOnly: true, listId: null } });
     const t = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Leitartikel' })).data;
     await as(ana).patch(`/api/tasks/${t.id}`, { opId: op(), expectedVersion: t.version, patch: { statusId: review } });
-    // Vorschau am realen Beispiel, ohne Wirkung
+    // Preview on the real example, without effect
     const pv = (await as(ana).post(`/api/projects/${pid}/automations/preview`, { recipe: 'A14', params: r.params })).data;
     expect(pv.wouldRun).toBe(true);
     expect(pv.effects).toHaveLength(3);
@@ -77,7 +77,7 @@ dbDescribe('Eigene Regeln (A14)', () => {
     expect(runs).toHaveLength(1);
     expect(runs[0]).toMatchObject({ state: 'done' });
     expect(runs[0]!.effects[0]).toMatch(/zuständig/);
-    // erneuter Eintritt: Fälligkeit „nur wenn leer“ und Ben schon zuständig → nur der Hinweis
+    // Re-entry: due date “only if empty” and Ben already responsible → only the note
     const cur = await get(t.id);
     const back = await as(ana).patch(`/api/tasks/${t.id}`, { opId: op(), expectedVersion: cur.version, patch: { statusId: (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.statuses[0].id } });
     await as(ana).patch(`/api/tasks/${t.id}`, { opId: op(), expectedVersion: back.data.version, patch: { statusId: review } });
@@ -88,7 +88,7 @@ dbDescribe('Eigene Regeln (A14)', () => {
     await as(ana).patch(`/api/automations/${r.id}`, { opId: op(), expectedVersion: r.version, patch: { state: 'paused' } });
   });
 
-  it('Zuweisung → Etikett und nächster Schritt; Bedingung Liste/Etikett über IDs; Schleifenschutz', async () => {
+  it('Assignment → Label and next step; Condition List/Label about IDs; Loop protection', async () => {
     const r = await rule('Ben bekommt Eiliges', {
       when: { kind: 'assigned', userId: ben.id },
       if: { listId, labelId: null, openOnly: true },
@@ -106,16 +106,16 @@ dbDescribe('Eigene Regeln (A14)', () => {
     const next = all.filter((x) => x.title === 'Rückmeldung zu Bildstrecke');
     expect(next).toHaveLength(1);
     expect(next[0]!.assigneeIds).toEqual([ben.id]);
-    // die zweite Regel hat nichts zu tun (Ben ist schon zuständig) – keine Endlosschleife über neue Zuweisungen
+    // The second rule has nothing to do (Ben is already in charge) – no endless loop over new assignments
     expect((await runsOf(self.id)).every((x) => x.state !== 'failed')).toBe(true);
-    // Zuweisung an Ana löst die Ben-Regel nicht aus
+    // Assignment to Ana does not trigger the Ben rule
     const t2 = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Glosse' })).data;
     await as(ana).patch(`/api/tasks/${t2.id}/assignees`, { opId: op(), add: [ana.id], remove: [] });
     await drain();
     expect((await get(t2.id)).labelIds).toEqual([]);
   });
 
-  it('Ungültig: keine Aktion, mehr als drei oder ungültige Status-ID', async () => {
+  it('Invalid: no action, more than three or invalid status ID', async () => {
     const bad = (params: object) => as(ana).post(`/api/projects/${pid}/automations`, { opId: op(), id: randomUUID(), recipe: 'A14', name: 'x', params, state: 'paused' });
     expect((await bad({ when: { kind: 'status', statusId: review }, then: [] })).status).toBe(422);
     expect((await bad({ when: { kind: 'status', statusId: review }, then: [{ kind: 'status', statusId: 'ungueltig' }] })).status).toBe(422);

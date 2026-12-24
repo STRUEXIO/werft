@@ -36,13 +36,13 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 export interface Source {
   project: typeof project.$inferSelect;
   access: Access;
-  /** Mitglied des Quellprojekts (sonst Nutzung einer Vorlage ohne Mitgliedschaft) */
+  /** Member of the source project (otherwise use of a template without membership) */
   member: boolean;
 }
 
 /**
- * Wer darf kopieren (ADR 0020)? Projektmitglieder (keine Gäste) – und bei Vorlagen jedes aktive Workspace-Mitglied.
- * Ohne Mitgliedschaft gilt der Zugriff eines einfachen Mitglieds: Bereiche „nur fürs Team“ bleiben verborgen.
+ * Who is allowed to copy (ADR 0020)? Project members (no guests) – and for templates, every active workspace
+ * member. Without membership, the access of a simple member applies: areas “only for the team” remain hidden.
  */
 export async function requireSource(user: SessionUser, projectId: string): Promise<Source> {
   if (!uuid.test(projectId)) throw notFound();
@@ -56,7 +56,7 @@ export async function requireSource(user: SessionUser, projectId: string): Promi
   throw notFound();
 }
 
-/** Was käme mit? Zähler für den Dialog, alles im Rahmen des eigenen Zugriffs */
+/** What would happen to the dialog counter, all within the framework of your own access */
 export async function duplicateInfo(src: Source): Promise<DuplicateInfoDto> {
   const { access } = src;
   const pid = src.project.id;
@@ -71,7 +71,7 @@ export async function duplicateInfo(src: Source): Promise<DuplicateInfoDto> {
   );
   const pages = (await db.select({ areaId: docPage.areaId }).from(docPage).where(and(eq(docPage.projectId, pid), isNull(docPage.archivedAt)))).filter((p) => access.sees(p.areaId));
   const [m] = await db.select({ n: dsql<number>`count(*)::int` }).from(projectMember).where(and(eq(projectMember.projectId, pid), dsql`${projectMember.role} <> 'guest'`));
-  // ADR 0093: Struktur (nur was die Person sieht) und Serie
+  // ADR 0093: Structure (only what the person sees) and series
   const count = async (tbl: typeof schema.budgetLine | typeof schema.projectResource | typeof schema.projectGoal | typeof schema.projectRisk) =>
     (await db.select({ areaId: tbl.areaId }).from(tbl).where(eq(tbl.projectId, pid))).filter((r) => access.sees(r.areaId)).length;
   const budgetSeen = seesIntake(access);
@@ -103,7 +103,7 @@ export async function duplicateInfo(src: Source): Promise<DuplicateInfoDto> {
   };
 }
 
-/** ADR 0093: Serie der Quelle (ohne Serie: die Quelle wird Ausgabe 1) und nächste freie Nummer im Workspace */
+/** ADR 0093: Series of the source (without series: the source becomes issue 1) and next free number in the workspace */
 async function nextEdition(q: Tx, from: typeof project.$inferSelect) {
   const id = from.settings?.series?.id ?? from.id;
   const [r] = await q
@@ -114,17 +114,17 @@ async function nextEdition(q: Tx, from: typeof project.$inferSelect) {
 }
 
 /**
- * Projekt duplizieren bzw. aus einer Vorlage anlegen (P17). Alles in einer Transaktion; Dateien werden vorab kopiert
- * und bei einem Fehler wieder entfernt. Kommentare, Anhänge, Verlauf, Talk und ältere Fassungen kommen nie mit.
+ * Duplicate or create a project from a template (P17) Everything in a transaction; files are copied in advance
+ * and removed if an error occurs.
  */
 export async function duplicateProject(actor: SessionUser, src: Source, input: DuplicateProjectInput, release?: NonNullable<ProjectSettings['templateOf']>) {
   const { opId, ...request } = input;
   const from = src.project;
   const workspaceId = from.workspaceId;
   return runOperation<ProjectDto>({ scope: workspaceId, actorId: actor.id, opId, kind: 'project.duplicate', request: { from: from.id, ...request } }, 201, async (tx) => {
-    // P24: eine Kopie beginnt als „geplant“; der Zeitraum wandert mit dem neuen Starttermin (sonst offen)
-    // Etappe E: eine Notfallsperre gehört zum Vorfall im Original – die Kopie startet ohne Sperre
-    // ADR 0093: neue Ausgabe einer Serie – Quelle ohne Serie wird Ausgabe 1 (unter Sperre: keine doppelte Nummer)
+    // P24: a copy starts as “planned”; the period travels with the new start date (otherwise open)
+    // Stage E: an emergency block is part of the original incident – the copy starts without a block
+    // ADR 0093: new edition of a series – source without series becomes issue 1 (under lock: no double number)
     let series: ProjectSettings['series'] = null;
     if (input.series) {
       const src = (await projects.getProject(tx, from.id, true))!;
@@ -144,10 +144,10 @@ export async function duplicateProject(actor: SessionUser, src: Source, input: D
       .returning();
     const to = row!.id;
     await copyProjectCover(tx, workspaceId, from.id, to);
-    // ADR 0104: eine veröffentlichte Fassung hat keine Mitglieder – niemand kann sie verändern
+    // ADR 0104: a published version has no members – no one can change it
     const members = new Set<string>(release ? [] : [actor.id]);
     if (!release) await tx.insert(projectMember).values({ workspaceId, projectId: to, userId: actor.id, role: 'lead' });
-    // Mitglieder nur, wer selbst im Projekt ist; Gäste nie (Freigaben gelten pro Projekt)
+    // Members only who is in the project; guests never (releases apply per project)
     if (input.include.members && src.member) {
       const others = await tx
         .select({ userId: projectMember.userId, role: projectMember.role })
@@ -161,11 +161,11 @@ export async function duplicateProject(actor: SessionUser, src: Source, input: D
     const include = { ...input.include, assignees: input.include.assignees && src.member && input.include.members };
     const run: CopyRun = { tx, from: from.id, to, workspaceId, actorId: actor.id, access: src.access, include, shiftDays: 0, maps: newMaps(), members, stored: [], fromTemplate: from.settings?.template === true };
     if (input.shiftTo && include.tasks) {
-      // Bezug wie im Dialog angezeigt: alle sichtbaren Aufgaben, auch wenn Erledigtes weggelassen wird
+      // Reference as shown in the dialog: all visible tasks, even if done is omitted
       const anchor = await anchorDay({ ...run, include: { ...include, done: 'reopen' } });
       if (anchor) run.shiftDays = daysBetween(anchor, input.shiftTo);
     }
-    // Vorlagen G05: Stichtage wandern um denselben Abstand; Rollen bleiben nur besetzt, wenn die Person mitkommt
+    // Templates G05: Deadlines migrate by the same distance; roles remain occupied only if the person comes along
     if (settings.anchors?.length) settings.anchors = settings.anchors.map((a) => ({ ...a, date: a.date && input.shiftTo ? addDays(a.date, run.shiftDays) : a.date }));
     if (settings.roles?.length) settings.roles = settings.roles.map((r) => ({ ...r, userId: release ? null : r.userId && members.has(r.userId) ? r.userId : null, ...(release ? { teamId: null } : {}) }));
     if (settings.anchors?.length || settings.roles?.length) {
@@ -173,7 +173,7 @@ export async function duplicateProject(actor: SessionUser, src: Source, input: D
       row!.settings = settings;
     }
     if (input.shiftTo && (from.settings?.startDate || from.settings?.endDate)) {
-      // Ohne Aufgaben-Termine bezieht sich der neue Start auf den Projektbeginn
+      // Without tasks dates, the new start refers to the start of the project
       const shift = run.shiftDays || (from.settings?.startDate ? daysBetween(from.settings.startDate, input.shiftTo) : 0);
       const move = (d: string | null | undefined) => (d ? addDays(d, shift) : null);
       settings.startDate = move(from.settings?.startDate);
@@ -229,7 +229,7 @@ export async function duplicateProject(actor: SessionUser, src: Source, input: D
   });
 }
 
-/** Vorlagen im Workspace (für alle Mitglieder, nicht für Gäste) – veröffentlichte Fassungen und ältere lebende Vorlagen */
+/** Templates in the Workspace (for all members, not for guests) – published versions and older living templates */
 export async function templates(workspaceId: string, userId: string): Promise<TemplateDto[]> {
   const rows = await db
     .select({ id: project.id, name: project.name, color: project.color, settings: project.settings, member: dsql<boolean>`exists (select 1 from ${projectMember} m where m.project_id = ${project.id} and m.user_id = ${userId} and m.role <> 'guest')` })
@@ -247,10 +247,10 @@ export async function templates(workspaceId: string, userId: string): Promise<Te
 }
 
 /**
- * ADR 0104: Vorlage veröffentlichen – der Entwurf (dieses Projekt) bleibt bearbeitbar; veröffentlicht wird eine
- * bereinigte, unveränderliche Fassung (Kopie ohne Mitglieder, Zuständige, Kommentare, Verlauf). Die vorherige Fassung
- * wird archiviert; bereits daraus angelegte Projekte bleiben unberührt. Eine ältere „lebende“ Vorlage (das Projekt
- * selbst angeboten) wird dabei zum Entwurf.
+ * ADR 0104: Publish template – the draft (this project) remains editable; publishes a cleaned, immutable
+ * version (copy without members, responsible, comments, history); archives the previous version; projects
+ * already created from it remain unaffected; an older “living” template (the project itself offered) becomes
+ * the draft.
  */
 export async function publishTemplate(actor: SessionUser, src: Source, opId: string): Promise<{ id: string; version: number }> {
   const draft = src.project;
@@ -266,7 +266,7 @@ export async function publishTemplate(actor: SessionUser, src: Source, opId: str
   const releaseId = (r.body as { id: string }).id;
   await db.transaction(async (tx) => {
     const cur = (await projects.getProject(tx, draft.id, true))!;
-    if (cur.settings?.templateRelease?.id === releaseId) return; // Wiederholung derselben Operation
+    if (cur.settings?.templateRelease?.id === releaseId) return; // Repeat the same operation
     const prev = cur.settings?.templateRelease?.id;
     if (prev) await tx.update(project).set({ archivedAt: new Date(), settings: dsql`${project.settings} || '{"template": false}'::jsonb` }).where(eq(project.id, prev));
     const rel = (await projects.getProject(tx, releaseId))!;
@@ -278,7 +278,7 @@ export async function publishTemplate(actor: SessionUser, src: Source, opId: str
   return { id: releaseId, version: after.settings!.templateRelease!.version };
 }
 
-/** ADR 0104: nicht mehr anbieten – die veröffentlichte Fassung wird archiviert, der Entwurf bleibt */
+/** ADR 0104: no longer offer – the published version is archived, the draft remains */
 export async function unpublishTemplate(actor: SessionUser, draftId: string) {
   await db.transaction(async (tx) => {
     const cur = (await projects.getProject(tx, draftId, true))!;
@@ -291,8 +291,8 @@ export async function unpublishTemplate(actor: SessionUser, draftId: string) {
 }
 
 /**
- * Eigene Vorlagen (ADR 0062): vor dem Anbieten prüfen – was nie mitkommt und wo persönliche Daten stecken könnten.
- * Rein lesend, nur für die Projektleitung; die Kopie selbst lässt Personen, Gastzugänge und Links ohnehin weg.
+ * Proposal templates (ADR 0062): check before offering what never comes along and where personal data could be.
+ * Reading in, only for project management; the copy itself leaves out people, guest accesses and links anyway.
  */
 export async function templateCheck(projectId: string): Promise<{ items: { kind: 'people' | 'external' | 'dates' | 'history' | 'personal'; text: string }[] }> {
   const one = async (q: ReturnType<typeof dsql>) => {

@@ -6,11 +6,10 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * ADR 0377: weitere Auslöser eigener Regeln (A14) – Aufgabe angelegt (mit Herkunft), Spalte verlassen, Etikett
- * hinzugefügt/entfernt, Fälligkeit geändert/erreicht, Checkliste komplett, Vorgänger erledigt, Feld geändert.
- * Jeder Test in einem eigenen Projekt, damit sich Regeln nicht gegenseitig auslösen.
+ * ADR 0377: additional triggers of own rules (A14) – task created (with origin), leave column, add/remove
+ * label, change/reach due date, checklist complete, predecessor completed, field changed.
  */
-dbDescribe('Weitere Auslöser eigener Regeln (ADR 0377)', () => {
+dbDescribe('Further triggers of own rules (ADR 0377)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -19,7 +18,7 @@ dbDescribe('Weitere Auslöser eigener Regeln (ADR 0377)', () => {
   const drain = async () => {
     const { runOneJob } = await import('../src/platform/jobs.js');
     while (await runOneJob()) {
-      /* alle */
+      /* all */
     }
   };
   const project = async (name: string) => {
@@ -45,7 +44,7 @@ dbDescribe('Weitere Auslöser eigener Regeln (ADR 0377)', () => {
     ben = await inviteNewUser(app, admin, ws, 'ben@werft.test');
   });
 
-  it('Aufgabe angelegt: Herkunft von Hand ja, über API nur wenn angehakt; Standard ohne Vorlage und Wiederholung', async () => {
+  it('Task created: origin by hand yes, via API only when hooked; standard without template and repetition', async () => {
     const { pid } = await project('Angelegt');
     const r = await rule(pid, { kind: 'created' }, [{ kind: 'due', inWorkdays: 0, onlyIfEmpty: true }]);
     expect(r.params.when.from).toEqual(['manual', 'content', 'ai', 'intake', 'api']);
@@ -54,7 +53,7 @@ dbDescribe('Weitere Auslöser eigener Regeln (ADR 0377)', () => {
     await drain();
     expect((await get(a.id)).dueDate).not.toBeNull();
     expect((await get(b.id)).dueDate).toBe('2030-01-15');
-    // nur „von Hand“ angehakt: über einen API-Zugang angelegt greift die Regel nicht
+    // only “by hand” hooked: created via an API access, the rule does not work
     await as(ana).post(`/api/automations/${r.id}/pause`, { opId: op() }).catch(() => undefined);
     const { pid: p2 } = await project('Nur von Hand');
     await rule(p2, { kind: 'created', from: ['manual'] }, [{ kind: 'due', inWorkdays: 0, onlyIfEmpty: true }]);
@@ -65,11 +64,11 @@ dbDescribe('Weitere Auslöser eigener Regeln (ADR 0377)', () => {
     await drain();
     expect((await get(apiTask.id)).dueDate).toBeNull();
     expect((await get(hand.id)).dueDate).not.toBeNull();
-    // leere Herkunft wird abgelehnt
+    // Empty origin is rejected
     expect((await as(ana).post(`/api/projects/${p2}/automations`, { opId: op(), id: randomUUID(), recipe: 'A14', name: 'Leer', params: { when: { kind: 'created', from: [] }, then: [{ kind: 'due', inWorkdays: 0 }] }, state: 'active' })).status).toBe(422);
   });
 
-  it('Spalte verlassen und Etikett hinzugefügt/entfernt', async () => {
+  it('Leave column and add/remove label', async () => {
     const { pid, mark } = await project('Spalten');
     const review = (await as(ana).post(`/api/projects/${pid}/statuses`, { opId: op(), name: 'Korrektur', category: 'active' })).data.id as string;
     const urgent = (await as(ana).post(`/api/projects/${pid}/labels`, { opId: op(), name: 'Eilig', color: 'red' })).data.id as string;
@@ -90,7 +89,7 @@ dbDescribe('Weitere Auslöser eigener Regeln (ADR 0377)', () => {
     expect(inbox.some((n) => n.title === 'Nicht mehr eilig: Artikel')).toBe(true);
   });
 
-  it('Fälligkeit gesetzt (nicht verschoben), Checkliste komplett, Vorgänger erledigt, Feld geändert', async () => {
+  it('Due date set (not postponed), checklist complete, predecessor completed, field changed', async () => {
     const { pid, mark } = await project('Details');
     await rule(pid, { kind: 'dueChanged', change: 'set' }, [{ kind: 'assign', to: { kind: 'person', userId: ben.id } }]);
     const d = await task(pid, 'Frist');
@@ -131,7 +130,7 @@ dbDescribe('Weitere Auslöser eigener Regeln (ADR 0377)', () => {
     expect((await get(f.id)).labelIds).toContain(mark);
   });
 
-  it('Fälligkeit erreicht: täglicher Abgleich, einmal je Aufgabe, nicht für erledigte', async () => {
+  it('Due date achieved: daily reconciliation, once per task, not for completed', async () => {
     const { pid, mark } = await project('Fristen');
     const today = todayIn('Europe/Berlin');
     const r = await rule(pid, { kind: 'dueReached', offsetDays: -1 }, [{ kind: 'label', labelId: mark }]);

@@ -47,7 +47,7 @@ function Body({ projectId, folderId, format, file, initial, onClose, onSaved }: 
   const state = useRef<Draft>({ name, content, baseVersion, pending });
   state.current = { name, content, baseVersion, pending, backup };
   useEffect(() => { drafts.set(draftKey, state.current); }, [draftKey, name, content, baseVersion, pending, backup]);
-  // Anstehende Änderungen werden vom Ausgangskorb nach Neuladen fortgesetzt.
+  // Upcoming changes will continue from the starting basket after reloading.
   useEffect(() => {
     if (saved.current?.pending && pending && !entries.some(e => e.opId === pending)) {
       if (!drafts.get(draftKey)) { onClose(); return; }
@@ -68,7 +68,7 @@ function Body({ projectId, folderId, format, file, initial, onClose, onSaved }: 
     if (new TextEncoder().encode(content).length > TEXT_FILE_MAX_BYTES) { setError(t('textFile.tooLarge')); return; }
     const opId = newOpId();
     setError(''); setConflict(false); setPending(opId);
-    // Vor dem Senden sichern, einschließlich der unveränderten Konfliktbasis.
+    // Backup before sending, including the unchanged conflict basis.
     drafts.set(draftKey, { ...state.current, pending: opId });
     try {
       const r = await outbox.enqueue<FileUploadResultDto>({
@@ -98,7 +98,7 @@ function Body({ projectId, folderId, format, file, initial, onClose, onSaved }: 
   </div>;
 }
 
-/** Dieselbe Tiptap-Oberfläche wie Notizen und Beschreibungen; nur verlustfrei speicherbare Werkzeuge. */
+/** Same Tiptap interface as notes and descriptions; only losslessly storable tools. */
 export function ContentEditor({ format, value, onChange, disabled = false }: { format: TextFileFormat; value: string; onChange: (v: string) => void; disabled?: boolean }) {
   const unusual = /(^---\r?\n)|(^\[\^[^\]]+\]:)|(^\[[^\]]+\]:)|(<\/?[a-z][^>]*>)/im.test(value);
   const [source, setSource] = useState(format === 'md' && unusual);

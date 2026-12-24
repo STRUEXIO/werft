@@ -4,8 +4,8 @@ import { boardCompare, dropIndex } from './boardOrder.js';
 
 const task = (id: string, listId: string, position: string, boardPosition: string | null) => ({ id, listId, position, boardPosition }) as TaskDto;
 
-describe('Boardreihenfolge (ADR 0172)', () => {
-  it('sortiert nach Boardposition, unabhängig von der Liste; Altbestand danach in Listenreihenfolge', () => {
+describe('Board order (ADR 0172)', () => {
+  it('sorted by board position, regardless of list; old stock thereafter in list order', () => {
     const idx = new Map([
       ['L1', 0],
       ['L2', 1],
@@ -14,11 +14,11 @@ describe('Boardreihenfolge (ADR 0172)', () => {
     expect(xs.sort(boardCompare(idx)).map((x) => x.id)).toEqual(['b', 'e', 'a', 'd', 'c']);
   });
 
-  it('Einfügestelle aus der Geometrie: Lücken treffen genau, oberhalb/unterhalb an die Ränder', () => {
+  it('Insertion frames from the geometry: gaps meet exactly, above/below the edges', () => {
     const centers = [100, 160, 220];
     expect(dropIndex(centers, 40)).toBe(0);
-    expect(dropIndex(centers, 130)).toBe(1); // Lücke zwischen erster und zweiter Karte
-    expect(dropIndex(centers, 161)).toBe(2); // untere Hälfte der zweiten
+    expect(dropIndex(centers, 130)).toBe(1); // Gap between first and second card
+    expect(dropIndex(centers, 161)).toBe(2); // lower half of the second
     expect(dropIndex(centers, 500)).toBe(3);
     expect(dropIndex([], 10)).toBe(0);
   });

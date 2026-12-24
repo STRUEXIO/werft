@@ -39,14 +39,14 @@ comments.post('/tasks/:tid/comments', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** ADR 0215: Aufgabe aus Kommentar (ganz oder markierte Stelle), verknüpft; optional Hinweis im Verlauf */
+/** ADR 0215: Task from comment (full or marked location), linked; optional note in progression */
 comments.post('/comments/:cid/task', async (c) => {
   const { ctx, id } = await commentCtx(c);
   const r = await toTask.toTask(ctx, id, await parseJson(c, commentTaskInput));
   return c.json(r.body, r.status);
 });
 
-/** ADR 0215: wirksame Vorgabe „Im Verlauf antworten“ (Projekt → Arbeitsgruppe → Instanz) */
+/** ADR 0215: effective default “Respond in the course” (Project → Workspace → Instance) */
 comments.get('/projects/:pid/comment-task', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   return c.json(await toTask.defaults(ctx.projectId));

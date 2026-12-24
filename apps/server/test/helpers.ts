@@ -2,7 +2,7 @@ import { describe } from 'vitest';
 import { setCookiesOf } from '../src/app/http.js';
 
 export const hasDb = !!process.env.WERFT_TEST_DATABASE_URL;
-/** describe, das ohne Test-Datenbank übersprungen wird (z. B. im Docker-Build) */
+/** describe that is skipped without a test database (e.g. in the Docker build) */
 export const dbDescribe = describe.skipIf(!hasDb);
 
 type App = { request: (input: string, init?: RequestInit) => Response | Promise<Response> };
@@ -10,7 +10,7 @@ type App = { request: (input: string, init?: RequestInit) => Response | Promise<
 let counter = 0;
 export const op = () => `op_${Date.now().toString(36)}_${(counter++).toString(36)}`;
 
-/** Leert die Test-Datenbank und spielt die Migrationen ein */
+/** Empty the test database and enter the migrations */
 export async function resetDatabase() {
   const { sql, runMigrations } = await import('../src/platform/db/index.js');
   // Wait for audit entries written in the background (403 after the response) – otherwise their insert deadlocks with
@@ -72,7 +72,7 @@ export function client(app: App, cookie?: string) {
   };
 }
 
-/** Ersteinrichtung: erstes Konto (Instanz-Admin) + erster Workspace */
+/** Initial setup: first account (instance admin) + first workspace */
 export async function setupInstance(app: App, email = 'admin@werft.test', workspaceName = 'natec') {
   const { setSetupKeyForTests } = await import('../src/platform/setup.js');
   setSetupKeyForTests('test-key');
@@ -87,7 +87,7 @@ export async function setupInstance(app: App, email = 'admin@werft.test', worksp
   return { cookie: cookieFrom(r.res), workspaceId: r.data.workspaceId };
 }
 
-/** Lädt jemanden in einen Workspace ein und legt dabei das Konto an */
+/** Invites someone to a workspace and creates the account */
 export async function inviteNewUser(app: App, adminCookie: string, workspaceId: string, email: string, role: 'member' | 'admin' = 'member') {
   const inv = await client(app, adminCookie).post<{ acceptUrl: string }>(`/api/workspaces/${workspaceId}/invitations`, { opId: op(), email, role });
   if (inv.status !== 201) throw new Error(`Einladung fehlgeschlagen: ${inv.status} ${JSON.stringify(inv.data)}`);

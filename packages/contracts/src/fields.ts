@@ -4,10 +4,10 @@ import { colorValueSchema } from './projects.js';
 import { opIdSchema, patchOf, uuidSchema } from './common.js';
 
 /**
- * Eigene Felder (P18): je Projekt, erscheinen erst, wenn es eins gibt. Werte stehen an der Aufgabe und werden als
- * Delta gesetzt (parallele Änderungen an verschiedenen Feldern überschreiben sich nicht).
+ * Custom fields (P18): per project, appear only when there is one. Values are set at the task and are set as
+ * delta (parallel changes to different fields do not overwrite).
  */
-/** ADR 0239: Liste nur bei Personenfeldern mit Mehrfachauswahl */
+/** ADR 0239: List only for multiple-selected persons */
 export type FieldValue = string | number | boolean | string[];
 
 export interface FieldOptionDto {
@@ -21,13 +21,13 @@ export interface CustomFieldDto {
   id: string;
   name: string;
   kind: FieldKind;
-  /** nur bei „Auswahl“ */
+  /** Only for "selection" */
   options: FieldOptionDto[];
-  /** ADR 0238: nur bei „Person“ – woher die Auswahl kommt (fehlt = Mitglieder) */
+  /** ADR 0238: only for “person” – where the selection comes from (missing = members) */
   source?: PersonSource;
-  /** ADR 0239: nur bei „Person“ – mehrere Personen (Wert = Liste) */
+  /** ADR 0239: only for “person” – several people (value = list) */
   multiple?: boolean;
-  /** ADR 0239: Wert auf Karten und Zeilen zeigen */
+  /** ADR 0239: Show value on cards and lines */
   showOnCard?: boolean;
   position: string;
   version: number;
@@ -43,7 +43,7 @@ const optionsSchema = z
 export const createFieldInput = z.object({
   listIds: z.array(uuidSchema).min(1).max(100).nullable().optional(),
   opId: opIdSchema,
-  /** vom Client vergeben (Ausgangskorb) */
+  /** assigned by the client (outgoing basket) */
   id: uuidSchema.optional(),
   name: fieldName,
   kind: z.enum(FIELD_KINDS),
@@ -57,12 +57,12 @@ export type CreateFieldInput = z.infer<typeof createFieldInput>;
 export const updateFieldInput = z.object({
   opId: opIdSchema,
   expectedVersion: z.number().int().nonnegative(),
-  /** Art bleibt; entfernte Auswahlwerte verschwinden aus allen Aufgaben */
+  /** Type remains; remote selection values disappear from all tasks */
   patch: patchOf({ name: fieldName, options: optionsSchema, afterId: uuidSchema.nullable(), listIds: z.array(uuidSchema).min(1).max(100).nullable(), source: z.enum(PERSON_SOURCES), multiple: z.boolean(), showOnCard: z.boolean() }),
 });
 export type UpdateFieldInput = z.infer<typeof updateFieldInput>;
 
-/** Werte setzen: Feld-ID → Wert, null = leeren. Geprüft wird je Art auf dem Server. */
+/** Set values: Field ID → Value, zero = empty. The check is performed on the server, per type. */
 export const setFieldValuesInput = z.object({
   opId: opIdSchema,
   set: z.record(uuidSchema, z.union([z.string().max(FIELD_TEXT_MAX), z.number().finite(), z.boolean(), z.array(z.string().min(1).max(80)).max(FIELD_PERSONS_MAX), z.null()])).refine((o) => Object.keys(o).length > 0 && Object.keys(o).length <= 30, {
@@ -71,10 +71,10 @@ export const setFieldValuesInput = z.object({
 });
 export type SetFieldValuesInput = z.infer<typeof setFieldValuesInput>;
 
-/** ADR 0238: Person (nur Name) aus einem Kontaktfeld heraus anlegen */
+/** ADR 0238: Create person (name only) from a contact field */
 export const createNamedContactInput = z.object({ opId: opIdSchema, id: uuidSchema, name: z.string().trim().min(1, 'Bitte einen Namen eingeben').max(200), areaId: uuidSchema.nullable().default(null) });
 export type CreateNamedContactInput = z.infer<typeof createNamedContactInput>;
-/** ADR 0238: Namen der Kontakte für Kontaktfelder */
+/** ADR 0238: Contact Names for Contact Fields */
 export interface ContactNameDto {
   id: string;
   name: string;

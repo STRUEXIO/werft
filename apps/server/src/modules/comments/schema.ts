@@ -7,8 +7,8 @@ import { project } from '../projects/schema.js';
 import { task } from '../tasks/schema.js';
 
 /**
- * Kommentare an Aufgaben (Paket P6, Regel R5: ohne Zusatzwerkzeug). Klartext, Erwähnungen als `<@id>`.
- * Gelöscht = ausgeblendet (`deleted_at`), wiederherstellbar.
+ * Comments on tasks (package P6, rule R5: without additional tool). plain text, mentions as `<@id>`. Deleted =
+ * hidden (`deleted_at`), recoverable.
  */
 export const comment = pgTable(
   'comment',

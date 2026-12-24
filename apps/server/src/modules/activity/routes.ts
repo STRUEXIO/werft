@@ -9,8 +9,8 @@ import { eventCondition } from '../access/service.js';
 import { areaScope, scopeCondition } from '../areas/service.js';
 
 /**
- * Verlauf je Projekt bzw. je Aufgabe (Paket P6, Konzept „Aktivitätschronik“). Quelle ist das Ereignisprotokoll –
- * es gibt keine zweite Buchführung. Im Verlauf erscheinen nur Ereignisse mit `meta` (fachlich bedeutsam).
+ * The event log is the source of the event log – there is no second accounting. In the course of the event only
+ * events with `meta` (technically significant) appear.
  */
 export const activity = new Hono<AppEnv>();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -23,7 +23,7 @@ activity.get('/projects/:pid/activity', async (c) => {
   const before = c.req.query('before') ? Number(c.req.query('before')) : null;
   if (before !== null && !Number.isSafeInteger(before)) throw badRequest('Ungültiger Cursor.');
   const taskId = c.req.query('task');
-  // Audit 0.36 F01: nur Inhalte des gewählten Bereichs (Projektverwaltung gehört zur Gesamtsicht)
+  // Audit 0.36 F01: only content of the selected area (project management is part of the overall view)
   const scope = await areaScope(db, project.id, c.req.query('area'));
   if (taskId && !uuid.test(taskId)) throw badRequest('Ungültige Aufgabe.');
   const rows = await db
@@ -38,7 +38,7 @@ activity.get('/projects/:pid/activity', async (c) => {
         isNotNull(event.seq),
         before !== null ? lt(event.seq, before) : undefined,
         taskId ? sql`${event.meta}->>'taskId' = ${taskId}` : undefined,
-        // Zugriffsbereich (P15): Inhalte nur aus sichtbaren Bereichen; Gäste sehen nur Inhalte, keine Projektverwaltung
+        // Access Area (P15): Content from visible areas only; Guests see content only, no project management
         eventCondition(access),
         access.guest ? eq(event.scoped, true) : undefined,
         scope !== undefined ? and(eq(event.scoped, true), scopeCondition(scope, event.areaId)) : undefined,

@@ -7,11 +7,11 @@ type User = { cookie: string; id: string };
 type Req = { tools?: unknown[]; messages: { role: string; content: unknown; tool_calls?: unknown }[] };
 
 /**
- * ADR 0319: KI-Assistent im Chat – eigene Freischaltung (aus / alle / ausgewählte Personen), sucht mit den Rechten der
- * Person über alle Projekte und Arbeitsgruppen, aktuelles Projekt zuerst; nie Gastprojekte, nie Arbeitsgruppen mit
- * ausgeschalteter KI; Belege [n]; Verlauf nur für die Person; Rückfall ohne Werkzeuge.
+ * ADR 0319: AI assistant in chat – own activation (from / all / selected people), searches with the rights of
+ * the person about all projects and workspaces, current project first; never guest projects, never workspaces
+ * with switched off AI; receipts [n]; progression only for the person; relapse without tools.
  */
-dbDescribe('KI-Assistent', () => {
+dbDescribe('AI assistant', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let admin: string, ana: User, ben: User;
   let messe: string, website: string, geheim: string, gast: string, w1: string;
@@ -39,7 +39,7 @@ dbDescribe('KI-Assistent', () => {
     };
     messe = (await as(ana).post(`/api/workspaces/${w1}/projects`, { opId: op(), name: 'Spielemesse' })).data.id;
     await task(messe, 'Messestand planen', 'Stand 14 in Halle 2');
-    // zweite Arbeitsgruppe mit eigenem Projekt
+    // Second workspace with its own project
     const { db, schema } = await import('../src/platform/db/index.js');
     const { and, eq } = await import('drizzle-orm');
     const space = async (name: string) => {
@@ -50,13 +50,13 @@ dbDescribe('KI-Assistent', () => {
     const w2 = await space('STRUEX');
     website = (await as(ana).post(`/api/workspaces/${w2}/projects`, { opId: op(), name: 'Website' })).data.id;
     await task(website, 'Messestand-Plakat gestalten');
-    // dritte Arbeitsgruppe: KI per Richtlinie aus
+    // Third workspace: AI by directive
     const w3 = await space('Privat');
     geheim = (await as(ana).post(`/api/workspaces/${w3}/projects`, { opId: op(), name: 'Geheim' })).data.id;
     await task(geheim, 'Messestand privat');
     const pol = (await as(ana).get(`/api/workspaces/${w3}/policies`)).data;
     expect((await as(ana).put(`/api/workspaces/${w3}/policies`, { opId: op(), expectedVersion: pol.version, policies: { ai: false } })).status).toBe(200);
-    // Projekt, in dem Ana nur Gast ist
+    // Project in which Ana is only a guest
     gast = (await as(ben).post(`/api/workspaces/${w1}/projects`, { opId: op(), name: 'Bens Projekt' })).data.id;
     await as(ben).post(`/api/projects/${gast}/members`, { opId: op(), userId: ana.id });
     const list = (await as(ben).get(`/api/projects/${gast}/snapshot`)).data.lists[0].id;
@@ -85,7 +85,7 @@ dbDescribe('KI-Assistent', () => {
   });
   afterAll(() => server?.close());
 
-  it('Freischaltung: standardmäßig aus, dann nur ausgewählte Personen, dann alle; nur Instanz-Admins', async () => {
+  it('Unlock: off by default, then only selected people, then all; only instance admins', async () => {
     expect((await as(ana).get('/api/me')).data.assistant).toBeUndefined();
     expect((await as(ana).get('/api/assistant')).status).toBe(404);
     expect((await as(ana).put('/api/admin/assistant', { opId: op(), mode: 'all' })).status).toBe(403);
@@ -100,7 +100,7 @@ dbDescribe('KI-Assistent', () => {
     expect((await as(ana).get('/api/me')).data.assistant).toBe(true);
   });
 
-  it('sucht über alle Arbeitsgruppen mit Vorrang des aktuellen Projekts, nie Gastprojekte oder Arbeitsgruppen ohne KI; Belege', async () => {
+  it('searches for all workspaces with priority of the current project, never guest projects or workspaces without AI; evidence', async () => {
     got.length = 0;
     script = [() => call('search', { query: 'Messestand' }), () => call('open', { ref: 1 }), () => say('Die Aufgabe liegt im Projekt Spielemesse [1]; ein Plakat dazu gibt es in Website [2].')];
     const r = await as(ana).post('/api/assistant', { opId: op(), text: 'Wo hatten wir die Aufgabe Messestand angelegt?', projectId: messe });
@@ -118,7 +118,7 @@ dbDescribe('KI-Assistent', () => {
     const reply = r.data.items[1];
     expect(reply).toMatchObject({ role: 'assistant' });
     expect(reply.sources.map((s: { n: number; hit: { projectId: string }; workspaceName: string }) => [s.n, s.hit.projectId, s.workspaceName])).toEqual([[1, messe, 'Arbeitsgruppe'], [2, website, 'STRUEX']].map(([n, p, w]) => [n, p, w === 'Arbeitsgruppe' ? expect.any(String) : w]));
-    // Verlauf nur für Ana – und als Gesprächsverlauf in der nächsten Anfrage
+    // Process only for Ana – and as a conversation in the next request
     expect((await as(ana).get('/api/assistant')).data.items).toHaveLength(2);
     expect((await as(ben).get('/api/assistant')).data.items).toHaveLength(0);
     script = [() => say('Gern.')];
@@ -133,7 +133,7 @@ dbDescribe('KI-Assistent', () => {
     expect((await as(ana).get('/api/assistant')).data.items).toHaveLength(0);
   });
 
-  it('Meine Woche: eigene fällige Aufgaben (auch überfällig), Termine, unbeantwortete Abstimmungen – nach Datum, mit Belegen', async () => {
+  it('My week: own due tasks (also overdue), events, unanswered votes – by date, with receipts', async () => {
     const { addDays, todayIn } = await import('@werft/domain');
     const { config } = await import('../src/app/config.js');
     const today = todayIn(config.timeZone);
@@ -151,7 +151,7 @@ dbDescribe('KI-Assistent', () => {
     await mk(messe, 'Nicht meins', addDays(today, 1), false);
     await mk(geheim, 'Geheime Frist', addDays(today, 1));
     expect((await as(ana).post(`/api/projects/${messe}/events`, { opId: op(), id: randomUUID(), title: 'Aufbau Halle 2', when: { allDay: true, startDay: addDays(today, 1) } })).status).toBe(201);
-    // ADR 0327: mehrtägig, seit vorgestern und noch bis morgen; ein schon beendeter fehlt
+    // ADR 0327: multi-day, since the day before yesterday and until tomorrow; an already completed missing
     expect((await as(ana).post(`/api/projects/${messe}/events`, { opId: op(), id: randomUUID(), title: 'Messe läuft', when: { allDay: true, startDay: addDays(today, -2), endDay: addDays(today, 1) } })).status).toBe(201);
     expect((await as(ana).post(`/api/projects/${messe}/events`, { opId: op(), id: randomUUID(), title: 'Vorbei', when: { allDay: true, startDay: addDays(today, -5), endDay: addDays(today, -1) } })).status).toBe(201);
     const poll = async (title: string) => {
@@ -181,7 +181,7 @@ dbDescribe('KI-Assistent', () => {
     expect(r.data.items[1].sources.map((x: { n: number }) => x.n)).toEqual([1, 2]);
   });
 
-  it('Was ist neu: Änderungen anderer in einem Projekt, eigene nur auf Wunsch; nie aus Arbeitsgruppen ohne KI', async () => {
+  it('What is new: Changes of others in a project, own only on request; never from workspaces without AI', async () => {
     await as(ana).post(`/api/projects/${messe}/members`, { opId: op(), userId: ben.id });
     const list = (await as(ben).get(`/api/projects/${messe}/snapshot`)).data.lists[0].id;
     await as(ben).post(`/api/projects/${messe}/tasks`, { opId: op(), title: 'Catering bestellen', listId: list });
@@ -198,7 +198,7 @@ dbDescribe('KI-Assistent', () => {
     expect(r.data.items[1].sources[0].hit.title).toBe('Catering bestellen');
   });
 
-  it('Rückfall für Modelle ohne Werkzeuge: Stichwörter, eine Suche, Antwort aus den Treffern', async () => {
+  it('Relapse for models without tools: keywords, a search, answer from the hits', async () => {
     got.length = 0;
     script = [(r) => (r.tools ? { status: 400, body: { error: { message: 'tools is not supported for this model' } } } : say('?')), () => say('Messestand'), (r) => say(`Gefunden [1] – ${String(r.messages[1]!.content).includes('Messestand planen') ? 'ok' : 'leer'}`)];
     const r = await as(ana).post('/api/assistant', { opId: op(), text: 'Was gibt es zum Messestand?', projectId: messe });

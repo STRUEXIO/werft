@@ -6,7 +6,7 @@ import { db } from '../../platform/db/index.js';
 import { projectCtx } from '../tasks/routes.js';
 import * as service from './service.js';
 
-/** Audit F07: Seiten, Dateien und Themen an die Projektübersicht heften */
+/** Audit F07: Sticking pages, files and topics to the project overview */
 export const pinRoutes = new Hono<AppEnv>();
 
 pinRoutes.get('/projects/:pid/pins', async (c) => {

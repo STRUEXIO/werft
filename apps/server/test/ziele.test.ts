@@ -5,10 +5,10 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * Ziele & Risiken (W6/G11 Register, ADR 0084) – Abnahme Z1: Maßnahme erledigt, Ziel noch nicht erreicht; Risiko bleibt
- * trotz abgeschlossener Gegenmaßnahme in Beobachtung. Historie (Messwerte, Prüfungen); Gäste sehen nichts.
+ * Objectives & Risks (W6/G11 Register, ADR 0084) – Approval Z1: Measure completed, goal not yet achieved; risk
+ * remains in observation despite completed countermeasure. History (measurements, exams); guests see nothing.
  */
-dbDescribe('Ziele & Risiken', () => {
+dbDescribe('Objectives and Risks', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -38,7 +38,7 @@ dbDescribe('Ziele & Risiken', () => {
     gast.id = (await as(gast).get('/api/me')).data.user.id;
   });
 
-  it('Z1 Ziel: Maßnahme erledigt, Ziel bleibt offen; Messwerte als Historie; Stand nur ausdrücklich, mit Grund', async () => {
+  it('Z1 Objective: Measure completed, goal remains open; measured values as history; status only expressly, with reason', async () => {
     const g = await as(ana).post(`/api/projects/${pid}/goals`, { opId: op(), id: randomUUID(), title: '30 Schulen erreicht', criterion: 'Anzahl teilnehmender Schulen', unit: 'Schulen', baseline: 5, target: 30, dueDate: '2027-07-31', ownerId: ben.id });
     expect(g.status).toBe(201);
     expect((await as(ana).post(`/api/projects/${pid}/goals`, { opId: op(), id: randomUUID(), title: 'x', ownerId: gast.id })).status).toBe(422);
@@ -58,12 +58,12 @@ dbDescribe('Ziele & Risiken', () => {
     expect(set.data).toMatchObject({ state: 'missed', stateReason: 'Förderende vorgezogen' });
     const act = JSON.stringify((await as(ana).get(`/api/projects/${pid}/activity`)).data);
     expect(act).toContain('offen → verfehlt – Förderende vorgezogen');
-    // die Maßnahme kennt ihr Ziel
+    // the measure knows its objective
     const links = (await as(ana).get(`/api/projects/${pid}/links?kind=task&id=${m.data.id}`)).data.items as { kind: string; title: string }[];
     expect(links).toContainEqual(expect.objectContaining({ kind: 'goal', title: '30 Schulen erreicht' }));
   });
 
-  it('Z1 Risiko: Gegenmaßnahme erledigt, Risiko bleibt in Beobachtung; Prüfung immer in der Historie; Prüftermin fällig', async () => {
+  it('Z1 Risk: Countermeasure completed, risk remains under observation; examination always in history; examination date due', async () => {
     const r = await as(ana).post(`/api/projects/${pid}/risks`, { opId: op(), id: randomUUID(), title: 'Referentin fällt aus', cause: 'nur eine Person geplant', event: 'Workshop ohne Leitung', impact: 'Termin muss verschoben werden', probability: 2, severity: 3, ownerId: ana.id, nextReview: '2026-01-10' });
     expect(r.status).toBe(201);
     expect(r.data).toMatchObject({ state: 'open', reviewDue: true, reviews: [{ probability: 2, severity: 3, state: 'open' }] });
@@ -73,11 +73,11 @@ dbDescribe('Ziele & Risiken', () => {
     expect(rv.data).toMatchObject({ state: 'watching', probability: 1, reviewDue: false, measures: { done: 1, total: 1 } });
     expect(rv.data.reviews).toHaveLength(2);
     expect(rv.data.reviews[0]).toMatchObject({ note: 'Vertretung zugesagt', state: 'watching' });
-    // ungültige Stufe
+    // Invalid level
     expect((await as(ana).post(`/api/projects/${pid}/risks/${r.data.id}/review`, { opId: op(), expectedVersion: rv.data.version, probability: 4, severity: 3, state: 'open' })).status).toBe(400);
   });
 
-  it('Gäste nie (Register, Verlauf, Verknüpfungen); Mitglied liest und pflegt', async () => {
+  it('Guests never (register, history, links); member reads and maintains', async () => {
     expect((await as(gast).get(`/api/projects/${pid}/goals`)).status).toBe(403);
     expect((await as(gast).post(`/api/projects/${pid}/risks`, { opId: op(), id: randomUUID(), title: 'x', probability: 1, severity: 1 })).status).toBe(403);
     const act = JSON.stringify((await as(gast).get(`/api/projects/${pid}/activity`)).data);

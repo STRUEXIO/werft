@@ -8,7 +8,7 @@ import { Popover } from '../../ui/Popover.js';
 import { Button, Input } from '../../ui/ui.js';
 import { reminderPresets, setReminder } from './notifyActions.js';
 
-/** „Später erinnern“ (P23) in den Aufgabendetails – persönlich, neben „Folgen“ */
+/** “Remember later” (P23) in the task details – personally, next to “Following” */
 export function ReminderButton({ projectId, taskId }: { projectId: string; taskId: string }) {
   const q = useReminder(projectId, taskId);
   const [open, setOpen] = useState(false);
@@ -68,7 +68,7 @@ export function ReminderButton({ projectId, taskId }: { projectId: string; taskI
   );
 }
 
-/** Briefing AF25: dieselben Erinnerungszeiten ohne eigenen Knopf (Eingang) */
+/** Briefing AF25: same reminder times without their own button (entrance) */
 export function ReminderChoices({ projectId, taskId, onDone }: { projectId: string; taskId: string; onDone: () => void }) {
   return (
     <div className="space-y-1">

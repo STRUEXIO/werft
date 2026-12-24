@@ -24,14 +24,12 @@ import { ProjectSharing } from '../share/ShareDialog.js';
 
 import { toolLabel, type Tool } from './Overview.js';
 
-/** Projekt-Dialoge (Werkzeuge, Einstellungen) – getrennt geladen, erst beim Öffnen (Startpaket) */
+/** Project dialogues (tools, settings) – loaded separately, only when opened (start package) */
 
 /**
- * Werkzeuge (Projektleitung) – Auftrag Projektinsel W07: drei getrennte Entscheidungen.
- * 1. Reihenfolge der zugeschalteten Werkzeuge (Griff ziehen oder „Nach oben/Nach unten“), gilt für alle,
- * 2. Startseite (markiert, nicht automatisch nach vorn),
- * 3. Zuschalten/Ausblenden – Ausblenden entfernt keine Inhalte; die Startseite wird erst nach Wahl einer anderen
- *    ausgeblendet.
+ * Tools (project management) – task Project island W07: three separate decisions. 1. order of the tools
+ * connected (draw handle or “up/down”), applies to all, 2. start page (marked, not automatically forward), 3.
+ * switch on/hide – hide no content; the start page is hidden only at the choice of another.
  */
 export function ToolsDialog({ open, onClose, snapshot }: { open: boolean; onClose: () => void; snapshot: ProjectSnapshotDto }) {
   const { project } = snapshot;
@@ -50,7 +48,7 @@ export function ToolsDialog({ open, onClose, snapshot }: { open: boolean; onClos
     const id = order[from]!;
     setToolOrder(project, arrayMove(order, from, to));
     setSaid(t('tools.moved', { name: toolLabel(id), pos: to + 1, n: order.length }));
-    // Fokus bleibt auf derselben Schaltfläche, auch wenn die Zeile im DOM wandert
+    // Focus remains on the same button even if the line wanders in the DOM
     const dir = to < from ? 'up' : 'down';
     requestAnimationFrame(() => {
       const row = document.querySelector<HTMLElement>(`[data-tool-order] [data-tool="${id}"]`);
@@ -132,8 +130,8 @@ export function ToolsDialog({ open, onClose, snapshot }: { open: boolean; onClos
 }
 
 /**
- * W1 (ADR 0070): Vorschau vor dem Zuschalten – wer das Werkzeug sieht und wer nicht (Server rechnet mit derselben
- * Regel wie der Snapshot). Zuschalten erweitert nie Rechte; es zeigt nur, wem ein Reiter erscheint.
+ * W1 (ADR 0070): Preview before switching on – who sees the tool and who doesn’t (server counts on the same
+ * rule as the snapshot).
  */
 function ToolPreview({ projectId, tool, onCancel, onConfirm }: { projectId: string; tool: ProjectTool; onCancel: () => void; onConfirm: () => void }) {
   const q = useQuery({ queryKey: ['p', projectId, 'tool-audience', tool], queryFn: () => api.get<ToolAudienceDto>(`/api/projects/${projectId}/tools/${tool}/audience`), staleTime: 0 });
@@ -223,7 +221,7 @@ function ToolRow({ id, index, count, home, onMove, onHome, onHide, children }: {
   );
 }
 
-/** W07: Startseite ausblenden – zuerst eine andere zulässige Startseite wählen (keine defekte Projektadresse) */
+/** W07: Hide the homepage – first select another allowed homepage (no defective project address) */
 function HomeChooser({ choices, onCancel, onConfirm }: { choices: Tool[]; onCancel: () => void; onConfirm: (home: Tool) => void }) {
   const [pick, setPick] = useState<Tool>(choices[0] ?? 'tasks');
   return (
@@ -247,8 +245,8 @@ function HomeChooser({ choices, onCancel, onConfirm }: { choices: Tool[]; onCanc
 }
 
 /**
- * Audit F09: Projekteinstellungen gegliedert – Identität (Name, Kürzel, Zweck), Planung (Phase, Zeitraum),
- * Teilen und Wiederverwendung. „Werkzeuge …“ enthält nur noch Werkzeuge und Startseite.
+ * Audit F09: Project settings structured – identity (name, abbreviation, purpose), planning (phase, period),
+ * sharing and reuse. „Tools...“ contains only tools and homepage.
  */
 function CommentTaskSection({ project }: { project: ProjectSnapshotDto['project'] }) {
   const d = useReplyDefault(project.id);
@@ -273,11 +271,11 @@ export function ProjectSettingsDialog({ open, onClose, snapshot }: { open: boole
       </DetailSection>
       <details className="sheet-surface"><summary className="min-h-11 cursor-pointer py-2 text-sm font-semibold">{t('admin.appearance')}</summary><BrandEditor url={`/api/appearance/project/${project.id}`} projectId={project.id} /></details>
       <PhaseFields project={project} />
-      {/* P20: Teilen per Link – wer darf, und alle aktiven Links */}
+      {/* P20: Share by link – who can, and all active links */}
       <ProjectSharing project={project} onMode={(m) => setSharing(project, m)} />
-      {/* ADR 0215: Vorgabe für „Im Verlauf antworten“ bei Aufgaben aus Kommentaren */}
+      {/* ADR 0215: Defined “Respond in the course” for tasks from comments */}
       {project.role === 'lead' && <CommentTaskSection project={project} />}
-      {/* P17/ADR 0104: als Vorlage für die ganze Arbeitsgruppe – Entwurf hier, veröffentlicht wird eine feste Fassung */}
+      {/* P17/ADR 0104: as a template for the entire workspace – draft here, published a fixed version */}
       <TemplateRelease project={project} />
       {project.template && (
         <label className="sheet-surface flex items-start gap-3" data-template-live="">
@@ -352,7 +350,7 @@ function SiteField({ project }: { project: ProjectSnapshotDto['project'] }) {
   );
 }
 
-/** ADR 0345: feste Kennzeichnung für sensible Branchen – steht oben im Projekt, für alle sichtbar */
+/** ADR 0345: fixed labeling for sensitive industries – is at the top of the project, visible to all */
 function DataNoticeField({ project }: { project: ProjectSnapshotDto['project'] }) {
   const [value, setValue] = useState(project.dataNotice ?? '');
   const v = value.trim();
@@ -380,7 +378,7 @@ function DataNoticeField({ project }: { project: ProjectSnapshotDto['project'] }
   );
 }
 
-/** P25: Kürzel der Aufgaben-Schlüssel */
+/** P25: Abbreviations of the task keys */
 function KeyField({ project }: { project: ProjectSnapshotDto['project'] }) {
   const [value, setValue] = useState(project.key);
   const v = value.trim().toUpperCase();
@@ -407,7 +405,7 @@ function KeyField({ project }: { project: ProjectSnapshotDto['project'] }) {
   );
 }
 
-/** P24: Phase und geplanter Zeitraum (für Lobby und Zeitachse) */
+/** P24: phase and planned time period (for lobby and timeline) */
 function PhaseFields({ project }: { project: ProjectSnapshotDto['project'] }) {
   return (
     <DetailSection id="project-schedule" title={t('phase.title')} icon={CalendarDays}>
@@ -441,11 +439,11 @@ function PhaseFields({ project }: { project: ProjectSnapshotDto['project'] }) {
 
 
 
-/** ADR 0062: vor dem Anbieten als Vorlage prüfen – Personen, externe Zugänge, feste Termine, mögliche persönliche Daten */
+/** ADR 0062: Check before offering as a template – people, external accesses, fixed events, possible personal data */
 type CheckItems = { items: { kind: string; text: string }[] };
 const useTemplateCheck = (projectId: string) => useQuery({ queryKey: ['p', projectId, 'template-check'], queryFn: () => api.get<CheckItems>(`/api/projects/${projectId}/template-check`), staleTime: 0 });
 
-/** Nachprüfung 0.111 F07: Prüfung gehört zum Veröffentlichen – beratend, aber erst sichtbar, dann veröffentlichen */
+/** Review 0.111 F07: Review is part of publishing – consultative, but only visible, then publishing */
 function TemplateCheck({ q }: { q: ReturnType<typeof useTemplateCheck> }) {
   if (q.isError) return <p className="text-xs text-amber-800 dark:text-amber-300" data-template-check="error">{t('tplcheck.failed')}</p>;
   if (!q.data) return <p className="text-xs text-zinc-500" data-template-check="loading">{t('tplcheck.loading')}</p>;
@@ -468,9 +466,9 @@ function TemplateCheck({ q }: { q: ReturnType<typeof useTemplateCheck> }) {
 }
 
 /**
- * ADR 0104: Vorlage veröffentlichen – dieses Projekt bleibt der bearbeitbare Entwurf; „Veröffentlichen“ legt eine
- * bereinigte, unveränderliche Fassung an (ohne Personen, Zuständige, Kommentare). Neue Fassung ersetzt die alte;
- * bereits daraus angelegte Projekte bleiben unberührt.
+ * ADR 0104: Publish template – this project remains the editable draft; publishing creates a cleaned, immutable
+ * version (without persons, responsible persons, comments). New version replaces the old one; projects already
+ * created from it remain unaffected.
  */
 function TemplateRelease({ project }: { project: ProjectSnapshotDto['project'] }) {
   const [busy, setBusy] = useState(false);
@@ -524,7 +522,7 @@ function TemplateRelease({ project }: { project: ProjectSnapshotDto['project'] }
   );
 }
 
-/** 0.200.0: Werkzeugsymbol wie in der Werkzeugleiste */
+/** 0.200.0: Tool symbol as in the tool bar */
 function ToolIcon({ x }: { x: Tool }) {
   const Icon = TOOL_ICONS[x];
   return <Icon className="size-5 shrink-0 text-zinc-500 dark:text-zinc-400" aria-hidden />;

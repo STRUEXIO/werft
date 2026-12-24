@@ -16,16 +16,16 @@ import { cleanName } from '../attachments/service.js';
 import { tr, translate, trs, type Language } from '../../platform/i18n/index.js';
 
 /**
- * ADR 0218: Auf eine Benachrichtigungs-Mail antworten. Die Antwortadresse trägt ein Einmal-Geheimnis je Mail
- * (`<lokal>+r<24 hex>@…`); die Antwort wird – nach denselben Rechten wie in der App – als Kommentar an der Aufgabe,
- * als Antwort im Thema oder als Nachricht im Projektchat angelegt. Zitierter Verlauf und Signatur fallen weg.
+ * ADR 0218: Reply to a notification mail. The reply address shall bear one single secret per mail
+ * (`<lokal>+r<24 hex>@…`); the answer is created – according to the same rights as in the app – as a comment on
+ * the task, as an answer in the topic or as a message in the project chat.
  */
 
 const { mailReply, notification, user } = schema;
 const VALID_DAYS = 60;
 const MAX_TEXT = 10_000;
 
-/** Markierung oben in jeder beantwortbaren Mail: alles darunter ist Zitat */
+/** Marking up in every answerable mail: everything underneath is quote */
 export const REPLY_MARKER = trs('–– Bitte oberhalb dieser Zeile antworten ––');
 /** ADR 0244: marker in the recipient's language; parsing accepts every language */
 export const replyMarker = (lang: Language) => tr(lang, REPLY_MARKER);
@@ -38,8 +38,8 @@ type N = typeof notification.$inferSelect;
 const CONVERSATION_KINDS = new Set(['comment', 'mention', 'reply']);
 
 /**
- * Worauf lässt sich mit einer Antwort reagieren? Aufgabe, Thema, Projektchat; ADR 0220: Notiz (Kommentarfaden),
- * Datei (Rückmeldung) und Journaleintrag – dort nur bei Kommentaren und Erwähnungen. Private Chats nie.
+ * What can you respond to with a response? Task, topic, project chat; ADR 0220: note (comment thread), file
+ * (return) and journal entry – there only for comments and mentions. Private chats never.
  */
 export function replyTargetOf(n: Pick<N, 'projectId' | 'conversationId' | 'journalId' | 'shiftId' | 'pollId' | 'eventId' | 'decisionId' | 'intakeId' | 'fileId' | 'pageId' | 'topicId' | 'messageId' | 'taskId' | 'targetPath' | 'kind' | 'threadId'>): Target | null {
   if (!n.projectId || n.conversationId || n.shiftId || n.pollId || n.eventId || n.decisionId || n.intakeId || n.targetPath) return null;
@@ -53,7 +53,7 @@ export function replyTargetOf(n: Pick<N, 'projectId' | 'conversationId' | 'journ
   return null;
 }
 
-/** Antwortadresse für eine Benachrichtigung anlegen – nur mit eingerichtetem Postfach und passendem Ziel */
+/** Create a response address for a notification – only with a set up mailbox and suitable destination */
 export async function replyAddressFor(tx: Tx, n: N): Promise<string | null> {
   if (!config.imap) return null;
   const target = replyTargetOf(n);
@@ -65,7 +65,7 @@ export async function replyAddressFor(tx: Tx, n: N): Promise<string | null> {
   return `${local}+${token}@${domain}`;
 }
 
-/** Hinweistext je Ziel (Mail-Fuß) */
+/** Note text per destination (mail foot) */
 export const REPLY_HINT_DE: Record<ReplyKind, string> = {
   task: trs('Antworte einfach auf diese Mail – deine Antwort erscheint als Kommentar an der Aufgabe.'),
   topic: trs('Antworte einfach auf diese Mail – deine Antwort erscheint im Thema.'),
@@ -78,8 +78,8 @@ export const REPLY_HINT_DE: Record<ReplyKind, string> = {
 export const replyHint = (kind: ReplyKind, lang: Language) => tr(lang, REPLY_HINT_DE[kind]);
 
 /**
- * Antworttext ohne Zitat, Kopfzeilen der Mailprogramme („Am … schrieb …“, „-----Ursprüngliche Nachricht-----“,
- * Outlook-Kopfblock), Signatur („-- “) und „Gesendet von meinem …“.
+ * Response text without quotation, headers of the mail programs (“Am...wrote...”),
+ * “------------------------------------------------------------------------------
  */
 export function replyText(raw: string): string {
   const lines = raw.replace(/\r\n?/g, '\n').split('\n');
@@ -108,7 +108,7 @@ export function replyText(raw: string): string {
 
 export type ReplyResult = 'reply' | 'reply_rejected';
 
-/** Hinweis an die Person (nur an ihre hinterlegte Adresse, nie an den Absender der Mail) */
+/** Note to the person (only to their deposited address, never to the sender of the mail) */
 async function tellRejected(u: { email: string; name: string; language?: Language | null }, workspaceId: string, why: string) {
   const lang = u.language ?? config.defaultLanguage;
   await db.transaction((tx) =>
@@ -124,12 +124,12 @@ async function tellRejected(u: { email: string; name: string; language?: Languag
   );
 }
 
-/** Eine Antwort-Mail verarbeiten. Fremde Absender und unbekannte Tokens erfahren nichts. */
+/** Process a reply mail. Stranger senders and unknown tokens do not know anything. */
 export async function ingestReply(token: string, m: ParsedMail, mailId: string, from: string): Promise<ReplyResult> {
   const [r] = await db.select().from(mailReply).where(eq(mailReply.token, token));
   if (!r) return 'reply_rejected';
   const [u] = await db.select().from(user).where(eq(user.id, r.userId));
-  // Nur die Person, an die die Mail ging – andere Absender (weitergeleitet, gefälscht) werden still verworfen
+  // Only the person to whom the mail went – other senders (redirected, fake) are quietly discarded
   if (!u || u.email.toLowerCase() !== from) return 'reply_rejected';
   if (r.expiresAt < new Date()) {
     await tellRejected(u, r.workspaceId, trs(`Die Mail, auf die du geantwortet hast, ist älter als ${VALID_DAYS} Tage. Antworten darauf sind nicht mehr möglich.`));
@@ -141,9 +141,9 @@ export async function ingestReply(token: string, m: ParsedMail, mailId: string, 
   const actor: SessionUser = { id: u.id, name: u.name, email: u.email, isInstanceAdmin: u.isInstanceAdmin };
   const hash = createHash('sha256').update(`${token}:${mailId}`).digest('hex');
   const opId = `mail-${hash.slice(0, 40)}`;
-  // deterministische ID: dieselbe Mail ergibt denselben Beitrag (Wiederholung = keine Dublette)
+  // deterministic ID: same mail gives the same post (repetition = no duplicates)
   const id = uuidFrom(hash);
-  // Dateien vor der Transaktion ablegen; bei Fehler oder Wiederholung wieder entfernen
+  // Files before the transaction; remove again if error or repetition
   const stored: Stored[] = [];
   for (const f of mailFiles.ok) {
     const fid = randomUUID();
@@ -152,7 +152,7 @@ export async function ingestReply(token: string, m: ParsedMail, mailId: string, 
     stored.push({ id: fid, name: f.name, mime: f.mime, size: res.size, sha256: res.sha256, storageKey: key });
   }
   const skipped = [...mailFiles.skipped];
-  // Rechte wie bei der entsprechenden Anfrage in der App (Gast-Stufen werden am Pfad geprüft)
+  // Rights as in the corresponding request in the app (guest levels are checked on the path)
   const asRequest = <T>(path: string, fn: () => Promise<T>) => requestContext.run({ method: 'POST', path }, fn);
   const may = (role: string, access: { guest?: GuestAccess; stage?: GuestAccess }, path: string) => {
     const level = role === 'guest' ? (access.guest ?? 'view') : access.stage;
@@ -216,7 +216,7 @@ export async function ingestReply(token: string, m: ParsedMail, mailId: string, 
       await asRequest(path, async () => {
         const { project, role, access, areaId } = await requireEntity(actor, r.kind as 'page' | 'file' | 'journal', t);
         const ctx = { actor, workspaceId: project.workspaceId, projectId: project.id, role, access };
-        // ADR 0220: dort gibt es keine Anhänge – sie gehen in die Ablage (Ordner „Per Mail“), der Kommentar verlinkt sie
+        // ADR 0220: there are no attachments there – they go to the shelf (folder “Per Mail”), the comment links them
         used = may(role, access, `/api/projects/${project.id}/files`) ? stored : [];
         if (!used.length) skipped.push(...stored.map((f) => f.name));
         const { insertMailFiles } = await import('../files/service.js');
@@ -242,7 +242,7 @@ export async function ingestReply(token: string, m: ParsedMail, mailId: string, 
     }
   } catch (err) {
     await dropStored(stored);
-    // technische Fehler: weiterreichen (Quarantäne „Fehler“, die Mail bleibt im Postfach)
+    // technical errors: pass on (quarantine “error”, the mail remains in the post office box)
     if (!(err instanceof AppError)) throw err;
     const status = err.status;
     const why =
@@ -254,7 +254,7 @@ export async function ingestReply(token: string, m: ParsedMail, mailId: string, 
     await tellRejected(u, r.workspaceId, why);
     return 'reply_rejected';
   }
-  // nicht verwendete (Rechte) oder bei Wiederholung doppelt abgelegte Dateien entfernen
+  // Remove unused (rights) or duplicate files when repeated
   await dropStored(replayed ? stored : stored.filter((f) => !used.includes(f)));
   return 'reply';
 }
@@ -265,10 +265,10 @@ const uuidFrom = (hash: string) => `${hash.slice(0, 8)}-${hash.slice(8, 12)}-4${
 
 const MAX_FILES = 10;
 const MAX_FILE_BYTES = 15 * 1024 * 1024;
-/** wie der Projekteingang: ausführbare oder skriptfähige Dateien nie */
+/** like the project input: executable or scriptable files never */
 const BLOCKED = /\.(exe|com|bat|cmd|scr|pif|msi|msp|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|jar|lnk|reg|cpl|dll|iso|img|vhd|docm|xlsm|pptm|html?|svg)$/i;
 
-/** Anhänge einer Antwort: echte Anhänge und eingefügte Bilder (kleine eingebettete Bilder = Signaturlogos, ausgelassen) */
+/** Attachments to a response: real attachments and pasted images (small embedded images = signature logos, omitted) */
 export function attachmentsOf(m: ParsedMail): { ok: { name: string; mime: string; content: Buffer }[]; skipped: string[] } {
   const ok: { name: string; mime: string; content: Buffer }[] = [];
   const skipped: string[] = [];

@@ -1,4 +1,4 @@
-/** In Browser und Server identisch halten; Darstellung bleibt Teil des Yjs-Dokuments. */
+/** Keep the same in browser and server; representation remains part of the Yjs document. */
 import { Node } from '@tiptap/core';
 import type { DOMOutputSpec, TagParseRule } from '@tiptap/pm/model';
 import Image from '@tiptap/extension-image';
@@ -40,7 +40,7 @@ function renderMedia(kind: 'image' | 'video', attrs: Record<string, unknown>): D
     ...(display === 'card'
       ? [['a', { href: src, 'data-media-open': kind }, ...(kind === 'image' ? [media] : []), ['span', {}, name]] as DOMOutputSpec]
       : [media]),
-    // Der Videoknoten muss auch in der Kartenansicht in HTML rekonstruierbar bleiben.
+    // The video node must also remain reconstructable in the card view in HTML.
     ...(display === 'card' && kind === 'video' ? [['video', { src, title: name, hidden: '', preload: 'none' }] as DOMOutputSpec] : []),
   ];
 }

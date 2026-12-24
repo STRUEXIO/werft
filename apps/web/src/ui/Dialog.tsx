@@ -4,7 +4,7 @@ import { t } from '../i18n/index.js';
 import { fitFocused } from '../platform/keyboardFit.js';
 import { Button } from './ui.js';
 
-/** Rückfrage vor folgenreichen Aktionen (Zusammenführen, Spalte entfernen). Esc und „Abbrechen“ ändern nichts. */
+/** Ask about consequential actions (Merge, remove column). */
 export function ConfirmDialog({
   open,
   onClose,
@@ -28,7 +28,7 @@ export function ConfirmDialog({
         <D.Overlay className="fixed inset-0 z-50 bg-black/30 dark:bg-black/60" />
         <D.Content
           aria-describedby={undefined}
-          // F07: nie höher als die sichtbare Fläche; scrollt in sich, das fokussierte Feld bleibt über der Tastatur
+          // F07: never higher than the visible area; scrolls within, the focused field remains above the keyboard
           onFocusCapture={(e) => fitFocused(e.target)}
           className="fixed top-1/2 left-1/2 z-50 max-h-[calc(100dvh-32px)] w-[calc(100vw-32px)] max-w-md -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl bg-white p-4 shadow-xl outline-none dark:bg-zinc-900"
         >

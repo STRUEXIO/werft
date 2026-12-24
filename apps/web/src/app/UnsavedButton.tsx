@@ -30,12 +30,12 @@ export default function UnsavedButton() {
     if (!projectId) return;
     const [kind, id] = key.split(':');
     setOpen(false);
-    // ADR 0176: jede Inhaltsart führt zu ihrem Fenster (Schlüssel `<art>:<id>` aus saveStatus)
+    // ADR 0176: each type of content leads to its window (key `<art>:<id>` from saveStatus)
     const to = PROBLEM_ROUTES[kind ?? ''];
     if (to) void navigate({ to: to[0], params: { projectId }, search: { [to[1]]: id } as never });
     else void navigate({ to: '/p/$projectId', params: { projectId } });
   };
-  // Nachprüfung 0.167.2, Punkt 2: auch ungesicherte Entwürfe stehen hier – mit Öffnen, Kopieren und bewusstem Verwerfen
+  // Check 0.167.2, point 2: unsecured drafts are also available here – with opening, copying and deliberate rejection
   return (
     <Popover
       open={open}

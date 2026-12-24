@@ -26,7 +26,7 @@ export function smtpOf(row: Awaited<ReturnType<typeof getInstance>>): Smtp {
     password: s?.password ?? '',
   };
 }
-/** ADR 0221: IMAP aus der Verwaltung (verschlüsselt), sonst aus der Umgebung */
+/** ADR 0221: IMAP from the administration (encrypted), otherwise from the environment */
 export function imapOf(row: Awaited<ReturnType<typeof getInstance>>): Imap {
   if (row?.imap) { const v = unseal<Imap>(row.imap); return { ...v, allowSelfSigned: v.allowSelfSigned ?? false }; }
   const s = environment.imap;

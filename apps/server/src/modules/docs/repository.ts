@@ -37,7 +37,7 @@ export async function getPage(q: Q, projectId: string, id: string, forUpdate = f
   return row ?? null;
 }
 
-/** Alle Seiten eines Projekts (aktive) – der Baum entsteht im Browser */
+/** All pages of a project (active) – the tree is created in the browser */
 export async function pages(q: Q, projectId: string, access?: Access): Promise<PageDto[]> {
   const rows = await q
     .select()
@@ -47,7 +47,7 @@ export async function pages(q: Q, projectId: string, access?: Access): Promise<P
   return rows.map(toPageDto);
 }
 
-/** Papierkorb: nur die oberste gelöschte Seite eines Teilbaums (Unterseiten kommen mit) */
+/** Recycle bin: only the topmost deleted side of a subtree (bottoms come with) */
 export async function trashed(q: Q, projectId: string, access?: Access): Promise<PageDto[]> {
   const rows = await q
     .select()
@@ -68,7 +68,7 @@ export async function pageDetail(q: Q, projectId: string, id: string): Promise<P
   const row = await getPage(q, projectId, id);
   if (!row) return null;
   const contributors = (await q.select({ userId: docContributor.userId }).from(docContributor).where(eq(docContributor.pageId, id)).orderBy(desc(docContributor.lastAt))).map((r) => r.userId);
-  // P22: wer über einen Freigabelink mitgeschrieben hat – als „~Name“ (die Oberfläche zeigt „Name (über Link)“)
+  // P22: who has co-written via a share link – as "~Name" (the interface shows "Name (via link)")
   for (const r of await q.select({ name: schema.docLinkContributor.name }).from(schema.docLinkContributor).where(eq(schema.docLinkContributor.pageId, id)).orderBy(desc(schema.docLinkContributor.lastAt))) {
     contributors.push(`~${r.name}`);
   }
@@ -79,7 +79,7 @@ export async function pageDetail(q: Q, projectId: string, id: string): Promise<P
   return { ...toPageDto(row), contributors, openComments: Number(c?.n ?? 0) };
 }
 
-/** IDs eines Teilbaums (die Seite selbst und alle Unterseiten), auch gelöschte */
+/** IDs of a subtree (the page itself and all subpages), also deleted */
 export async function subtree(q: Q, projectId: string, rootId: string): Promise<string[]> {
   const rows = await q.execute<{ id: string }>(sql`
     with recursive t(id) as (
@@ -110,7 +110,7 @@ export async function lastVersion(q: Q, pageId: string) {
   return v ?? null;
 }
 
-/** Mitschreibende seit einem Zeitpunkt (für die Autorenangabe einer Version) */
+/** Co-writer for one time (for the author of a version) */
 export async function contributorsSince(q: Q, pageId: string, since: Date | null): Promise<string[]> {
   const rows = await q
     .select({ userId: docContributor.userId })
@@ -144,8 +144,8 @@ export async function comments(q: Q, pageId: string): Promise<PageCommentDto[]> 
 }
 
 /**
- * Audit F10: Seiten, die auf eine Aufgabe verlinken (Aufgaben-Link im Editor: `/p/<projekt>?aufgabe=<id>`). Nur
- * Sichtbares, nicht im Papierkorb.
+ * Audit F10: Pages linking to a task (task link in the editor): `/p/<projekt>?aufgabe=<id>`Only visible things,
+ * not in the trash.
  */
 export async function pagesLinkingTask(q: Q, projectId: string, taskId: string, access?: Access): Promise<TaskLinkDto[]> {
   const rows = await q

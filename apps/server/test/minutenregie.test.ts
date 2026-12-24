@@ -2,7 +2,7 @@ import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /** ADR 0342: run sheet – plan, edit, live control, PDF, share link for service providers */
-dbDescribe('Minutenregie', () => {
+dbDescribe('Minute-by-minute schedule', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, pid: string, project: { id: string; version: number };
   let ana: { cookie: string; id: string };
   const c = () => client(app, ana.cookie);
@@ -24,7 +24,7 @@ dbDescribe('Minutenregie', () => {
   });
 
   let id: string, version: number;
-  it('anlegen mit Zeilen; Standardwerte; ändern mit Versionsprüfung', async () => {
+  it('Create with lines; default values; change with version check', async () => {
     const r = await c().post(`/api/projects/${pid}/runsheets`, { opId: op(), title: 'Hochzeitstag', day: '2027-06-19', start: '14:00', rows });
     expect(r.status, JSON.stringify(r.data)).toBe(201);
     expect(r.data.rows[0]).toMatchObject({ kind: 'section', minutes: 0, fixed: null, who: '' });
@@ -38,7 +38,7 @@ dbDescribe('Minutenregie', () => {
     expect((await c().get(`/api/projects/${pid}/runsheets`)).data.items).toHaveLength(1);
   });
 
-  it('live: Start, Weiter (doppelt ohne Wirkung), Zurück, Ende; Version bleibt', async () => {
+  it('live: Start, Next (double without effect), Back, End; version remains', async () => {
     const live = (action: string, from: string | null) => c().post(`/api/runsheets/${id}/live`, { opId: op(), action, from });
     let r = await live('start', null);
     expect(r.data.live).toMatchObject({ currentId: 'a', finishedAt: null });
@@ -67,7 +67,7 @@ dbDescribe('Minutenregie', () => {
     expect(Buffer.from(await r.arrayBuffer()).subarray(0, 5).toString()).toBe('%PDF-');
   });
 
-  it('Freigabelink für Dienstleister: Plan, Live-Daten, PDF; ruht ohne Termine-Werkzeug', async () => {
+  it('Release link for service providers: plan, live data, PDF; rests without events tool', async () => {
     const s = await c().post(`/api/projects/${pid}/shares`, { opId: op(), kind: 'runsheet', targetId: id });
     expect(s.status, JSON.stringify(s.data)).toBe(201);
     const token = s.data.url.split('/').pop();

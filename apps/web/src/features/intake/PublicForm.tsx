@@ -12,8 +12,9 @@ import { api, ApiError, newUuid } from '../../platform/api.js';
 import { Button, Input, Notice, Select } from '../../ui/ui.js';
 
 /**
- * Öffentliches Formular (G03, ADR 0064) – ohne Anmeldung. Zeigt nur das Formular selbst, nichts vom Projekt. Die
- * Einreichungs-ID entsteht beim Öffnen: doppeltes Absenden (Doppelklick, Netzabbruch) ergibt dieselbe Quittung.
+ * Public form (G03, ADR 0064) - without registration. Shows only the form itself, nothing of the project. The
+ * submission ID is created when opened: double sending (double click, network termination) results in the same
+ * receipt.
  */
 export default function PublicForm({ token }: { token: string }) {
   const [form, setForm] = useState<PublicFormDto | null>(null);
@@ -111,7 +112,7 @@ export default function PublicForm({ token }: { token: string }) {
               </div>
             )}
           </header>
-          {/* ADR 0092: bedingte Felder bleiben eingebunden (Eingaben/Dateien gehen beim Umschalten nicht verloren), aber ausgeblendet; ADR 0303: ebenso Felder anderer Seiten */}
+          {/* ADR 0092: conditional fields remain integrated (inputs/files are not lost when switching), but hidden; ADR 0303: also fields of other pages */}
           {pages.map((fs, pi) => fs.map((f) => (
             <div key={f.key} hidden={pi !== page || !shown.has(f.key)}>
             {f.kind === 'section' ? (
@@ -123,7 +124,7 @@ export default function PublicForm({ token }: { token: string }) {
             )}
             </div>
           )))}
-          {/* Honigtopf: für Menschen unsichtbar, für Bots verlockend */}
+          {/* Honeypot: invisible to humans, tempting to bots */}
           <div aria-hidden="true" className="absolute -left-[9999px] h-px w-px overflow-hidden">
             <label>
               Website
@@ -167,7 +168,7 @@ export function FieldInput({ field: f, value, error, onChange }: { field: FormFi
   return (
     <div className="space-y-1" data-pform-field={f.key}>
       {f.kind === 'multi' ? (
-        // ADR 0099: Mehrfachauswahl als Gruppe von Ankreuzfeldern (große Tippziele)
+        // ADR 0099: Multiple selection as a group of tick boxes (large tip targets)
         <fieldset aria-describedby={describe} aria-invalid={!!error || undefined}>
           <legend className="mb-1">{label}</legend>
           <div className="space-y-0.5">
@@ -229,7 +230,7 @@ export function FieldInput({ field: f, value, error, onChange }: { field: FormFi
   );
 }
 
-/** ADR 0073: Dateien gleich beim Wählen hochladen (an die Einreichungs-ID gebunden); der Feldwert sind ihre IDs */
+/** ADR 0073: Upload files at the same time as you dial (tied to the submission ID); the field value is their IDs */
 function FileInput({ token, submissionId, field: f, error, onChange }: { token: string; submissionId: string; field: FormField; error?: string; onChange: (v: string) => void }) {
   const [files, setFiles] = useState<FormUploadDto[]>([]);
   const [busy, setBusy] = useState(false);

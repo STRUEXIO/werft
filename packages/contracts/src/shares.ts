@@ -8,8 +8,8 @@ import { JOURNAL_KINDS, type JournalKind } from './journal.js';
 import type { PublicBrandDto } from './administration.js';
 
 /**
- * Freigabelinks (P20, ADR 0023): eine Seite, Datei oder Aufgabe für Menschen ohne Konto lesbar machen – mit Ablauf,
- * optionalem Passwort, Widerruf und Protokoll. Nie für Inhalte aus Bereichen „nur fürs Team“.
+ * Share links (P20, ADR 0023): Make a page, file or task readable for people without an account – with
+ * expiration, optional password, revocation and protocol.
  */
 const passwordSchema = z.string().min(4, 'Mindestens 4 Zeichen').max(200);
 /** A drop-off link may upload, but never list, preview or download existing material. */
@@ -25,29 +25,29 @@ export interface SharedMaterialPage {
   folders: { id: string; name: string }[]; files: SharedMaterialFile[];
   path: { id: string; name: string }[]; next: number | null;
 }
-/** Zusätzliche Inhalte sind bei alten Links und älteren API-Clients ausgeschaltet. */
+/** Additional content is turned off for old links and older API clients. */
 export const taskShareScopeSchema = z.object({
   files: z.boolean().default(false), properties: z.boolean().default(false),
   people: z.boolean().default(false), comments: z.boolean().default(false), subtasks: z.boolean().default(false),
 });
 export type TaskShareScope = z.infer<typeof taskShareScopeSchema>;
 /**
- * ADR 0214: Umfang eines Journal-Links. Ziel ist das ganze Projekt (targetId = Projekt) oder ein Bereich samt
- * Unterbereichen. Leere Arten = alle Arten. Ohne Angabe gelten nur Datum, Art, Titel und Text.
+ * ADR 0214: Volume of a journal link. Goal is the whole project ()targetId = project or a section with
+ * sub-sections. Empty species = all species. Without indication, only date, type, title and text apply.
  */
 export const journalShareScopeSchema = z.object({
   kinds: z.array(z.enum(JOURNAL_KINDS)).max(JOURNAL_KINDS.length).default([]),
   from: daySchema.nullable().default(null),
   until: daySchema.nullable().default(null),
-  /** Namen von Verfassenden und Erwähnten (sonst „Person“) */
+  /** Names of authors and mentioned persons (otherwise “person”) */
   people: z.boolean().default(false),
-  /** Bilder im Text und Anhänge */
+  /** Images in text and attachments */
   attachments: z.boolean().default(false),
-  /** Titel verknüpfter Inhalte (nur Text, ohne Sprung ins Projekt) */
+  /** Title of linked content (text only, without jumping into the project) */
   links: z.boolean().default(false),
-  /** Bereichsnamen und Bereichsfilter */
+  /** Range names and range filters */
   areas: z.boolean().default(false),
-  /** Darstellung beim Öffnen – Gäste können umschalten */
+  /** Display when opening – guests can switch */
   view: z.enum(['visual', 'simple']).default('visual'),
 }).refine((s) => !s.from || !s.until || s.from <= s.until, { message: 'Das Enddatum liegt vor dem Anfangsdatum.', path: ['until'] });
 export type JournalShareScope = z.infer<typeof journalShareScopeSchema>;
@@ -59,14 +59,14 @@ export const createShareInput = z.object({
   opId: opIdSchema,
   kind: z.enum(SHARE_KINDS),
   targetId: uuidSchema,
-  /** letzter gültiger Tag (einschließlich); null = ohne Ablauf */
+  /** last valid day (inclusive); zero = without expiration */
   expiresOn: daySchema.nullable().default(null),
   password: passwordSchema.nullable().default(null),
-  /** P22: nur Seiten – wer den Link hat, schreibt ohne Konto mit (Versionen als Rückweg) */
+  /** P22: only pages – who has the link, writes without account with (versions as return route) */
   edit: z.boolean().default(false),
   taskScope: taskShareScopeSchema.optional(),
   materialScope: materialShareScopeSchema.optional(),
-  /** ADR 0214: nur Journal – Umfang und Bezeichnung (mehrere Links je Ziel) */
+  /** ADR 0214: Journal only – scope and title (several links per destination) */
   journalScope: journalShareScopeSchema.optional(),
   label: labelSchema.nullable().default(null),
 });
@@ -83,12 +83,12 @@ export const unlockShareInput = z.object({ password: z.string().min(1).max(200) 
 
 export interface ShareAccessDto {
   at: string;
-  /** Ansehen, Herunterladen, falsches Passwort oder (P22) mitgeschrieben – dann mit Namen */
+  /** View, download, wrong password or (P22) co-written – then with name */
   result: 'view' | 'download' | 'denied' | 'edit' | 'upload';
   name?: string;
 }
 
-/** P22: Name, unter dem jemand ohne Konto über einen Link mitschreibt */
+/** P22: Name under which someone without an account co-writes via a link */
 export const linkEditorName = z.string().trim().min(1, 'Bitte einen Namen angeben').max(40);
 
 export interface ShareLinkDto {
@@ -96,7 +96,7 @@ export interface ShareLinkDto {
   id: string;
   version: number;
   taskScope: TaskShareScope;
-  /** ADR 0214: nur bei Journal-Links */
+  /** ADR 0214: only for journal links */
   journalScope: JournalShareScope | null;
   label: string | null;
   kind: ShareKind;
@@ -109,13 +109,13 @@ export interface ShareLinkDto {
   expiresOn: string | null;
   expired: boolean;
   hasPassword: boolean;
-  /** P22: Seite darf über den Link mitgeschrieben werden */
+  /** P22: Page may be co-written via the link */
   edit: boolean;
   accessCount: number;
   lastAccessAt: string | null;
-  /** darf ändern und zurückziehen (wer ihn erzeugt hat oder die Projektleitung) */
+  /** may change and withdraw (who created it or the project management) */
   canManage: boolean;
-  /** nur in der Einzelansicht */
+  /** only in a single view */
   log?: ShareAccessDto[];
 }
 
@@ -123,15 +123,15 @@ export interface SharedTaskFile {
   id: string; name: string; size: number; mime: string;
   downloadUrl: string; previewUrl: string; officeUrl: string; officePdfUrl: string;
 }
-/** Öffentliche Sicht – nur freigegebene Inhalte, keine internen Personen-IDs oder Projektlinks. */
+/** Public View – only shared content, no internal personal IDs or project links. */
 export interface PublicShareDto {
   material?: { scope: MaterialShareScope; maxUploadBytes: number; folder: boolean };
   kind: ShareKind;
   title: string;
   project: string;
-  /** Gestaltung des Projekts (Farbe, Logo) – Gastseiten folgen der Optik der App */
+  /** Design of the project (color, logo) – Guest pages follow the look of the app */
   brand?: PublicBrandDto;
-  /** `edit`: mitschreiben über `/api/s/:token/collab` (P22) */
+  /** `edit`: co-write via `/api/s/:token/collab` (P22) */
   page?: { html: string; updatedAt: string; edit: boolean; pageId: string };
   task?: {
     description: string | null;
@@ -149,17 +149,17 @@ export interface PublicShareDto {
     subtasks?: { title: string; status: string; done: boolean; dueDate: string | null }[];
   };
   file?: { size: number; mime: string; image: boolean; downloadUrl: string; previewUrl: string | null };
-  /** ADR 0214: Journal – Einträge kommen seitenweise über `/api/s/:token/journal` */
+  /** ADR 0214: Journal – Entries come pages by pages via `/api/s/:token/journal` */
   journal?: PublicJournalInfo;
-  /** ADR 0342: Ablaufplan – live, ohne Abrufzählung nachgeladen über `dataUrl` */
+  /** ADR 0342: Schedule – live, without re-counting via `dataUrl` */
   runsheet?: PublicRunSheetDto;
-  /** ADR 0357: Plan – Zeichnung, Legende, PDF */
+  /** ADR 0357: Plan – Drawing, Legend, PDF */
   plan?: SharedPlanDto;
 }
 
-/** Was ein Journal-Link zeigt; Filter der Ansicht bewegen sich nur innerhalb dieses Umfangs. */
+/** What a journal link shows; filters of view only move within this scope. */
 export interface PublicJournalInfo {
-  /** null = ganzes Projekt */
+  /** zero = whole project */
   area: string | null;
   kinds: JournalKind[];
   from: string | null;
@@ -167,9 +167,9 @@ export interface PublicJournalInfo {
   people: boolean;
   attachments: boolean;
   links: boolean;
-  /** nur mit Bereichsnamen: wählbare Bereiche */
+  /** only with domain name: selectable domains */
   areas: { id: string; name: string }[] | null;
-  /** Darstellung beim Öffnen: grafisch (Zeitstrahl, Anrisse) oder einfach (Liste) */
+  /** Presentation when opening: graphic (timeline, cracks) or simply (list) */
   view: 'visual' | 'simple';
 }
 export interface PublicJournalFile { name: string; mime: string; size: number; image: boolean; downloadUrl: string; previewUrl: string | null }
@@ -178,38 +178,38 @@ export interface PublicJournalEntry {
   title: string;
   kind: JournalKind;
   occurredOn: string;
-  /** vom Server erzeugtes, maskiertes HTML aus dem Journaltext */
+  /** masked HTML generated by the server from the journal text */
   html: string;
-  /** Fassung > 1: zuletzt geändert */
+  /** Version > 1: last amended */
   updatedAt: string | null;
   area?: string | null;
   author?: string | null;
   files?: PublicJournalFile[];
-  /** ADR 0216: Art, Schlüssel (Aufgabe) und Titel – nur mit „Verknüpfte Inhalte“; Herkunft getrennt */
+  /** ADR 0216: Type, key (task) and title – only with “Linked content”; origin separated */
   links?: PublicJournalLink[];
   origin?: PublicJournalLink | null;
 }
 export interface PublicJournalLink { kind: string; title: string; done: boolean; key?: string | null; taskTitle?: string | null }
 export interface PublicJournalPage { items: PublicJournalEntry[]; next: string | null; total: number }
 
-/** Briefing AF26: Empfängervorschau eines Inhalts – tatsächliche Sicht je Person; nur lesen */
+/** Briefing AF26: Recipient Preview of a Content – Actual View Per Person; Read Only */
 export interface AudiencePersonDto {
   userId: string;
   name: string;
   role: 'lead' | 'member' | 'guest';
-  /** effektive Stufe für diesen Inhalt; null = sieht ihn nicht */
+  /** effective level for this content; zero = does not see it */
   level: 'edit' | 'execute' | 'comment' | 'view' | null;
-  /** Grund: Leitung, Mitglied, Bereich verborgen, Gast-Ausschnitt, einzeln freigegebene Aufgabe, außerhalb des Gast-Ausschnitts */
+  /** Reason: lead, member, area hidden, guest neckline, individually shared task, outside the guest neckline */
   reason: 'lead' | 'member' | 'area-hidden' | 'guest-scope' | 'guest-task' | 'guest-outside';
   areaName: string | null;
 }
 export interface AudienceDto {
   title: string;
   kind: ShareKind;
-  /** Projekteinstellung „Teilen per Link“ */
+  /** Project setting “Share by link” */
   sharing: 'members' | 'leads' | 'off';
-  /** lässt sich per Link teilen (nicht in einem Bereich „nur fürs Team“) */
+  /** can be shared via link (not in an area "only for the team") */
   linkable: boolean;
-  /** nur für die Projektleitung, sonst null */
+  /** only for project management, otherwise zero */
   people: AudiencePersonDto[] | null;
 }

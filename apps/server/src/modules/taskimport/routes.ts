@@ -7,7 +7,7 @@ import { projectCtx } from '../tasks/routes.js';
 import * as service from './service.js';
 import * as kaba from './kaba.js';
 
-/** 0.63 „Mehrere Aufgaben auf einmal“ (ADR 0057) */
+/** 0.63 “Several tasks at once” (ADR 0057) */
 export const taskImportRoutes = new Hono<AppEnv>();
 
 taskImportRoutes.post('/projects/:pid/tasks/import', async (c) => {
@@ -19,7 +19,7 @@ taskImportRoutes.post('/projects/:pid/tasks/import', async (c) => {
 const undoInput = z.object({ opId: opIdSchema, taskIds: z.array(uuidSchema).min(1).max(500) });
 taskImportRoutes.post('/projects/:pid/tasks/import/undo', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
-  // Gäste archivieren nicht (ADR 0018: nie löschen)
+  // Guests do not archive (ADR 0018: never delete)
   if (ctx.role === 'guest') throw forbidden();
   const r = await service.undoImport(ctx, await parseJson(c, undoInput));
   return c.json(r.body, r.status);

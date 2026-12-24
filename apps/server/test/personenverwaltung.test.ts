@@ -6,7 +6,7 @@ import { db, schema as s } from '../src/platform/db/index.js';
 import { config } from '../src/app/config.js';
 import type { Mail } from '../src/platform/mail.js';
 
-dbDescribe('Zentrale Personenverwaltung', () => {
+dbDescribe('Central Personnel Administration', () => {
  let app: Awaited<ReturnType<typeof makeApp>>, admin: string, ws: string, ws2: string, target: { id: string; cookie: string }, other: { id: string; cookie: string }, project: string;
  const path = () => '/api/admin/users/' + target.id;
  const detail = async () => (await client(app, admin).get(path() + '/details')).data;
@@ -20,7 +20,7 @@ dbDescribe('Zentrale Personenverwaltung', () => {
   ws2 = (await client(app, admin).post('/api/workspaces', { opId: op(), name: 'Zweite Arbeitsgruppe' })).data.workspace.id;
   project = (await client(app, admin).post('/api/workspaces/' + ws2 + '/projects', { opId: op(), name: 'Intern' })).data.id;
  });
- it('nur Instanz-Administration liest/verändert fremde Konten; Metadaten enthalten keine Geheimnisse', async () => {
+ it('Only instance administration reads/modifies foreign accounts; metadata does not contain secrets', async () => {
   const a = client(app, admin), m = client(app, target.cookie);
   for (const suffix of ['/details', '/workspaces', '/teams']) expect((await m.get(path() + suffix)).status).toBe(403);
   expect((await m.put(path() + '/profile', { opId: op(), expectedVersion: (await detail()).updatedAt, name: 'Fremd', image: null })).status).toBe(403);
@@ -29,7 +29,7 @@ dbDescribe('Zentrale Personenverwaltung', () => {
   expect(d).toMatchObject({ emailVerified: true, linkGuest: false, hasPassword: true, passkeyCount: 0 });
   expect(d).not.toHaveProperty('password'); expect(d).not.toHaveProperty('token');
  });
- it('direkte Zuordnung ist idempotent, übernimmt vorgemerkte Projekte und entwertet alte Einladungen', async () => {
+ it('direct assignment is idempotent, takes over pre-registered projects and devalues old invitations', async () => {
   const a = client(app, admin);
   const inv = await a.post('/api/workspaces/' + ws2 + '/invitations', { opId: op(), email: 'person@werft.test', role: 'admin', sendEmail: false });
   expect((await a.put('/api/projects/' + project + '/pending-members/' + inv.data.invitation.id, { opId: op() })).status).toBe(200);
@@ -43,7 +43,7 @@ dbDescribe('Zentrale Personenverwaltung', () => {
   const [m] = await db.select().from(s.workspaceMember).where(and(eq(s.workspaceMember.workspaceId, ws2), eq(s.workspaceMember.userId, target.id)));
   expect(m!.role).toBe('member');
  });
- it('Zuordnung ohne Einladung erteilt keine Projektinhalte; Sperren und letzte Administration bleiben geschützt', async () => {
+ it('Assignment without invitation does not provide project content; blocking and last administration remain protected', async () => {
   const a = client(app, admin), url = '/api/admin/users/' + other.id;
   expect((await a.post(url + '/workspaces', { opId: op(), workspaceId: ws2, role: 'member' })).status).toBe(201);
   expect((await client(app, other.cookie).get('/api/projects/' + project)).status).toBe(404);
@@ -57,7 +57,7 @@ dbDescribe('Zentrale Personenverwaltung', () => {
   const d = (await a.get('/api/admin/users/' + me.id + '/details')).data;
   expect((await a.put('/api/admin/users/' + me.id, { opId: op(), expectedVersion: d.updatedAt, isInstanceAdmin: false })).status).toBe(400);
  });
- it('Team-Delta erhält andere Mitglieder und Projekte, prüft Version und aktiven Zugang', async () => {
+ it('Team Delta gets other members and projects, checks version and active access', async () => {
   const a = client(app, admin), teamId = randomUUID();
   expect((await a.put('/api/workspaces/' + ws + '/teams', { opId: op(), expectedVersion: 0, id: teamId, name: 'Geschäftsstelle', memberIds: [other.id], projectIds: [] })).status).toBe(200);
   const input = { opId: op(), expectedVersion: 1, member: true };
@@ -78,7 +78,7 @@ dbDescribe('Zentrale Personenverwaltung', () => {
   await a.put('/api/workspaces/' + ws2 + '/teams', { opId: op(), expectedVersion: 0, id: blockedTeam, name: 'Zweite', memberIds: [], projectIds: [project] });
   expect((await a.put('/api/admin/users/' + other.id + '/teams/' + blockedTeam, { opId: op(), expectedVersion: 1, member: true })).status).toBe(422);
  });
- it('Profil ändert Namen mit Versionsschutz, fremde Bilder bleiben verboten', async () => {
+ it('Profile changes name with version protection, foreign images remain prohibited', async () => {
   const a = client(app, admin), d = await detail();
   const input = { opId: op(), expectedVersion: d.updatedAt, name: 'Testkontakt Beispiel', image: null };
   expect((await a.put(path() + '/profile', input)).status).toBe(200);
@@ -86,7 +86,7 @@ dbDescribe('Zentrale Personenverwaltung', () => {
   expect((await detail()).name).toBe('Testkontakt Beispiel');
   expect((await a.put(path() + '/profile', { ...input, opId: op(), image: 'https://example.org/image.png' })).status).toBe(400);
  });
- it('Rücksetzmail einmalig; Better Auth verbraucht Link, setzt Passwort und beendet Sitzungen', async () => {
+ it('Reset Email One-time; Better Auth consumes link, sets password and ends sessions', async () => {
   const a = client(app, admin), d = await detail();
   const input = { opId: op(), expectedVersion: d.updatedAt };
   const tok = (await client(app, target.cookie).post('/api/me/tokens', { opId: op(), id: randomUUID(), name: 'Skript', scope: 'read', expiresInDays: 30 })).data.secret as string;
@@ -101,11 +101,11 @@ dbDescribe('Zentrale Personenverwaltung', () => {
   expect((await client(app).post('/api/auth/reset-password', { token, newPassword: 'neues-passwort-123' })).status).toBe(200);
   expect((await client(app).post('/api/auth/reset-password', { token, newPassword: 'falsches-passwort-123' })).status).not.toBe(200);
   expect((await client(app, target.cookie).get('/api/me')).status).toBe(401);
-  // ADR 0374: der Reset widerruft auch API-Zugänge
+  // ADR 0374: the reset also revokes API accesses
   expect((await app.request('/api/me', { headers: { authorization: `Bearer ${tok}` } })).status).toBe(401);
   const login = await client(app).post('/api/auth/sign-in/email', { email: d.email, password: 'neues-passwort-123' }); expect(login.status).toBe(200); target.cookie = cookieFrom(login.res);
  });
- it('Neue Adresse braucht Bestätigung; alte Resetlinks/Sitzungen werden ungültig, Bestätigung ist idempotent', async () => {
+ it('New address needs confirmation; old resetlinks/sessions become invalid, confirmation is idempotent', async () => {
   const a = client(app, admin), d = await detail();
   await a.post(path() + '/password-mail', { opId: op(), expectedVersion: d.updatedAt });
   const oldToken = new URL((await mail(d.email, 'Passwort für Werft zurücksetzen')).button!.url).searchParams.get('token');
@@ -123,7 +123,7 @@ dbDescribe('Zentrale Personenverwaltung', () => {
   expect((await a.post(path() + '/email-change', { opId: op(), expectedVersion: (await detail()).updatedAt, email: 'other@werft.test' })).status).toBe(422);
  });
 
- it('Gastlinks, unbestätigte Konten und archivierte Arbeitsgruppen lassen sich nicht aufwerten', async () => {
+ it('Guest links, unconfirmed accounts and archived workspaces cannot be upgraded', async () => {
   const a = client(app, admin), id = randomUUID();
   await db.insert(s.user).values({ id, name: 'Linkgast', email: id + '@link.werft.invalid', emailVerified: true });
   const d = (await a.get('/api/admin/users/' + id + '/details')).data;
@@ -137,7 +137,7 @@ dbDescribe('Zentrale Personenverwaltung', () => {
   await db.update(s.workspace).set({ archivedAt: new Date() }).where(eq(s.workspace.id, archived));
   expect((await a.post('/api/admin/users/' + id + '/workspaces', { opId: op(), workspaceId: archived, role: 'member' })).status).toBe(404);
  });
- it('Instanzverwaltung kann auch Arbeitsgruppen ohne eigene Mitgliedschaft zuordnen', async () => {
+ it('Instance administration can also assign workspaces without their own membership', async () => {
   const a = client(app, admin), wid = (await a.post('/api/workspaces', { opId: op(), name: 'Fremd verwaltet' })).data.workspace.id;
   await a.post('/api/admin/users/' + other.id + '/workspaces', { opId: op(), workspaceId: wid, role: 'admin' });
   const me = (await a.get('/api/me')).data.user;
@@ -145,7 +145,7 @@ dbDescribe('Zentrale Personenverwaltung', () => {
   expect((await a.post(path() + '/workspaces', { opId: op(), workspaceId: wid, role: 'member' })).status).toBe(201);
   expect((await a.get('/api/workspaces/' + wid + '/projects')).status).toBe(404);
  });
- it('Sitzungen beenden erhält Konto; ohne Mailversand kein irreführender Erfolg', async () => {
+ it('Terminating sessions receives account; without mailing no misleading success', async () => {
   const a = client(app, admin), d = await detail();
   expect((await a.post(path() + '/end-sessions', { opId: op(), expectedVersion: d.updatedAt })).status).toBe(200);
   expect((await client(app, target.cookie).get('/api/me')).status).toBe(401);

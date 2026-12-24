@@ -13,11 +13,11 @@ import { insertTask, type ProjectCtx } from '../tasks/service.js';
 import { approverProblem, emitApproval, refsFor, sees, target, toDtos } from './service.js';
 
 /**
- * Freigabeverfahren (G10, ADR 0086). Ein Lauf hat geordnete Stufen auf EINER festen Fassung; jede Stufe besteht aus
- * ausdrücklichen Abnahmen (bestehendes Modell) und legt „alle“ oder „eine Person genügt“ fest. Die nächste Stufe beginnt
- * erst, wenn die aktuelle abgenommen ist – idempotent unter Sperre des Laufs. „Änderungen“ stoppt den Lauf; eine neue
- * Fassung braucht einen neuen Lauf. Berechtigungen werden vor jeder neuen Anfrage erneut geprüft. Automationen stimmen
- * nie zu (sie entscheiden keine Abnahmen).
+ * approval process (G10), ADR 0086: A approval run has orderly steps on one fixed version; each stage consists
+ * of explicit approvals (existing model) and sets “all” or “one person is sufficient”. The next stage does not
+ * start until the current one has been accepted – idempotent under lock of the approval run. “Changes” stop the
+ * approval run; a new version needs a new approval run. Authorisations are re-checked before each new request.
+ * Automations never agree (they do not decide approvals).
  */
 const { approval, approvalRun, task } = schema;
 type Run = typeof approvalRun.$inferSelect;
@@ -76,7 +76,7 @@ async function emitRun(tx: Tx, ctx: ProjectCtx, opId: string, run: Run, action: 
   await touchActivity(tx, ctx.projectId);
 }
 
-/** Abnahmen einer Stufe anlegen – nur für Personen, die (noch) abnehmen dürfen; Rest bleibt sichtbar „blockiert“ */
+/** Create approvals of one level – only for people who are (still) allowed to lose weight; the rest remains visible “blocked” */
 async function activateStep(tx: Tx, ctx: ProjectCtx, opId: string, run: Run, index: number) {
   const ref = refOf(run);
   const cur = await target(tx, run.projectId, ref);
@@ -119,7 +119,7 @@ async function lockRun(tx: Tx, projectId: string, id: string) {
   return r;
 }
 
-/** offene Abnahmen des Laufs (optional nur einer Stufe) zurückziehen – mit Begründung im Kommentar */
+/** withdraw open approvals of the run (optional only one stage) – with explanation in the comment */
 async function withdrawPending(tx: Tx, ctx: ProjectCtx, opId: string, run: Run, comment: string, stepIndex?: number) {
   const rows = await tx
     .update(approval)
@@ -131,8 +131,8 @@ async function withdrawPending(tx: Tx, ctx: ProjectCtx, opId: string, run: Run, 
 }
 
 /**
- * Nach jeder Einzelentscheidung (in derselben Transaktion wie `decide`): Stufe auswerten, ggf. nächste Stufe anlegen
- * oder den Lauf abschließen. Unter Sperre des Laufs; mehrfach aufgerufen ergibt sich derselbe Zustand.
+ * After each individual decision (in the same transaction as `decide`): evaluate stage, create the next stage,
+ * if necessary, or complete the run.
  */
 export async function advanceRun(tx: Tx, ctx: ProjectCtx, opId: string, runId: string) {
   const run = await lockRun(tx, ctx.projectId, runId);
@@ -143,7 +143,7 @@ export async function advanceRun(tx: Tx, ctx: ProjectCtx, opId: string, runId: s
   const rows = await tx.select({ state: approval.state }).from(approval).where(and(eq(approval.runId, run.id), eq(approval.stepIndex, idx)));
   const steps: Step[] = run.steps.map((s) => ({ ...s }));
   if (rows.some((r) => r.state === 'changes')) {
-    // Änderungen erbeten: Lauf stoppt, übrige Anfragen werden zurückgezogen; Nacharbeit ist ein neuer Lauf
+    // Requesting changes: Run stops, remaining requests are withdrawn; rework is a new run
     steps[idx]!.state = 'changes';
     for (let i = idx + 1; i < steps.length; i++) steps[i]!.state = 'stopped';
     const [u] = await tx.update(approvalRun).set({ state: 'changes', steps, finishedAt: new Date() }).where(eq(approvalRun.id, run.id)).returning();
@@ -160,8 +160,8 @@ export async function advanceRun(tx: Tx, ctx: ProjectCtx, opId: string, runId: s
   if (idx === steps.length - 1) {
     let followTaskId: string | null = null;
     if (run.followUp && !run.followTaskId) {
-      // Folgearbeit erst jetzt – als Aufgabe mit Herkunft am abgenommenen Inhalt
-      // ADR 0112: Folgearbeit im Bereich des abgenommenen Inhalts – fehlt dort eine Liste, entsteht sie (niemand wird gefragt)
+      // Follow-up work only now – as a task with origin of the accepted content
+      // ADR 0112: Follow-up work in the area of the accepted content – if there is a list, it arises (no one is asked)
       const at = await areaOf(tx, run.targetKind, run.targetId);
       const t = await insertTask(tx, { ...ctx, actor: { ...ctx.actor, id: run.createdBy ?? ctx.actor.id } } as ProjectCtx, opId, { origin: 'content', title: run.followUp }, { areaId: at?.areaId ?? null, createList: true });
       followTaskId = t.id;
@@ -231,7 +231,7 @@ export async function withdrawRun(ctx: RunCtx, id: string, opId: string) {
   });
 }
 
-/** Vertretung: berechtigte Person (Start oder Leitung) ersetzt eine offene Anfrage der aktuellen Stufe – mit Grund */
+/** Representation: authorized person (start or line) replaces an open request of the current level – with reason */
 export async function substitute(ctx: RunCtx, id: string, input: { opId: string; approvalId: string; userId: string; reason: string }) {
   const { opId, ...request } = input;
   return runOperation<ApprovalRunDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'approval.run.substitute', request: { id, ...request } }, 200, async (tx) => {
@@ -254,7 +254,7 @@ export async function substitute(ctx: RunCtx, id: string, input: { opId: string;
     step.approverIds = step.approverIds.map((x) => (x === old.approverId ? input.userId : x));
     if (!step.approverIds.includes(input.userId)) step.approverIds.push(input.userId);
     const [u] = await tx.update(approvalRun).set({ steps }).where(eq(approvalRun.id, id)).returning();
-    // genau diese Person in der aktuellen Stufe anfragen (keine automatische Identitätsersetzung anderswo)
+    // request this person in the current stage (no automatic identity replacement elsewhere)
     const only: Run = { ...u!, steps: u!.steps.map((s, i) => (i === run.currentStep ? { ...s, approverIds: [input.userId] } : s)) };
     await activateStep(tx, ctx, opId, only, run.currentStep);
     const names = await tx.select({ id: schema.user.id, name: schema.user.name }).from(schema.user).where(inArray(schema.user.id, [old.approverId ?? '', input.userId]));
@@ -264,7 +264,7 @@ export async function substitute(ctx: RunCtx, id: string, input: { opId: string;
   });
 }
 
-/** Läufe eines Inhalts, neueste zuerst – nur, wenn die Person den Inhalt sieht */
+/** Runs of a content, latest first – only if the person sees the content */
 export async function runsFor(projectId: string, ref: { kind: ApprovalKind; id: string }, access?: Access): Promise<ApprovalRunDto[] | null> {
   const at = await areaOf(db, ref.kind, ref.id);
   if (!at || at.projectId !== projectId || !sees(access, ref, at.areaId)) return null;

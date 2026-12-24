@@ -8,7 +8,7 @@ import { toast } from '../../platform/toast.js';
 import { Card } from '../../ui/ui.js';
 import { ReplySetting } from '../project/fromComment.js';
 
-/** ADR 0215: Vorgabe der Arbeitsgruppe für „Im Verlauf antworten“ (null = von der Instanz übernehmen) */
+/** ADR 0215: Workspace specification for “Respond in progress” (zero = take over from the instance) */
 export function CommentTaskCard({ ws }: { ws: WorkspaceDto }) {
   const [busy, setBusy] = useState(false);
   const instValue = ws.instanceCommentTaskReply;

@@ -4,7 +4,7 @@ import { useProjectSnapshot } from '../../platform/queries.js';
 import { endPreview, isPlanned, preview } from '../../platform/preview.js';
 import { Button } from '../../ui/ui.js';
 
-/** Banner im Vorschau-Tab: wessen Sicht, nur lesen, beenden */
+/** Banner in the preview tab: whose view, just read, finish */
 export function PreviewBanner() {
   const p = preview();
   const snap = useProjectSnapshot(p?.projectId ?? '', !!p);

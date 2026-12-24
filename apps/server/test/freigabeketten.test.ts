@@ -5,12 +5,11 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * Freigabeverfahren (G10, ADR 0086) – Szenario F1: Kundenentwurf Fassung 1 redaktionell geprüft, Änderungen verlangt;
- * Fassung 2 bekommt einen neuen Lauf; Kundin nimmt namentlich ab; erst danach entsteht die Druckvorbereitung als
- * Folgearbeit. Dazu: parallele Entscheidungen in „alle“-Stufe erzeugen die Nachfolgestufe genau einmal; Vertretung mit
- * Grund; Einzel-Zurückziehen im Lauf gesperrt.
+ * Approval procedure (G10, ADR 0086) – Scenario F1: Customer design version 1 editorially reviewed, changes
+ * required; version 2 gets a new run; customer takes out by name; only after that is the print preparation as
+ * follow-up work.
  */
-dbDescribe('Freigabeverfahren', () => {
+dbDescribe('Approval procedure', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -49,7 +48,7 @@ dbDescribe('Freigabeverfahren', () => {
     kim.id = (await as(kim).get('/api/me')).data.user.id;
   });
 
-  it('F1: Änderungen stoppen den Lauf; Fassung 2 = neuer Lauf; Kundin nimmt ab; erst dann Folgearbeit', async () => {
+  it('F1: Changes stop the run; version 2 = new run; customer decreases; only then follow-up work', async () => {
     const f1 = await upload('Kundenentwurf.txt', 'Fassung eins');
     const steps = [
       { name: 'Redaktion', mode: 'all', approverIds: [ben.id] },
@@ -59,15 +58,15 @@ dbDescribe('Freigabeverfahren', () => {
     const r1 = await start(randomUUID());
     expect(r1.status).toBe(201);
     expect(r1.data).toMatchObject({ state: 'running', versionNumber: 1, currentStep: 0, steps: [{ state: 'active' }, { state: 'waiting', approvals: [] }] });
-    // zweiter Start auf demselben Inhalt: abgelehnt
+    // second launch on the same content: rejected
     expect((await start(randomUUID())).status).toBe(422);
-    // einzelne Anfrage im Lauf nicht einzeln zurückziehen
+    // individual request not withdraw individually in the run
     const benReq = pendingOf(r1.data, ben);
     expect((await as(ana).post(`/api/approvals/${benReq.id}/withdraw`, { opId: op() })).status).toBe(422);
     expect((await decide(ben, benReq.id, 'changes', 'Logo zu klein')).status).toBe(200);
     let [run] = await runs('file', f1.id);
     expect(run).toMatchObject({ state: 'changes', steps: [{ state: 'changes' }, { state: 'stopped', approvals: [] }] });
-    // Fassung 2: alter Lauf bleibt für Fassung 1, neuer Lauf nötig – nie still übertragen
+    // Version 2: old run remains for version 1, new run necessary – never silently transmitted
     const f2 = await upload('Kundenentwurf.txt', 'Fassung zwei', true);
     expect(f2.versionNumber).toBe(2);
     [run] = await runs('file', f1.id);
@@ -81,7 +80,7 @@ dbDescribe('Freigabeverfahren', () => {
     const kimReq = pendingOf(run, kim);
     expect(kimReq).toBeTruthy();
     expect((await as(kim).get('/api/notifications')).data.items.some((n: { kind: string; fileId: string }) => n.kind === 'approval' && n.fileId === f1.id)).toBe(true);
-    // Doppelklick: zweite Entscheidung derselben Anfrage = verständlicher Konflikt, kein zweiter Abschluss
+    // Double click: second decision of the same request = understandable conflict, no second conclusion
     const [a1, a2] = await Promise.all([decide(kim, kimReq.id, 'approved'), decide(kim, kimReq.id, 'approved')]);
     expect([a1.status, a2.status].sort()).toEqual([200, 422]);
     [run] = await runs('file', f1.id);
@@ -91,7 +90,7 @@ dbDescribe('Freigabeverfahren', () => {
     expect(links).toContainEqual(expect.objectContaining({ kind: 'file', id: f1.id, relation: 'origin' }));
   });
 
-  it('„alle“-Stufe: parallele Entscheidungen erzeugen die Nachfolgestufe genau einmal; „eine genügt“ zieht den Rest zurück', async () => {
+  it('“all” stage: parallel decisions generate the succession stage exactly once; “one is enough” withdraws the rest', async () => {
     const t = (await as(ben).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Pressetext' })).data;
     const r = await as(ben).post(`/api/projects/${pid}/approval-runs`, {
       opId: op(),
@@ -114,7 +113,7 @@ dbDescribe('Freigabeverfahren', () => {
     expect(run.steps[1].approvals.find((a: { approverId: string }) => a.approverId === ana.id)).toMatchObject({ state: 'withdrawn', comment: expect.stringContaining('eine Abnahme genügt') });
   });
 
-  it('Vertretung mit Grund (nur Start/Leitung); Linkgäste und Fremde nie; Zurückziehen des Laufs', async () => {
+  it('Representation with reason (only start/lead); link guests and strangers never; retreat of the run', async () => {
     const t = (await as(ben).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Flyer' })).data;
     const r = (await as(ben).post(`/api/projects/${pid}/approval-runs`, { opId: op(), id: randomUUID(), kind: 'task', targetId: t.id, steps: [{ name: 'Prüfung', mode: 'all', approverIds: [cem.id] }] })).data;
     const req = pendingOf(r, cem);
@@ -124,7 +123,7 @@ dbDescribe('Freigabeverfahren', () => {
     expect(s.status).toBe(200);
     expect(s.data.steps[0].approvals.find((a: { approverId: string }) => a.approverId === cem.id)).toMatchObject({ state: 'withdrawn', comment: 'Vertretung: Cem im Urlaub' });
     expect(pendingOf(s.data, ana)).toBeTruthy();
-    // Cem kann nicht mehr entscheiden
+    // Cem can no longer decide
     expect((await decide(cem, req.id, 'approved')).status).toBe(422);
     const act = JSON.stringify((await as(ana).get(`/api/projects/${pid}/activity`)).data);
     expect(act).toContain('cem → ana: Cem im Urlaub');

@@ -1,11 +1,11 @@
 blank_issues_enabled: false
 contact_links:
-  - name: Security / Sicherheit
+  - name: Security
     url: https://github.com/STRUEXIO/werft/security/policy
-    about: Report vulnerabilities privately. Sicherheitsprobleme bitte vertraulich melden.
-  - name: Questions / Fragen
+    about: Report vulnerabilities privately.
+  - name: Questions
     url: https://github.com/STRUEXIO/werft/discussions
-    about: Ask the community about setup and usage. Fragen zur Einrichtung und Nutzung.
-  - name: STRUEX hosting / Support
-    url: https://werft-app.de/kontakt
-    about: Contact STRUEX privately about your subscription. Vertragsfragen bitte direkt an STRUEX.
+    about: Ask the community about setup and usage.
+  - name: STRUEX hosting
+    url: https://werft-app.de/en/contact
+    about: Contact STRUEX privately about your subscription.

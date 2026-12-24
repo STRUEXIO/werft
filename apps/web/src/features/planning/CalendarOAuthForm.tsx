@@ -7,7 +7,7 @@ import { p } from './labels.js';
 type Settings = { clientId: string; tenant: string; hasClientSecret: boolean; version: number };
 const ROOT = '/api/me/planning';
 
-/** Geheimnisse bleiben nur bis zum Absenden im Formular, nie in Entwürfen oder im Ausgangskorb. */
+/** Secrets remain only until the sending in the form, never in drafts or in the starting basket. */
 export function CalendarOAuthForm({ provider, connectionId, expectedVersion, defaultConfigured, redirectUri, zone, enabled, onSaved }: {
   provider: 'google' | 'microsoft'; connectionId?: string; expectedVersion?: number;
   defaultConfigured?: boolean; redirectUri: string; zone: string; enabled: boolean; onSaved: () => void;

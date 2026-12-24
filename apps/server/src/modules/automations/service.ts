@@ -13,9 +13,9 @@ import { execute, preview, remindersFor } from './engine.js';
 import type { Signal } from './signal.js';
 
 /**
- * Regeln verwalten (G02, ADR 0066): nur die Projektleitung; die Regel handelt im Namen der Leitung, die sie zuletzt
- * gespeichert hat. Knöpfe (A03/A07) drücken alle, die bearbeiten dürfen – ausgeführt wird mit den Rechten der
- * Eigentümerin, geprüft wird zusätzlich, ob die drückende Person den Gegenstand sieht.
+ * Manage rules (G02, ADR 0066): only the project manager; the rule acts on behalf of the manager who last saved
+ * it. buttons (A03/A07) press everyone who is allowed to edit - executed with the rights of the owner,
+ * additionally checked whether the person pressing the object sees.
  */
 
 type Ctx = ProjectCtx & { role: string; access: Access };
@@ -55,7 +55,7 @@ function parseParams(recipe: RecipeKey, params: unknown) {
   return r.data as Record<string, unknown>;
 }
 
-/** Vorlagenprojekte: Regeln bleiben Entwürfe (pausiert) – aktiv erst im daraus angelegten Projekt */
+/** Template projects: Rules remain drafts (paused) – active only in the project created from them */
 async function assertActivatable(projectId: string, state: string) {
   if (state !== 'active') return;
   const p = await getProject(db, projectId);
@@ -82,7 +82,7 @@ export async function createRule(ctx: Ctx, input: { opId: string; id: string; re
 
 const ruleDtoTx = async (r: typeof automationRule.$inferSelect) => ({ ...(await ruleDto(r)) });
 
-/** Ändern (neue Fassung – frühere Läufe bleiben ihrer Fassung zugeordnet); Speichern macht die Person zur Eigentümerin */
+/** Change (new version – previous runs remain assigned to their version); saving makes the person the owner */
 export async function updateRule(ctx: Ctx, id: string, input: { opId: string; expectedVersion: number; patch: { name?: string; params?: Record<string, unknown>; state?: 'active' | 'paused' } }) {
   const { opId, ...request } = input;
   return runOperation<AutomationRuleDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'automation.update', request: { id, ...request } }, 200, async (tx) => {
@@ -112,7 +112,7 @@ export async function removeRule(ctx: Ctx, id: string, opId: string) {
   });
 }
 
-/** Knöpfe, die diese Person sieht: aktive Regeln mit manuellem Auslöser (nur mit „Bearbeiten“) */
+/** Buttons this person sees: active rules with manual shutter (with “Edit” only) */
 export async function manualRules(ctx: Ctx): Promise<ManualRuleDto[]> {
   if (ctx.role === 'guest' || !seesIntake(ctx.access)) return [];
   const rows = await db
@@ -123,7 +123,7 @@ export async function manualRules(ctx: Ctx): Promise<ManualRuleDto[]> {
   return rows.map((r) => ({ id: r.id, label: String(r.params.label ?? r.name), trigger: r.trigger as ManualRuleDto['trigger'] }));
 }
 
-/** Knopf drücken: opId = Anlass (Doppelklick wirkt einmal); Ergebnis sofort zurück (auch „es fehlt noch …“) */
+/** Press the button: opId = occasion (double click affects once); result immediately back (also "it is still missing...") */
 export async function runManual(ctx: Ctx, ruleId: string, input: { opId: string; taskId?: string }): Promise<AutomationRunDto> {
   if (ctx.role === 'guest' || !seesIntake(ctx.access)) throw forbidden('Dafür brauchst du „Bearbeiten“ in diesem Projekt.');
   const [r] = await db.select().from(automationRule).where(and(eq(automationRule.id, ruleId), eq(automationRule.projectId, ctx.projectId)));
@@ -142,7 +142,7 @@ export async function runManual(ctx: Ctx, ruleId: string, input: { opId: string;
   return runDto(run!);
 }
 
-/** Fehlgeschlagenen Lauf erneut versuchen – bereits gelungene Schritte wirken nicht doppelt (gleiche opIds) */
+/** Trying a failed run again – already successful steps do not work twice (same opIds) */
 export async function retry(ctx: Ctx, runId: string): Promise<AutomationRunDto> {
   const [run] = await db.select().from(automationRun).where(and(eq(automationRun.id, runId), eq(automationRun.projectId, ctx.projectId)));
   if (!run) throw notFound();
@@ -157,8 +157,8 @@ export async function retry(ctx: Ctx, runId: string): Promise<AutomationRunDto> 
 }
 
 /**
- * Vorschau mit einem realen Beispiel – ohne Schreibwirkung. Ohne ausdrückliches Beispiel nimmt Werft das jüngste
- * passende (neuester Vorgang, neueste Fassung, erledigter Meilenstein …).
+ * Without an explicit example, Werft takes the most recent suitable (latest operation, latest version,
+ * completed milestone...).
  */
 export async function previewRule(ctx: Ctx, input: { recipe: RecipeKey; params: Record<string, unknown>; target?: { kind: string; id: string } }): Promise<AutomationPreviewDto> {
   const trigger = triggerOf(input.recipe, input.params);
@@ -170,7 +170,7 @@ export async function previewRule(ctx: Ctx, input: { recipe: RecipeKey; params: 
   const s = schema;
   if (!target) {
     if (trigger === 'intake.received') {
-      // A09: jüngste Einreichung des gewählten Formulars
+      // A09: most recent submission of the selected form
       const formId = input.recipe === 'A09' ? ((input.params as { formId?: string }).formId ?? null) : null;
       const [x] = await db
         .select({ id: s.intakeItem.id })
@@ -198,7 +198,7 @@ export async function previewRule(ctx: Ctx, input: { recipe: RecipeKey; params: 
       const [x] = await db.select({ id: s.task.id }).from(s.task).where(and(eq(s.task.projectId, ctx.projectId), sql`${s.task.completedAt} is null and ${s.task.archivedAt} is null`)).orderBy(desc(s.task.updatedAt)).limit(1);
       if (x) target = { kind: 'task', id: x.id };
     } else if (trigger === 'task.status') {
-      // ADR 0127: jüngste Aufgabe in der gewählten Spalte
+      // ADR 0127: most recent task in the chosen column
       const statusId = (input.params as { when?: { statusId?: string } }).when?.statusId;
       const [x] = statusId ? await db.select({ id: s.task.id }).from(s.task).where(and(eq(s.task.projectId, ctx.projectId), eq(s.task.statusId, statusId), sql`${s.task.archivedAt} is null`)).orderBy(desc(s.task.updatedAt)).limit(1) : [];
       if (x) target = { kind: 'task', id: x.id };
@@ -208,7 +208,7 @@ export async function previewRule(ctx: Ctx, input: { recipe: RecipeKey; params: 
         sql`${s.task.archivedAt} is null`, trigger === 'task.completed' ? sql`${s.task.completedAt} is not null` : sql`${s.task.completedAt} is null`, listId ? eq(s.task.listId, listId) : undefined)).orderBy(desc(s.task.updatedAt)).limit(1);
       if (x) target = { kind: 'task', id: x.id };
     } else if (trigger === 'task.assigned') {
-      // ADR 0127: jüngste Zuweisung (an die gewählte Person)
+      // ADR 0127: most recent assignment (to the chosen person)
       const userId = (input.params as { when?: { userId?: string | null } }).when?.userId ?? null;
       const [x] = await db
         .select({ id: s.taskAssignee.taskId, userId: s.taskAssignee.userId })
@@ -219,7 +219,7 @@ export async function previewRule(ctx: Ctx, input: { recipe: RecipeKey; params: 
         .limit(1);
       if (x) (target = { kind: 'task', id: x.id }), (detail = x.userId);
     } else if (trigger === 'task.created' || trigger === 'task.statusLeft' || trigger === 'task.labeled' || trigger === 'task.unlabeled' || trigger === 'task.dueChanged' || trigger === 'task.checklistDone' || trigger === 'task.fieldChanged' || trigger === 'time.taskDue') {
-      // ADR 0377: Beispiel = die jüngste passende Aufgabe; die Einzelheit des Anlasses so, wie die Regel sie erwartet
+      // ADR 0377: Example = the most recent suitable task; the detail of the occasion as the rule expects it
       const when = ((input.params as { when?: Record<string, unknown> }).when ?? {}) as { from?: string[]; statusId?: string; labelId?: string | null; change?: string; fieldId?: string; offsetDays?: number };
       const due = trigger === 'time.taskDue' ? addDays(day, -(when.offsetDays ?? 0)) : null;
       const [x] = await db
@@ -232,7 +232,7 @@ export async function previewRule(ctx: Ctx, input: { recipe: RecipeKey; params: 
       detail = trigger === 'task.created' ? (when.from?.[0] ?? 'manual') : trigger === 'task.statusLeft' ? when.statusId : trigger === 'task.labeled' || trigger === 'task.unlabeled' ? (when.labelId ?? undefined) : trigger === 'task.dueChanged' ? (when.change && when.change !== 'any' ? when.change : 'set') : trigger === 'task.fieldChanged' ? when.fieldId : undefined;
     } else if (trigger === 'manual.project') target = { kind: 'project', id: ctx.projectId };
     else if (input.recipe === 'A02' || input.recipe === 'A12' || input.recipe === 'A13') {
-      // Vorschau = was der heutige Abgleich tun würde (ohne Titel – die Vorschau sieht ggf. mehr Personen als Inhalte)
+      // Preview = what today’s matching would do (without title – the preview may see more people than content)
       const r = await remindersFor(ctx.projectId, input.recipe, input.params, day);
       return r.length
         ? { wouldRun: true, reason: 'Würde heute ausgeführt.', effects: r.slice(0, 10).map((x) => x.text).concat(r.length > 10 ? [`… und ${r.length - 10} weitere`] : []), target: null }

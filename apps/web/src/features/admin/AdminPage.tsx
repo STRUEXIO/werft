@@ -50,7 +50,7 @@ export function AdminPage() {
           value={tab}
           onChange={setTab}
           items={[
-            // 0.154 (ADR 0156): Allgemeines; Gestaltung; Arbeitsgruppen und Teams; Personen und Zugänge; Dateien und Speicher; E-Mail; Externe Zugriffe; Betrieb
+            // 0.154 (ADR 0156): General; Design; Workspaces and Teams; People and Accesses; Files and Memory; Email; External Accesses; Operation
             ['instance', t('anav.general'), <Settings2 key="i" className="size-4" aria-hidden />, t('anav.generalHint')],
             ['appearance', t('admin.appearance'), <Palette key="a" className="size-4" aria-hidden />, t('anav.appearanceHint')],
             ['workspaces', t('anav.workspaces'), <WorkspaceSymbol key="w" />, t('anav.workspacesHint')],

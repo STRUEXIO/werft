@@ -1,7 +1,7 @@
 ALTER TABLE "event" ADD COLUMN "area_id" uuid;--> statement-breakpoint
 ALTER TABLE "event" ADD COLUMN "scoped" boolean DEFAULT false NOT NULL;--> statement-breakpoint
--- Zugriffsbereich (P15): Bereich wird an allen Ebenen mitgeführt (Aufgaben = Bereich ihrer Liste, Unterordner und
--- Unterseiten = Bereich ihrer obersten Ebene), damit Abfragen und Ereignisse ohne Baumsuche filtern können.
+-- Access scope (P15). Store the area at each level. Tasks inherit their list's area. Subfolders
+-- and subpages inherit their root's area so queries and events can filter without traversing the tree.
 UPDATE "task" t SET "area_id" = l."area_id" FROM "task_list" l WHERE l."id" = t."list_id" AND t."area_id" IS DISTINCT FROM l."area_id";--> statement-breakpoint
 WITH RECURSIVE tree AS (
   SELECT "id", "area_id" AS root_area FROM "folder" WHERE "parent_id" IS NULL
@@ -16,8 +16,8 @@ WITH RECURSIVE tree AS (
 )
 UPDATE "doc_page" p SET "area_id" = tree.root_area FROM tree WHERE tree."id" = p."id" AND p."area_id" IS DISTINCT FROM tree.root_area;
 --> statement-breakpoint
--- Bereich immer mitführen (Trigger): Aufgaben übernehmen den Bereich ihrer Liste, Unterordner und Unterseiten den
--- ihrer übergeordneten Ebene. So kann keine Schreibstelle ihn vergessen.
+-- The trigger always copies the area from the list for tasks or from the parent for nested
+-- folders and pages. This covers every write path.
 CREATE OR REPLACE FUNCTION werft_task_area() RETURNS trigger AS $$
 BEGIN
   NEW.area_id := (SELECT l.area_id FROM task_list l WHERE l.id = NEW.list_id);
@@ -51,7 +51,7 @@ CREATE TRIGGER folder_area_down AFTER UPDATE OF area_id ON folder FOR EACH ROW E
 CREATE TRIGGER doc_page_area BEFORE INSERT OR UPDATE OF parent_id, area_id ON doc_page FOR EACH ROW EXECUTE FUNCTION werft_tree_area();--> statement-breakpoint
 CREATE TRIGGER doc_page_area_down AFTER UPDATE OF area_id ON doc_page FOR EACH ROW EXECUTE FUNCTION werft_tree_area_down();
 --> statement-breakpoint
--- Bisherige Ereignisse: Inhaltsereignisse dem Bereich ihres Inhalts zuordnen (Verlauf filtert danach)
+-- Backfill the area of each content event so history can be filtered by area.
 UPDATE "event" SET "scoped" = true WHERE "scope_type" = 'project' AND "type" ~ '^(list|section|task|comment|attachment|checklist|file|folder|page|talk|area\.changed)';--> statement-breakpoint
 UPDATE "event" e SET "area_id" = t."area_id" FROM "task" t WHERE e."scoped" AND e."meta"->>'taskId' = t."id"::text;--> statement-breakpoint
 UPDATE "event" e SET "area_id" = t."area_id" FROM "task" t WHERE e."scoped" AND e."type" LIKE 'task.%' AND e."entity_id" = t."id"::text;--> statement-breakpoint

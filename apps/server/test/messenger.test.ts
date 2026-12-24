@@ -5,7 +5,7 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 import { db, schema as s } from '../src/platform/db/index.js';
 import { heartbeat, statusOf } from '../src/modules/messenger/presence.js';
 
-dbDescribe('Systemweiter Chat: private Teilnehmer, Arbeitsgruppen und Gastfreigaben', () => {
+dbDescribe('System-wide chat: private participants, workgroups and guest releases', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, ws: string, admin: string, pid: string;
   let ana: { cookie: string; id: string }, ben: typeof ana, cara: typeof ana;
   let cid: string, messageId: string, fileId: string;
@@ -19,7 +19,7 @@ dbDescribe('Systemweiter Chat: private Teilnehmer, Arbeitsgruppen und Gastfreiga
     const p = await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Sommerfest' }); pid = p.data.id;
     await as(ana).post(`/api/projects/${pid}/members`, { opId: op(), userId: ben.id });
   });
-  it('findet nur gemeinsame Arbeitsgruppen; selbst Instanzadministration liest keine privaten Inhalte', async () => {
+  it('finds only joint workspaces; even instance administration does not read private content', async () => {
     expect((await as(ana).get(`/api/messenger/workspaces/${ws}/people`)).data.items.map((p: any) => p.id)).toContain(ben.id);
     const r = await as(ana).post('/api/messenger', { opId: op(), id: randomUUID(), workspaceId: ws, kind: 'direct', userIds: [ben.id] }); expect(r.status, JSON.stringify(r.data)).toBe(201); cid = r.data.id;
     expect((await as(cara).get(`/api/messenger/${cid}/messages`)).status).toBe(404);
@@ -30,7 +30,7 @@ dbDescribe('Systemweiter Chat: private Teilnehmer, Arbeitsgruppen und Gastfreiga
     expect((await as(ana).get(`/api/messenger/workspaces/${other}/people`)).status).toBe(404);
     expect((await as(ana).post('/api/messenger', { opId: op(), id: randomUUID(), workspaceId: other, kind: 'direct', userIds: [cara.id] })).status).toBe(404);
   });
-  it('Direktchat ist pro Arbeitsgruppe eindeutig; paralleles Senden und Wiederholen erzeugt keine Duplikate', async () => {
+  it('Direct chat is unique per workgroup; parallel sending and repeating does not create duplicates', async () => {
     const r = await as(ben).post('/api/messenger', { opId: op(), id: randomUUID(), workspaceId: ws, kind: 'direct', userIds: [ana.id] }); expect(r.data.id).toBe(cid);
     const input = { opId: op(), id: randomUUID(), body: 'Private Nachricht https://example.org' }; messageId = input.id;
     const responses = await Promise.all([as(ana).post(`/api/messenger/${cid}/messages`, input), as(ana).post(`/api/messenger/${cid}/messages`, input)]);
@@ -44,7 +44,7 @@ dbDescribe('Systemweiter Chat: private Teilnehmer, Arbeitsgruppen und Gastfreiga
     expect((await inbox(ben)).conversations[0].unread).toBe(0);
     expect((await db.select().from(s.event).where(eq(s.event.workspaceId, ws))).some(e => JSON.stringify(e.payload).includes('Private Nachricht'))).toBe(false);
   });
-  it('ADR 0364: Gelesen-Status gegenseitig – sichtbar nur, wenn beide teilen', async () => {
+  it('ADR 0364: Read status mutually visible only if both share', async () => {
     const mine = (await inbox(ana)).conversations.find((c: any) => c.id === cid);
     expect(mine.reads).toEqual([{ userId: ben.id, seq: 1 }]);
     const status = (await inbox(ben)).status; expect(status.receipts).toBe(true);
@@ -54,7 +54,7 @@ dbDescribe('Systemweiter Chat: private Teilnehmer, Arbeitsgruppen und Gastfreiga
     await as(ben).put('/api/messenger/receipts', { opId: op(), expectedVersion: benView.status.version, receipts: true });
     expect((await inbox(ana)).conversations.find((c: any) => c.id === cid).reads).toEqual([{ userId: ben.id, seq: 1 }]);
   });
-  it('nur Autor bearbeitet; Version, Suche, Antwort, Reaktionen und Stummschaltung', async () => {
+  it('only author edited; version, search, response, reactions and mute', async () => {
     expect((await as(ben).patch(`/api/messenger/${cid}/messages/${messageId}`, { opId: op(), expectedVersion: 1, body: 'Fremd' })).status).toBe(403);
     expect((await as(ana).patch(`/api/messenger/${cid}/messages/${messageId}`, { opId: op(), expectedVersion: 1, body: 'Geänderte Nachricht' })).status).toBe(200);
     expect((await as(ana).patch(`/api/messenger/${cid}/messages/${messageId}`, { opId: op(), expectedVersion: 1, body: 'Alt' })).status).toBe(409);
@@ -68,7 +68,7 @@ dbDescribe('Systemweiter Chat: private Teilnehmer, Arbeitsgruppen und Gastfreiga
     expect((await as(ben).get('/api/notifications')).data.items.length).toBe(before);
     expect((await inbox(ben)).conversations[0].unread).toBeGreaterThan(0);
   });
-  it('Dateientwürfe sind privat, Bindung nur einmal; jeder Download prüft Teilnahme und Nachricht', async () => {
+  it('File drafts are private, binding only once; each download checks participation and message', async () => {
     const upload = async (u: typeof ana) => app.request(`/api/messenger/${cid}/files?opId=${op()}`, { method: 'POST', headers: { cookie: u.cookie, origin: 'http://localhost:3999', 'x-werft-upload': '1', 'x-file-name': 'Notiz.txt', 'content-type': 'text/plain' }, body: 'Dateiinhalt' });
     const r = await upload(ana); expect(r.status).toBe(201); fileId = (await r.json()).id;
     expect((await as(ben).get(`/api/messenger/files/${fileId}`)).status).toBe(404);
@@ -80,7 +80,7 @@ dbDescribe('Systemweiter Chat: private Teilnehmer, Arbeitsgruppen und Gastfreiga
     await as(ana).del(`/api/messenger/${cid}/messages/${sent.data.id}`, { opId: op(), expectedVersion: 1, body: '' });
     expect((await as(ben).get(`/api/messenger/files/${fileId}`)).status).toBe(404);
   });
-  it('Einschränkung begrenzt neue Kontakte/Nachrichten, Sperre entzieht auch Verlauf und Hinweise', async () => {
+  it('Restriction limits new contacts/messages, block also removes history and notices', async () => {
     expect((await access(ben.id, { mode: 'selected', userIds: [cara.id] })).status).toBe(200);
     expect((await as(ben).get(`/api/messenger/workspaces/${ws}/people`)).data.items.map((p: any) => p.id)).toEqual([cara.id]);
     expect((await send(ana, cid, 'Nicht mehr erlaubt')).status).toBe(403);
@@ -92,7 +92,7 @@ dbDescribe('Systemweiter Chat: private Teilnehmer, Arbeitsgruppen und Gastfreiga
     expect((await access(ben.id, { mode: 'default' }, 1)).status).toBe(409);
     await access(ben.id, { mode: 'default' }, 2);
   });
-  it('Gruppenaufnahme prüft auch andere Teilnehmer; entfernte Teilnehmer verlieren alten Verlauf', async () => {
+  it('Group admission also checks other participants; remote participants lose old history', async () => {
     const group = await as(ana).post('/api/messenger', { opId: op(), id: randomUUID(), workspaceId: ws, kind: 'group', name: 'Abstimmung', userIds: [ben.id, cara.id] }); expect(group.status).toBe(201);
     const gid = group.data.id; await send(ana, gid, 'Gruppenintern');
     expect((await as(ben).patch(`/api/messenger/${gid}`, { opId: op(), expectedVersion: 1, patch: { name: 'Übernahme' } })).status).toBe(403);
@@ -102,7 +102,7 @@ dbDescribe('Systemweiter Chat: private Teilnehmer, Arbeitsgruppen und Gastfreiga
     expect((await as(ana).patch(`/api/messenger/${gid}`, { opId: op(), expectedVersion: 2, patch: { userIds: [ana.id, ben.id, cara.id] } })).status).toBe(403);
     await access(cara.id, { mode: 'default' }, 1);
   });
-  it('Linkgast bekommt kein Verzeichnis; gezielte Teamfreigabe wirkt und läuft mit Gastzugang ab', async () => {
+  it('Linkgast does not receive a directory; targeted team release works and runs with guest access', async () => {
     const l = (await as(ana).post(`/api/projects/${pid}/project-links`, { opId: op(), access: 'comment', label: 'Externe' })).data;
     const joined = await client(app).post(`/api/pl/${l.url.split('/l/')[1]}/join`, { name: 'Externe Partnerin' }); expect(joined.status).toBe(201);
     const guest = cookieFrom(joined.res), uid = (await as(guest).get('/api/me')).data.user.id;
@@ -124,7 +124,7 @@ dbDescribe('Systemweiter Chat: private Teilnehmer, Arbeitsgruppen und Gastfreiga
     await db.delete(s.projectMember).where(and(eq(s.projectMember.projectId, pid), eq(s.projectMember.userId, uid)));
     expect((await as(guest).get(`/api/messenger/${created.data.id}/messages`)).status).toBe(404);
   });
-  it('Text bewusst übernehmen: Zielrechte, reine Textkopie und keine privaten Dateien/Teilnehmer', async () => {
+  it('Adopt text consciously: target rights, plain text copy and no private files / participants', async () => {
     const base = { opId: op(), id: randomUUID(), projectId: pid, kind: 'task', title: 'Nachfassen', body: 'Freigegebener Auszug', occurredOn: '2026-11-16' };
     expect((await as(cara).post(`/api/messenger/${cid}/messages/${messageId}/capture`, base)).status).toBe(404);
     const task = await as(ana).post(`/api/messenger/${cid}/messages/${messageId}/capture`, base); expect(task.status, JSON.stringify(task.data)).toBe(201);
@@ -136,7 +136,7 @@ dbDescribe('Systemweiter Chat: private Teilnehmer, Arbeitsgruppen und Gastfreiga
     expect((await db.select().from(s.journalEntry).where(eq(s.journalEntry.id, jid!)))[0]?.body).toBe('Freigegebener Auszug');
     expect((await as(cara).get(`/api/messenger/${cid}/messages`)).status).toBe(404);
   });
-  it('Erwähnungen nur für Teilnehmer, Pagination und Lesemarke überholen neue Nachrichten nicht', async () => {
+  it('Mentions only for participants, pagination and reading brand do not overtake new messages', async () => {
     const r = await send(ana, cid, `<@${cara.id}> darf davon nichts erfahren`); expect(r.status).toBe(201);
     expect((await as(cara).get('/api/notifications')).data.items.some((n: any) => n.messageId === r.data.id)).toBe(false);
     await as(ben).put(`/api/messenger/${cid}/preferences`, { opId: op(), patch: { muted: false } });
@@ -148,7 +148,7 @@ dbDescribe('Systemweiter Chat: private Teilnehmer, Arbeitsgruppen und Gastfreiga
     const history = await as(ana).get(`/api/messenger/${cid}/messages?before=${seq}`);
     expect(history.data.items.every((m: any) => m.seq < seq)).toBe(true);
   });
-  it('Projektchat verwendet unveränderte Nachrichten und Lesemarken; Präsenz respektiert unsichtbar', async () => {
+  it('Project chat uses unchanged messages and reading brands; presence respects invisible', async () => {
     await as(ana).post(`/api/projects/${pid}/chat`, { opId: op(), id: randomUUID(), body: 'Projektchat' });
     expect((await inbox(ben)).projects.find((p: any) => p.id === pid).unread).toBe(1);
     const history = (await as(ben).get(`/api/projects/${pid}/chat`)).data.items;

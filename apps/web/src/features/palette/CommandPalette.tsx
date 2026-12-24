@@ -2,27 +2,27 @@ import { lazy, Suspense, useEffect, useRef, useState, useSyncExternalStore, type
 import * as D from '@radix-ui/react-dialog';
 import { t } from '../../i18n/index.js';
 
-// Inhalt erst beim Öffnen laden (Startpaket-Budget a3)
+// Load content only when opened (start package budget a3)
 const PaletteBody = lazy(() => import('./PaletteBody.js').then((m) => ({ default: m.PaletteBody })));
 const ShortcutList = lazy(() => import('./PaletteBody.js').then((m) => ({ default: m.ShortcutList })));
 
 /**
- * Befehlspalette (Paket P7, Strg/⌘ + K) – einer der drei projektübergreifenden Orte: springen, suchen, handeln.
- * Seiten melden ihre Aktionen über `usePaletteActions` an (z. B. „Neue Aufgabe“ im Projekt); Aufgaben und Projekte
- * findet die Serversuche – nur, was die Person sehen darf.
+ * Command range (package P7, Ctrl/➳ + K) – one of the three cross-project locations: jump, search, act. Pages
+ * log their actions via `usePaletteActions` (e.g. “New task” in the project); tasks and projects find the
+ * server search – only what the person is allowed to see.
  */
 
 export interface PaletteAction {
   id: string;
   label: string;
-  /** zusätzliche Suchwörter */
+  /** Additional search words */
   keywords?: string;
   hint?: string;
   icon?: ReactNode;
   run: () => void;
 }
 
-/* ---------- Anmeldung von Aktionen durch Seiten ---------- */
+/* ---------- Notification of actions by pages ---------- */
 
 const registry = new Map<string, PaletteAction[]>();
 let snapshot: PaletteAction[] = [];
@@ -37,7 +37,7 @@ export function usePaletteActions(key: string, actions: PaletteAction[]) {
   ref.current = actions;
   const sig = actions.map((a) => `${a.id}:${a.label}`).join('|');
   useEffect(() => {
-    // Ausführen über die Referenz: immer der aktuelle Stand der Seite
+    // Run over the reference: always the current status of the page
     registry.set(key, ref.current.map((a, i) => ({ ...a, run: () => ref.current[i]?.run() })));
     publish();
     return () => {
@@ -58,7 +58,7 @@ export const useContextActions = () =>
     () => snapshot,
   );
 
-/* ---------- Öffnen von überall ---------- */
+/* ---------- Opening from anywhere ---------- */
 
 const OPEN = 'werft:palette';
 const SHORTCUTS = 'werft:shortcuts';
@@ -68,7 +68,7 @@ export const openInbox = () => window.dispatchEvent(new Event('werft:inbox'));
 
 const typing = (el: EventTarget | null) => el instanceof HTMLElement && (el.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(el.tagName));
 
-/** Einmal je Seite einbinden (Shell): Tastenkürzel Strg/⌘ + K und „?“ */
+/** Insert once per side (shell): keyboard shortcut Ctrl/➳ + K and “?” */
 export function CommandPalette() {
   const [open, setOpen] = useState(false);
   const [initialQuery, setInitialQuery] = useState('');

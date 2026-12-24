@@ -1,18 +1,18 @@
 /*
- * Leser für den Aufgaben-Import (Werft 0.63, übernommen aus KaBa 0.29–0.88): Text, eingefügte Tabellen, CSV und
- * Tabellen aus Excel/Planner/Asana/Jira/Todoist/TickTick. Ergebnis ist ein formatunabhängiger Plan; Browser
- * (Vorschau) und Server (Prüfung über das Schema in @werft/contracts) rechnen damit. Ohne zod und ohne DOM.
- * „Spalten“ im Plan sind die Board-Spalten = Status in Werft.
+ * Readers for the task import (Werft 0.63, taken from KaBa 0.29–0.88): Text, inserted tables, CSV and tables
+ * from Excel/Planner/Asana/Jira/Todoist/TickTick. The result is a format-independent plan; browser (preview)
+ * and server (checking the scheme in @werft/contracts) count on it. Without zod and without DOM. “Columns” in
+ * the plan are the board columns = status in Werft.
  */
 import { LABEL_COLORS, type LabelColor } from '../tasks.js';
 import type { ImportCard, ImportPlan } from './types.js';
 
-/** Ganztägiger Termin als Zeitpunkt (Mitternacht UTC) – wird in `toTaskPlan` wieder zum Kalendertag */
+/** Full-day event as time (midnight UTC) – will be in `toTaskPlan` again as calendar day */
 function allDayIso(date: string): string {
   return `${date}T00:00:00.000Z`;
 }
 
-/** Lokales Datum → „JJJJ-MM-TT“ */
+/** Local date →YYYY-MM-TT */
 export function localDateKey(d: Date): string {
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 }
@@ -21,21 +21,21 @@ export const IMPORT_LIMITS = { columns: 50, labels: 50, cards: 5000, checklist: 
 
 export interface ParsedImport {
   plan: ImportPlan;
-  /** Hinweise für die Vorschau, z. B. „2 Daten nicht erkannt“ */
+  /** Notes for preview, e.g. “2 data not recognized” */
   warnings: string[];
-  /** CSV: erkannte Spalten („Titel ← Aufgabe“) */
+  /** CSV: recognized columns (“Title”) */
   mapping?: { field: CsvField; header: string }[];
-  /** 0.71: erkannter Export (Herkunft im Kartenverlauf) */
+  /** 0.71: detected export (origin in the card history) */
   source?: 'asana' | 'jira' | 'todoist' | 'ticktick';
 }
 
-/* ---------- Daten ---------- */
+/* ---------- Data ---------- */
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
 /**
- * Datum aus „3.11.2026“, „03.11.26“, „3.11.“, „2026-11-03“, „11/03/2026“ (US), optional mit Uhrzeit „14:30“.
- * Ohne Uhrzeit: ganztägig. Ohne Jahr: das nächste Vorkommen (bis 30 Tage zurück zählt als dieses Jahr).
+ * Date from “3.11.2026”, “03.11.26”, “3.11.”, “2026-11-03”, “11/03/2026” (US), optionally with time “14:30”.
+ * Without time: full day. Without year: the next occurrence (counting up to 30 days back than this year).
  */
 const MONTHS: Record<string, number> = {
   jan: 1, feb: 2, mar: 3, mär: 3, apr: 4, may: 5, mai: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, okt: 10, nov: 11, dec: 12, dez: 12,
@@ -62,7 +62,7 @@ export function parseImportDate(raw: string, now = new Date()): { iso: string; a
   } else if ((mt = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(.*)$/.exec(s))) {
     [m, d, y, rest] = [Number(mt[1]), Number(mt[2]), Number(mt[3]), mt[4]!];
   } else if ((mt = /^(\d{1,2})[/.\- ]([A-Za-zäÄ]{3,4})\.?[/.\- ](\d{2,4})(.*)$/.exec(s)) && MONTHS[mt[2]!.slice(0, 3).toLowerCase()]) {
-    // Jira: 23/Oct/26 9:30 AM bzw. 23/Okt/26 09:30
+    // Jira: 23/Oct/26 9:30 AM and 23/Oct/26 09:30 AM
     d = Number(mt[1]);
     m = MONTHS[mt[2]!.slice(0, 3).toLowerCase()]!;
     y = mt[3]!.length === 2 ? 2000 + Number(mt[3]) : Number(mt[3]);
@@ -86,7 +86,7 @@ export function parseImportDate(raw: string, now = new Date()): { iso: string; a
   return { iso: allDayIso(`${y}-${pad(m)}-${pad(d)}`), allDay: true };
 }
 
-/* ---------- Gemeinsame Bausteine ---------- */
+/* ---------- Common building blocks ---------- */
 
 class PlanBuilder {
   columns: ImportPlan['columns'] = [];
@@ -98,7 +98,7 @@ class PlanBuilder {
   private labelByName = new Map<string, string>();
   private memberByName = new Map<string, string>();
 
-  /** Personen aus der Datei (z. B. Planner „Zugewiesen an“) – zugeordnet wird beim Import */
+  /** People from the file (e.g. Planner “Assigned to”) – assigned to the import */
   member(name: string): string | null {
     const n = name.trim().slice(0, 120);
     if (!n) return null;
@@ -179,24 +179,24 @@ class PlanBuilder {
   }
 }
 
-/* ---------- Aufgaben als Text ---------- */
+/* ---------- Tasks as text ---------- */
 
 const BULLET = /^(?:[-*•–]\s+|\d{1,3}[.)]\s+)/;
 const CHECK = /^\[( |x|X)\]\s*/;
 const LABEL_TOKEN = /(^|\s)#([\p{L}\p{N}][\p{L}\p{N}_-]*)/gu;
 const DATE_TOKEN = /(^|\s)@(\d{4}-\d{1,2}-\d{1,2}|\d{1,2}\.\d{1,2}\.(?:\d{2,4})?)(?:\s+(\d{1,2}:\d{2}))?(?=\s|$)/;
 
-/** Erkennt eingefügte Tabellen (Excel, Google Sheets): Tabulatoren in mehreren Zeilen */
+/** Recognizes inserted tables (Excel, Google Sheets): Tabs in several lines */
 export function looksLikeTable(text: string): boolean {
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
   return lines.length >= 1 && lines.filter((l) => l.includes('\t')).length >= Math.max(1, Math.ceil(lines.length * 0.6));
 }
 
 /**
- * Eine Zeile pro Karte. Spalten mit „## Überschrift“ (oder einer Zeile, die mit „:“ endet),
- * der Boardname mit „# Name“. Eingerückte Zeilen gehören zur Karte darüber: „[ ]“, „[x]“ oder „-“
- * werden Checklistenpunkte, alles andere Beschreibung. In der Kartenzeile: „#Label“, „@3.11.“ als Frist
- * (optional mit Uhrzeit), „[x]“ am Anfang = erledigt. Tabellen (Tabulatoren) gehen an den CSV-Leser.
+ * One line per card. Columns with "## heading" (or a line ending with ":"), the board name with "# name".
+ * Indented lines belong to the card above: "[ ]", "[x]" or "-" are checklist points, all other description. In
+ * the card line: "# label", "@3.11." as deadline (optional with time), "[x]" at the beginning = done. Tables
+ * (tabulators) go to the CSV reader.
  */
 export function parseTextImport(text: string, now = new Date()): ParsedImport {
   if (looksLikeTable(text)) return parseCsvImport(text, now, '\t');
@@ -293,7 +293,7 @@ const norm = (s: string) =>
 
 const ALIASES: Record<CsvField, string[]> = {
   title: ['titel', 'title', 'name', 'aufgabe', 'aufgaben', 'karte', 'kartentitel', 'task', 'betreff', 'summary', 'cardname', 'thema', 'taskname', 'aufgabenname', 'aufgabentitel', 'tasktitle'],
-  // Planner: Bucket = Spalte (Status/Fortschritt ist dort eine eigene Angabe)
+  // Planner: Bucket = column (status/progress is a separate indication there)
   column: ['spalte', 'liste', 'status', 'list', 'listname', 'column', 'phase', 'stage', 'stand', 'bucket', 'bucketname', 'bucketame', 'sectioncolumn', 'section', 'abschnitt'],
   description: ['beschreibung', 'description', 'notiz', 'notizen', 'notes', 'details', 'desc', 'carddescription', 'bemerkung', 'bemerkungen', 'kommentar'],
   labels: ['labels', 'label', 'tags', 'tag', 'etiketten', 'kategorie', 'kategorien', 'category', 'bereich', 'bezeichnungen', 'bezeichnung'],
@@ -307,9 +307,9 @@ const ALIASES: Record<CsvField, string[]> = {
 };
 const FIELD_BY_ALIAS = new Map(Object.entries(ALIASES).flatMap(([f, list]) => list.map((a) => [a, f as CsvField])));
 
-/** Trennzeichen der ersten Zeile: Semikolon (deutsches Excel), Komma oder Tabulator */
+/** Separator of the first line: semicolon (German Excel), comma or tab */
 export function detectDelimiter(text: string): ';' | ',' | '\t' {
-  // 0.72: Metadaten über der Tabelle (TickTick) – die Zeile mit den meisten Trennzeichen unter den ersten 15 zählt
+  // 0.72: Metadata above the table (TickTick) – the row with the most separators under the first 15 counts
   const lines = text.split(/\r?\n/).filter((l) => l.trim()).slice(0, 15);
   const count = (ch: string) => Math.max(0, ...lines.map((l) => l.replace(/"[^"]*"/g, '').split(ch).length - 1));
   const c = { ';': count(';'), ',': count(','), '\t': count('\t') };
@@ -317,7 +317,7 @@ export function detectDelimiter(text: string): ';' | ',' | '\t' {
   return (n > 0 ? best : ';') as ';' | ',' | '\t';
 }
 
-/** RFC 4180: Anführungszeichen, verdoppelte Anführungszeichen, Zeilenumbrüche in Feldern */
+/** RFC 4180: quotation marks, double quote marks, line breaks in fields */
 export function parseCsv(text: string, delimiter: string): string[][] {
   const rows: string[][] = [];
   let row: string[] = [];
@@ -369,37 +369,37 @@ const PRIORITY: Record<string, number> = {
   // Jira
   highest: 4, blocker: 4, hoechste: 4, major: 3, hoechst: 4, lowest: 1, minor: 1, trivial: 1, niedrigste: 1,
 };
-/** „Abgeschlossen“, „Completed“, „100 %“ … */
+/** ‘Completed’, ‘100 %’... */
 const DONE_PROGRESS = new Set(['abgeschlossen', 'completed', 'complete', 'erledigt', 'done', 'fertig', '100', '100prozent']);
 
-/** Überschriftenzeile finden: Planner & Co. schreiben Plan-Angaben über die Tabelle */
+/** Find headline: Planner & Co. write plan information about the table */
 function findHeader(rows: string[][]): { at: number; idx: Map<CsvField, number> } | null {
   for (let r = 0; r < Math.min(rows.length, 15); r++) {
     const idx = new Map<CsvField, number>();
     rows[r]!.forEach((h, i) => {
       let f = FIELD_BY_ALIAS.get(norm(h));
-      // Planner: Bucket ist die Spalte, „Status“ daneben ist der Fortschritt
+      // Planner: Bucket is the column, “Status” next to it is the progress
       if (f === 'column' && idx.has('column')) f = 'progress';
       if (f && !idx.has(f)) idx.set(f, i);
     });
-    // Eine echte Überschriftenzeile hat einen Titel und mindestens eine weitere bekannte Angabe
+    // A real headline has a title and at least one other known indication
     if (idx.has('title') && idx.size >= 2) return { at: r, idx };
   }
   return null;
 }
 
 /**
- * Tabelle (CSV oder Excel-Blatt) als Board-Plan. Erkennt Überschriften auf Deutsch und Englisch,
- * auch den Excel-Export aus Microsoft Planner (Bucket → Spalte, Fortschritt → erledigt,
- * Priorität, Checkliste und Bezeichnungen mit „;“, Zugewiesen an → Personen zum Zuordnen).
+ * Table (CSV or Excel sheet) as a board plan. Recognizes headings in German and English, including the Excel
+ * export from Microsoft Planner (Bucket → Column, Progress → done, Priority, Checklist and labels with “;”,
+ * Assigned to → People for assignment).
  */
 export function parseTableImport(rows: string[][], now = new Date()): ParsedImport {
   const b = new PlanBuilder();
   const filled = (r: string[]) => r.some((c) => c.trim());
-  // Führende Leerzeilen weg; Leerzeilen in der Tabelle selbst werden unten übersprungen
+  // Leading blank lines away; blank lines in the table itself are skipped below
   while (rows.length && !filled(rows[0]!)) rows = rows.slice(1);
   if (!rows.some(filled)) return { plan: b.plan('Importiertes Board'), warnings: ['Keine Zeilen gefunden.'], mapping: [] };
-  // 0.72: Todoist/TickTick haben eigene Aufbauten (Abschnittszeilen bzw. Metadaten über der Tabelle)
+  // 0.72: Todoist/TickTick have their own set-ups (section lines or metadata above the table)
   const exp = findExport(rows);
   if (exp) return exp.kind === 'todoist' ? parseTodoist(rows, exp.at, now) : parseTickTick(rows, exp.at, now);
   let found = findHeader(rows);
@@ -418,11 +418,11 @@ export function parseTableImport(rows: string[][], now = new Date()): ParsedImpo
     });
     body = rows.slice(1);
     if (idx.size) {
-      // Überschriften erkannt, aber kein Titel: die erste nicht zugeordnete Spalte
+      // Headings recognized but no title: the first unallocated column
       const free = header.findIndex((_h, i) => ![...idx.values()].includes(i));
       if (free >= 0) idx.set('title', free);
     } else {
-      // Keine Überschriften: erste Spalte = Titel, alle Zeilen sind Karten
+      // No headings: first column = title, all lines are cards
       idx.set('title', 0);
       body = rows;
       b.warnings.add('Keine Überschriften erkannt – die erste Spalte wird als Kartentitel verwendet.');
@@ -438,7 +438,7 @@ export function parseTableImport(rows: string[][], now = new Date()): ParsedImpo
     const i = idx.get(f);
     return i === undefined ? '' : (r[i] ?? '').trim();
   };
-  // 0.71: Asana- und Jira-Export erkennen (Kennungen, Unteraufgaben, Abhängigkeiten, mehrere Label-Spalten)
+  // 0.71: Recognize asana and jira export (identities, subtasks, dependencies, multiple label columns)
   const hn = noHeader ? [] : header.map(norm);
   const source: 'asana' | 'jira' | null = hn.includes('taskid') && (hn.includes('sectioncolumn') || hn.includes('projects'))
     ? 'asana'
@@ -471,7 +471,7 @@ export function parseTableImport(rows: string[][], now = new Date()): ParsedImpo
       TRUE.has(get(r, 'completed').toLowerCase()) || DONE_PROGRESS.has(norm(get(r, 'progress'))) || doneAt || (source === 'jira' && JIRA_DONE.has(status));
     parsed.push({ r, title, ids: idCols.map((i) => (r[i] ?? '').trim()).filter(Boolean), parent: cells(r, parentCols)[0] ?? '', blockedBy: cells(r, blockedCols), card: null, completed });
   }
-  // Unteraufgaben: Zeile mit übergeordneter Aufgabe (Kennung oder Titel), die im Export vorkommt
+  // Subtasks: line with higher task (identification or title) that occurs in the export
   const byId = new Map<string, Row>();
   for (const p of parsed) for (const id of p.ids) byId.set(id, p);
   const byTitle = new Map<string, Row>();
@@ -534,7 +534,7 @@ export function parseTableImport(rows: string[][], now = new Date()): ParsedImpo
     parent.card.checklist.push({ text: p.title.slice(0, 1000), done: p.completed });
     subtasks++;
   }
-  // Abhängigkeiten über Kennungen (Asana „Blocked By“, Jira „Inward issue link (Blocks)“)
+  // Asana “Blocked By”, Jira “Inward issue link (Blocks)”
   let deps = 0;
   for (const p of parsed) {
     if (!p.card || !p.blockedBy.length) continue;
@@ -551,9 +551,9 @@ export function parseTableImport(rows: string[][], now = new Date()): ParsedImpo
   return { plan: b.plan('Importiertes Board'), warnings: [...b.warnings], mapping, ...(source ? { source } : {}) };
 }
 
-/* ---------- 0.72: Todoist und TickTick ---------- */
+/* ---------- 0.72: Todoist and TickTick ---------- */
 
-/** Kopfzeile eines Todoist- bzw. TickTick-Exports in den ersten Zeilen finden */
+/** Find header of a Todoist or TickTick export in the first lines */
 function findExport(rows: string[][]): { kind: 'todoist' | 'ticktick'; at: number } | null {
   for (let r = 0; r < Math.min(rows.length, 15); r++) {
     const h = rows[r]!.map(norm);
@@ -563,16 +563,16 @@ function findExport(rows: string[][]): { kind: 'todoist' | 'ticktick'; at: numbe
   return null;
 }
 
-/** Todoist-Priorität im CSV: 1 = p1 (dringend) … 4 = p4 (keine) */
+/** Todoist priority in CSV: 1 = p1 (urgent)... 4 = p4 (none) */
 const TODOIST_PRIO: Record<string, number> = { '1': 4, '2': 3, '3': 2, '4': 0 };
-/** TickTick: 0 keine, 1 niedrig, 3 mittel, 5 hoch */
+/** TickTick: 0 none, 1 low, 3 medium, 5 high */
 const TICKTICK_PRIO: Record<string, number> = { '0': 0, '1': 1, '3': 2, '5': 3 };
 const LABEL_IN_TEXT = /(^|\s)@([\p{L}\p{N}_-]{1,40})/gu;
 
 /**
- * Todoist-Projekt als CSV („Als Vorlage exportieren“ / „Projekt exportieren“): Zeilen mit TYPE section,
- * task und note. Abschnitte werden zu Spalten, Einrückung > 1 zur Checkliste der Aufgabe darüber,
- * Notizen zur Beschreibung, @Labels im Text zu Labels. Wiederkehrende Angaben („every monday“) bleiben als Hinweis.
+ * Todoist project as CSV (“Export as template” / “Export project”): lines with TYPE section, task and note.
+ * Sections become columns, indentation > 1 to the task’s checklist, notes for description, @labels in the text
+ * to labels. Recurring information (“every monday”) remains as a note.
  */
 function parseTodoist(rows: string[][], at: number, now: Date): ParsedImport {
   const b = new PlanBuilder();
@@ -644,7 +644,7 @@ function parseTodoist(rows: string[][], at: number, now: Date): ParsedImport {
   return { plan: b.plan('Todoist-Projekt'), warnings: [...b.warnings], source: 'todoist' };
 }
 
-/** TickTick-Zeitpunkt („2026-10-29T23:00:00+0000“); ganztägig = Kalendertag in der Zeitzone des Geräts */
+/** TickTick time (“2026-10-29T23:00:00+0000”); full day = calendar day in the time zone of the device */
 function tickDate(raw: string, allDay: boolean): { iso: string; allDay: boolean } | null {
   const s = raw.trim().replace(/([+-]\d{2})(\d{2})$/, '$1:$2');
   if (!s) return null;
@@ -656,9 +656,9 @@ function tickDate(raw: string, allDay: boolean): { iso: string; allDay: boolean 
 }
 
 /**
- * TickTick-Datensicherung (Einstellungen → Konto → Datensicherung, CSV): Metadaten oben, dann eine Zeile je
- * Aufgabe. Kanban-Spalte (sonst Liste) wird zur Spalte, Tags zu Labels, Checklisten-Inhalt (▫/▪) zur
- * Checkliste, Unteraufgaben (parentId) ebenfalls; Status 1/2 = erledigt.
+ * TickTick backup (Settings → Account → Data Backup, CSV): metadata at the top, then one line per task. Kanban
+ * column (other list) is taken to the column, tags to labels, checklist content (▫/▪) to the checklist,
+ * subtasks (parentId) also; status 1/2 = done.
  */
 function parseTickTick(rows: string[][], at: number, now: Date): ParsedImport {
   void now;
@@ -678,7 +678,7 @@ function parseTickTick(rows: string[][], at: number, now: Date): ParsedImport {
       pending.push({ parent, title, done });
       continue;
     }
-    // Mehrere Listen: Liste als Spalte; eine Liste mit Kanban-Spalten: diese
+    // Multiple lists: List as a column; a list with Kanban columns: these
     const colName = (lists.size > 1 ? g(r, 'listname') : g(r, 'columnname') || g(r, 'listname')) || 'Aufgaben';
     const content = g(r, 'content');
     const isChecklist = /^(y|yes|true|1)$/i.test(g(r, 'ischecklist'));

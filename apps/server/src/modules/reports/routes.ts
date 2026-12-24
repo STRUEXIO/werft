@@ -5,7 +5,7 @@ import { badRequest, parseJson } from '../../app/errors.js';
 import { projectCtx } from '../tasks/routes.js';
 import * as service from './service.js';
 
-/** Basisplan und Statusbericht (ADR 0091) – Sicht filtert der Dienst */
+/** Basic plan and status report (ADR 0091) – View filters the service */
 export const reportRoutes = new Hono<AppEnv>();
 const rctx = async (c: Parameters<typeof projectCtx>[0]) => (await projectCtx(c, c.req.param('pid') ?? '')) as service.ReportCtx;
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;

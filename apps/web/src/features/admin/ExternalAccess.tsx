@@ -16,9 +16,8 @@ const ShareManager=lazy(()=>import('../share/ExternalShareManager.js'));
 const LIVE: ExternalState[] = ['active', 'open', 'locked', 'expired'];
 
 /**
- * Projektinsel W10 „Externe Zugriffe“: alle Gastzugänge, Gast-Einladungen, Freigabelinks und Kalender-Abos, die die
- * angemeldete Person verwalten darf (der Server schneidet zu). Aktive Zugriffe zuerst, Beendetes als Historie
- * abrufbar; einzelner Widerruf und Notfallsperre je Projekt.
+ * Project Island W10 “External Accesses”: all guest accesses, guest invitations, sharing links and calendar
+ * subscriptions that the logged-in person is allowed to manage (the server cuts).
  */
 export function ExternalAccess({ initialProject = '', initialWorkspace = '' }: { initialProject?: string; initialWorkspace?: string }) {
   const data = useQuery({ queryKey: KEY, queryFn: () => api.get<ExternalAccessListDto>('/api/external-access') });
@@ -217,7 +216,7 @@ function Row({ item: i }: { item: ExternalAccessDto }) {
   );
 }
 
-/** Notfallsperre eines Projekts: Vorschau (Umfang und Anzahl), Grund, Ergebnis; Entsperren */
+/** Emergency block of a project: preview (size and number), reason, result; unlock */
 function LockPanel({ project }: { project: ExternalAccessListDto['projects'][number] }) {
   const preview = useQuery({ queryKey: [...KEY, 'lock', project.id], queryFn: () => api.get<ExternalLockPreviewDto>(`/api/projects/${project.id}/external-lock`) });
   const [reason, setReason] = useState('');

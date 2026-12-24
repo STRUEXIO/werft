@@ -24,7 +24,7 @@ export async function getInstance(q: Tx | typeof db = db) {
   return row;
 }
 
-/** Lobby: Farben gesammelt auflösen, ohne für jede Karte große Logos nachzuladen. */
+/** Lobby: Colors collected resolve without reloading large logos for each card. */
 export async function projectColors(q: Tx | typeof db, workspaceId: string, projects: { id: string; color: string | null }[]) {
   const rows = await q
     .select({
@@ -53,7 +53,7 @@ export async function projectColors(q: Tx | typeof db, workspaceId: string, proj
   );
 }
 
-/** ADR 0248: Lobby – wirksames Titelbild je Projekt als Adresse (ohne die Bilder selbst zu laden). */
+/** ADR 0248: Lobby – effective cover image per project as address (without loading the images themselves). */
 export async function projectCovers(q: Tx | typeof db, workspaceId: string, ids: string[]) {
   const rows = await q
     .select({

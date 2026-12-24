@@ -1,16 +1,17 @@
 import type { ProjectDto } from '@werft/contracts';
 import type { OutboxEntry } from './outbox.js';
 
-// Ohne statischen Import des Ausgangskorbs (Zyklus realtime → sync → realtime); projectActions meldet die Quelle an
+// Without static import of the starting basket (cycle realtime → sync → realtime); projectActions logs the source
 let source: ((projectId: string) => OutboxEntry[]) | null = null;
 export function setPendingSource(fn: (projectId: string) => OutboxEntry[]) {
   source = fn;
 }
 
 /**
- * Noch nicht bestätigte Projekteinstellungen (Ausgangskorb `project.update`) über einen Serverstand legen. Sonst setzt
- * die Antwort bzw. das Live-Ereignis einer FRÜHEREN Änderung die sichtbare Einstellung kurz zurück – und eine
- * schnelle Folgeänderung (z. B. zweimal „nach oben“) rechnet auf dem alten Stand und überschreibt die erste.
+ * Set project settings (outgoing basket `project.update`) over a server status, which is not yet confirmed.
+ * Otherwise, the response or the live event of an earlier change will reset the visible setting for a short
+ * time – and a quick follow-up change (e.g. twice “up”) will calculate on the old status and overwrite the
+ * first one.
  */
 export function withPendingProject<T extends Partial<ProjectDto>>(projectId: string, p: T, except?: string): T {
   const pending = (source?.(projectId) ?? []).filter((e) => e.kind === 'project.update' && e.opId !== except);

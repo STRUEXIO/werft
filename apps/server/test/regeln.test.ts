@@ -6,11 +6,11 @@ type User = { cookie: string; id: string };
 type Run = { state: string; reason: string; effects: string[] };
 
 /**
- * Automationen (G02, ADR 0066): die acht internen Rezepte auf einer Engine – Anlass im Fachdienst, Ausführung als
- * Auftrag im Namen der Leitung, einmalige Wirkung, verständliche Gründe, Vorschau ohne Schreibwirkung, Rechteentzug,
- * Kettenlimit, Duplizieren pausiert.
+ * Automations (G02, ADR 0066): the eight internal recipes on an engine – occasion in the specialist service,
+ * execution as an order on behalf of the management, one-time effect, understandable reasons, preview without
+ * writing effect, deprivation of rights, chain limit, duplication paused.
  */
-dbDescribe('Automationen', () => {
+dbDescribe('Automation', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -25,7 +25,7 @@ dbDescribe('Automationen', () => {
   const drain = async () => {
     const { runOneJob } = await import('../src/platform/jobs.js');
     while (await runOneJob()) {
-      /* alle */
+      /* all */
     }
   };
   const rule = async (recipe: string, name: string, params: object, state = 'active') => {
@@ -70,7 +70,7 @@ dbDescribe('Automationen', () => {
     gast = { cookie, id: (await client(app, cookie).get('/api/me')).data.user.id };
   });
 
-  it('nur die Leitung verwaltet Regeln; Gäste sehen weder Regeln noch Knöpfe', async () => {
+  it('only the line administers rules; guests see neither rules nor buttons', async () => {
     expect((await as(ben).get(`/api/projects/${pid}/automations`)).status).toBe(403);
     expect((await as(gast).post(`/api/projects/${pid}/automations`, { opId: op(), id: randomUUID(), recipe: 'A03', name: 'x', params: { label: 'x', title: 'x', checklist: [] } })).status).toBe(403);
     expect((await as(gast).get(`/api/projects/${pid}/automations/manual`)).data.items).toEqual([]);
@@ -78,7 +78,7 @@ dbDescribe('Automationen', () => {
     expect(bad.status).toBe(422);
   });
 
-  it('A01 Anfrage sortieren: passendes Formular → Bereich und Zuständige; sonst Grund im Protokoll', async () => {
+  it('Sort A01 request: appropriate form → area and responsible; otherwise reason in the protocol', async () => {
     const fid = randomUUID();
     const f = await as(ana).post(`/api/projects/${pid}/forms`, {
       opId: op(),
@@ -91,7 +91,7 @@ dbDescribe('Automationen', () => {
     });
     await as(ana).patch(`/api/forms/${fid}`, { opId: op(), expectedVersion: f.data.version, patch: { state: 'open' } });
     const r = await rule('A01', 'Robotik zur Technik', { source: 'form', formId: fid, field: 'thema', equals: 'Robotik', areaId: technik, assigneeId: ben.id });
-    // Vorschau ohne Beispiel → verständlich
+    // Preview without example → understandable
     const pv0 = (await as(ana).post(`/api/projects/${pid}/automations/preview`, { recipe: 'A01', params: { source: 'form', field: 'thema', equals: 'Robotik', areaId: technik } })).data;
     expect(pv0.wouldRun).toBe(false);
     await client(app).post(`/api/f/${f.data.token}`, { submissionId: randomUUID(), answers: { thema: 'Robotik', betreff: 'Roboter bauen' } });
@@ -104,14 +104,14 @@ dbDescribe('Automationen', () => {
     expect(runs.map((x) => x.state).sort()).toEqual(['done', 'skipped']);
     expect(runs.find((x) => x.state === 'skipped')!.reason).toContain('Antwort „thema“ ist nicht „Robotik“');
     expect(runs.find((x) => x.state === 'done')!.effects[0]).toContain('Bereich „Technik“');
-    // Vorschau: was die Regel mit dem jüngsten Vorgang täte – ohne zu schreiben
+    // Preview: what the rule would do with the recent process – without writing
     const pv = (await as(ana).post(`/api/projects/${pid}/automations/preview`, { recipe: 'A01', params: { source: 'form', subjectContains: 'Malen', areaId: technik } })).data;
     expect(pv).toMatchObject({ wouldRun: true, effects: ['Bereich „Technik“ setzen'] });
     expect((await as(ana).get(`/api/projects/${pid}/intake`)).data.items.find((x: { subject: string }) => x.subject === 'Malen').areaId).toBeNull();
     await as(ana).patch(`/api/automations/${r.id}`, { opId: op(), expectedVersion: r.version, patch: { state: 'paused' } });
   });
 
-  it('A03 Knopf: Doppelklick legt ein Paket an; „einmal“ verhindert ein zweites', async () => {
+  it('A03 button: Double click creates a package; “once” prevents a second', async () => {
     const r = await rule('A03', 'Durchführung vorbereiten', { label: 'Durchführung vorbereiten', title: 'Material und Raum prüfen', checklist: ['Beamer', 'Stühle'], assignTo: { kind: 'actor' }, dueInWorkdays: 2 });
     const manual = (await as(ben).get(`/api/projects/${pid}/automations/manual`)).data.items;
     expect(manual).toEqual([{ id: r.id, label: 'Durchführung vorbereiten', trigger: 'manual.project' }]);
@@ -131,7 +131,7 @@ dbDescribe('Automationen', () => {
     expect((await tasks()).filter((t) => t.title === 'Material und Raum prüfen')).toHaveLength(1);
   });
 
-  it('A04 Bereit zur Arbeit: letzter Vorgänger erledigt → Status „Bereit“ (kein zweiter Hinweis)', async () => {
+  it('A04 Ready to work: last predecessor done → status “Ready” (no second note)', async () => {
     await rule('A04', 'Bereit', { statusId: ready });
     const vor = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Stand bestellen' })).data;
     const nach = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Stand aufbauen', assigneeIds: [ben.id] })).data;
@@ -144,7 +144,7 @@ dbDescribe('Automationen', () => {
     expect(hints.some((n: { kind: string }) => n.kind === 'automation')).toBe(false);
   });
 
-  it('A05 Entwurf prüfen: jede neue Fassung bekommt genau ihre Prüfaufgabe, mit der Datei verknüpft', async () => {
+  it('Check A05 Draft: each new version gets exactly its checking task, linked to the file', async () => {
     await rule('A05', 'Entwürfe prüfen', { assignTo: { kind: 'person', userId: cleo.id }, dueInWorkdays: 2 });
     const up = await upload(ana, `/api/projects/${pid}/files`, 'Standgrafik.pdf', 'v1');
     const fileId = up.data.file.id;
@@ -158,7 +158,7 @@ dbDescribe('Automationen', () => {
     expect((await as(ana).get(`/api/files/${fileId}`)).data.tasks?.length ?? (await links('task', t2.id)).length).toBeGreaterThan(0);
   });
 
-  it('A06 Änderungen angefragt: Nacharbeit für die Anfragende, rückverknüpft – nichts wird entschieden', async () => {
+  it('A06 Changes requested: Rework for the requestor, relinked – nothing is decided', async () => {
     await rule('A06', 'Nacharbeit', { assignTo: 'requester' });
     const t = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Pressetext' })).data;
     const ask = await as(ana).post(`/api/projects/${pid}/approvals`, { opId: op(), id: randomUUID(), kind: 'task', targetId: t.id, approverId: ben.id });
@@ -171,7 +171,7 @@ dbDescribe('Automationen', () => {
     expect(a.state).toBe('changes');
   });
 
-  it('A07 Übergabe: fehlende Angaben werden erklärt; danach Notiz und Folgeschritt mit Herkunft', async () => {
+  it('A07 Transfer: missing information is declared; then note and follow-up with origin', async () => {
     const r = await rule('A07', 'Übergabe', { label: 'Übergabe vorbereiten', require: ['assignee', 'description'], followUpAssignTo: { kind: 'person', userId: cleo.id } });
     const t = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Ausstellerliste', assigneeIds: [ben.id] })).data;
     const missing = (await as(ben).post(`/api/automations/${r.id}/run`, { opId: op(), taskId: t.id })).data;
@@ -186,11 +186,11 @@ dbDescribe('Automationen', () => {
     expect(f.assigneeIds).toEqual([cleo.id]);
     const l = await links('task', t.id);
     expect(l.map((x) => `${x.kind}:${x.relation}`).sort()).toEqual(['page:derived', 'task:derived']);
-    // Gäste können den Knopf nicht drücken
+    // Guests cannot press the button
     expect((await as(gast).post(`/api/automations/${r.id}/run`, { opId: op(), taskId: t.id })).status).toBe(403);
   });
 
-  it('A10 Nachbereitung und A08 Erinnerung vor Stichtag (je Person einmal)', async () => {
+  it('A10 follow-up and A08 reminder before deadline (once per person)', async () => {
     const { addWorkdays: anyDays, holidayCheck, todayIn } = await import('@werft/domain');
     const addWorkdays = (d: string, n: number) => anyDays(d, n, holidayCheck('DE-BW'));
     const today = todayIn(process.env.TZ ?? 'Europe/Berlin');
@@ -208,7 +208,7 @@ dbDescribe('Automationen', () => {
     expect(hints[0].title).toMatch(/\d offene Vorbereitungen bis „Messe“/);
     expect(hints[0].excerpt).toContain('Flyer drucken');
     expect(hints[0].excerpt).toContain('Standbau');
-    // Meilenstein erledigt → Auswertungspaket mit neuer Frist
+    // Milestone completed → Evaluation package with new deadline
     const cur = await task('Messe');
     await as(ana).patch(`/api/tasks/${ms.id}`, { opId: op(), expectedVersion: cur.version, patch: { completed: true } });
     await drain();
@@ -218,7 +218,7 @@ dbDescribe('Automationen', () => {
     expect((await as(ana).get(`/api/tasks/${a.id}/checklist`)).data.items).toHaveLength(3);
   });
 
-  it('Rechteentzug: Regel einer ehemaligen Leitung läuft nicht, sondern meldet „nicht mehr berechtigt“', async () => {
+  it('Withdrawal of rights: rule of a former management does not run, but reports "no longer entitled"', async () => {
     const r = await rule('A03', 'Paket B', { label: 'Paket B', title: 'Paket B', checklist: [], once: false });
     const snap = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data;
     const c = snap.members.find((m: { userId: string }) => m.userId === cleo.id);
@@ -231,7 +231,7 @@ dbDescribe('Automationen', () => {
     const rules = (await as(cleo).get(`/api/projects/${pid}/automations`)).data.items;
     expect(rules.find((x: { id: string }) => x.id === r.id)).toMatchObject({ state: 'error' });
     expect((await tasks()).some((t) => t.title === 'Paket B')).toBe(false);
-    // Kettenlimit
+    // Chain limitation
     const { execute } = await import('../src/modules/automations/engine.js');
     const { db, schema } = await import('../src/platform/db/index.js');
     const { eq } = await import('drizzle-orm');
@@ -240,7 +240,7 @@ dbDescribe('Automationen', () => {
     expect(res.reason).toContain('Kettenlimit');
   });
 
-  it('Duplizieren: Regeln kommen pausiert mit', async () => {
+  it('Duplication: Rules come paused with', async () => {
     const copy = (await as(cleo).post(`/api/projects/${pid}/duplicate`, { opId: op(), name: 'Messe 2027' })).data;
     const rules = (await as(cleo).get(`/api/projects/${copy.id}/automations`)).data.items as { state: string; ownerId: string }[];
     expect(rules.length).toBeGreaterThan(5);

@@ -33,18 +33,18 @@ import { t } from '../../platform/i18n/index.js';
 
 const { task, taskList, taskStatus, taskAssignee, projectMember } = schema;
 
-/** Kontext einer Änderung: Rechte hat die Route bereits geprüft (requireProject) */
+/** Context of a change: rights have already checked the route (requireProject) */
 export interface ProjectCtx {
   actor: SessionUser;
   workspaceId: string;
   projectId: string;
-  /** Zugriffsbereich der handelnden Person (P15); fehlt nur bei internen Abläufen */
+  /** Access area of the acting person (P15); missing only for internal processes */
   access?: Access;
 }
 
 const scopeOf = (projectId: string) => ({ type: 'project' as const, id: projectId });
 
-/** `meta` = Eintrag im Verlauf (Paket P6); ohne `meta` bleibt das Ereignis reiner Live-Abgleich */
+/** `meta` = entry in the course (package P6); without `meta` the event remains pure live comparison */
 export async function emitTask(tx: Tx, ctx: ProjectCtx, opId: string | null, dto: TaskDto, meta?: ActivityMeta | null) {
   await emitEvent(tx, {
     scope: scopeOf(ctx.projectId),
@@ -60,7 +60,7 @@ export async function emitTask(tx: Tx, ctx: ProjectCtx, opId: string | null, dto
   await touchActivity(tx, ctx.projectId);
 }
 
-/** Bereich einer Aufgabe (wird per Trigger aus ihrer Liste geführt) */
+/** Area of a task (run from its list by trigger) */
 export async function areaOfTask(q: Tx | typeof db, taskId: string): Promise<string | null> {
   const [r] = await q.select({ areaId: task.areaId }).from(task).where(eq(task.id, taskId));
   return r?.areaId ?? null;
@@ -71,8 +71,9 @@ export async function reload(tx: Tx, ctx: ProjectCtx, taskId: string): Promise<T
 }
 
 /**
- * P21/ADR 0063: Betrifft eine Änderung einen Gast oder ein Mitglied mit Aufgaben-Sicht (nur zugewiesene oder einzelne Aufgaben)? Dann muss
- * seine Sicht neu berechnet werden (`access.changed`) – sonst bliebe eine neue/zugewiesene Aufgabe für ihn unsichtbar.
+ * P21/ADR 0063: Does a change affect a guest or member with a task view (only assigned or individual tasks)?
+ * then his view must be recalculated (`access.changed`) – otherwise a new/assigned task would remain invisible
+ * to him.
  */
 async function touchesScopedGuest(tx: Tx, projectId: string, userIds: string[], parentId?: string | null): Promise<boolean> {
   if (userIds.length) {
@@ -93,7 +94,7 @@ async function touchesScopedGuest(tx: Tx, projectId: string, userIds: string[], 
   return false;
 }
 
-/** Nur Projektmitglieder können zuständig sein */
+/** Only project members can be responsible */
 async function assertMembers(tx: Tx, projectId: string, userIds: string[], areaId: string | null, taskId?: string) {
   if (!userIds.length) return;
   const rows = await tx
@@ -101,9 +102,9 @@ async function assertMembers(tx: Tx, projectId: string, userIds: string[], areaI
     .from(projectMember)
     .where(and(eq(projectMember.projectId, projectId), inArray(projectMember.userId, userIds)));
   if (rows.length !== new Set(userIds).size) throw unprocessable('Zuständig können nur Mitglieder des Projekts sein.', { assigneeIds: ['kein Projektmitglied'] });
-  // Zugriffsbereich (P15): zuständig nur, wer die Aufgabe auch sieht
+  // Access area (P15): responsible only for those who see the task
   for (const r of rows) {
-    // Bereich sichtbar – oder (P21) die Aufgabe ist dem Gast einzeln freigegeben
+    // area visible – or (P21) the task is released to the guest individually
     const a = await accessFor(tx, projectId, r.userId, r.role);
     if (!seesStructure(a, areaId) && !(taskId && seesTask(a, { id: taskId, areaId }))) throw unprocessable('Zuständig können nur Personen sein, die diesen Bereich sehen.', { assigneeIds: ['kein Zugang'] });
   }
@@ -118,14 +119,14 @@ export async function assignableIn(tx: Tx, projectId: string, userIds: string[],
   return ok;
 }
 
-/** Neue Projekte: eine (unsichtbare) erste Liste und drei Status (Regel R6 – keine Auswahl mit einem Eintrag) */
+/** New projects: an (invisible) first list and three statuses (Rule R6 – no selection with one entry) */
 export async function initProjectStructure(tx: Tx, workspaceId: string, projectId: string): Promise<void> {
   await tx.insert(taskList).values({ workspaceId, projectId, name: null, position: keyBetween(null, null) });
   const keys = keysBetween(null, null, DEFAULT_STATUSES.length);
   await tx.insert(taskStatus).values(DEFAULT_STATUSES.map((s, i) => ({ workspaceId, projectId, name: t(s.name), category: s.category, position: keys[i]! })));
 }
 
-/** Ziel-Liste: angegeben (muss sichtbar sein) oder die erste Liste, die die Person sieht */
+/** Target list: specified (must be visible) or the first list that the person sees */
 async function targetList(tx: Tx, ctx: ProjectCtx, listId: string | undefined, from?: DerivedFrom, opId?: string) {
   const projectId = ctx.projectId;
   if (from && from.areaId !== null) return safeList(tx, ctx, listId, from, opId ?? null);
@@ -135,15 +136,15 @@ async function targetList(tx: Tx, ctx: ProjectCtx, listId: string | undefined, f
     list = visible ? await repo.getList(tx, projectId, visible.id) : null;
   }
   if (!list) throw notFound('Diese Liste gibt es in diesem Projekt nicht.');
-  // Liste sperren: Einfügungen in dieselbe Liste laufen nacheinander, Positionen kollidieren nicht
+  // Block List: Inserts in the same list run consecutively, positions do not conflict
   if (!listId) await repo.getList(tx, projectId, list.id, true);
   return list;
 }
 
 /**
- * ADR 0112: Anlass einer Ableitung (Termin, Vorgang, Thema, Seite, Datei, Entscheidung, Ziel, Freigabeverfahren). Die neue
- * Aufgabe darf nie für mehr Personen sichtbar sein als der Anlass: Liste im SELBEN Bereich (offenere Bereiche → 422
- * `unsafe_target`); ohne Liste dort → 422 `no_safe_list`, außer `createList` legt sie im selben Schritt an.
+ * ADR 0112: Reason for derivation (date, task, topic, page, file, decision, destination, approval procedure)
+ * same Area (more open areas) 422 `unsafe_target`; without list there → 422 `no_safe_list`, except `createList`
+ * It's in the same step.
  */
 export interface DerivedFrom {
   areaId: string | null;
@@ -171,12 +172,12 @@ async function safeList(tx: Tx, ctx: ProjectCtx, listId: string | undefined, fro
   return row!;
 }
 
-/* ---------- Aufgaben ---------- */
+/* ---------- Tasks ---------- */
 
 
 /**
- * ADR 0217: Angaben einer Aufgabe für die Benachrichtigungs-Mail – Liste, Status, Beginn, Termin, Priorität,
- * Zuständige, Meilenstein, Beschreibung (Erwähnungen als Namen) und Anhänge (nur Namen). Stand beim Auslösen.
+ * ADR 0217: Specify a task for the notification mail – list, status, start, date, priority, responsible,
+ * milestone, description (name mentions) and attachments (names only).
  */
 export async function taskDetail(q: Tx, projectId: string, taskId: string) {
   const s = schema;
@@ -206,8 +207,8 @@ export async function createTask(ctx: ProjectCtx, input: CreateTaskInput) {
 }
 
 /**
- * ADR 0377: „Aufgabe wird angelegt“ melden – mit der Herkunft: die Angabe des aufrufenden Moduls (Eingang, Vorlage,
- * Wiederholung …), sonst eine laufende Regel, dann ein API-/MCP-Zugang, sonst „von Hand“.
+ * ADR 0377: Report “task is created” – with the origin: the indication of the calling module (input, template,
+ * repetition...), otherwise a running rule, then an API/MCP access, otherwise “by hand”.
  */
 export async function signalCreated(tx: Tx, ctx: { workspaceId: string; projectId: string; actor: { id: string } }, taskId: string, origin?: TaskOrigin) {
   const via = currentRequest()?.via;
@@ -216,12 +217,12 @@ export async function signalCreated(tx: Tx, ctx: { workspaceId: string; projectI
 }
 
 /**
- * Aufgabe innerhalb einer laufenden Operation anlegen (auch für andere Module, z. B. „aus einer Nachricht eine
- * Aufgabe machen“, P13). `description` nur für solche Herkunftsangaben.
+ * Create a task within an ongoing operation (also for other modules, e.g., “Make a task out of a message”,
+ * P13). `description` only for such indications of origin.
  */
 export async function insertTask(tx: Tx, ctx: ProjectCtx, opId: string, input: Omit<CreateTaskInput, 'opId'> & { description?: string | null; descriptionDoc?: DescriptionNode | null; startDate?: string | null; eventBinding?: TaskEventBinding | null; origin?: TaskOrigin }, from?: DerivedFrom, held?: { n: number }): Promise<TaskDto> {
   {
-    // Unteraufgabe (eine Ebene): gehört zur Liste der übergeordneten Aufgabe, ohne Abschnitt
+    // Subtask (one level): belongs to the list of the parent task, without a section
     const parent = input.parentId ? await repo.getTaskRow(tx, ctx.projectId, input.parentId, true) : null;
     if (input.parentId && !parent) throw notFound('Die übergeordnete Aufgabe gibt es nicht mehr.');
     if (parent?.parentId) throw unprocessable('Unteraufgaben haben keine eigenen Unteraufgaben.');
@@ -242,8 +243,8 @@ export async function insertTask(tx: Tx, ctx: ProjectCtx, opId: string, input: O
     let status = input.statusId ? await repo.getStatus(tx, ctx.projectId, input.statusId) : await repo.firstStatusOf(tx, ctx.projectId, 'open', list.id);
     if (!status || !(await repo.statusesForList(tx, ctx.projectId, list.id)).some(s => s.id === status!.id)) throw unprocessable('Diesen Status gibt es in dieser Liste nicht.', { statusId: ['unbekannt'] });
     const assignees = [...new Set(input.assigneeIds ?? [])];
-    // ADR 0170: Anlegen direkt im Zielstatus prüft dessen Voraussetzungen (Vorgänger/Abnahme gibt es noch nicht).
-    // Import (`held`): statt abzubrechen im ersten offenen Status anlegen und zählen.
+    // ADR 0170: Creating directly in the target status checks its prerequisites (predecessor / approval does not yet exist).
+    // Import ()`held`: instead of canceling, create and count in the first open state.
     if (input.statusId) {
       const state = { taskId: null, assigneeIds: assignees, dueDate: input.dueDate ?? null, description: input.description ?? null, priority: input.priority ?? null, fields: {} };
       if (held) {
@@ -274,12 +275,12 @@ export async function insertTask(tx: Tx, ctx: ProjectCtx, opId: string, input: O
         descriptionDoc: input.descriptionDoc ?? null,
         eventBinding: input.eventBinding ?? null,
         statusId: status.id,
-        // 0.166 (W-R02): neue Karte steht unten in ihrer Boardspalte
+        // 0.166 (W-R02): new card is at the bottom of its board column
         boardPosition: parent ? null : await endOfColumn(tx, ctx.projectId, status.id),
         completedAt: status.category === 'done' ? new Date() : null,
         dueDate: input.dueDate ?? null,
         dueTime: input.dueDate && input.dueTime ? input.dueTime : null,
-        // Import (0.63): Start nur, wenn er nicht nach der Fälligkeit liegt
+        // Import (0.63): Start only if it is not due
         startDate: input.startDate && !(input.dueDate && input.startDate > input.dueDate) ? input.startDate : null,
         priority: input.priority ?? null,
         position,
@@ -301,8 +302,8 @@ export async function insertTask(tx: Tx, ctx: ProjectCtx, opId: string, input: O
 }
 
 /**
- * Unteraufgabe innerhalb einer laufenden Operation anlegen (Checklistenpunkt aufwerten, Paket P8). Die
- * übergeordnete Aufgabe muss bereits gesperrt sein; Zähler sendet der Aufrufer.
+ * Create subtask within an ongoing operation (upgrade checklist point, packet P8). The higher-level task must
+ * already be locked; the caller sends the counter.
  */
 export async function insertSubtask(tx: Tx, ctx: ProjectCtx, opId: string, parentId: string, input: { title: string; done: boolean }): Promise<TaskDto> {
   const parent = await repo.getTaskRow(tx, ctx.projectId, parentId, true);
@@ -334,15 +335,15 @@ export async function insertSubtask(tx: Tx, ctx: ProjectCtx, opId: string, paren
 }
 
 /**
- * Zähler der übergeordneten Aufgabe neu senden (Unteraufgaben, Checkliste) – ohne neue Version: Unteraufgaben
- * bearbeiten heißt nicht, die Aufgabe selbst zu bearbeiten (keine Versionskonflikte).
+ * Resend the counter of the higher-level task (subtasks, checklist) – without a new version: Editing subtasks
+ * does not mean editing the task itself (no version conflicts).
  */
 export async function emitParentCounts(tx: Tx, ctx: ProjectCtx, opId: string | null, taskId: string) {
   const dto = await repo.getTaskDto(tx, ctx.projectId, taskId);
   if (dto) await emitEvent(tx, { scope: scopeOf(ctx.projectId), workspaceId: ctx.workspaceId, type: 'task.changed', actorId: ctx.actor.id, opId, entityId: taskId, payload: dto, area: await areaOfTask(tx, taskId), task: taskId });
 }
 
-/** Unteraufgaben einer Aufgabe, in Reihenfolge (offen und erledigt) */
+/** Subtasks of a task, in order (open and completed) */
 export async function subtasks(projectId: string, parentId: string): Promise<TaskDto[]> {
   const rows = await db
     .select()
@@ -352,7 +353,7 @@ export async function subtasks(projectId: string, parentId: string): Promise<Tas
   return repo.taskDtos(db, rows);
 }
 
-/** Labels als Delta (wie Zuständige): parallele Änderungen verschiedener Personen überschreiben sich nicht */
+/** Delta labels (such as responsible): parallel changes of different people do not overwrite each other */
 export async function changeLabels(ctx: ProjectCtx, taskId: string, input: { opId: string; add: string[]; remove: string[] }) {
   const { opId, ...request } = input;
   return runOperation<TaskDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'task.labels', request: { taskId, ...request } }, 200, async (tx) => {
@@ -369,7 +370,7 @@ export async function changeLabels(ctx: ProjectCtx, taskId: string, input: { opI
     await tx.update(task).set({ version: row.version + 1, updatedAt: new Date() }).where(eq(task.id, taskId));
     const dto = await reload(tx, ctx, taskId);
     await emitTask(tx, ctx, opId, dto, { action: 'updated', fields: ['labels'] });
-    // ADR 0377: Etikett hinzugefügt/entfernt – je Etikett, nur bei echter Änderung
+    // ADR 0377: Added/removed label – per label, only if genuinely changed
     for (const l of added) await signal(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, trigger: 'task.labeled', target: { kind: 'task', id: taskId }, key: `${taskId}:+${l}:${dto.version}`, detail: l, actorId: ctx.actor.id });
     for (const l of removed) await signal(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, trigger: 'task.unlabeled', target: { kind: 'task', id: taskId }, key: `${taskId}:-${l}:${dto.version}`, detail: l, actorId: ctx.actor.id });
     return dto;
@@ -377,8 +378,8 @@ export async function changeLabels(ctx: ProjectCtx, taskId: string, input: { opI
 }
 
 /**
- * Eigene Felder setzen (P18) als Delta: nur die übergebenen Felder ändern sich; null leert. Jede Art prüft ihren Wert –
- * Auswahl nur bekannte Werte, Person nur Projektmitglieder mit Zugang, Datum nur plausible Tage.
+ * Set your custom fields (P18) as delta: only the fields passed change; zero emptys. Each species checks its
+ * value – selecting only known values, person only project members with access, date only plausible days.
  */
 export async function setFieldValues(ctx: ProjectCtx, taskId: string, input: SetFieldValuesInput) {
   const { opId, ...request } = input;
@@ -404,14 +405,14 @@ export async function setFieldValuesTx(tx: Tx, ctx: ProjectCtx, opId: string, ta
       if (JSON.stringify(row.fields?.[id]) !== JSON.stringify(next[id])) changed.push(`custom:${f.name}`);
     }
     await tx.update(task).set({ fields: next, version: row.version + 1, updatedAt: new Date(), contentChangedAt: sql`now()` }).where(eq(task.id, taskId));
-    // ADR 0238: Kontaktfelder sind zugleich Beteiligten-Rollen
+    // ADR 0238: Contact fields are also participating roles
     for (const id of Object.keys(input.set)) {
       const f = defs.get(id)!;
       if (f.kind === 'person' && allowsContacts(f.source) && JSON.stringify(row.fields?.[id]) !== JSON.stringify(next[id])) await syncContactRoles(tx, ctx, opId, f, taskId, row.areaId, await contactIdsOf(tx, ctx.projectId, idsOf(next[id])));
     }
     const dto = await reload(tx, ctx, taskId);
     await emitTask(tx, ctx, opId, dto, changed.length ? { action: 'updated', fields: changed } : null);
-    // ADR 0377: eigenes Feld geändert – je Feld, nur bei echter Änderung
+    // ADR 0377: own field changed – per field, only if real change
     for (const id of Object.keys(input.set)) if (JSON.stringify(row.fields?.[id]) !== JSON.stringify(next[id])) await signal(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, trigger: 'task.fieldChanged', target: { kind: 'task', id: taskId }, key: `${taskId}:f:${id}:${dto.version}`, detail: id, actorId: ctx.actor.id });
     return dto;
   }
@@ -436,18 +437,18 @@ async function fieldValue(tx: Tx, ctx: ProjectCtx, f: CustomFieldDto, raw: FV | 
       if (typeof raw !== 'string' || !f.options.some((o) => o.id === raw)) throw bad(`Diesen Wert gibt es bei „${f.name}“ nicht.`);
       return raw;
     case 'person': {
-      // ADR 0239: mehrere Personen als Liste (ohne Dubletten, Reihenfolge bleibt); leer = kein Wert
+      // ADR 0239: several people as a list (without duplicates, order remains); empty = no value
       const ids = [...new Set(Array.isArray(raw) ? raw : [raw])];
       if (ids.some((x) => typeof x !== 'string')) throw bad(`„${f.name}“ erwartet eine Person.`);
       if (ids.length > FIELD_PERSONS_MAX) throw bad(`„${f.name}“ nimmt höchstens ${FIELD_PERSONS_MAX} Personen.`);
       for (const id of ids as string[]) {
-        // ADR 0238: je nach Quelle Mitglied oder Person ohne Konto (Kontakt)
+        // ADR 0238: depending on the source Member or person without account (contact)
         if (allowsContacts(f.source) && (!allowsMembers(f.source) || !(await isProjectMember(tx, ctx.projectId, id)))) await checkContactValue(tx, ctx, f, id);
         else await assertMembers(tx, ctx.projectId, [id], areaId);
       }
       return valueOf(ids as string[], !!f.multiple);
     }
-    // ADR 0239: Verweis auf einen Termin des Projekts
+    // ADR 0239: Reference to a date of the project
     case 'event':
       return checkEventValue(tx, ctx, f, raw);
     case 'checkbox':
@@ -456,7 +457,7 @@ async function fieldValue(tx: Tx, ctx: ProjectCtx, f: CustomFieldDto, raw: FV | 
   }
 }
 
-/** Mehrzeilen-Einfügen: alle Titel in einer Operation, Reihenfolge bleibt erhalten */
+/** Multi-line insert: all titles in an operation, order is preserved */
 export async function createTasksBulk(ctx: ProjectCtx, input: { opId: string; titles: string[]; listId?: string }) {
   const { opId, ...request } = input;
   return runOperation<{ items: TaskDto[] }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'task.bulk', request: { projectId: ctx.projectId, ...request } }, 201, async (tx) => {
@@ -485,7 +486,7 @@ export async function updateTask(ctx: ProjectCtx, taskId: string, input: UpdateT
   return runOperation<TaskDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'task.update', request: { taskId, ...request } }, 200, (tx) => updateTaskTx(tx, ctx, taskId, input, opId));
 }
 
-/** Änderung einer Aufgabe in einer laufenden Operation (auch für zusammengesetzte Wege wie „nächster Schritt“) */
+/** Change of a task in an ongoing operation (also for compound paths such as “next step”) */
 export async function updateTaskTx(tx: Tx, ctx: ProjectCtx, taskId: string, input: Omit<UpdateTaskInput, 'opId'>, opId: string, extra?: { boardPosition?: string }) {
   {
     const row = await repo.getTaskRow(tx, ctx.projectId, taskId, true);
@@ -501,18 +502,18 @@ export async function updateTaskTx(tx: Tx, ctx: ProjectCtx, taskId: string, inpu
       next.descriptionDoc = p.descriptionDoc;
       next.description = p.descriptionDoc ? descriptionText(p.descriptionDoc) || null : null;
     }
-    // W-R04 (ADR 0173): abnahmerelevanter Inhalt – nur echte Änderungen an Titel/Beschreibung zählen
+    // W-R04 (ADR 0173): approval-relevant content – only real changes to the title/description count
     if ((p.title !== undefined && p.title !== row.title) || (next.description !== undefined && next.description !== row.description) || (next.descriptionDoc !== undefined && (next.descriptionDoc ? serializeDescription(next.descriptionDoc) : null) !== (row.descriptionDoc ? serializeDescription(row.descriptionDoc) : null))) next.contentChangedAt = sql`now()` as unknown as Date;
     if (p.priority !== undefined) next.priority = p.priority;
     if (p.startDate !== undefined) next.startDate = p.startDate;
     if (p.dueDate !== undefined) next.dueDate = p.dueDate;
-    // ADR 0370: Uhrzeit nur mit Fälligkeit; Fälligkeit löschen löscht die Uhrzeit
+    // ADR 0370: Time only with due date; Delete due date Delete the time
     if (p.dueTime !== undefined) {
       if (p.dueTime && !(p.dueDate !== undefined ? p.dueDate : row.dueDate)) throw unprocessable('Eine Uhrzeit braucht ein Fälligkeitsdatum.', { dueTime: ['ohne Datum'] });
       next.dueTime = p.dueTime;
     }
     if (p.dueDate === null) next.dueTime = null;
-    // ADR 0114: von Hand geänderte Fälligkeit löst die Bindung an den Termin (keine spätere Überschreibung)
+    // ADR 0114: manually changed due date releases the date tie (no later override)
     if (p.dueDate !== undefined && row.eventBinding && p.dueDate !== row.dueDate) next.eventBinding = null;
     if (p.milestone !== undefined) next.milestone = p.milestone;
     if (p.repeat !== undefined) next.repeat = p.repeat;
@@ -521,7 +522,7 @@ export async function updateTaskTx(tx: Tx, ctx: ProjectCtx, taskId: string, inpu
     const due = next.dueDate !== undefined ? next.dueDate : row.dueDate;
     if (start && due && start > due) throw unprocessable('Der Start liegt nach der Fälligkeit.', { startDate: ['nach Fälligkeit'] });
 
-    // Abschluss ist unabhängig von der Spalte. Ein Haken verschiebt nur durch eine konfigurierte Automation.
+    // Closure is independent of the column. A hook moves only by a configured automation.
     let status = null as Awaited<ReturnType<typeof repo.getStatus>>;
     const currentStatus = await repo.getStatus(tx, ctx.projectId, row.statusId);
     if (p.statusId !== undefined) {
@@ -529,7 +530,7 @@ export async function updateTaskTx(tx: Tx, ctx: ProjectCtx, taskId: string, inpu
       if (!status) throw unprocessable('Diesen Status gibt es in dieser Liste nicht.', { statusId: ['unbekannt'] });
     }
     if (p.completed !== undefined) next.completedAt = p.completed ? (row.completedAt ?? new Date()) : null;
-    // Abschlussregeln gelten auch beim Haken; die Spalte bleibt davon unabhängig.
+    // Closure rules also apply to the hook; the column remains independent of this.
     const completion = p.completed === true && !row.completedAt ? await repo.firstStatusOf(tx, ctx.projectId, 'done', row.listId) : null;
     const guardedStatuses = status && status.id !== row.statusId ? [status] : [];
     if (completion && !guardedStatuses.some(s => s.id === completion.id)) guardedStatuses.push(completion);
@@ -547,10 +548,10 @@ export async function updateTaskTx(tx: Tx, ctx: ProjectCtx, taskId: string, inpu
         if (status.category === 'done') next.completedAt = row.completedAt ?? new Date();
         else if (currentStatus?.category === 'done') next.completedAt = null;
       }
-      // 0.166 (W-R02): neuer Status = gewählte Stelle im Board (Ablegen) oder unten in der Zielspalte
+      // 0.166 (W-R02): new status = selected position in the board (subject) or at the bottom of the target column
       if (status.id !== row.statusId && !row.parentId) next.boardPosition = extra?.boardPosition ?? (await endOfColumn(tx, ctx.projectId, status.id));
     }
-    // P19: beim Erledigen entsteht die nächste Aufgabe – genau einmal (`repeatSpawned`)
+    // P19: the next task arises when you complete it – exactly once ()`repeatSpawned`
     if(p.dueDate!==undefined&&p.repeat===undefined&&row.repeat){const {anchor:_anchor,cursor:_cursor,...rule}=row.repeat;next.repeat=rule;}
     const repeat = next.repeat !== undefined ? next.repeat : row.repeat;
     const spawn = !!repeat && next.completedAt != null && !row.completedAt && !row.repeatSpawned;
@@ -560,13 +561,13 @@ export async function updateTaskTx(tx: Tx, ctx: ProjectCtx, taskId: string, inpu
     if (spawn) next.repeatSpawned = !!occurrence;
     await tx.update(task).set(next).where(eq(task.id, taskId));
     const dto = await reload(tx, ctx, taskId);
-    // Verlauf: was sich wirklich geändert hat
+    // History: What has really changed
     const fields: string[] = (['title', 'description', 'startDate', 'dueDate', 'dueTime', 'priority', 'milestone', 'accent'] as const).filter((f) => next[f] !== undefined && next[f] !== row[f]);
     if (p.descriptionDoc !== undefined && (p.descriptionDoc ? serializeDescription(p.descriptionDoc) : null) !== (row.descriptionDoc ? serializeDescription(row.descriptionDoc) : null) && !fields.includes('description')) fields.push('description');
     if (next.description !== undefined && next.description !== row.description) {
       const previous = mentionsIn(row.description ?? '');
       const added = (await validMentions(tx, ctx.projectId, next.description ?? '')).filter(id => !previous.includes(id));
-      // Hinweise nur an Personen, die die Aufgabe aktuell sehen dürfen.
+      // Notes only to people who are currently allowed to see the task.
       if (added.length) await notify(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, taskId, actorId: ctx.actor.id, title: dto.title, kind: 'mention', detail: await taskDetail(tx, ctx.projectId, taskId), userIds: added });
     }
     if (p.repeat !== undefined && !spawn && JSON.stringify(p.repeat) !== JSON.stringify(row.repeat)) fields.push('repeat');
@@ -577,7 +578,7 @@ export async function updateTaskTx(tx: Tx, ctx: ProjectCtx, taskId: string, inpu
     else if (!isDone && wasDone) meta = { action: 'reopened' };
     else if (next.statusId && next.statusId !== row.statusId) meta = { action: 'updated', fields: [...fields, 'status'] };
     else if (fields.length) meta = { action: 'updated', fields };
-    // Ausnahme der Leitung: mit Begründung im Verlauf
+    // Exception of management: with justification in the course
     if (overridden) meta = { action: 'status-override', name: overridden };
     if (isDone && !wasDone) {
       await notify(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, taskId, kind: 'completed', actorId: ctx.actor.id, title: dto.title, detail: await taskDetail(tx, ctx.projectId, taskId), userIds: await followersOf(tx, taskId) });
@@ -587,24 +588,24 @@ export async function updateTaskTx(tx: Tx, ctx: ProjectCtx, taskId: string, inpu
     if (row.parentId && isDone !== wasDone) await emitParentCounts(tx, ctx, opId, row.parentId);
     if (isDone !== wasDone) await signal(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, trigger: isDone ? 'task.completed' : 'task.reopened', target: { kind: 'task', id: taskId }, key: `${taskId}:${dto.version}`, actorId: ctx.actor.id });
     if (isDone !== wasDone) await emitDependents(tx, ctx, opId, taskId, isDone);
-    // ADR 0127: Aufgabe kommt in eine Spalte (A14) – nur bei echtem Wechsel
+    // ADR 0127: Task comes into a column (A14) – only if there is a real change
     if (next.statusId && next.statusId !== row.statusId) await signal(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, trigger: 'task.status', target: { kind: 'task', id: taskId }, key: `${taskId}:${next.statusId}:${dto.version}`, detail: next.statusId, actorId: ctx.actor.id });
-    // ADR 0377: Spalte verlassen, Fälligkeit geändert
+    // ADR 0377: Leave column, maturity changed
     if (next.statusId && next.statusId !== row.statusId) await signal(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, trigger: 'task.statusLeft', target: { kind: 'task', id: taskId }, key: `${taskId}:-${row.statusId}:${dto.version}`, detail: row.statusId, actorId: ctx.actor.id });
     if (next.dueDate !== undefined && (next.dueDate ?? null) !== (row.dueDate ?? null)) {
       const change = !row.dueDate ? 'set' : !next.dueDate ? 'removed' : 'changed';
       await signal(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, trigger: 'task.dueChanged', target: { kind: 'task', id: taskId }, key: `${taskId}:due:${dto.version}`, detail: change, actorId: ctx.actor.id });
     }
-    // ADR 0066: Meilenstein erledigt (A10)
+    // ADR 0066: Milestone Completed (A10)
     if (isDone && !wasDone && (next.milestone ?? row.milestone)) await signal(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, trigger: 'task.milestoneDone', target: { kind: 'task', id: taskId }, key: `${taskId}:${dto.version}`, actorId: ctx.actor.id });
     return hint ? { ...dto, transitionHint: hint } : dto;
   }
 }
 
 /**
- * Briefing „Arbeitsfreude“ AF12: eigenes Erledigen zurücknehmen – als neue, geprüfte Gegenoperation. Bei einer
- * Wiederholung wird die daraus entstandene nächste Aufgabe mit berücksichtigt: unverändert → entfernt (und die
- * Wiederholung wieder scharf), schon bearbeitet → bleibt (nie still löschen), das Ergebnis sagt es.
+ * Briefing “Joy of Work” AF12: take back your own work – as a new, tested counter-operation. In a repetition,
+ * the resulting next task is taken into account: unchanged → removed (and the repetition sharp again), already
+ * processed → remains (never silently delete), the result says it.
  */
 export async function reopenTask(ctx: ProjectCtx, taskId: string, input: { opId: string; expectedVersion: number }) {
   const { opId, ...request } = input;
@@ -635,8 +636,8 @@ export async function reopenTask(ctx: ProjectCtx, taskId: string, input: { opId:
 }
 
 /**
- * P26: Wer auf diese Aufgabe wartet, bekommt den neuen Zähler offener Vorgänger (ohne Version). Wird die letzte
- * offene Vorgängerin erledigt, erfahren die Zuständigen der wartenden Aufgabe: „kann jetzt beginnen“.
+ * P26: Who is waiting for this task, gets the new counter of open predecessor (without version). If the last
+ * open predecessor is completed, the responsible persons of the waiting task will know: "can start now".
  */
 async function emitDependents(tx: Tx, ctx: ProjectCtx, opId: string | null, taskId: string, nowDone: boolean) {
   const waiting = await tx
@@ -648,7 +649,7 @@ async function emitDependents(tx: Tx, ctx: ProjectCtx, opId: string | null, task
     const dto = await repo.getTaskDto(tx, ctx.projectId, w.id);
     if (!dto) continue;
     await emitEvent(tx, { scope: scopeOf(ctx.projectId), workspaceId: ctx.workspaceId, type: 'task.changed', actorId: ctx.actor.id, opId, entityId: w.id, payload: dto, area: await areaOfTask(tx, w.id), task: w.id });
-    // ADR 0066: alle Vorgänger erledigt (A04) – unabhängig davon, ob jemand zuständig ist
+    // ADR 0066: all predecessors completed (A04) – regardless of whether someone is responsible
     if (nowDone && !w.completedAt && dto.blockers === 0) await signal(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, trigger: 'task.unblocked', target: { kind: 'task', id: w.id }, key: `${w.id}:${taskId}:${opId ?? ''}`, actorId: ctx.actor.id });
     if (nowDone && !w.completedAt && dto.blockers === 0 && dto.assigneeIds.length) {
       await notify(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, taskId: w.id, kind: 'unblocked', actorId: ctx.actor.id, title: w.title, detail: await taskDetail(tx, ctx.projectId, w.id), userIds: dto.assigneeIds });
@@ -657,8 +658,8 @@ async function emitDependents(tx: Tx, ctx: ProjectCtx, opId: string | null, task
 }
 
 /**
- * P26: Abhängigkeiten als Delta („wartet auf“). Nur Aufgaben im selben Projekt, die die Person sieht; keine Kreise
- * (auch nicht über Umwege); höchstens DEPENDENCIES_MAX je Aufgabe.
+ * P26: dependencies as delta (“waits”); only tasks in the same project that the person sees; no circles (even
+ * via detours); maximum DEPENDENCIES_MAX per task.
  */
 export async function changeDependencies(ctx: ProjectCtx, taskId: string, input: { opId: string; add: string[]; remove: string[] }) {
   const { opId, ...request } = input;
@@ -686,7 +687,7 @@ export async function addDependenciesTx(tx: Tx, ctx: ProjectCtx, taskId: string,
       .from(task)
       .where(and(eq(task.projectId, ctx.projectId), inArray(task.id, add), isNull(task.archivedAt)));
     if (known.length !== add.length || (ctx.access && known.some((k) => !seesTask(ctx.access!, k)))) throw unprocessable('Diese Aufgabe gibt es in diesem Projekt nicht.', { add: ['unbekannt'] });
-    // Kreis? Wartet eine der neuen Vorgängerinnen (über Umwege) schon auf diese Aufgabe?
+    // Is one of the new predecessors (via detours) already waiting for this task?
     const [cycle] = await tx.execute<{ id: string }>(sql`
       with recursive chain(id) as (
         select depends_on_id from ${schema.taskDependency} where task_id in (${sql.join(add.map((id) => sql`${id}::uuid`), sql`, `)})
@@ -700,7 +701,7 @@ export async function addDependenciesTx(tx: Tx, ctx: ProjectCtx, taskId: string,
   }
 }
 
-/** Neuer Knoten kann keinen Kreis erzeugen. Aufgabe, Kante und beide Ereignisse werden zusammen bestätigt. */
+/** New node cannot create a circle. Task, edge and both events are confirmed together. */
 export async function createRelatedTask(ctx: ProjectCtx, taskId: string, input: import('@werft/contracts').RelatedTaskInput) {
   const { opId, ...request } = input;
   return runOperation<import('@werft/contracts').RelatedTaskResult>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'task.related-create', request: { taskId, ...request } }, 201, async tx => {
@@ -726,7 +727,7 @@ export async function createRelatedTask(ctx: ProjectCtx, taskId: string, input: 
   });
 }
 
-/** P26: Abhängigkeiten einer Aufgabe in beide Richtungen – nur sichtbare Aufgaben */
+/** P26: Dependencies of a task in both directions – only visible tasks */
 export async function dependencies(ctx: ProjectCtx, taskId: string): Promise<DependenciesDto> {
   const cols = { id: task.id, number: task.number, title: task.title, completedAt: task.completedAt, startDate: task.startDate, dueDate: task.dueDate, areaId: task.areaId };
   const map = (rows: { id: string; number: number; title: string; completedAt: Date | null; startDate: string | null; dueDate: string | null; areaId: string | null }[]) =>
@@ -749,9 +750,9 @@ export async function dependencies(ctx: ProjectCtx, taskId: string): Promise<Dep
 }
 
 /**
- * Nächste Wiederholung (P19, ADR 0022): direkt unter der erledigten Aufgabe, offen, mit Titel, Beschreibung, Priorität,
- * Meilenstein, Feldern, Labels, Zuständigen und Checkliste (wieder offen); Unteraufgaben, Kommentare und Anhänge nicht.
- * Termin ab dem alten Termin (Rhythmus bleibt, Verpasstes wird übersprungen) oder ab heute; Beginn rückt mit.
+ * Next repetition (P19, ADR 0022): directly under the completed task, open, with title, description, priority,
+ * milestone, fields, labels, responsible and checklist (again open); subtasks, comments and attachments not.
+ * event from the old event (rhythm remains, missed is skipped) or from today; start moves with.
  */
 async function spawnNext(tx: Tx, ctx: ProjectCtx, opId: string, row: typeof task.$inferSelect, occurrence: TaskRepeatOccurrence,completionDay:string) {
   const {dueDate:due,repeat}=occurrence;
@@ -783,7 +784,7 @@ async function spawnNext(tx: Tx, ctx: ProjectCtx, opId: string, row: typeof task
       priority: row.priority,
       milestone: row.milestone,
       repeat,
-      // ADR 0238: Kontaktfelder je Ausgabe neu
+      // ADR 0238: Contact fields new per output
       fields: await withoutContactValues(tx, ctx.projectId, row.fields),
       // Recurrences retain independent display metadata; immutable preview bytes may be shared.
       accent: row.accent,
@@ -825,23 +826,23 @@ export async function changeAssignees(ctx: ProjectCtx, taskId: string, input: { 
     const dto = await reload(tx, ctx, taskId);
     await emitTask(tx, ctx, opId, dto, added.length || removed.length ? { action: 'assigned', added, removed } : null);
     if (await touchesScopedGuest(tx, ctx.projectId, [...added, ...removed])) await emitAccessChanged(tx, ctx, opId);
-    // ADR 0127: jemand wird zuständig (A14)
+    // ADR 0127: someone becomes responsible (A14)
     for (const u of added) await signal(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, trigger: 'task.assigned', target: { kind: 'task', id: taskId }, key: `${taskId}:${u}:${opId}`, detail: u, actorId: ctx.actor.id });
     return dto;
   });
 }
 
 /**
- * Verschieben (Rückweg-Vertrag, Briefing S. 4): ID, Kommentare und Links bleiben; die Position rechnet der Server
- * aus den Nachbarn. Ziel-Liste muss im selben Projekt liegen (zusätzlich per Fremdschlüssel gesichert).
+ * Move (return contract, briefing p.4): ID, comments and links remain; the position is calculated by the server
+ * from the neighbors. Target list must be in the same project (in addition secured by foreign key).
  */
-/** 0.166 (W-R02): größte Boardposition einer Spalte (nur Aufgaben auf oberster Ebene) */
+/** 0.166 (W-R02): largest board position of a column (top-level tasks only) */
 /**
- * W-R04 (ADR 0173): abnahmerelevanter Inhalt an der Aufgabe geändert (Checklistentext, Anhänge) – ohne Version, wie die
- * Zähler. Danach gilt eine frühere Abnahme der Aufgabe als „seitdem geändert“.
+ * W-R04 (ADR 0173): approval-relevant content on the task changed (checklist text, attachments) – without
+ * version, such as the counters.
  */
 export async function markContent(tx: Tx, taskId: string) {
-  // Datenbankzeit der Transaktion – gleiche Uhr wie `approval.created_at`, damit „vorher/nachher“ eindeutig ist
+  // Database time of the transaction – same clock as `approval.created_at` so that "before/after" is unique
   await tx.update(task).set({ contentChangedAt: sql`now()` }).where(eq(task.id, taskId));
 }
 
@@ -853,8 +854,9 @@ async function maxBoard(tx: Tx, projectId: string, statusId: string, exceptId?: 
   return r?.m ?? null;
 }
 /**
- * ADR 0172: Karten ohne Boardposition (Vorlagen, Kopien, Übernahmen aus anderen Projekten) je Spalte in Listenreihenfolge
- * hinter die eingeordneten setzen – nach dem Anlegen in derselben Transaktion, ohne Ereignis (die Aufgaben sind neu).
+ * ADR 0172: Place cards without board position (templates, copies, transfers from other projects) after the
+ * ordered ones per column in the list order – after creating in the same transaction, without event (the tasks
+ * are new).
  */
 export async function fillBoard(tx: Tx, projectId: string) {
   const rows = await tx
@@ -878,9 +880,9 @@ export async function endOfColumn(tx: Tx, projectId: string, statusId: string, e
 }
 
 /**
- * Boardreihenfolge einer Spalte wie im Browser (`boardCompare`): eingeordnete Karten nach Boardposition, Altbestand ohne
- * Position danach in Listenreihenfolge. Bei Lücken im Altbestand oder Kollisionen neu verteilen (ein Ereignis
- * `board.ordered` – Browser laden die Spalte neu).
+ * Board order of a column as in the browser (`boardCompare`): cards arranged by board position, old stock
+ * without position then in list order. redistribute in the case of gaps in the old stock or collisions (an
+ * event `board.ordered` – browser reload the column).
  */
 async function respaceColumn(tx: Tx, ctx: ProjectCtx, opId: string, statusId: string, exceptId: string) {
   const rows = await tx
@@ -901,8 +903,8 @@ async function respaceColumn(tx: Tx, ctx: ProjectCtx, opId: string, statusId: st
 }
 
 /**
- * 0.166 (Nachprüfung W-R01/W-R03): Ablegen im Board als EIN Vorgang – Zielstatus (mit Voraussetzungen, ADR 0170) und
- * Stelle zwischen `afterId` (darüber) und `beforeId` (darunter). Wird der Status abgelehnt, bleibt alles unverändert.
+ * 0.166 (check W-R01/W-R03): File on the board as ONE task – target status (with prerequisites, ADR 0170) and
+ * place between `afterId` (above) and `beforeId` (below).
  */
 export async function boardMove(ctx: ProjectCtx, taskId: string, input: { opId: string; expectedVersion: number; statusId: string; afterId?: string | null; beforeId?: string | null; override?: { reason: string } }) {
   const { opId, ...request } = input;
@@ -916,15 +918,15 @@ export async function boardMove(ctx: ProjectCtx, taskId: string, input: { opId: 
     const neighbour = async (id: string | null | undefined) => {
       if (!id || id === taskId) return null;
       const [n] = await tx.select({ id: task.id, statusId: task.statusId, bp: task.boardPosition, parentId: task.parentId }).from(task).where(and(eq(task.projectId, ctx.projectId), eq(task.id, id)));
-      // Nachbar inzwischen woanders: nicht raten – ohne ihn einordnen
+      // Neighbor now somewhere else: do not guess – without classifying him
       return n && n.statusId === status.id && !n.parentId ? n : null;
     };
     const above = await neighbour(input.afterId);
     const below = await neighbour(input.beforeId);
     let a = above?.bp ?? null;
     let b = below?.bp ?? null;
-    // Nur ein Nachbar bekannt (Spaltenende/-anfang aus Sicht der Person): die Lücke bis zur nächsten Karte der Spalte
-    // nehmen – auch wenn diese für die Person verborgen ist, sonst landen beide auf demselben Schlüssel.
+    // Only one neighbour known (column end/beginning from the person’s point of view): the gap to the next card of the column
+    // take – even if this is hidden to the person, otherwise both end up on the same key.
     const edge = async (dir: 'next' | 'prev', k: string) => {
       const [r] = await tx
         .select({ m: dir === 'next' ? sql<string | null>`min(${task.boardPosition})` : sql<string | null>`max(${task.boardPosition})` })
@@ -948,7 +950,7 @@ export async function boardMove(ctx: ProjectCtx, taskId: string, input: { opId: 
   });
 }
 
-/** Listenwechsel erhalten den Abschluss; der Status wird im Zielablauf bewusst zugeordnet. */
+/** Changes to the list are completed; the status is consciously assigned in the target sequence. */
 async function statusForMove(tx: Tx, ctx: ProjectCtx, row: typeof task.$inferSelect, listId: string, requested?: string, strict = false) {
   const choices = await repo.statusesForList(tx, ctx.projectId, listId);
   const old = await repo.getStatus(tx, ctx.projectId, row.statusId);
@@ -986,7 +988,7 @@ export async function moveTask(ctx: ProjectCtx, taskId: string, input: MoveTaskI
       const kidIds = (await tx.select({ id: task.id }).from(task).where(and(eq(task.projectId, ctx.projectId), eq(task.parentId, taskId)))).map((k) => k.id);
       await assertPrivateTarget(tx, ctx.projectId, list.areaId, [taskId, ...kidIds]);
     }
-    // Abschnitt: angegeben → prüfen; sonst in derselben Liste behalten, beim Listenwechsel ohne Abschnitt
+    // Section: specified → check; otherwise keep in the same list, when changing list without section
     let sectionId = input.sectionId !== undefined ? input.sectionId : list.id === row.listId ? row.sectionId : null;
     if (row.parentId) sectionId = null;
     if (sectionId) {
@@ -1008,14 +1010,14 @@ export async function moveTask(ctx: ProjectCtx, taskId: string, input: MoveTaskI
       else position = keyBetween(await repo.lastPositionInList(tx, list.id, taskId), null);
     } catch (err) {
       if (!(err instanceof PositionCollisionError)) throw err;
-      // Veraltete Nachbarn: ans Ende statt stiller Fehlsortierung
+      // Outdated neighbours: to the end instead of silent missorting
       position = keyBetween(await repo.lastPositionInList(tx, list.id, taskId), null);
     }
     const statusId = await statusForMove(tx, ctx, row, list.id, input.targetStatusId, true);
     await tx.update(task).set({ listId: list.id, statusId, boardPosition: statusId === row.statusId ? row.boardPosition : await endOfColumn(tx, ctx.projectId, statusId), sectionId, position, version: row.version + 1, updatedAt: new Date() }).where(eq(task.id, taskId));
     const dto = await reload(tx, ctx, taskId);
     await emitTask(tx, ctx, opId, dto, row.listId !== list.id ? { action: 'moved', list: list.name ?? undefined } : null);
-    // Unteraufgaben ziehen mit in die neue Liste
+    // Subtasks move into the new list
     if (row.listId !== list.id) {
       const kids = await tx.select().from(task).where(and(eq(task.projectId, ctx.projectId), eq(task.parentId, taskId))).for('update');
       for (const child of kids) {
@@ -1023,7 +1025,7 @@ export async function moveTask(ctx: ProjectCtx, taskId: string, input: MoveTaskI
         await tx.update(task).set({ listId: list.id, statusId: childStatus, sectionId: null, version: child.version + 1, updatedAt: new Date() }).where(eq(task.id, child.id));
         if (!child.archivedAt) await emitTask(tx, ctx, opId, await reload(tx, ctx, child.id));
       }
-      // in einen anderen Bereich: wer nur den alten sieht, muss sie verschwinden sehen
+      // into another area: who sees only the old one must see it disappear
       if (row.areaId !== list.areaId) {
         await retagEvents(tx, ctx.projectId, [taskId, ...kids.map((k) => k.id)], list.areaId);
         await emitAccessChanged(tx, ctx, opId);
@@ -1033,7 +1035,7 @@ export async function moveTask(ctx: ProjectCtx, taskId: string, input: MoveTaskI
   });
 }
 
-/** Löschen = archivieren (wiederherstellbar); Unteraufgaben gehen mit */
+/** Delete = archive (recoverable); subtasks go with */
 export async function archiveTask(ctx: ProjectCtx, taskId: string, opId: string) {
   return runOperation<{ archived: true }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'task.archive', request: { taskId } }, 200, async (tx) => {
     const row = await repo.getTaskRow(tx, ctx.projectId, taskId, true);
@@ -1042,7 +1044,7 @@ export async function archiveTask(ctx: ProjectCtx, taskId: string, opId: string)
   });
 }
 
-/** Archivieren innerhalb einer laufenden Operation (Zeile ist gesperrt) – auch für „Import rückgängig“ (0.63) */
+/** Archiving within an ongoing operation (line is locked) – also for “Import Undo” (0.63) */
 export async function archiveRow(tx: Tx, ctx: ProjectCtx, opId: string, row: NonNullable<Awaited<ReturnType<typeof repo.getTaskRow>>>) {
   const taskId = row.id;
   {
@@ -1066,7 +1068,7 @@ export async function archiveRow(tx: Tx, ctx: ProjectCtx, opId: string, row: Non
       });
     }
     if (row.parentId) await emitParentCounts(tx, ctx, opId, row.parentId);
-    // P26: eine gelöschte Vorgängerin blockiert nicht mehr
+    // P26: a deleted predecessor is no longer blocked
     if (!row.completedAt) await emitDependents(tx, ctx, opId, taskId, false);
     await touchActivity(tx, ctx.projectId);
     return { archived: true as const };
@@ -1074,8 +1076,8 @@ export async function archiveRow(tx: Tx, ctx: ProjectCtx, opId: string, row: Non
 }
 
 /**
- * Rückgängig für Archivieren (Grundbedienung „geeignete Rückgängig-Aktionen“): stellt die Aufgabe an ihrer alten
- * Position wieder her. Liegt ihre Liste inzwischen nicht mehr vor, landet sie in der ersten Liste.
+ * Under-cut for archiving (basic operation "suitable under-cut actions"): restores the task to its old
+ * position. If its list is no longer available, it ends up in the first list.
  */
 export async function restoreTask(ctx: ProjectCtx, taskId: string, opId: string) {
   return runOperation<TaskDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'task.restore', request: { taskId } }, 200, async (tx) => {
@@ -1088,7 +1090,7 @@ export async function restoreTask(ctx: ProjectCtx, taskId: string, opId: string)
       .update(task)
       .set({ archivedAt: null, listId: list!.id, statusId: await statusForMove(tx, ctx, row, list.id), sectionId: list!.id === row.listId ? row.sectionId : null, version: row.version + 1, updatedAt: new Date() })
       .where(eq(task.id, taskId));
-    // Unteraufgaben, die mit ihr archiviert wurden, kommen mit zurück
+    // Subtasks that have been archived with her come back with
     const children = await tx.select().from(task)
       .where(and(eq(task.projectId, ctx.projectId), eq(task.parentId, taskId), eq(task.archivedAt, row.archivedAt))).for('update');
     for (const child of children) await tx.update(task).set({ archivedAt: null, listId: list.id, sectionId: null,
@@ -1102,7 +1104,7 @@ export async function restoreTask(ctx: ProjectCtx, taskId: string, opId: string)
   });
 }
 
-/* ---------- Listen ---------- */
+/* ---------- List of lists ---------- */
 
 export async function createList(ctx: ProjectCtx, input: { opId: string; id?: string; name: string; areaId?: string | null }) {
   const { opId, ...request } = input;
@@ -1139,7 +1141,7 @@ export async function updateList(ctx: ProjectCtx, listId: string, input: { opId:
   });
 }
 
-/** Liste einem Bereich zuordnen (P14; null = Allgemein) – alle im Projekt */
+/** Assign list to an area (P14; zero = General) – all in the project */
 export async function assignListArea(ctx: ProjectCtx, listId: string, input: { opId: string; areaId: string | null }) {
   const { opId, ...request } = input;
   return runOperation<TaskListDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'list.area', request: { listId, ...request } }, 200, async (tx) => {
@@ -1147,7 +1149,7 @@ export async function assignListArea(ctx: ProjectCtx, listId: string, input: { o
     if (!row) throw notFound('Diese Liste gibt es nicht mehr.');
     const areaId = await assertArea(tx, ctx, input.areaId);
     if (row.areaId !== areaId) await assertPrivateTarget(tx, ctx.projectId, areaId, (await tx.select({ id: task.id }).from(task).where(eq(task.listId, listId))).map((t) => t.id));
-    // Die erste Liste ohne Namen bekommt beim Zuordnen einen (sonst stünde im Bereich eine namenlose Liste)
+    // The first list without a name gets one when assigning (otherwise a nameless list would be in the area)
     const [updated] = await tx.update(taskList).set({ areaId, name: row.name ?? t('Aufgaben'), version: row.version + 1 }).where(eq(taskList.id, listId)).returning();
     const dto = repo.toListDto(updated!);
     await emitList(tx, ctx, opId, dto);
@@ -1161,7 +1163,7 @@ export async function assignListArea(ctx: ProjectCtx, listId: string, input: { o
   });
 }
 
-/** Bereich aufgelöst: Listen eine Ebene nach oben (in der Operation des Bereichs) */
+/** Area resolved: Lists one level up (in the area operation) */
 export async function reassignArea(tx: Tx, projectId: string, from: string, to: string | null) {
   await tx.update(taskList).set({ areaId: to, version: sql`${taskList.version} + 1` }).where(and(eq(taskList.projectId, projectId), eq(taskList.areaId, from)));
 }
@@ -1170,7 +1172,7 @@ async function emitList(tx: Tx, ctx: ProjectCtx, opId: string, dto: TaskListDto)
   await emitEvent(tx, { scope: scopeOf(ctx.projectId), workspaceId: ctx.workspaceId, type: 'list.changed', actorId: ctx.actor.id, opId, entityId: dto.id, payload: dto, area: dto.areaId });
 }
 
-/** Position zwischen zwei Nachbarn einer geordneten Menge (Listen, Status); veraltete Nachbarn → ans Ende */
+/** Position between two neighbors of an ordered set (lists, status); obsolete neighbors → to the end */
 function placeBetween<T extends { id: string; position: string }>(all: T[], selfId: string, afterId?: string | null, beforeId?: string | null): string {
   const others = all.filter((x) => x.id !== selfId);
   const find = (id: string | null | undefined) => (id ? others.find((x) => x.id === id) : undefined);
@@ -1201,9 +1203,9 @@ export async function moveList(ctx: ProjectCtx, listId: string, input: { opId: s
 }
 
 /**
- * Listen zusammenführen (Bedienvertrag „zweite Liste“, Rückweg): alle Aufgaben der Quelle – offen, erledigt und
- * archiviert – wandern in ihrer Reihenfolge ans Ende der Ziel-Liste. IDs, Links und Kommentare bleiben. Die leere
- * Quelle wird archiviert, nicht gelöscht.
+ * Merge lists (service contract "second list", return route): all tasks of the source - open, completed and
+ * archived - move in order to the end of the destination list. IDs, links and comments remain. The empty source
+ * is archived, not deleted.
  */
 export async function mergeList(ctx: ProjectCtx, listId: string, input: { opId: string; targetListId: string; mapping?: Record<string, string> }) {
   const { opId, ...request } = input;
@@ -1212,11 +1214,11 @@ export async function mergeList(ctx: ProjectCtx, listId: string, input: { opId: 
     200,
     async (tx) => {
       if (listId === input.targetListId) throw unprocessable('Eine Liste kann nicht mit sich selbst zusammengeführt werden.');
-      // Feste Sperr-Reihenfolge (nach ID) gegen Verklemmungen bei gleichzeitigem Zusammenführen
+      // Fixed blocking sequence (according to ID) against jamming when simultaneously joining
       const [first, second] = [listId, input.targetListId].sort();
       const a = await repo.getList(tx, ctx.projectId, first!, true);
       const b = await repo.getList(tx, ctx.projectId, second!, true);
-      // Eindeutig über die ID zuordnen: fehlt eine (fremdes Projekt), darf die andere nicht für beide stehen
+      // Uniquely assign the ID: if one (another project) is missing, the other may not stand for both
       const found = [a, b].filter((x): x is NonNullable<typeof x> => !!x);
       const source = found.find((x) => x.id === listId);
       const target = found.find((x) => x.id === input.targetListId);
@@ -1235,7 +1237,7 @@ export async function mergeList(ctx: ProjectCtx, listId: string, input: { opId: 
         await tx.update(task).set({ listId: target.id, statusId, boardPosition: r.parentId ? null : await endOfColumn(tx, ctx.projectId, statusId), sectionId: null, position: keys[i]!, version: r.version + 1, updatedAt: new Date() }).where(eq(task.id, r.id));
       }
       await tx.update(taskList).set({ archivedAt: new Date(), version: source.version + 1 }).where(eq(taskList.id, source.id));
-      // Ein Ereignis statt eines je Aufgabe: Clients laden Struktur und Aufgaben gezielt neu
+      // One event instead of one per task: Clients reload structure and tasks
       await emitEvent(tx, {
         scope: scopeOf(ctx.projectId),
         workspaceId: ctx.workspaceId,
@@ -1257,9 +1259,9 @@ export async function mergeList(ctx: ProjectCtx, listId: string, input: { opId: 
   );
 }
 
-/* ---------- Status (Board-Spalten) ---------- */
+/* ---------- Status (board columns) ---------- */
 
-/** Eigene Spalten beginnen als Kopie; bestehende Aufgaben behalten ihren Abschluss und sämtliche Inhalte. */
+/** Own columns start as a copy; existing tasks retain their conclusion and all content. */
 export async function configureListWorkflow(ctx: ProjectCtx, listId: string, input: { opId: string; expectedVersion: number; own: boolean; mapping?: Record<string, string> }) {
   return runOperation<TaskListDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId: input.opId, kind: 'list.workflow', request: { listId, ...input } }, 200, async tx => {
     await tx.execute(sql`select id from project where id = ${ctx.projectId} for update`);
@@ -1294,12 +1296,12 @@ export async function configureListWorkflow(ctx: ProjectCtx, listId: string, inp
       if (!row.archivedAt) await emitTask(tx, ctx, input.opId, await reload(tx, ctx, row.id));
     }
     await remapWorkflowRules(tx, ctx, input.opId, listId, input.own, mapping);
-    // Eigene Spalten beim Rückweg entfernen; ihre Aufgaben sind bereits zugeordnet.
+    // Remove own columns on the way back; their tasks are already assigned.
     if (!input.own) await tx.delete(taskStatus).where(eq(taskStatus.listId, listId));
     const [updated] = await tx.update(taskList).set({ ownWorkflow: input.own, version: list.version + 1 }).where(eq(taskList.id, listId)).returning();
     const dto = repo.toListDto(updated!);
     await emitList(tx, ctx, input.opId, dto);
-    // Struktur-Refresh für Spalten und Regeln, ohne deren Namen ungezielt zu verteilen.
+    // Structure refresh for columns and rules without distributing their names untargeted.
     await emitEvent(tx, { scope: scopeOf(ctx.projectId), workspaceId: ctx.workspaceId, actorId: ctx.actor.id, opId: input.opId, type: 'status.cleared', entityId: listId, payload: {} });
     return dto;
   });
@@ -1318,11 +1320,11 @@ export async function createStatus(ctx: ProjectCtx, input: { opId: string; name:
 }
 
 /**
- * Status innerhalb einer laufenden Operation anlegen (auch für den Aufgaben-Import, 0.63). Ohne `afterId` vor den
- * ersten Erledigt-Status.
+ * Create status within an ongoing operation (also for task import, 0.63) `afterId` before the first completed
+ * status.
  */
 export async function insertStatus(tx: Tx, ctx: ProjectCtx, opId: string, input: { name: string; category: StatusCategory; afterId?: string; listId?: string | null }): Promise<TaskStatusDto> {
-  // Status eines Projekts nacheinander ändern (Positionen kollidieren nicht)
+  // Change status of a project one after the other (positions do not collide)
   await tx.execute(sql`select id from project where id = ${ctx.projectId} for update`);
   const list = input.listId ? await repo.getList(tx, ctx.projectId, input.listId) : null;
   if (input.listId && (!list || !list.ownWorkflow || !ctxSeesStructure(ctx, list.areaId))) throw notFound('Diese Liste hat keinen eigenen Ablauf.');
@@ -1362,17 +1364,17 @@ export async function updateStatus(ctx: ProjectCtx, statusId: string, input: { o
 }
 
 /**
- * ADR 0126 (Nachprüfung 0.111 U01): Bedeutung einer Spalte ändern. Offen ↔ in Arbeit wirkt nicht auf den Erledigt-Zustand.
- * Die Erledigt-Markierung ist je Ablauf optional und eindeutig; bestehende Abschlussdaten bleiben erhalten.
+ * ADR 0126 (Review 0.111 U01): Change the meaning of a column. Open ↔ in progress does not affect the completed
+ * state. The completed mark is optional and unique for each expiry; existing completion data is retained.
  */
 async function checkCategoryChange(tx: Tx, projectId: string, row: { id: string; category: StatusCategory; listId: string | null }, to: StatusCategory) {
   const all = await repo.statusesForList(tx, projectId, row.listId);
   if (to === 'done' && all.some(s => s.id !== row.id && s.category === 'done'))
     throw unprocessable('Nur eine Spalte kann als erledigt gelten. Entferne zuerst die Markierung an der bisherigen Spalte.', { category: ['bereits_erledigt'] });
-  // Bestehende Abschlussdaten bleiben erhalten. Die Markierung wirkt erst beim nächsten expliziten Wechsel.
+  // Existing terminating data are retained, and the marking only takes effect at the next explicit change.
 }
 
-/** Board-Spalte innerhalb ihres Ablaufs verschieben (P9). */
+/** Move the board column within its expiry (P9). */
 export async function moveStatus(ctx: ProjectCtx, statusId: string, input: { opId: string; expectedVersion: number; afterId?: string | null; beforeId?: string | null }) {
   const { opId, ...request } = input;
   return runOperation<TaskStatusDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'status.move', request: { statusId, ...request } }, 200, async (tx) => {
@@ -1388,7 +1390,7 @@ export async function moveStatus(ctx: ProjectCtx, statusId: string, input: { opI
   });
 }
 
-/** Auf der Projektübersicht anheften (P9) – für alle im Projekt; keine neue Version (kein Bearbeiten der Aufgabe) */
+/** Pinned on the project overview (P9) – for everyone in the project; no new version (no editing of the task) */
 export async function setPinned(ctx: ProjectCtx, taskId: string, input: { opId: string; on: boolean }) {
   const { opId, ...request } = input;
   return runOperation<TaskDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'task.pin', request: { taskId, ...request } }, 200, async (tx) => {
@@ -1402,12 +1404,12 @@ export async function setPinned(ctx: ProjectCtx, taskId: string, input: { opId: 
 }
 
 /**
- * Status entfernen: Aufgaben wechseln in den Ziel-Status (Erledigt-Zeitpunkt passt sich der Kategorie an).
- * Mindestens eine Zielspalte bleibt; eine bestimmte Bedeutung ist nicht vorgeschrieben.
+ * Remove status: tasks change to the target status (complete time adjusts to the category); at least one target
+ * column remains; a certain meaning is not required.
  */
 /**
- * W-R05 (ADR 0173): Plan für „Spalte entfernen“ – je Aufgabe die Voraussetzungen des Ziels (ADR 0170). Vorschau und
- * Ausführung rechnen gleich; `planKey` bindet die Ausführung an die gesehene Vorschau.
+ * W-R05 (ADR 0173): Remove Column Plan – Target Prerequisites for each task (ADR 0170). Preview and execution
+ * are the same; `planKey` binds execution to the preview seen.
  */
 async function removalPlan(q: Tx | typeof db, ctx: ProjectCtx, statusId: string, targetStatusId: string, lock = false) {
   const all = await repo.statuses(q, ctx.projectId);
@@ -1426,7 +1428,7 @@ async function removalPlan(q: Tx | typeof db, ctx: ProjectCtx, statusId: string,
   const blockedIds = new Set<string>();
   let exceptionAllowed = true;
   for (const r of rows) {
-    // Papierkorb: nicht sichtbar, kein fachlicher Übergang – wandert ohne Prüfung mit
+    // Trash: not visible, no professional transition – wanders without examination with
     if (r.archivedAt || !rules.length) continue;
     const problems = (await problemsFor(q, ctx.projectId, { taskId: r.id, dueDate: r.dueDate, description: r.description, priority: r.priority, fields: r.fields ?? {} }, target.id, ctx.access, rules)).filter((x) => x.mode === 'block');
     if (!problems.length) continue;
@@ -1453,11 +1455,11 @@ export async function removeStatus(ctx: ProjectCtx, statusId: string, input: { o
     const { self, target, all, rows, blockedIds, preview } = plan;
     if (input.expectedPlan && input.expectedPlan !== preview.planKey) throw new AppError(409, 'plan_changed', 'Seit der Vorschau hat sich etwas geändert – bitte die neue Vorschau prüfen.', { current: preview });
     const partial = input.mode === 'allowed' && blockedIds.size > 0;
-    // Kein stilles Umgehen durch Strukturänderung: gesperrte Aufgaben stoppen den Vorgang (Ausgangszustand bleibt)
+    // No silent bypass through structural change: blocked tasks stop the process (starting state remains)
     if (blockedIds.size && !partial && !input.override) {
       throw new AppError(409, 'transition_blocked', `${blockedIds.size === 1 ? 'Eine Aufgabe erfüllt' : `${blockedIds.size} Aufgaben erfüllen`} die Voraussetzungen von „${target.name}“ nicht.`, { current: preview });
     }
-    // Ausnahme: derselbe Leitungsweg wie beim einzelnen Wechsel (Leitung, nur erlaubte Ausnahmen) – je Aufgabe protokolliert
+    // Exception: same route as for the individual change (line, only allowed exceptions) – logged per task
     let overridden: string | null = null;
     if (blockedIds.size && !partial && input.override) {
       for (const r of rows.filter((x) => blockedIds.has(x.id))) {
@@ -1467,7 +1469,7 @@ export async function removeStatus(ctx: ProjectCtx, statusId: string, input: { o
     }
     const moving = partial ? rows.filter((r) => !blockedIds.has(r.id)) : rows;
     const now = new Date();
-    // 0.166 (W-R02): unten in der Zielspalte, in ihrer bisherigen Boardreihenfolge
+    // 0.166 (W-R02): at the bottom of the target column, in its previous board order
     const top = moving.filter((r) => !r.parentId);
     const boardKeys = keysBetween(await maxBoard(tx, ctx.projectId, target.id), null, top.length);
     const keyOf = new Map(top.map((r, i) => [r.id, boardKeys[i]!]));
@@ -1483,7 +1485,7 @@ export async function removeStatus(ctx: ProjectCtx, statusId: string, input: { o
     await emitEvent(tx, {
       scope: scopeOf(ctx.projectId),
       workspaceId: ctx.workspaceId,
-      // Teilverarbeitung: die Spalte bleibt – Clients laden wie beim Entfernen gezielt neu
+      // Partial processing: the column remains – clients load as if they were removed
       type: kept ? 'status.cleared' : 'status.removed',
       actorId: ctx.actor.id,
       opId,
@@ -1495,7 +1497,7 @@ export async function removeStatus(ctx: ProjectCtx, statusId: string, input: { o
   });
 }
 
-/** Wer das Projekt verlässt, ist bei offenen Aufgaben nicht mehr zuständig (wie KaBa cleanupLostAccess) */
+/** Anyone who leaves the project is no longer responsible for open tasks (such as KaBa cleanupLostAccess) */
 export async function unassignFromOpenTasks(tx: Tx, ctx: ProjectCtx, userId: string, opId: string | null) {
   const rows = await tx
     .select({ id: task.id, version: task.version })
@@ -1509,9 +1511,9 @@ export async function unassignFromOpenTasks(tx: Tx, ctx: ProjectCtx, userId: str
   }
 }
 
-/* ---------- ADR 0114: Fälligkeit relativ zu einem Termin ---------- */
+/* ---------- ADR 0114: Due date relative to a date ---------- */
 
-/** Fälligkeit aus Terminbeginn und Bindung (Werktage nach dem Kalender der Arbeitsgruppe) */
+/** Due date and date of commitment (working days according to the workspace calendar) */
 export function boundDue(startDay: string, b: Pick<TaskEventBinding, 'offset' | 'unit'>, isHoliday?: (day: string) => boolean): string {
   return fromAnchor(startDay, b.offset, b.unit, isHoliday);
 }
@@ -1524,8 +1526,8 @@ export interface BoundShift {
 }
 
 /**
- * Termin hat einen neuen Beginn: gebundene, offene Aufgaben wandern mit (dieselbe Transaktion wie der Termin). Erledigte
- * bleiben. `dryRun` = Vorschau. Titel nur, wenn die handelnde Person die Aufgabe sieht.
+ * Event has a new beginning: tied, open tasks migrate with (same transaction as the event). `dryRun` = preview.
+ * Title only if the person acting sees the task.
  */
 export async function shiftBoundTasks(tx: Tx, ctx: ProjectCtx & { access?: Access }, opId: string | null, eventId: string, startDay: string | null, dryRun = false): Promise<BoundShift[]> {
   if (!startDay) return [];
@@ -1551,7 +1553,7 @@ export async function shiftBoundTasks(tx: Tx, ctx: ProjectCtx & { access?: Acces
   return out;
 }
 
-/** Bindung setzen oder lösen (Aufgabenfenster) – ohne `offset` gilt der jetzige Abstand zum Terminbeginn */
+/** Set or release binding (task window) – without `offset`, the current distance to the start of the event applies */
 export async function setBinding(ctx: ProjectCtx & { access?: Access }, taskId: string, input: { opId: string; expectedVersion: number; eventId: string | null; offset?: number; unit: 'days' | 'workdays' }) {
   const { opId, ...request } = input;
   return runOperation<TaskDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'task.binding', request: { taskId, ...request } }, 200, async (tx) => {
@@ -1576,12 +1578,12 @@ export async function setBinding(ctx: ProjectCtx & { access?: Access }, taskId: 
   });
 }
 
-/* ---------- ADR 0115: Abschließen und nächsten Schritt anlegen ---------- */
+/* ---------- ADR 0115: Complete and take the next step ---------- */
 
 /**
- * Eine Operation: Ausgangsaufgabe erledigen (über `updateTaskTx` – Wiederholung, Abhängige, Hinweise wie gewohnt) und
- * den nächsten Schritt in derselben Liste anlegen, direkt darunter, mit Herkunft „Nächster Schritt zu“. Abbrechen im
- * Browser ändert nichts; dieselbe opId legt nie zwei Folgeaufgaben an.
+ * An operation: Complete initial task (over) `updateTaskTx` – Repeat, add dependants, hints as usual and create
+ * the next step in the same list, directly below it, with origin “Next step to take” opId Never create two
+ * follow-up tasks.
  */
 export async function nextStep(ctx: ProjectCtx & { access?: Access }, taskId: string, input: { opId: string; expectedVersion: number; title: string; assigneeIds?: string[]; dueDate?: string | null }) {
   const { opId, ...request } = input;

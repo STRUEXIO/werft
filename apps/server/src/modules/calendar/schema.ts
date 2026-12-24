@@ -3,8 +3,9 @@ import { ts } from '../../platform/db/types.js';
 import { projectMember } from '../projects/schema.js';
 
 /**
- * Persönliches Kalender-Abo (P16): eine geheime Adresse je Person und Projekt, nur als SHA-256-Hash gespeichert.
- * Wer das Projekt verlässt, verliert das Abo (Fremdschlüssel); neu erzeugen macht die alte Adresse ungültig.
+ * Personal calendar subscription (P16): one secret address per person and per project, stored only as a SHA-256
+ * hash, and if you leave the project, you lose the subscription (foreign key); re-creating will invalidate the
+ * old address.
  */
 export const calendarFeed = pgTable(
   'calendar_feed',

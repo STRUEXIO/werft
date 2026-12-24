@@ -23,9 +23,8 @@ import * as service from './service.js';
 import * as lifecycle from './lifecycle.js';
 
 /**
- * Routen: prüfen Format und Anmeldung, rufen einen Anwendungsfall und übersetzen das Ergebnis in HTTP
- * (Leitlinie, Seite 3). Rechte prüft die Route über `policy.ts` VOR jedem Anwendungsfall – auch vor
- * Wiederholungen derselben opId.
+ * Routes: check format and login, call a use case and translate the result into HTTP (guideline, page 3).
+ * rights check the route via `policy.ts` BEFORE each use case – even before repetitions of the same opId.
  */
 export const workspaces = new Hono<AppEnv>();
 
@@ -44,7 +43,7 @@ workspaces.get('/workspaces', async (c) => {
   return c.json({ items: await repo.workspacesOfUser(db, user.id) });
 });
 
-/** Instanzverwaltung: nur Namen und Kürzel, keine Inhalte */
+/** Instance management: only names and abbreviations, no content */
 workspaces.get('/admin/workspaces', async (c) => {
   const user = requireUser(c);
   if (!user.adminScopes?.includes('workspaces')) requireAdminScope(user, 'users');
@@ -73,7 +72,7 @@ workspaces.patch('/workspaces/:wid', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** ADR 0103: Teams der Arbeitsgruppe zum Auswählen (Fachrolle → Team) – Name und Größe, keine Personen */
+/** ADR 0103: Teams of the Workspace to Select (Specialist Role → Team) – Name and size, no people */
 workspaces.get('/workspaces/:wid/team-names', async (c) => {
   const user = requireUser(c);
   const { role } = await requireWorkspace(user, c.req.param('wid'));
@@ -136,7 +135,7 @@ workspaces.delete('/workspaces/:wid/invitations/:iid', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/* ---------- Öffentlich: Einladung über den Token ---------- */
+/* ---------- Public: Invitation via the token ---------- */
 
 export const invitationsPublic = new Hono<AppEnv>();
 
@@ -151,7 +150,7 @@ invitationsPublic.post('/invitations/:token/accept', async (c) => {
   const user = c.get('user');
   if (user) return c.json(await service.acceptInvitation(token, user.id, user.email));
 
-  // Ohne Anmeldung: nur, wenn es für die Adresse noch kein Konto gibt – dann Konto anlegen und beitreten
+  // Without registration: only if there is no account for the address – then create and join an account
   const body = await parseJson(c, acceptInvitationInput);
   const row = await service.openInvitationByToken(db, token);
   if (!row) throw notFound('Diese Einladung ist ungültig, abgelaufen oder wurde schon angenommen.');

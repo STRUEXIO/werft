@@ -12,9 +12,9 @@ import { Notice } from '../../ui/ui.js';
 import { NotificationRules } from '../inbox/NotificationRules.js';
 
 /**
- * ADR 0219: Benachrichtigungen einer Person in der Instanzverwaltung einstellen – Zusammenfassung und Kanäle je Anlass,
- * z. B. für Menschen, die selten in Werft sind und sich von Mails gestört fühlen. Geräte bleiben privat; die Person
- * sieht in ihren Einstellungen, dass eine Admin angepasst hat, und kann alles selbst wieder ändern.
+ * ADR 0219: Setting a person's notifications in instance management - summary and channels per occasion, for
+ * example, for people who are rarely in Werfts and feel disturbed by mail. Devices remain private; the person
+ * sees in their settings that an admin has adjusted and can change everything himself.
  */
 export function UserNotify({ userId, name }: { userId: string; name: string }) {
   const url = `/api/admin/users/${encodeURIComponent(userId)}/notify`;

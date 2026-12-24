@@ -5,19 +5,19 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * Projektinsel W09/W10: Gastzugang mit Ablaufdatum (serverseitig), Übersicht „Externe Zugriffe“ je Rolle, einzelner
- * Widerruf, Notfallsperre (Gast, Link, Einladung, Kalender-Abo; Sofortstopp beim Zugriffsentscheid), Entsperren stellt
- * nur Ruhendes wieder her – ausdrücklich Widerrufenes nicht.
+ * Project island W09/W10: Guest access with expiration date (server side), overview “External accesses” per
+ * role, individual revocation, emergency block (guest, link, invitation, calendar subscription; immediate stop
+ * at the access decision), unlocking only restores the resting – expressly revoked not.
  */
-dbDescribe('Externe Zugriffe, Ablauf und Notfallsperre (W09/W10)', () => {
+dbDescribe('External access, process and emergency blocking (W09/W10)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let admin: string;
-  let ana: User; // Projektleitung
-  let ben: User; // Mitglied
-  let gina: User; // Gast (ganzes Projekt, kommentieren)
+  let ana: User; // Project management
+  let ben: User; // Member
+  let gina: User; // Guest (full project, comment)
   let pid: string;
-  let other: string; // Projekt ohne Ana
+  let other: string; // Project without Ana
   let page: string;
   let linkToken: string;
   let feedUrl: string;
@@ -51,14 +51,14 @@ dbDescribe('Externe Zugriffe, Ablauf und Notfallsperre (W09/W10)', () => {
     feedUrl = (await as(gina).post(`/api/projects/${pid}/calendar-feed`, { opId: op() })).data.url;
   });
 
-  it('Ablaufdatum: nicht in der Vergangenheit; gilt sofort beim Zugriffsentscheid', async () => {
+  it('Expiration date: not in the past; applies immediately upon access decision', async () => {
     const g = (await as(ana).get(`/api/projects/${pid}/guests`)).data.guests[0];
     expect(g.until).toBeNull();
     expect((await as(ana).patch(`/api/projects/${pid}/guests/${gina.id}`, { opId: op(), expectedVersion: g.version, patch: { until: '2020-01-01' } })).status).toBe(422);
     expect(await status(gina, `/api/projects/${pid}`)).toBe(200);
   });
 
-  it('Übersicht: Projektleitung sieht ihre Projekte, Instanz-Admin alles, Mitglied ohne Leitung nichts', async () => {
+  it('Overview: Project management sees their projects, instance-admin everything, member without management nothing', async () => {
     const mine = (await as(ana).get('/api/external-access')).data;
     expect(mine.projects.map((p: { name: string }) => p.name)).toEqual(['Kunde Nord']);
     const types = mine.items.map((i: { type: string; state: string }) => `${i.type}:${i.state}`).sort();
@@ -66,21 +66,21 @@ dbDescribe('Externe Zugriffe, Ablauf und Notfallsperre (W09/W10)', () => {
     const link = mine.items.find((i: { type: string }) => i.type === 'link');
     expect(link.scope).toBe('Seite „Angebot“');
     expect(JSON.stringify(mine)).not.toContain(linkToken);
-    // Instanz-Admin ist kein Mitglied: alle Projekte, aber keine Inhaltstitel
+    // Instance admin is not a member: all projects, but no content titles
     const all = (await client(app, admin).get('/api/external-access')).data;
     expect(all.projects.map((p: { name: string }) => p.name).sort()).toEqual(['Intern', 'Kunde Nord']);
     expect(all.items.find((i: { type: string }) => i.type === 'link').scope).toContain('nur für Projektmitglieder');
-    // Ben leitet nur „Intern“ (ohne Externe)
+    // Ben only leads “internal” (without external)
     const bens = (await as(ben).get('/api/external-access')).data;
     expect(bens.projects.map((p: { name: string }) => p.name)).toEqual(['Intern']);
     expect(bens.items).toHaveLength(0);
-    // Gast sieht nichts
+    // Guest sees nothing
     expect((await as(gina).get('/api/external-access')).data.items).toHaveLength(0);
     expect((await as(ben).get(`/api/projects/${pid}/external-lock`)).status).toBe(404);
   });
 
-  it('Notfallsperre: Vorschau zählt, Grund nötig, wirkt sofort auf Gast, Link, Kalender-Abo und Einladung', async () => {
-    // offene Einladung vor der Sperre
+  it('Emergency block: preview counts, reason necessary, immediately affects guest, link, calendar subscription and invitation', async () => {
+    // Open invitation before the block
     const inv = (await as(ana).post(`/api/projects/${pid}/guests`, { opId: op(), email: 'otto@extern.test', access: 'view', wholeProject: true, areaIds: [] })).data;
     const preview = (await as(ana).get(`/api/projects/${pid}/external-lock`)).data;
     expect(preview).toEqual({ guests: 1, invitations: 1, links: 1, feeds: 1, locked: false });
@@ -88,28 +88,28 @@ dbDescribe('Externe Zugriffe, Ablauf und Notfallsperre (W09/W10)', () => {
     const r = await as(ana).post(`/api/projects/${pid}/external-lock`, { opId: op(), reason: 'Verdacht auf Weitergabe' });
     expect(r.status).toBe(200);
     expect(r.data).toMatchObject({ guests: 1, links: 1, locked: true, complete: true, failed: [] });
-    // Gast: kein Zugriff, auch nicht über Direktadresse, Lobby zeigt das Projekt nicht
+    // Guest: no access, not even via direct address, lobby does not show the project
     expect(await status(gina, `/api/projects/${pid}`)).toBe(404);
     expect(await status(gina, `/api/pages/${page}`)).toBe(404);
     const lobby = (await as(gina).get(`/api/workspaces/${ws}/projects`)).data;
     expect(JSON.stringify(lobby)).not.toContain('Kunde Nord');
-    // Link und Kalender-Abo
+    // Link and calendar subscription
     expect((await app.request(`/api/s/${linkToken}`)).status).toBe(404);
     expect((await app.request(new URL(feedUrl).pathname)).status).toBe(404);
-    // Einladung annehmen: Zugang ruht, kein Zugriff
+    // Accept invitation: Access is dormant, no access
     const otto = await acceptAsNew(inv.acceptUrl, 'Otto Extern');
     expect(await status(otto, `/api/projects/${pid}`)).toBe(404);
-    // Verwaltung zeigt den tatsächlichen Zustand
+    // Administration shows the actual state
     const list = (await as(ana).get('/api/external-access')).data.items.filter((i: { project: { id: string } }) => i.project?.id === pid);
     expect(list.filter((i: { state: string }) => i.state === 'locked').map((i: { type: string; who: string }) => `${i.type}:${i.who}`).sort()).toEqual(['guest:Gina Gast', 'guest:Otto Extern', 'link:Person mit diesem Link']);
     expect((await project()).externalLock).toMatchObject({ reason: 'Verdacht auf Weitergabe' });
-    // Verlauf: Akteur, Grund, Ergebnis
+    // Course: actor, reason, result
     const act = (await as(ana).get(`/api/projects/${pid}/activity`)).data.items as { meta: { action?: string; excerpt?: string } }[];
     expect(act.some((a) => a.meta.action === 'external-locked' && a.meta.excerpt === 'Verdacht auf Weitergabe')).toBe(true);
   });
 
-  it('Während der Sperre widerrufen bleibt beendet; Entsperren stellt nur Ruhendes wieder her', async () => {
-    // Otto ausdrücklich beenden
+  it('Removed during lock remains terminated; unlock only restores resting', async () => {
+    // Otto expressly ending
     const items = (await as(ana).get('/api/external-access')).data.items;
     const ottoItem = items.find((i: { who: string }) => i.who === 'Otto Extern');
     expect((await as(ana).post('/api/external-access/revoke', { opId: op(), id: ottoItem.id })).status).toBe(200);
@@ -119,21 +119,21 @@ dbDescribe('Externe Zugriffe, Ablauf und Notfallsperre (W09/W10)', () => {
     expect(r.status).toBe(200);
     expect(r.data.locked).toBe(false);
     expect(await status(gina, `/api/projects/${pid}`)).toBe(200);
-    expect((await app.request(new URL(feedUrl).pathname)).status).toBe(200); // Abo wiederhergestellt
+    expect((await app.request(new URL(feedUrl).pathname)).status).toBe(200); // Subscription restored
     const g = (await as(ana).get(`/api/projects/${pid}/guests`)).data;
     expect(g.guests.map((x: { name: string; access: string }) => `${x.name}:${x.access}`)).toEqual(['Gina Gast:comment']);
-    expect((await app.request(`/api/s/${linkToken}`)).status).toBe(404); // widerrufener Link bleibt aus
+    expect((await app.request(`/api/s/${linkToken}`)).status).toBe(404); // Revoked link remains
     const after = (await as(ana).get('/api/external-access')).data.items;
     expect(after.find((i: { who: string }) => i.who === 'Otto Extern').state).toBe('ended');
   });
 
-  it('Ablauf: abgelaufener Zugang ruht (Aufräum-Lauf), Verlängern stellt ihn wieder her', async () => {
+  it('Expiry: expired access is dormant (clean-up run), extends it restores', async () => {
     const { expireGuests } = await import('../src/modules/projects/guests.js');
     const { db, schema } = await import('../src/platform/db/index.js');
     const { and, eq } = await import('drizzle-orm');
-    // Ende auf gestern setzen (direkt – über die Schnittstelle ist Vergangenheit nicht erlaubt)
+    // Set end to yesterday (directly – past is not allowed via the interface)
     await db.update(schema.projectMember).set({ guestUntil: '2020-01-01' }).where(and(eq(schema.projectMember.projectId, pid), eq(schema.projectMember.userId, gina.id)));
-    expect(await status(gina, `/api/projects/${pid}`)).toBe(404); // sofort beim Zugriffsentscheid
+    expect(await status(gina, `/api/projects/${pid}`)).toBe(404); // Immediately upon access decision
     expect(await expireGuests()).toBe(1);
     const list = (await as(ana).get(`/api/projects/${pid}/guests`)).data;
     expect(list.guests).toHaveLength(0);
@@ -146,7 +146,7 @@ dbDescribe('Externe Zugriffe, Ablauf und Notfallsperre (W09/W10)', () => {
     expect(await status(gina, `/api/projects/${pid}`)).toBe(200);
   });
 
-  it('Fremde Projekte bleiben verborgen; Widerruf fremder Einträge geht nicht', async () => {
+  it('Another projects remain hidden; revocation of foreign entries is not possible', async () => {
     const all = (await client(app, admin).get('/api/external-access')).data.items;
     const g = all.find((i: { who: string }) => i.who === 'Gina Gast');
     expect((await as(ben).post('/api/external-access/revoke', { opId: op(), id: g.id })).status).toBe(404);

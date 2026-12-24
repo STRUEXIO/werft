@@ -8,12 +8,12 @@ import { de } from './de.js';
 import { deLazy } from './deLazy.js';
 
 /**
- * ADR 0121: Ein Textschlüssel gehört genau einer Datei und steht dort genau einmal. Doppelte Schlüssel überschreiben
- * still (0.121 „Einrichtung“ wurde zu „Werft einrichten“, weil `setup.title` schon der Instanz-Einrichtung gehörte).
+ * ADR 0121: A text key belongs to exactly one file and is there exactly once. Double keys overwrite silently
+ * (0.121 “set up” became “set up Werft” because `setup.title` already belonged to the instance setup).
  */
-describe('Textschlüssel', () => {
+describe('Text keys', () => {
   const keys = (file: string) => [...readFileSync(join(__dirname, file), 'utf8').matchAll(/(?:^ {2}|, )(['"])([^'"]+)\1:/gm)].map((m) => m[2]!);
-  it('kein Schlüssel doppelt – weder in einer Datei noch über de.ts und deLazy.ts hinweg', () => {
+  it('no key double – neither in a file nor across de.ts and deLazy.ts', () => {
     const all = [...keys('de.ts'), ...keys('deLazy.ts')];
     const seen = new Set<string>();
     const dup = all.filter((k) => (seen.has(k) ? true : (seen.add(k), false)));

@@ -8,10 +8,10 @@ import { resetRateLimits } from '../src/platform/ratelimit.js';
 type User = { cookie: string; id: string };
 
 /**
- * Abnahme 0.58 N01 (ADR 0055): ganzes Projekt per Link – Linkgast-Konto, Stufen, Grenzen, Entzug, Alltag, Bestand.
- * Entspricht den Szenarien L1–L6 des Berichts (Serverseite; Oberfläche in E2E a33).
+ * Approval 0.58 N01 (ADR 0055): whole project by link – link guest account, levels, limits, withdrawal,
+ * everyday life, stock. Corresponds to the L1–L6 scenarios of the report (server page; interface in E2E a33).
  */
-dbDescribe('Abnahme 0.58 – Projekt per Link (N01, L1–L6)', () => {
+dbDescribe('Approval 0.58 – Project by link (N01, L1–L6)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -43,13 +43,13 @@ dbDescribe('Abnahme 0.58 – Projekt per Link (N01, L1–L6)', () => {
     other = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Geheimprojekt' })).data.id;
     listId = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.lists[0].id;
     await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Bühne aufbauen', listId });
-    // interner Team-Bereich mit Aufgabe und Seite
+    // internal team area with task and side
     const a = (await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Intern' })).data;
     await as(ana).patch(`/api/areas/${a.id}`, { opId: op(), expectedVersion: a.version, patch: { visibility: 'team' } });
     const lt = (await as(ana).post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Intern', areaId: a.id })).data.id;
     teamTask = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Gagen kalkulieren', listId: lt })).data.id;
     teamPage = (await as(ana).post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Interne Kalkulation', areaId: a.id })).data.id;
-    // Bestand: ein Kontogast und ein Einzelinhaltslink
+    // Stock: a guest account and a single content link
     const g = (await as(ana).post(`/api/projects/${pid}/guests`, { opId: op(), email: 'gina@kunde.test', access: 'comment', wholeProject: true, areaIds: [] })).data;
     const acc = await anon().post(`/api/invitations/${g.acceptUrl.split('/').pop()}/accept`, { name: 'Gina Kundin', password: 'geheim-1234' });
     gina = { cookie: cookieFrom(acc.res), id: '' };
@@ -59,7 +59,7 @@ dbDescribe('Abnahme 0.58 – Projekt per Link (N01, L1–L6)', () => {
   });
   beforeEach(() => resetRateLimits());
 
-  it('nur die Projektleitung verwaltet Projektlinks; Gäste und Fremde sehen nichts', async () => {
+  it('only the project management manages project links; guests and strangers see nothing', async () => {
     expect((await as(gina).get(`/api/projects/${pid}/project-links`)).status).toBe(404);
     expect((await as(gina).post(`/api/projects/${pid}/project-links`, { opId: op(), access: 'edit' })).status).toBe(403);
     const l = await newLink('view');
@@ -69,7 +69,7 @@ dbDescribe('Abnahme 0.58 – Projekt per Link (N01, L1–L6)', () => {
     expect(items.find((x: { id: string }) => x.id === l.id).url).toBe(l.url);
   });
 
-  it('L1 Lesen: ohne Konto öffnen, Name angeben, Projekt lesen – kein Schreibweg, keine fremden Projekte, kein Kontoverwalten', async () => {
+  it('L1 Reading: open without an account, provide name, read project – no writing path, no external projects, no account management', async () => {
     const l = await newLink('view');
     const pv = (await anon().get(`/api/pl/${tokenOf(l.url)}`)).data;
     expect(pv).toMatchObject({ project: 'Sommerfest', access: 'view', hasPassword: false, signedIn: null });
@@ -88,16 +88,16 @@ dbDescribe('Abnahme 0.58 – Projekt per Link (N01, L1–L6)', () => {
     expect((await as(j.cookie).get(`/api/workspaces/${ws}/members`)).status).toBe(404);
     expect((await as(j.cookie).post(`/api/projects/${pid}/project-links`, { opId: op(), access: 'edit' })).status).toBe(403);
     expect((await as(j.cookie).post(`/api/projects/${pid}/guests`, { opId: op(), email: 'x@y.test', access: 'edit', wholeProject: true, areaIds: [] })).status).toBeGreaterThanOrEqual(403);
-    // kein Umwandeln in ein vollwertiges Konto
+    // No converting to a full-fledged account
     expect((await as(j.cookie).post('/api/auth/change-email', { newEmail: 'lea@example.test' })).status).toBe(403);
     expect((await as(j.cookie).post('/api/auth/update-user', { name: 'Admin' })).status).toBe(403);
-    // erneutes Öffnen mit derselben Sitzung: einfach weiter, kein zweites Konto
+    // Reopen with the same session: just continue, no second account
     const again = await as(j.cookie).post(`/api/pl/${tokenOf(l.url)}/join`, { name: 'egal' });
     expect(again.status).toBe(200);
     expect((await as(ana).get(`/api/projects/${pid}/project-links`)).data.items.find((x: { id: string }) => x.id === l.id).guests).toHaveLength(1);
   });
 
-  it('L2 Bearbeiten: zwei Linkgäste ändern dieselbe Aufgabe – unterscheidbar, Konflikt sichtbar (409)', async () => {
+  it('L2 Edit: two link guests change the same task – distinguishable, conflict visible (409)', async () => {
     const l = await newLink('edit');
     const a = await join(tokenOf(l.url), 'Ali Helfer');
     const b = await join(tokenOf(l.url), 'Bea Helferin');
@@ -111,13 +111,13 @@ dbDescribe('Abnahme 0.58 – Projekt per Link (N01, L1–L6)', () => {
     const members = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.members as { userId: string; name: string; viaLink?: boolean }[];
     const ids = members.filter((m) => m.viaLink).map((m) => m.name);
     expect(ids).toEqual(expect.arrayContaining(['Ali Helfer', 'Bea Helferin']));
-    // Löschen bleibt ausgeschlossen
+    // Deletion is excluded
     expect((await as(a.cookie).del(`/api/tasks/${t.id}`, { opId: op() })).status).toBe(403);
-    // Notiz anlegen (Inhalt selbst läuft über den Live-Raum)
+    // Create a note (content itself runs through the live room)
     expect((await as(a.cookie).post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Einkaufsliste' })).status).toBe(201);
   });
 
-  it('L3 Grenzen: Team-Bereich, fremde IDs, Suche, Zähler und Verlauf verraten nichts', async () => {
+  it('L3 Limits: Team area, foreign IDs, search, counter and history reveal nothing', async () => {
     const l = await newLink('edit');
     const g = await join(tokenOf(l.url), 'Neugierig');
     expect((await as(g.cookie).get(`/api/tasks/${teamTask}`)).status).toBe(404);
@@ -133,29 +133,29 @@ dbDescribe('Abnahme 0.58 – Projekt per Link (N01, L1–L6)', () => {
     expect(JSON.stringify(act)).not.toMatch(/Gagen|Interne Kalkulation/);
   });
 
-  it('L4 Entzug: Rechteabsenkung, Ablauf, Notfallsperre und Widerruf wirken auf offene Sitzungen', async () => {
+  it('L4 Withdrawal: Rights lowering, expiration, emergency suspension and revocation affect open sessions', async () => {
     const l = await newLink('edit');
     const g = await join(tokenOf(l.url), 'Paul');
     expect((await as(g.cookie).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Darf', listId })).status).toBe(201);
-    // Absenken auf „Ansehen“
+    // Lower to “See”
     const lowered = (await as(ana).patch(`/api/projects/${pid}/project-links/${l.id}`, { opId: op(), expectedVersion: l.version, patch: { access: 'view' } })).data;
     expect(lowered.access).toBe('view');
     expect((await as(g.cookie).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Darf nicht mehr', listId })).status).toBe(403);
     expect((await as(g.cookie).get(`/api/projects/${pid}/snapshot`)).status).toBe(200);
-    // Notfallsperre: Zugang ruht, neues Beitreten geht nicht; Entsperren bringt ihn zurück
+    // Emergency block: access is dormant, new joining is not possible; unlocking brings it back
     expect((await as(ana).post(`/api/projects/${pid}/external-lock`, { opId: op(), reason: 'Test' })).status).toBe(200);
     expect((await as(g.cookie).get(`/api/projects/${pid}/snapshot`)).status).toBe(404);
     expect((await join(tokenOf(l.url), 'Neu während Sperre')).status).toBe(404);
     expect((await as(ana).del(`/api/projects/${pid}/external-lock`, { opId: op() })).status).toBe(200);
     expect((await as(g.cookie).get(`/api/projects/${pid}/snapshot`)).status).toBe(200);
-    // Ablauf: Link und Linkgäste enden mit dem Tag (hier: auf gestern gesetzt)
+    // Expiration: Link and link guests end with the day (here: set to yesterday)
     await db.update(schema.projectLink).set({ expiresOn: '2020-01-01' }).where(eq(schema.projectLink.id, l.id));
     await db.update(schema.projectMember).set({ guestUntil: '2020-01-01' }).where(eq(schema.projectMember.userId, (await as(g.cookie).get('/api/me')).data.user.id));
     expect((await as(g.cookie).get(`/api/projects/${pid}/snapshot`)).status).toBe(404);
     expect((await anon().get(`/api/pl/${tokenOf(l.url)}`)).status).toBe(404);
     await db.update(schema.projectLink).set({ expiresOn: null }).where(eq(schema.projectLink.id, l.id));
     await db.update(schema.projectMember).set({ guestUntil: null }).where(eq(schema.projectMember.userId, (await as(g.cookie).get('/api/me')).data.user.id));
-    // Widerruf: Sitzung endet, erneute Abrufe/Schreibversuche scheitern, Link öffnet nicht mehr
+    // Revocation: session ends, retrievals/write attempts fail, link no longer opens
     const cur = (await as(ana).get(`/api/projects/${pid}/project-links`)).data.items.find((x: { id: string }) => x.id === l.id);
     expect((await as(ana).del(`/api/projects/${pid}/project-links/${l.id}`, { opId: op() })).status).toBe(200);
     expect((await as(g.cookie).get('/api/me')).status).toBe(401);
@@ -166,12 +166,12 @@ dbDescribe('Abnahme 0.58 – Projekt per Link (N01, L1–L6)', () => {
     const after = (await as(ana).get(`/api/projects/${pid}/project-links`)).data.items.find((x: { id: string }) => x.id === l.id);
     expect(after).toMatchObject({ url: null, guests: [] });
     expect(after.revokedAt).toBeTruthy();
-    // in „Externe Zugriffe“ als widerrufen sichtbar
+    // in “External access” visible as revoked
     const ext = (await as(ana).get('/api/external-access')).data.items as { id: string; state: string; type: string }[];
     expect(ext.find((x) => x.id === `projectlink:${l.id}`)).toMatchObject({ type: 'projectlink', state: 'revoked' });
   });
 
-  it('L5 Alltag: Passwort, falscher Link, neue Inhalte erscheinen, Datei → Rückmeldung → Aufgabe', async () => {
+  it('L5 Everyday: Password, wrong link, new content appear, file → feedback → task', async () => {
     const l = await newLink('comment', { password: 'sommer26' });
     expect((await anon().get(`/api/pl/${tokenOf(l.url)}`)).data.hasPassword).toBe(true);
     expect((await join(tokenOf(l.url), 'Kim')).status).toBe(401);
@@ -179,10 +179,10 @@ dbDescribe('Abnahme 0.58 – Projekt per Link (N01, L1–L6)', () => {
     const k = await join(tokenOf(l.url), 'Kim', 'sommer26');
     expect(k.status).toBe(201);
     expect((await anon().get('/api/pl/AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA')).status).toBe(404);
-    // neue Inhalte im freigegebenen Projekt sind sofort erreichbar
+    // new content in the released project is immediately accessible
     const page = (await as(ana).post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Ablaufplan' })).data;
     expect((await as(k.cookie).get(`/api/pages/${page.id}`)).status).toBe(200);
-    // Kommentieren: Rückmeldung an einer Datei, Ändern nicht
+    // Comment: Feedback on a file, do not change
     const up = await app.request(`/api/projects/${pid}/files?opId=${op()}`, { method: 'POST', headers: { cookie: ana.cookie, origin: 'http://localhost:3999', 'x-werft-upload': '1', 'content-type': 'text/plain', 'x-file-name': 'Plakat.txt' }, body: new Uint8Array(Buffer.from('eins')) });
     const fid = (await up.json()).file.id;
     const c = await as(k.cookie).post(`/api/files/${fid}/comments`, { opId: op(), id: randomUUID(), body: 'Datum fehlt' });
@@ -192,7 +192,7 @@ dbDescribe('Abnahme 0.58 – Projekt per Link (N01, L1–L6)', () => {
     expect((await as(k.cookie).get(`/api/tasks/${t.task.id}`)).status).toBe(200);
   });
 
-  it('L6 Bestand: Kontogast und Einzelinhaltslink unverändert; Linkgäste nicht in der Gästeliste; keine Abnahme durch Linkgäste; keine Mail', async () => {
+  it('L6 Stock: Account guest and single content link unchanged; link guests not in the guest list; no approval by link guests; no mail', async () => {
     expect((await as(gina).get(`/api/projects/${pid}/snapshot`)).status).toBe(200);
     expect((await as(gina).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'nein', listId })).status).toBe(403);
     expect((await anon().get(`/api/s/${shareToken}`)).status).toBe(200);
@@ -204,21 +204,21 @@ dbDescribe('Abnahme 0.58 – Projekt per Link (N01, L1–L6)', () => {
     const t = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Freigabe Plakat', listId })).data;
     const ap = await as(ana).post(`/api/projects/${pid}/approvals`, { opId: op(), id: randomUUID(), kind: 'task', targetId: t.id, approverId: gid });
     expect(ap.status).toBe(422);
-    // Zuweisen benachrichtigt – aber nie per Mail an die Platzhalter-Adresse
+    // Assign notifications – but never by mail to the placeholder address
     await as(ana).patch(`/api/tasks/${t.id}/assignees`, { opId: op(), expectedVersion: t.version, add: [gid], remove: [] });
     const { sentMails } = await import('../src/platform/mail.js');
     expect(sentMails.some((m) => m.to.endsWith('@link.werft.invalid'))).toBe(false);
-    // alte Projekte werden nicht automatisch geteilt
+    // Old projects are not automatically shared
     expect((await as(ana).get(`/api/projects/${other}/project-links`)).data.items).toEqual([]);
   });
 });
 
 /**
- * Abnahme 0.63 (Nachprüfung, Priorität hoch): „Teilen per Link → Aus – alle Links ruhen“ muss auch BESTEHENDE
- * Linkgast-Zugänge pausieren – Lesen, Kommentieren, Bearbeiten, Dateien; Mitglieder und Kontogäste unberührt;
- * Wiedereinschalten nur für weiterhin gültige Links; Notfallsperre und Ausschalten überlagern sich richtig.
+ * Approval 0.63 (check, priority high): “Share by link → Off – all links rest” must also existing Pause link
+ * guest accesses – read, comment, edit, files; members and account guests unaffected; re-enter only for still
+ * valid links; emergency blocking and deactivation overlap correctly.
  */
-dbDescribe('Abnahme 0.63 – „Teilen per Link aus“ pausiert bestehende Linkgäste', () => {
+dbDescribe('Approval 0.63 – “Share by link” pauses existing link guests', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: User;
   let ben: User;
@@ -256,14 +256,14 @@ dbDescribe('Abnahme 0.63 – „Teilen per Link aus“ pausiert bestehende Linkg
   });
   beforeEach(() => resetRateLimits());
 
-  it('Ausschalten pausiert bestehende Linkgäste (Lesen, Kommentieren, Bearbeiten, Dateien); Mitglieder und Kontogäste unberührt', async () => {
+  it('Switch off pauses existing link guests (reading, commenting, editing, files); members and account guests unaffected', async () => {
     const l = (await as(ana).post(`/api/projects/${pid}/project-links`, { opId: op(), access: 'edit', label: 'Helfer' })).data;
     const g = await join(l.url, 'Hanna Helferin');
     const t = (await as(g).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Getränke', listId })).data;
     expect(t.id).toBeTruthy();
     expect((await as(g).get('/api/me')).data.linkAccess).toMatchObject({ projectId: pid, project: 'Sommerfest', state: 'active' });
     await sharing('off');
-    // das beschriebene Szenario: Link 404 – und ebenso Projektabruf und Anlegen
+    // the described scenario: Link 404 – and also project retrieval and creation
     expect((await anon().get(`/api/pl/${tokenOf(l.url)}`)).status).toBe(404);
     expect((await as(g).get(`/api/projects/${pid}/snapshot`)).status).toBe(404);
     expect((await as(g).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'nach dem Ausschalten', listId })).status).toBe(404);
@@ -273,17 +273,17 @@ dbDescribe('Abnahme 0.63 – „Teilen per Link aus“ pausiert bestehende Linkg
     expect((await as(g).get(`/api/files/${fid}`)).status).toBe(404);
     expect((await as(g).get(`/api/files/${fid}/download`)).status).toBe(404);
     expect((await as(g).post(`/api/files/${fid}/comments`, { opId: op(), id: randomUUID(), body: 'Rückmeldung' })).status).toBe(404);
-    // verständlicher Zustand für offene Ansichten
+    // understandable state for open views
     expect((await as(g).get('/api/me')).data.linkAccess).toMatchObject({ state: 'paused', project: 'Sommerfest' });
-    // Mitglieder und eingeladene Kontogäste arbeiten normal weiter
+    // Members and invited account guests continue to work normally
     expect((await as(ben).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Mitglied darf', listId })).status).toBe(201);
     expect((await as(gina).get(`/api/projects/${pid}/snapshot`)).status).toBe(200);
     expect((await as(gina).post(`/api/tasks/${t.id}/comments`, { opId: op(), id: randomUUID(), body: 'Kontogast darf' })).status).toBe(201);
-    // Projektleitung sieht den Zustand
+    // Project management sees the state
     const ext = (await as(ana).get('/api/external-access')).data.items as { who: string; state: string; limits: string[] }[];
     expect(ext.find((x) => x.who === 'Hanna Helferin')).toMatchObject({ state: 'locked' });
     expect(ext.find((x) => x.who === 'Hanna Helferin')!.limits).toContain('ruht: Teilen per Link aus');
-    // Wiedereinschalten: gültiger Link → Zugang zurück, mit unveränderter Stufe
+    // Re-enable: valid link → access back, with unchanged level
     await sharing('leads');
     expect((await as(g).get(`/api/projects/${pid}/snapshot`)).status).toBe(200);
     expect((await as(g).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'wieder da', listId })).status).toBe(201);
@@ -291,7 +291,7 @@ dbDescribe('Abnahme 0.63 – „Teilen per Link aus“ pausiert bestehende Linkg
     expect((await anon().get(`/api/pl/${tokenOf(l.url)}`)).status).toBe(200);
   });
 
-  it('Wiedereinschalten: widerrufene und abgelaufene Links bleiben gesperrt', async () => {
+  it('Re-enable: Revoked and expired links remain blocked', async () => {
     const valid = (await as(ana).post(`/api/projects/${pid}/project-links`, { opId: op(), access: 'comment', label: 'gültig' })).data;
     const revoked = (await as(ana).post(`/api/projects/${pid}/project-links`, { opId: op(), access: 'comment', label: 'widerrufen' })).data;
     const expired = (await as(ana).post(`/api/projects/${pid}/project-links`, { opId: op(), access: 'comment', label: 'abgelaufen' })).data;
@@ -300,18 +300,18 @@ dbDescribe('Abnahme 0.63 – „Teilen per Link aus“ pausiert bestehende Linkg
     const ge = await join(expired.url, 'Erik');
     await sharing('off');
     for (const c of [gv, gr, ge]) expect((await as(c).get(`/api/projects/${pid}/snapshot`)).status).toBe(404);
-    // während „aus“: ein Link wird widerrufen, einer läuft ab
+    // while "off": a link is revoked, one expires
     expect((await as(ana).del(`/api/projects/${pid}/project-links/${revoked.id}`, { opId: op() })).status).toBe(200);
     await db.update(schema.projectLink).set({ expiresOn: '2020-01-01' }).where(eq(schema.projectLink.id, expired.id));
     await sharing('members');
     expect((await as(gv).get(`/api/projects/${pid}/snapshot`)).status).toBe(200);
-    expect((await as(gr).get(`/api/projects/${pid}/snapshot`)).status).toBe(401); // Sitzung mit dem Widerruf beendet
+    expect((await as(gr).get(`/api/projects/${pid}/snapshot`)).status).toBe(401); // Session with the revocation ended
     expect((await as(ge).get(`/api/projects/${pid}/snapshot`)).status).toBe(404);
     expect((await as(ge).get('/api/me')).data.linkAccess.state).toBe('expired');
     expect((await anon().get(`/api/pl/${tokenOf(expired.url)}`)).status).toBe(404);
   });
 
-  it('Notfallsperre und „aus“ überlagern sich: Entsperren holt Linkgäste nicht zurück, solange Teilen aus ist', async () => {
+  it('Emergency block and “off” overlap: Unlock does not bring back link guests as long as parts are off', async () => {
     const l = (await as(ana).post(`/api/projects/${pid}/project-links`, { opId: op(), access: 'edit', label: 'Sperre' })).data;
     const g = await join(l.url, 'Sven');
     expect((await as(ana).post(`/api/projects/${pid}/external-lock`, { opId: op(), reason: 'Test' })).status).toBe(200);
@@ -319,8 +319,8 @@ dbDescribe('Abnahme 0.63 – „Teilen per Link aus“ pausiert bestehende Linkg
     expect((await as(ana).del(`/api/projects/${pid}/external-lock`, { opId: op() })).status).toBe(200);
     expect((await as(g).get(`/api/projects/${pid}/snapshot`)).status).toBe(404);
     expect((await as(g).get('/api/me')).data.linkAccess.state).toBe('paused');
-    expect((await as(gina).get(`/api/projects/${pid}/snapshot`)).status).toBe(200); // Kontogast nach dem Entsperren zurück
-    // umgekehrt: aus → Sperre → wieder ein → weiterhin gesperrt → entsperren → zurück
+    expect((await as(gina).get(`/api/projects/${pid}/snapshot`)).status).toBe(200); // Return account guest after unlocking
+    // Then again, then, the lock is locked back.
     expect((await as(ana).post(`/api/projects/${pid}/external-lock`, { opId: op(), reason: 'Test 2' })).status).toBe(200);
     await sharing('leads');
     expect((await as(g).get(`/api/projects/${pid}/snapshot`)).status).toBe(404);
@@ -329,7 +329,7 @@ dbDescribe('Abnahme 0.63 – „Teilen per Link aus“ pausiert bestehende Linkg
     expect((await as(g).get(`/api/projects/${pid}/snapshot`)).status).toBe(200);
   });
 
-  it('Änderungen an Stufe/Ablauf eines Links holen ruhende Linkgäste nicht zurück, solange Teilen aus ist', async () => {
+  it('Changes to the level/expiration of a link do not bring back resting link guests as long as the sharing is out', async () => {
     const l = (await as(ana).post(`/api/projects/${pid}/project-links`, { opId: op(), access: 'view', label: 'Stufe' })).data;
     const g = await join(l.url, 'Stefan');
     await sharing('off');
@@ -342,11 +342,11 @@ dbDescribe('Abnahme 0.63 – „Teilen per Link aus“ pausiert bestehende Linkg
 });
 
 /**
- * Nachprüfung 0.64 (Entwicklerbericht 29.10.2026): B01 Beitritt und Ausschalten laufen parallel – beide Reihenfolgen;
- * B02 Altzustand aus 0.63.0 (Teilen aus, Linkgast aktiv, kein Halt) wird bereinigt – beim Start und beim erneuten
- * Speichern von „Aus“, wiederholbar und nur für Linkgäste.
+ * Check 0.64 (Developer report 29.10.2026): B01 Join and switch off run in parallel – both orders; B02 old
+ * state from 0.63.0 (Share out, Link guest active, no stop) is cleaned – when starting and restoring “Off”,
+ * repeatable and only for link guests.
  */
-dbDescribe('Nachprüfung 0.64 – Linksperre: Parallelität und Altbestand (B01, B02)', () => {
+dbDescribe('Check 0.64 – Link lock: parallelism and old stock (B01, B02)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: User;
   let gina: User;
@@ -359,7 +359,7 @@ dbDescribe('Nachprüfung 0.64 – Linksperre: Parallelität und Altbestand (B01,
     const p = (await as(ana).get(`/api/projects/${pid}`)).data;
     return as(ana).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { sharing: mode } });
   };
-  /** Sperrt den Ablauf an einer Stelle, bis `release()` gerufen wird; `reached` meldet das Erreichen */
+  /** Locks the process at one point until `release()` is called; `reached` reports reaching */
   const gate = () => {
     let release!: () => void;
     let reachedResolve!: () => void;
@@ -382,14 +382,14 @@ dbDescribe('Nachprüfung 0.64 – Linksperre: Parallelität und Altbestand (B01,
   });
   beforeEach(() => resetRateLimits());
 
-  it('B01 erst Beitritt (angehalten nach den Sperren), dann Ausschalten: der neue Linkgast ruht danach', async () => {
+  it('B01 first join (stopped after the blocks), then switch off: the new link guest rests afterwards', async () => {
     const l = (await as(ana).post(`/api/projects/${pid}/project-links`, { opId: op(), access: 'edit' })).data;
     const { joinHooks } = await import('../src/modules/projectlinks/service.js');
     const g1 = gate();
     joinHooks.afterLock = g1.hook;
     const joining = anon().post(`/api/pl/${tokenOf(l.url)}/join`, { name: 'Parallel 1' });
     await g1.reached;
-    const switching = sharing('off'); // wartet auf die Projektsperre des Beitritts
+    const switching = sharing('off'); // awaits the project blocking of accession
     await new Promise((r) => setTimeout(r, 150));
     g1.release();
     const j = await joining;
@@ -403,7 +403,7 @@ dbDescribe('Nachprüfung 0.64 – Linksperre: Parallelität und Altbestand (B01,
     expect((await sharing('leads')).status).toBe(200);
   });
 
-  it('B01 erst Ausschalten, dann Beitritt (angehalten vor den Sperren): der Beitritt scheitert', async () => {
+  it('B01 First switch off, then join (stopped before blocks): joining fails', async () => {
     const l = (await as(ana).post(`/api/projects/${pid}/project-links`, { opId: op(), access: 'edit' })).data;
     const { joinHooks } = await import('../src/modules/projectlinks/service.js');
     const g2 = gate();
@@ -415,7 +415,7 @@ dbDescribe('Nachprüfung 0.64 – Linksperre: Parallelität und Altbestand (B01,
     const j = await joining;
     joinHooks.beforeLock = undefined;
     expect(j.status).toBe(404);
-    // kein aktiver Linkgast im ausgeschalteten Projekt
+    // no active link guest in the turned off project
     const { db, schema } = await import('../src/platform/db/index.js');
     const { and, eq } = await import('drizzle-orm');
     const active = await db
@@ -427,7 +427,7 @@ dbDescribe('Nachprüfung 0.64 – Linksperre: Parallelität und Altbestand (B01,
     expect((await sharing('leads')).status).toBe(200);
   });
 
-  it('B02 Altzustand: Bereinigung beim Start (wiederholbar) und beim erneuten Speichern von „Aus“ – nur Linkgäste', async () => {
+  it('B02 Old state: cleanup at start (repeatable) and resaving of “off” – only link guests', async () => {
     const { db, schema } = await import('../src/platform/db/index.js');
     const { eq, sql } = await import('drizzle-orm');
     const { repairPausedLinkGuests } = await import('../src/modules/projectlinks/service.js');
@@ -435,23 +435,23 @@ dbDescribe('Nachprüfung 0.64 – Linksperre: Parallelität und Altbestand (B01,
     const legacy = async (name: string) => cookieFrom((await anon().post(`/api/pl/${tokenOf(l.url)}/join`, { name })).res);
     const setOffRaw = () => db.update(schema.project).set({ settings: sql`jsonb_set(coalesce(${schema.project.settings}, '{}'::jsonb), '{sharing}', '"off"')` }).where(eq(schema.project.id, pid));
     const setOnRaw = () => db.update(schema.project).set({ settings: sql`jsonb_set(${schema.project.settings}, '{sharing}', '"leads"')` }).where(eq(schema.project.id, pid));
-    // Altzustand nachbilden: aus, aber aktive Mitgliedschaft ohne Halt
+    // Recreate old status: from, but active membership without stopping
     const a1 = await legacy('Altbestand 1');
     await setOffRaw();
     expect((await as(a1).get(`/api/projects/${pid}/snapshot`)).status).toBe(200);
-    expect(await repairPausedLinkGuests()).toBeGreaterThanOrEqual(1); // dazu der wieder aktive Linkgast aus B01
+    expect(await repairPausedLinkGuests()).toBeGreaterThanOrEqual(1); // The active link guest from B01
     expect((await as(a1).get(`/api/projects/${pid}/snapshot`)).status).toBe(404);
     expect((await as(a1).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'nein', listId })).status).toBe(404);
-    expect(await repairPausedLinkGuests()).toBe(0); // zweiter Lauf unschädlich
-    expect((await as(gina).get(`/api/projects/${pid}/snapshot`)).status).toBe(200); // Kontogast unberührt
-    // Variante: erneutes Speichern von „Aus“ bereinigt ebenfalls
+    expect(await repairPausedLinkGuests()).toBe(0); // Second run harmless
+    expect((await as(gina).get(`/api/projects/${pid}/snapshot`)).status).toBe(200); // Account guest unaffected
+    // Variant: re-saving of “Off” also cleaned
     await setOnRaw();
     const a2 = await legacy('Altbestand 2');
     await setOffRaw();
     expect((await as(a2).get(`/api/projects/${pid}/snapshot`)).status).toBe(200);
     expect((await sharing('off')).status).toBe(200);
     expect((await as(a2).get(`/api/projects/${pid}/snapshot`)).status).toBe(404);
-    // Verlauf hält die Bereinigung fest
+    // The process keeps the cleanup.
     const act = JSON.stringify((await as(ana).get(`/api/projects/${pid}/activity`)).data);
     expect(act).toContain('project-links-paused');
   });

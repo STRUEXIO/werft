@@ -8,8 +8,8 @@ import { MediaHtml } from '../files/MediaHtml.js';
 import { kindAccent, kindColors, kindIcons, linkIcon } from '../journal/kinds.js';
 
 /**
- * ADR 0214: Projektjournal über einen Freigabelink – Zeitstrahl mit Suche und Filtern. Der Server bestimmt den
- * Umfang; die Filter hier grenzen nur innerhalb davon ein. Dieselbe Darstellung dient der Empfängervorschau.
+ * ADR 0214: Project journal via a share link - timeline with search and filters. The server determines the
+ * scope; the filters here only narrow within it. The same representation is used for the receiver preview.
  */
 export type JournalFilters = { q?: string; kind?: string; from?: string; until?: string; area?: string; origin?: string };
 export type JournalLoader = (filters: JournalFilters, after?: string) => Promise<PublicJournalPage>;
@@ -161,7 +161,7 @@ function groups(items: PublicJournalEntry[]): [string, PublicJournalEntry[]][] {
 }
 const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]!.toUpperCase()).join('');
 
-/** Klartext aus dem servergerenderten HTML – nur für den Anriss, nie als HTML eingesetzt */
+/** plain text from the server-rendered HTML – only for the rip-off, never used as HTML */
 function usePlain(html: string) {
   return useMemo(() => (html ? (new DOMParser().parseFromString(html, 'text/html').body.textContent ?? '').replace(/\s+/g, ' ').trim() : ''), [html]);
 }
@@ -195,7 +195,7 @@ function Body({ x }: { x: PublicJournalEntry }) {
 
 const linkText = (l: PublicJournalLink) => (l.kind === 'comment' ? t('jorigin.commentOf', { title: l.taskTitle ?? l.title }) : l.key ? `${l.key} · ${l.title}` : l.title);
 
-/** ADR 0216: Herkunft („Aus Aufgabe …“) – nur Text, ohne Sprung ins Projekt */
+/** ADR 0216: Origin (“From task...”) – only text, without jumping into the project */
 function Origin({ o }: { o?: PublicJournalLink | null }) {
   if (!o) return null;
   const Icon = linkIcon(o.kind);
@@ -208,7 +208,7 @@ function Origin({ o }: { o?: PublicJournalLink | null }) {
   );
 }
 
-/** Grafisch: farbiger Zeitstrahl wie intern, Anriss mit „Weiterlesen“; Drucken zeigt immer den vollen Text */
+/** Graphical: colored timeline as internal, incline with “Continue reading”; printing always shows the full text */
 function VisualEntry({ x, open, onToggle }: { x: PublicJournalEntry; open: boolean; onToggle: () => void }) {
   const Icon = kindIcons[x.kind];
   const plain = usePlain(x.html);
@@ -252,7 +252,7 @@ function VisualEntry({ x, open, onToggle }: { x: PublicJournalEntry; open: boole
   );
 }
 
-/** Einfach: ruhige Liste mit vollem Text, Datum und Art links, klare Trennlinien */
+/** Simple: quiet list with full text, date and type left, clear dividing lines */
 function SimpleEntry({ x }: { x: PublicJournalEntry }) {
   return (
     <article className="grid gap-x-6 gap-y-2 p-4 break-inside-avoid sm:grid-cols-[7rem_minmax(0,1fr)]">

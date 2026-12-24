@@ -7,11 +7,11 @@ type Task = { id: string; title: string; statusId: string; completedAt: string |
 type Status = { id: string; name: string; category: string };
 
 /**
- * 0.63 „Mehrere Aufgaben auf einmal“ (ADR 0057): Einfügen mit Rückfrage und Dialog „Aufgaben importieren …“ –
- * Status und Labels per Namen, fehlende neu, Erledigt = Kategorie „done“, Personen nur Mitglieder, Gäste ohne neue
- * Status/Labels, Rückgängig nur eigene Aufgaben, Wiederholung mit derselben opId.
+ * 0.63 “Multiple tasks at once” (ADR 0057): Insert with query and dialogue “Import tasks...” – status and
+ * labels by name, missing new, Completed = category “done”, people only members, guests without new
+ * status/labels, undoing only own tasks, repetition with the same opId.
  */
-dbDescribe('Aufgaben importieren', () => {
+dbDescribe('Importing tasks', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -34,7 +34,7 @@ dbDescribe('Aufgaben importieren', () => {
     await as(ana).post(`/api/projects/${pid}/members`, { opId: op(), userId: ben.id });
   });
 
-  it('Liste: Reihenfolge, Labels neu, Termine als Tage, Checkliste, Status = erster offener', async () => {
+  it('List: order, new labels, dates as days, checklist, status = first open', async () => {
     const plan = pastedTasks('- Getränke bestellen #Einkauf @15.6.2027\n- Plakat #Werbung\n  [ ] Format A3\n  [x] Logo\n- Helferliste')!.plan;
     const r = await imp(ana, { plan });
     expect(r.status).toBe(201);
@@ -51,13 +51,13 @@ dbDescribe('Aufgaben importieren', () => {
       ['Format A3', false],
       ['Logo', true],
     ]);
-    // Zweiter Import findet das Label wieder (Groß/klein egal) statt es doppelt anzulegen
+    // Second import finds the label again (large/small regardless) instead of double-laying it
     const again = await imp(ana, { plan: pastedTasks('- Eis #einkauf\n- Becher #EINKAUF')!.plan });
     expect(again.data.labels).toBe(0);
     expect((await snap()).labels.filter((l) => l.name.toLowerCase() === 'einkauf')).toHaveLength(1);
   });
 
-  it('Zielstatus und Spalten aus der Quelle: per Namen, fehlende neu (Erledigt-Status ans Ende), abgehakt = Erledigt', async () => {
+  it('Target status and columns from the source: by name, missing new (finished status), ticked off = done', async () => {
     const s0 = await snap();
     const active = s0.statuses.find((x) => x.category === 'active')!;
     const r1 = await imp(ana, { plan: pastedTasks('Zelt\nBühne')!.plan, statusId: active.id });
@@ -66,21 +66,21 @@ dbDescribe('Aufgaben importieren', () => {
     const parsed = parseTaskText('## IN ARBEIT\n- Strom\n## Abnahme\n- Licht\n- Ton\n## Abgerechnet\n[x] Kasse\n## Später\n[x] Plakate hängen');
     const r = await imp(ana, { plan: parsed.plan, useSourceColumns: true, source: 'text' });
     expect(r.status).toBe(201);
-    // „Abnahme“ offen; „Abgerechnet“ enthält nur abgehakte Aufgaben → Erledigt-Status; „Später“ ebenso
+    // “Approval” open; “Counced” contains only checked-off tasks → Completed status; “Later” as well
     expect(r.data.statuses).toBe(3);
     const s = await snap();
     const names = s.statuses.map((x) => [x.name, x.category]);
     expect(names).toContainEqual(['Abnahme', 'open']);
     expect(names).toContainEqual(['Abgerechnet', 'active']);
-    // „Abnahme“ steht vor dem ersten Erledigt-Status
+    // “Approval” is before the first completed status
     const idx = (n: string) => s.statuses.findIndex((x) => x.name === n);
     expect(idx('Abnahme')).toBeLessThan(idx('Erledigt'));
     expect((await byTitle('Strom')).statusId).toBe(active.id);
     expect((await byTitle('Kasse')).statusId).toBe(s.statuses.find((x) => x.name === 'Abgerechnet')!.id);
     expect((await byTitle('Plakate hängen')).completedAt).not.toBeNull();
-    // Erledigt-Status stehen hinten
+    // The status is at the back
     expect(s.statuses.filter(x => x.category === 'done')).toHaveLength(1);
-    // Abgehakt in einem bestehenden offenen Status → erster Erledigt-Status
+    // Unchecked in an existing open status → first completed status
     const r2 = await imp(ana, { plan: parseTaskText('## Abnahme\n[x] Abgenommen\n- Noch offen').plan, useSourceColumns: true, source: 'text' });
     expect(r2.data.statuses).toBe(0);
     const done = s.statuses.find((x) => x.category === 'done')!;
@@ -89,7 +89,7 @@ dbDescribe('Aufgaben importieren', () => {
     expect((await byTitle('Noch offen')).statusId).toBe(s.statuses.find((x) => x.name === 'Abnahme')!.id);
   });
 
-  it('Neuer Status mit Erledigt-Namen wird Erledigt-Kategorie am Ende', async () => {
+  it('New status with completed name will be completed category at the end', async () => {
     const r = await imp(ana, { plan: parseTaskText('## Fertig\n[x] Abbau\n## Offen\n- Müll').plan, useSourceColumns: true, source: 'text' });
     expect(r.status).toBe(201);
     const s = await snap();
@@ -98,7 +98,7 @@ dbDescribe('Aufgaben importieren', () => {
     expect((await byTitle('Abbau')).completedAt).not.toBeNull();
   });
 
-  it('Tabelle: Priorität, Start, Personen nur Mitglieder, Rest als Name in der Beschreibung, Meldung an Zuständige', async () => {
+  it('Table: priority, start, people only members, rest as name in the description, notification to responsible persons', async () => {
     const outsider = await inviteNewUser(app, (await setupCookie()).cookie, ws, 'carl@werft.test');
     const parsed = toTaskPlan(parseCsvImport('Titel;Zuständig;Priorität;Start;Fällig\nZelt aufbauen;Ben;dringend;1.7.2027;3.7.2027\nKassensturz;Carl;;;\n'));
     const key = (n: string) => parsed.plan.members.find((m) => m.name === n)!.key;
@@ -113,7 +113,7 @@ dbDescribe('Aufgaben importieren', () => {
     expect(notes.map((n) => n.title)).toContain('Zelt aufbauen');
   });
 
-  it('Rückgängig archiviert nur eigene Aufgaben; Wiederholung derselben opId legt nichts doppelt an', async () => {
+  it('Undoing only archives own tasks; repetition of the same opId does not double', async () => {
     const opId = op();
     const plan = pastedTasks('Weg eins\nWeg zwei')!.plan;
     const r = await as(ana).post(`/api/projects/${pid}/tasks/import`, { opId, source: 'paste', plan });
@@ -128,7 +128,7 @@ dbDescribe('Aufgaben importieren', () => {
     expect(titles).toContain('Von Ben');
   });
 
-  it('Grenzen: fremde Projekte 404, unbekannter Status 422, mehr als 200 Aufgaben und unbekannte Felder 400', async () => {
+  it('Boundaries: another projects 404, unknown status 422, more than 200 tasks and unkncustom fields 400', async () => {
     const plan = pastedTasks('A\nB')!.plan;
     const other = (await as(ben).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Fremd' })).data.id;
     expect((await as(ana).post(`/api/projects/${other}/tasks/import`, { opId: op(), source: 'paste', plan })).status).toBe(404);
@@ -138,7 +138,7 @@ dbDescribe('Aufgaben importieren', () => {
     expect((await imp(ana, { plan, repeat: 'x' })).status).toBe(400);
   });
 
-  it('Gäste mit Bearbeiten: Aufgaben ja, aber keine neuen Status oder Labels; kein Rückgängig', async () => {
+  it('Guests with editing: tasks yes, but no new statuses or labels; no undoing', async () => {
     const inv = await as(ana).post(`/api/projects/${pid}/guests`, { opId: op(), email: 'gina@extern.test', access: 'edit', wholeProject: true });
     const acc = await client(app).post(`/api/invitations/${inv.data.acceptUrl.split('/').pop()}/accept`, { name: 'Gina Gast', password: 'geheim-1234' });
     const gina = { cookie: cookieFrom(acc.res), id: '' };

@@ -10,10 +10,10 @@ import { toast } from '../../platform/toast.js';
 import { savedNote } from '../../platform/undo.js';
 
 /**
- * Schreibwege der Notizen (Paket P12). Seiten (anlegen, umbenennen, verschieben, löschen), Kommentare und Versionen
- * laufen über den Ausgangskorb (offline, Overlay, Wiederholung mit derselben opId). Der Inhalt selbst läuft über
- * den Live-Raum (`collab.ts`). Seiten und Kommentare bekommen ihre ID im Browser – so lassen sie sich sofort öffnen
- * bzw. im Text markieren.
+ * Writing paths of the notes (package P12), pages (create, rename, move, delete), comments and versions run
+ * over the starting basket (offline, overlay, repetition with the same) opIdThe content itself runs through the
+ * live room ()`collab.ts`Pages and comments get their ID in the browser – so they can be opened immediately or
+ * marked in the text.
  */
 
 const failed = (err: unknown) => {
@@ -25,7 +25,7 @@ const reloadPages = (pid: string) => {
   void queryClient.invalidateQueries({ queryKey: keys.pageTrash(pid) });
 };
 
-/** Absicht bei Versionskonflikt auf den neuen Stand setzen und erneut senden (höchstens dreimal) */
+/** Intent to update and resend in the event of version conflict (maximum three times) */
 const rebase = {
   done: (e: { projectId: string }, r: unknown) => upsertPage(e.projectId, r as PageDto),
   fail: (e: { projectId: string; body: unknown; meta?: Record<string, unknown> }, err: unknown) => {
@@ -67,7 +67,7 @@ outbox.register('page.comment.remove', {
   done: (e) => void queryClient.invalidateQueries({ queryKey: ['p', e.projectId, 'pagecomments'] }),
   fail: (e, err) => (void queryClient.invalidateQueries({ queryKey: ['p', e.projectId, 'pagecomments'] }), failed(err)),
 });
-// Projektinsel W11: Aufgabe aus markiertem Text (eine Operation mit Verknüpfung „Entstanden aus“)
+// Project Island W11: task from marked text (an operation with link "Originated from")
 outbox.register('page.task', {
   done: (e, r) => {
     upsertTask(e.projectId, (r as { task: TaskDto }).task);
@@ -76,7 +76,7 @@ outbox.register('page.task', {
   fail: (e, err) => void (safeListHandled(err, () => resendWithSafeList(e)) || failed(err)),
 });
 
-/** Dieselbe opId je Dialog: Doppelklick, Wiederholung nach Abbruch oder erneutes Senden legen keine zweite Aufgabe an */
+/** The same opId per dialog: Double click, repetition after cancellation or resend do not create a second task */
 export function taskFromText(projectId: string, pageId: string, opId: string, input: { title: string; listId?: string; safeList?: boolean; quote: string }) {
   return outbox.enqueue<{ task: TaskDto }>({
     opId,
@@ -93,7 +93,7 @@ outbox.register('page.version', {
   fail: (_e, err) => failed(err),
 });
 
-/* ---------- Seiten ---------- */
+/* ---------- Pages ---------- */
 
 const byPos = (a: PageDto, b: PageDto) => (a.position < b.position ? -1 : a.position > b.position ? 1 : a.id < b.id ? -1 : 1);
 export const childrenOf = (pages: PageDto[], parentId: string | null) => pages.filter((p) => p.parentId === parentId).sort(byPos);
@@ -107,7 +107,7 @@ function between(a: string | null, b: string | null): string {
   }
 }
 
-/** Neue Seite (oberste Ebene oder Unterseite) ans Ende; liefert die ID zum sofortigen Öffnen */
+/** New page (top level or bottom) to the end; provides the ID for immediate opening */
 export function createPage(projectId: string, pages: PageDto[], parentId: string | null, meId: string, title?: string, areaId: string | null = null, options: { template?: 'meeting' | 'decision'; noteDate?: string | null; tags?: string[]; eventId?: string; minutes?: MinutesContent } = {}): string {
   const opId = newOpId();
   const id = newUuid();
@@ -157,13 +157,13 @@ export function setPageLook(p: PageDto, patch: { icon?: PageDto['icon']; color?:
     .catch(() => {});
 }
 
-/** Metadatenkonflikte bleiben im Dialog sichtbar; fremde Änderungen nicht automatisch überschreiben. */
+/** Metadata conflicts remain visible in the dialog; foreign changes are not automatically overwritten. */
 export function updateNoteMetadata(p: PageDto, patch: { noteDate?: string | null; tags?: string[] }) {
   const opId = newOpId();
   return outbox.enqueue({ opId, kind: 'page.metadata', projectId: p.projectId, method: 'PATCH', url: `/api/pages/${p.id}`, body: { opId, expectedVersion: p.version, patch }, overlay: { type: 'pagePatch', pageId: p.id, fields: patch } });
 }
 
-/** Verschieben unter `parentId`, vor `beforeId` (sonst ans Ende) */
+/** Move under `parentId`, before `beforeId` (otherwise to the end) */
 export function movePage(p: PageDto, pages: PageDto[], parentId: string | null, beforeId: string | null) {
   const siblings = childrenOf(pages, parentId).filter((x) => x.id !== p.id);
   const i = beforeId ? siblings.findIndex((x) => x.id === beforeId) : -1;
@@ -182,7 +182,7 @@ export function movePage(p: PageDto, pages: PageDto[], parentId: string | null, 
     .catch(() => {});
 }
 
-/** Alle Nachfahren (für Löschen mit Unterseiten und „nicht unter sich selbst verschieben“) */
+/** All descendants (for deletion with bottoms and "do not move under themselves") */
 export function descendants(pages: PageDto[], id: string): string[] {
   const out: string[] = [];
   const walk = (pid: string) => {
@@ -192,7 +192,7 @@ export function descendants(pages: PageDto[], id: string): string[] {
   return out;
 }
 
-/** In den Papierkorb (mit Unterseiten) – mit „Rückgängig“ */
+/** Into the Recycle Bin (with bottoms) – with “Undo” */
 export function archivePage(p: PageDto, pages: PageDto[]) {
   const opId = newOpId();
   const ids = [p.id, ...descendants(pages, p.id)];
@@ -214,19 +214,19 @@ export function restorePage(p: PageDto) {
   void outbox.enqueue({ opId, kind: 'page.archive', projectId: p.projectId, method: 'POST', url: `/api/pages/${p.id}/restore`, body: { opId } }).catch(() => {});
 }
 
-/* ---------- Versionen ---------- */
+/* ---------- Versions ---------- */
 
 export function saveVersion(projectId: string, pageId: string, label?: string) {
   const opId = newOpId();
   const done = outbox.enqueue({ opId, kind: 'page.version', projectId, method: 'POST', url: `/api/pages/${pageId}/versions`, body: { opId, ...(label ? { label } : {}) } });
-  // AF11: „gesichert“ erst nach Bestätigung; offline sagt die Rückmeldung, dass noch gewartet wird
+  // AF11: “secured” only after confirmation; offline, the feedback says that it is still waiting
   if (outbox.getStatus().waiting) toast(savedNote(t('docs.versionQueued')));
   done.then(
     (r) => {
-      if (!r) return; // zurückgenommen
+      if (!r) return; // Withdrawn
       toast(t('docs.versionSaved'));
       const title = queryClient.getQueryData<{ items: PageDto[] }>(keys.pages(projectId))?.items.find((x) => x.id === pageId)?.title ?? '';
-      // AF09: auf Wunsch auf die Übersicht – der bewusste Abschluss ist der passende Moment
+      // AF09: on request for the overview – the conscious conclusion is the right moment
       void import('../hints/triggers.js').then((m) => m.afterSaveVersion(projectId, pageId, title || t('docs.untitled')));
     },
     () => {},
@@ -239,9 +239,9 @@ export function restorePageVersion(projectId: string, pageId: string, v: PageVer
   toast(t('docs.versionRestored', { n: v.number }));
 }
 
-/* ---------- Kommentare ---------- */
+/* ---------- Comments ---------- */
 
-/** Neuer Thread (mit `quote`) oder Antwort (mit `threadId`); liefert die ID für die Markierung im Text */
+/** New thread (with `quote`) or response (with `threadId`); provides the ID for the marking in the text */
 export function addPageComment(projectId: string, pageId: string, meId: string, body: string, opts: { threadId?: string; quote?: string; id?: string; doc?: DescriptionNode }): string {
   const opId = newOpId();
   const id = opts.id ?? newUuid();
@@ -303,7 +303,7 @@ export function resolveThread(projectId: string, c: PageCommentDto, meId: string
     .catch(() => {});
 }
 
-/** Löschen; der erste Kommentar nimmt den ganzen Thread mit */
+/** Delete; the first comment takes the entire thread with it */
 export function removePageComment(projectId: string, c: PageCommentDto, all: PageCommentDto[]) {
   const opId = newOpId();
   const ids = c.id === c.threadId ? all.filter((x) => x.threadId === c.id).map((x) => x.id) : [c.id];
@@ -312,9 +312,9 @@ export function removePageComment(projectId: string, c: PageCommentDto, all: Pag
     .catch(() => {});
 }
 
-/* ---------- Bilder ---------- */
+/* ---------- Pictures ---------- */
 
-/** Bild hochladen (direkt, mit opId gegen Doppel bei Wiederholung); liefert die Adresse fürs Dokument */
+/** Upload image (directly, with opId against double if repeated); provides the address for the document */
 export async function uploadPageImage(pageId: string, file: File): Promise<string> {
   const opId = newOpId();
   const types: Record<string, string> = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', mp4: 'video/mp4', webm: 'video/webm' };

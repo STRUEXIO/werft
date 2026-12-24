@@ -6,11 +6,11 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * 0.153 (ADR 0155): Sammelaktionen – verschieben mit freiem Namen statt stiller Fassung, Leserkreis nur mit
- * Bestätigung, Teilergebnis mit Gründen, Wiederholung gleich; Papierkorb mit Rückweg; ZIP mit eindeutigen Pfaden und
- * Rechten beim Abruf.
+ * 0.153 (ADR 0155): Collective actions – move with a free name instead of a silent version, readership only
+ * with confirmation, partial result with reasons, repetition the same; wastepaper basket with return path; ZIP
+ * with unique paths and rights on retrieval.
  */
-dbDescribe('Dateien: Sammelaktionen', () => {
+dbDescribe('Files: Collecting actions', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -48,7 +48,7 @@ dbDescribe('Dateien: Sammelaktionen', () => {
     ziel = (await as(ana).post(`/api/projects/${pid}/folders`, { opId: op(), name: 'Ziel' })).data.id;
   });
 
-  it('Verschieben: freier Name statt stiller Fassung, liegt-schon-dort zählt als unverändert, verschwundene mit Grund', async () => {
+  it('Moving: free name instead of silent version, lies-sin-there counts as unchanged, disappeared with reason', async () => {
     const a = await upload('Plan.txt');
     const b = await upload('Notiz.txt');
     await upload('Plan.txt', ziel);
@@ -67,23 +67,23 @@ dbDescribe('Dateien: Sammelaktionen', () => {
     expect(again.data).toEqual(r.data);
     const names = ((await as(ben).get(`/api/projects/${pid}/files?folder=${ziel}`)).data.files as { name: string }[]).map((f) => f.name).sort();
     expect(names).toEqual(['Notiz.txt', 'Plan (2).txt', 'Plan.txt', 'Schon da.txt']);
-    // veralteter Plan
+    // Obsolete plan
     expect((await move(ben, { fileIds: [a], folderId: null, expectedPlan: pv.planKey })).status).toBe(409);
   });
 
-  it('Leserkreis: aus einem Teambereich in „Allgemein“ nur mit Bestätigung; verborgene Dateien bleiben unberührt', async () => {
+  it('Readership: from a team area in “General” only with confirmation; hidden files remain unaffected', async () => {
     const geheim = await upload('Vertrag.txt', intern);
     const pv = (await move(ana, { fileIds: [geheim], folderId: ziel, dryRun: true })).data;
     expect(pv).toMatchObject({ wider: true, newReaders: 1 });
     expect((await move(ana, { fileIds: [geheim], folderId: ziel, expectedPlan: pv.planKey })).status).toBe(422);
     expect((await move(ana, { fileIds: [geheim], folderId: ziel, expectedPlan: pv.planKey, allowWider: true })).data.changed).toBe(1);
-    // Ben sieht „Intern“ nicht: Ziel unbekannt, fremde Datei übersprungen
+    // Ben does not see "internal": target unknown, foreign file skipped
     expect((await move(ben, { fileIds: [geheim], folderId: intern, dryRun: true })).status).toBe(422);
     await move(ana, { fileIds: [geheim], folderId: intern });
     expect((await move(ben, { fileIds: [geheim], folderId: null, dryRun: true })).data).toMatchObject({ move: [], skipped: [{ id: geheim, reason: 'gone' }] });
   });
 
-  it('Papierkorb: Anzahl und Umfang, Rückweg stellt wieder her (freier Name), Wiederholung gleich', async () => {
+  it('Trash: number and size, return restores (free name), repetition equal', async () => {
     const x = await upload('Alt.txt', undefined, 'x'.repeat(100));
     const y = await upload('Alt 2.txt', undefined, 'y'.repeat(50));
     const opId = op();
@@ -91,13 +91,13 @@ dbDescribe('Dateien: Sammelaktionen', () => {
     expect(r.data).toMatchObject({ changed: 2, unchanged: 0, bytes: 150 });
     expect((await as(ana).post(`/api/projects/${pid}/files/trash-many`, { opId, fileIds: [x, y] })).data).toEqual(r.data);
     expect((await as(ana).post(`/api/projects/${pid}/files/trash-many`, { opId: op(), fileIds: [x] })).data).toMatchObject({ changed: 0, unchanged: 1 });
-    await upload('Alt.txt'); // Name inzwischen neu vergeben
+    await upload('Alt.txt'); // Name now newly assigned
     const back = await as(ana).post(`/api/projects/${pid}/files/trash-many`, { opId: op(), fileIds: [x, y], restore: true });
     expect(back.data).toMatchObject({ changed: 2 });
     expect((await as(ana).get(`/api/files/${x}`)).data).toMatchObject({ name: 'Alt (2).txt', deletedAt: null });
   });
 
-  it('ZIP: eindeutige Pfade, nur Sichtbares beim Abruf', async () => {
+  it('ZIP: clear paths, only visible when retrieved', async () => {
     const all = (await as(ana).get(`/api/projects/${pid}/files/query?scope=project&limit=200`)).data.files as { id: string; name: string }[];
     const ids = all.map((f) => f.id).join(',');
     const r = await app.request(`/api/projects/${pid}/files/zip?ids=${ids}`, { headers: { cookie: ana.cookie } });
@@ -108,7 +108,7 @@ dbDescribe('Dateien: Sammelaktionen', () => {
     expect(entries).toContain('Ziel/Plan.txt');
     expect(entries).toContain('Ziel/Plan (2).txt');
     expect(new Set(entries.map((e) => e.toLowerCase())).size).toBe(entries.length);
-    // Ben: verborgene Datei fehlt, Kopfzeile nennt die Zahl
+    // Ben: hidden file missing, header calls the number
     const rb = await app.request(`/api/projects/${pid}/files/zip?ids=${ids}`, { headers: { cookie: ben.cookie } });
     const benEntries = Object.keys(unzipSync(new Uint8Array(await rb.arrayBuffer())));
     expect(benEntries).not.toContain('Intern/Vertrag.txt');

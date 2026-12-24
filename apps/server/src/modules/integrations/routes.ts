@@ -12,7 +12,7 @@ import { projectIdOfWebhook } from './repository.js';
 import * as tokens from './tokens.js';
 import * as hooks from './webhooks.js';
 
-/** Integrationen (ADR 0095): eigene API-Zugänge, Webhooks der Projektleitung – beides nie über einen API-Zugang */
+/** Integrations (ADR 0095): own API accesses, webhooks of the project management – both never via an API access */
 export const integrationRoutes = new Hono<AppEnv>();
 
 integrationRoutes.get('/me/tokens', async (c) => c.json({ items: await tokens.listTokens(requireUser(c)) }));

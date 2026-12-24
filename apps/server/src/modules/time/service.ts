@@ -11,9 +11,9 @@ import { checkQuota } from './quota.js';
 import type { ProjectCtx } from '../tasks/service.js';
 
 /**
- * Zeit & Nachweise (W6/G07, ADR 0085). Zeiten sind persönlich: jede Person sieht und pflegt ihre eigenen, die
- * Projektleitung sieht alle und gibt Nachweise frei. Gäste erfassen keine Zeit. Ereignisse tragen nur Kennungen und
- * erscheinen nie im Verlauf. Ein freigegebener Nachweis ist eine eingefrorene Fassung (Trigger verbietet Ändern).
+ * Time & Evidence (W6/G07, ADR 0085). Times are personal: each person sees and maintains their own, the project
+ * management sees all and releases evidence. Guests do not record time. Events carry only identifiers and never
+ * appear in the course. A released proof is a frozen version (trigger prohibits change).
  */
 export type TimeCtx = ProjectCtx & { role: string; access: Access };
 type Q = Tx | typeof db;
@@ -27,7 +27,7 @@ function requireMember(ctx: TimeCtx) {
 }
 
 async function emitTime(tx: Tx, ctx: TimeCtx, opId: string, id: string) {
-  // kein Inhaltsereignis, keine Bedeutung (meta) – nur „neu laden“
+  // no content event, no meaning (meta) – only “reload”
   await emitEvent(tx, { scope: { type: 'project', id: ctx.projectId }, workspaceId: ctx.workspaceId, type: 'time.changed', actorId: ctx.actor.id, opId, entityId: id, payload: { id } });
 }
 
@@ -38,7 +38,7 @@ async function names(q: Q, ids: (string | null)[]) {
   return m;
 }
 
-/** Aufgabentitel nur für sichtbare Aufgaben */
+/** Task titles only for visible tasks */
 async function taskTitles(q: Q, ctx: TimeCtx, ids: (string | null)[]) {
   const want = [...new Set(ids.filter((x): x is string => !!x))];
   const m = new Map<string, string>();
@@ -66,7 +66,7 @@ async function entriesDto(q: Q, ctx: TimeCtx, rows: Entry[]): Promise<TimeEntryD
     day: r.day,
     minutes: r.minutes,
     taskId: r.taskId && titles.has(r.taskId) ? r.taskId : null,
-    // 0.131 (R04): nach dem Verschieben der Aufgabe bleibt ihr damaliger Name lesbar
+    // 0.131 (R04): after moving the task, its name remains legible
     taskTitle: r.taskId ? (titles.get(r.taskId) ?? null) : r.taskLabel ? `${r.taskLabel} (verschoben)` : null,
     activity: r.activity,
     note: r.note,
@@ -88,7 +88,7 @@ function summarize(entries: TimeEntryDto[], keyOf: (e: TimeEntryDto) => [string,
   return [...m.values()].sort((a, b) => b.draftMinutes + b.submittedMinutes - (a.draftMinutes + a.submittedMinutes) || a.label.localeCompare(b.label, 'de'));
 }
 
-/* ---------- Nachweis-Fassung ---------- */
+/* ---------- Detection version ---------- */
 
 async function snapshotOf(q: Q, ctx: TimeCtx, range: { from: string; to: string; userId: string | null }): Promise<Snapshot> {
   const rows = await q
@@ -97,7 +97,7 @@ async function snapshotOf(q: Q, ctx: TimeCtx, range: { from: string; to: string;
     .where(and(eq(timeEntry.projectId, ctx.projectId), eq(timeEntry.state, 'submitted'), gte(timeEntry.day, range.from), lte(timeEntry.day, range.to), range.userId ? eq(timeEntry.userId, range.userId) : undefined))
     .orderBy(asc(timeEntry.day), asc(timeEntry.createdAt));
   const n = await names(q, rows.map((r) => r.userId));
-  // Nachweis: Aufgabentitel aus Sicht der Leitung (sie gibt frei)
+  // Proof: task title from the point of view of the management (it releases)
   const titles = new Map<string, string>();
   const tIds = [...new Set(rows.map((r) => r.taskId).filter((x): x is string => !!x))];
   if (tIds.length) for (const t of await q.select({ id: task.id, title: task.title }).from(task).where(inArray(task.id, tIds))) titles.set(t.id, t.title);
@@ -131,7 +131,7 @@ async function reportsDto(q: Q, ctx: TimeCtx, rows: (typeof timeReport.$inferSel
   return out;
 }
 
-/* ---------- Lesen ---------- */
+/* ---------- Read more ---------- */
 
 async function timerDto(q: Q, ctx: TimeCtx): Promise<TimerDto | null> {
   const [t] = await q.select().from(timeTimer).where(and(eq(timeTimer.projectId, ctx.projectId), eq(timeTimer.userId, ctx.actor.id)));
@@ -177,7 +177,7 @@ export async function overview(ctx: TimeCtx, range: { from?: string; to?: string
   };
 }
 
-/* ---------- Buchungen ---------- */
+/* ---------- Bookings ---------- */
 
 async function checkTask(tx: Tx, ctx: TimeCtx, taskId: string | null | undefined) {
   if (!taskId) return null;
@@ -187,7 +187,7 @@ async function checkTask(tx: Tx, ctx: TimeCtx, taskId: string | null | undefined
 }
 
 function checkDay(d: string) {
-  // Zukunft höchstens bis morgen (Zeitzonen) – Zeiten erfasst man für geleistete Arbeit
+  // Future until tomorrow at most (time zones) – times are recorded for work done
   const tomorrow = new Date(Date.now() + 36 * 3600000).toISOString().slice(0, 10);
   if (d > tomorrow) throw unprocessable('Zeiten lassen sich nicht für die Zukunft erfassen.', { day: ['Zukunft'] });
 }
@@ -233,7 +233,7 @@ export async function updateEntry(ctx: TimeCtx, id: string, input: { opId: strin
     if (p.day) checkDay(p.day);
     if (p.taskId !== undefined) await checkTask(tx, ctx, p.taskId);
     const next = { ...facts(e), ...p, ...(p.activity !== undefined ? { activity: p.activity || null } : {}), ...(p.note !== undefined ? { note: p.note || null } : {}) };
-    // Eingereicht: jede Änderung (auch zurück zum Entwurf) nur mit Grund, festgehalten alt → neu
+    // Submitted: every change (also back to the draft) only with reason, retained old → new
     if (e.state === 'submitted' && JSON.stringify(facts(e)) !== JSON.stringify(next)) {
       if (!input.reason?.trim()) throw unprocessable('Eingereichte Zeiten korrigierst du mit Grund.', { reason: ['fehlt'] });
       await tx.insert(timeEntryChange).values({ entryId: id, projectId: ctx.projectId, before: facts(e), after: next, reason: input.reason.trim(), changedBy: ctx.actor.id });
@@ -264,7 +264,7 @@ export async function removeEntry(ctx: TimeCtx, id: string, input: { opId: strin
   });
 }
 
-/** Alle eigenen Entwürfe im Zeitraum einreichen */
+/** Submit all own drafts in the period */
 export async function submitDrafts(ctx: TimeCtx, input: { opId: string; from: string; to: string }) {
   const { opId, ...request } = input;
   return runOperation<{ count: number }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'time.submit', request: { projectId: ctx.projectId, ...request } }, 200, async (tx) => {
@@ -279,7 +279,7 @@ export async function submitDrafts(ctx: TimeCtx, input: { opId: string; from: st
   });
 }
 
-/* ---------- Timer ---------- */
+/* ---------- Timers ---------- */
 
 export async function startTimer(ctx: TimeCtx, input: { opId: string; taskId?: string | null; activity?: string | null; switch?: boolean }) {
   const { opId, ...request } = input;
@@ -289,7 +289,7 @@ export async function startTimer(ctx: TimeCtx, input: { opId: string; taskId?: s
     const [cur] = await tx.select().from(timeTimer).where(and(eq(timeTimer.projectId, ctx.projectId), eq(timeTimer.userId, ctx.actor.id))).for('update');
     let stopped: TimeEntryDto | null = null;
     if (cur) {
-      // Doppelstart (zweites Gerät, Doppelklick): derselbe Gegenstand = derselbe Timer
+      // Double start (second device, double click): same object = same timer
       if ((cur.taskId ?? null) === taskId && (cur.activity ?? null) === (input.activity || null)) return { timer: (await timerDto(tx, ctx))!, stopped: null };
       if (!input.switch) throw unprocessable(`Es läuft schon ein Timer (seit ${utcToZoned(cur.startedAt, defaultZone()).time} Uhr). Wechseln stoppt ihn und legt einen Entwurf an.`, { timer: ['läuft'] });
       stopped = await stopTx(tx, ctx, cur, undefined);
@@ -302,7 +302,7 @@ export async function startTimer(ctx: TimeCtx, input: { opId: string; taskId?: s
 
 async function stopTx(tx: Tx, ctx: TimeCtx, cur: typeof timeTimer.$inferSelect, minutes: number | undefined) {
   const ran = Math.max(1, Math.ceil((Date.now() - cur.startedAt.getTime()) / 60000));
-  // Unterbrechung (Timer vergessen): über 12 Stunden nur mit ausdrücklich bestätigter Dauer
+  // Interruption (forgot timer): over 12 hours only with explicitly confirmed duration
   if (minutes === undefined && ran > 12 * 60) throw unprocessable(`Der Timer lief ${Math.floor(ran / 60)} Stunden. Bitte die tatsächliche Dauer angeben.`, { minutes: ['bestätigen'] });
   await tx.delete(timeTimer).where(and(eq(timeTimer.projectId, cur.projectId), eq(timeTimer.userId, cur.userId)));
   const e = await insertEntry(tx, ctx, { id: crypto.randomUUID(), day: utcToZoned(cur.startedAt, defaultZone()).day, minutes: Math.min(minutes ?? ran, 1440), taskId: cur.taskId, activity: cur.activity, state: 'draft' });
@@ -310,8 +310,8 @@ async function stopTx(tx: Tx, ctx: TimeCtx, cur: typeof timeTimer.$inferSelect, 
 }
 
 /**
- * ADR 0122: Projekt wird archiviert – laufende Timer aller Personen enden; die Zeit bis jetzt (höchstens zwölf Stunden)
- * bleibt als Entwurf der jeweiligen Person erhalten. Kein Verlauf (Zeiten sind persönlich).
+ * ADR 0122: Project is archived – all persons’ current timers end; the time up to now (maximum twelve hours) is
+ * preserved as a draft of the respective person.
  */
 export async function stopProjectTimers(tx: Tx, workspaceId: string, projectId: string, actorId: string, opId: string) {
   const rows = await tx.select().from(timeTimer).where(eq(timeTimer.projectId, projectId)).for('update');
@@ -325,9 +325,9 @@ export async function stopProjectTimers(tx: Tx, workspaceId: string, projectId: 
 }
 
 /**
- * 0.131 (Nachprüfung 0.130.2 R04): Aufgaben verlassen das Projekt – laufende Timer an ihnen enden in derselben
- * Transaktion, die Zeit bis jetzt bleibt als Entwurf im Quellprojekt (mit dem Namen der Aufgabe). Gespeicherte Zeiten
- * verlieren nur den Aufgabenbezug, nicht ihre Herkunft. Gesperrt wie jedes Stoppen (`for update`), daher nie doppelt.
+ * 0.131 (Review 0.130.2 R04): Tasks leave the project – running timers at them end in the same transaction, the
+ * time until now remains as a draft in the source project (with the name of the task)`for update`Hence, never
+ * double.
  */
 export async function releaseTasks(tx: Tx, workspaceId: string, projectId: string, tasks: { id: string; label: string }[], actorId: string, opId: string) {
   if (!tasks.length) return 0;
@@ -361,14 +361,14 @@ export async function stopTimer(ctx: TimeCtx, input: { opId: string; minutes?: n
   });
 }
 
-/* ---------- Nachweise ---------- */
+/* ---------- Evidence ---------- */
 
 export async function releaseReport(ctx: TimeCtx, input: { opId: string; id: string; from: string; to: string; userId?: string | null; note?: string | null }) {
   const { opId, ...request } = input;
   return runOperation<TimeReportDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'time.report', request: { projectId: ctx.projectId, ...request } }, 201, async (tx) => {
     if (!isLead(ctx)) throw forbidden('Nachweise gibt die Projektleitung frei.');
     if (input.to < input.from) throw unprocessable('Das Ende liegt vor dem Beginn.', { to: ['vor Beginn'] });
-    // Nummern je Projekt fortlaufend – Projekt sperren
+    // Numbers per project consecutively – blocking the project
     await tx.select({ id: schema.project.id }).from(schema.project).where(eq(schema.project.id, ctx.projectId)).for('update');
     const [dup] = await tx.select({ id: timeReport.id }).from(timeReport).where(eq(timeReport.id, input.id));
     if (dup) throw idTaken();
@@ -380,8 +380,8 @@ export async function releaseReport(ctx: TimeCtx, input: { opId: string; id: str
       .where(and(eq(timeReport.projectId, ctx.projectId), eq(timeReport.from, input.from), eq(timeReport.to, input.to), userId ? eq(timeReport.userId, userId) : isNull(timeReport.userId)))
       .orderBy(desc(timeReport.number))
       .limit(1);
-    // N03 (0.141): ein leerer Nachweis ist zulässig, wenn er etwas berichtigt – eine frühere Fassung ersetzt oder schon
-    // übernommene Kosten im Zeitraum betrifft (letzte Buchung entfernt → Gegenbuchung möglich)
+    // N03 (0.141): an empty proof is allowed if it corrects something – replaces an earlier version or already
+    // Assumption of costs in the period concerned (last booking removed → offset booking possible)
     if (!snap.entries.length) {
       const [booked] = await tx
         .select({ id: schema.timeCost.entryId })

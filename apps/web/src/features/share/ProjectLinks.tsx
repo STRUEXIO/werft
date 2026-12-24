@@ -16,9 +16,9 @@ import { AreaChoice, toolChoices, toolsPreview, toolsText, ToolPicker, type Tool
 import type { AreaDto } from '@werft/contracts';
 
 /**
- * Abnahme 0.58 N01 (ADR 0055): „Projekt per Link teilen“ – Stufe, Bezeichnung, optional Ablauf und Passwort,
- * Zusammenfassung und echte Empfängervorschau (dieselbe Regel wie für Linkgäste), dann Link erstellen/kopieren.
- * Darunter die Projektlinks mit ihren Linkgästen: Stufe ändern, kopieren, widerrufen. Online-Aktion (Adresse sofort).
+ * Approval 0.58 N01 (ADR 0055): “Share project by link” – Level, label, optional expiration and password,
+ * summary and real recipient preview (same rule as for link guests), then create/copy link. Among them the
+ * project links with their link guests: change stage, copy, revoke. Online action (address immediately).
  */
 const key = (pid: string) => ['shares', pid, 'project-links'] as const;
 const failed = (err: unknown) => toast(err instanceof ApiError ? err.message : t('error.generic'), { kind: 'error' });
@@ -67,7 +67,7 @@ function NewProjectLink({ project, onDone, onCancel }: { project: ProjectDto; on
   const areas = snap?.areas ?? [];
   const teamOnly = areas.filter((a) => a.visibility === 'team').map((a) => a.name);
   const [access, setAccess] = useState<GuestAccess>('comment');
-  // ADR 0235: Umfang (ganzes Projekt oder Bereiche) und Werkzeuge
+  // ADR 0235: Scope (entire project or areas) and tools
   const [whole, setWhole] = useState(true);
   const [areaIds, setAreaIds] = useState<string[]>([]);
   const [tools, setTools] = useState<ToolChoice>(null);
@@ -167,7 +167,7 @@ function NewProjectLink({ project, onDone, onCancel }: { project: ProjectDto; on
 
 const areaNames = (areas: AreaDto[], ids: string[]) => ids.map((id) => `„${areas.find((a) => a.id === id)?.name ?? '?'}“`).join(', ');
 
-/** ADR 0235: ganzes Projekt oder Bereiche, dazu die Werkzeuge */
+/** ADR 0235: whole project or areas, plus the tools */
 function ScopeFields(p: { areas: AreaDto[]; whole: boolean; setWhole: (v: boolean) => void; areaIds: string[]; setAreaIds: (v: string[]) => void; choices: ReturnType<typeof toolChoices>; tools: ToolChoice; setTools: (v: ToolChoice) => void }) {
   return (
     <div className="space-y-3" data-plink-scope="">

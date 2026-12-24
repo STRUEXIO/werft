@@ -18,7 +18,7 @@ const { comment, commentReaction, projectMember } = schema;
 type Q = Tx | typeof db;
 const scopeOf = (projectId: string) => ({ type: 'project' as const, id: projectId });
 
-/** Auszug für Verlauf und Benachrichtigung: Erwähnungen als Namen, eine Zeile, kurz */
+/** Excerpt for history and notification: mentions as names, one line, short */
 export async function excerptOf(q: Q, projectId: string, body: string, full = false): Promise<string> {
   const ids = mentionsIn(body);
   const names = new Map<string, string>();
@@ -31,7 +31,7 @@ export async function excerptOf(q: Q, projectId: string, body: string, full = fa
     for (const r of rows) names.set(r.id, r.name);
   }
   const named = body.replace(/<@([A-Za-z0-9_-]{1,100})>/g, (_, id: string) => `@${id === 'ki' ? 'KI' : names.get(id) ?? 'jemand'}`);
-  // ADR 0215: vollständiger Text (Zeilen bleiben) für Zitate in Aufgaben
+  // ADR 0215: full text (stay lines) for quotes in tasks
   if (full) return named.trim();
   const text = named.replace(/\s+/g, ' ').trim();
   return text.length > 140 ? `${text.slice(0, 139)}…` : text;
@@ -41,8 +41,8 @@ const PROTOCOL_KIND: Record<string, string> = { quote: 'Zitat', test: 'Testschri
 const TEST_STATUS: Record<string, string> = { pending: 'Noch offen', passed: 'Erfolgreich', failed: 'Fehler gefunden', blocked: 'Nicht durchführbar' };
 
 /**
- * ADR 0217: voller Inhalt eines Kommentars für die Benachrichtigungs-Mail – Text mit Namen, Protokollangaben
- * (Art, Quelle, Erwartung, Beobachtung, Prüfstatus) und Namen eingebetteter Bilder/Belege.
+ * ADR 0217: full content of a comment for the notification mail – text with names, log details (type, source,
+ * expectation, observation, verification status) and names of embedded images/receipts.
  */
 export async function commentDetail(q: Q, projectId: string, body: string, protocol: CommentProtocol | null, bodyDoc: DescriptionNode | null) {
   const facts: [string, string][] = [];
@@ -60,7 +60,7 @@ export async function commentDetail(q: Q, projectId: string, body: string, proto
     if (qd.origin) facts.push(['Herkunft', qd.origin]);
     if (qd.note) parts.push(`Eigene Einordnung:\n${await excerptOf(q, projectId, qd.note, true)}`);
   }
-  // Eingebettete Bilder und Belege: nur Namen (die Dateien selbst bleiben in Werft)
+  // Embedded images and receipts: only names (the files themselves remain in Werft)
   const ids = new Set<string>(protocol?.quote?.attachmentIds ?? []);
   const walk = (n: DescriptionNode) => { if (n.type === 'image') { const id = descriptionImageId(n.attrs?.src); if (id) ids.add(id); } n.content?.forEach(walk); };
   if (bodyDoc) walk(bodyDoc);
@@ -101,7 +101,7 @@ async function dtoOf(q: Q, id: string): Promise<CommentDto> {
   return (await toDtos(q, [row!]))[0]!;
 }
 
-/** Nur Projektmitglieder können erwähnt werden; andere `<@…>` bleiben Text ohne Wirkung */
+/** Only project members can be mentioned; others `<@…>` Remaining text without effect */
 export async function validMentions(q: Q, projectId: string, body: string): Promise<string[]> {
   const ids = mentionsIn(body);
   if (!ids.length) return [];
@@ -128,7 +128,7 @@ function decode(s: string | undefined) {
   }
 }
 
-/** Die neuesten Kommentare zuerst laden, angezeigt alt → neu; „ältere laden“ über den Cursor */
+/** Load the latest comments first, displayed old → new; “load older” via the cursor */
 export async function list(projectId: string, taskId: string, opts: { before?: string; limit: number } & CommentFilter): Promise<CommentPageDto> {
   const cur = decode(opts.before);
   const rows = await db
@@ -164,7 +164,7 @@ async function prepareProtocol(tx: Tx, ctx: ProjectCtx & { role: string }, taskI
   let quote = protocol.quote;
   if (quote) {
     await validateDescriptionImages(tx, ctx, taskId, quote.noteDoc ?? null);
-    // Unveränderte Quellen bleiben als historischer Stand erhalten, auch nach Kontaktlöschung/-umbenennung.
+    // Unchanged sources are retained as a historical status, even after contact deletion/renaming.
     const name = quote.contactId && (quote.contactId !== previous?.quote?.contactId || quote.name !== previous.quote.name)
       ? await quoteContactName(tx, ctx, quote.contactId) : quote.name;
     const ids = [...new Set(quote.attachmentIds)];
@@ -175,7 +175,7 @@ async function prepareProtocol(tx: Tx, ctx: ProjectCtx & { role: string }, taskI
     }
     quote = { ...quote, name, attachmentIds: ids, note: quote.noteDoc ? descriptionText(quote.noteDoc).trim() : quote.note };
   }
-  // Klartext immer aus dem geprüften Dokument ableiten: Suche, Hinweise und Exporte bleiben konsistent.
+  // Always derive clear text from the document under review: search, references and exports remain consistent.
   return { ...protocol,
     expectation: protocol.expectationDoc ? descriptionText(protocol.expectationDoc).trim() : protocol.expectation,
     result: protocol.resultDoc ? descriptionText(protocol.resultDoc).trim() : protocol.result,
@@ -184,8 +184,8 @@ async function prepareProtocol(tx: Tx, ctx: ProjectCtx & { role: string }, taskI
 }
 
 /**
- * Kommentieren: Autorin und Erwähnte folgen der Aufgabe; Erwähnte bekommen „erwähnt“, alle anderen Folgenden
- * „neuer Kommentar“ – niemand doppelt, nie die schreibende Person selbst.
+ * Comment: Author and Mentioned follow the task; Mentioned get “Mentioned”, all other following “New Comment” –
+ * no one doubles, never the writing person himself.
  */
 export async function create(ctx: ProjectCtx & { role: string }, taskId: string, input: { opId: string; body: string; bodyDoc?: DescriptionNode | null; protocol?: CommentProtocol }) {
   const { opId, ...request } = input;
@@ -195,7 +195,7 @@ export async function create(ctx: ProjectCtx & { role: string }, taskId: string,
   return r;
 }
 
-/** Kommentar innerhalb einer laufenden Operation anlegen (auch für „Aufgabe aus Kommentar“ mit Antwort, ADR 0215). */
+/** Create a comment within an ongoing operation (also for “task from comment” with response, ADR 0215). */
 export async function insertComment(tx: Tx, ctx: ProjectCtx & { role: string }, opId: string, taskId: string, input: { body: string; bodyDoc?: DescriptionNode | null; protocol?: CommentProtocol }): Promise<CommentDto> {
     const t = await taskRepo.getTaskRow(tx, ctx.projectId, taskId, true);
     if (!t) throw notFound('Diese Aufgabe gibt es nicht mehr.');
@@ -239,7 +239,7 @@ async function lockOwn(tx: Tx, ctx: ProjectCtx & { role: string }, id: string, a
   return row;
 }
 
-/** Bearbeiten: nur die Autorin; neu Erwähnte werden benachrichtigt */
+/** Edit: only the author; newly mentioned are notified */
 export async function update(ctx: ProjectCtx & { role: string }, id: string, input: { opId: string; expectedVersion: number; body: string; bodyDoc?: DescriptionNode | null; protocol?: CommentProtocol }) {
   const { opId, ...request } = input;
   return runOperation<CommentDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'comment.update', request: { id, ...request } }, 200, async (tx) => {
@@ -263,7 +263,7 @@ export async function update(ctx: ProjectCtx & { role: string }, id: string, inp
   });
 }
 
-/** Löschen = ausblenden (Autorin oder Leitung), „Rückgängig“ stellt wieder her */
+/** Delete = hide (author or director), “undo” restores */
 export async function remove(ctx: ProjectCtx & { role: string }, id: string, opId: string, restore = false) {
   return runOperation<CommentDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: restore ? 'comment.restore' : 'comment.remove', request: { id } }, 200, async (tx) => {
     const row = await lockOwn(tx, ctx, id, true);
@@ -284,7 +284,7 @@ export async function remove(ctx: ProjectCtx & { role: string }, id: string, opI
   });
 }
 
-/** Reaktion setzen oder entfernen (Delta – parallele Reaktionen verschiedener Personen überschreiben sich nicht) */
+/** Reaction Set or Remove (Delta – Parallel Reactions of Different Persons Do Not Override) */
 export async function react(ctx: ProjectCtx, id: string, input: { opId: string; emoji: string; on: boolean }) {
   const { opId, ...request } = input;
   return runOperation<CommentDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'comment.react', request: { id, ...request } }, 200, async (tx) => {

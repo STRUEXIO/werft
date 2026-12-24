@@ -6,7 +6,7 @@ import { t } from '../i18n/index.js';
 const btn =
   'inline-flex min-h-11 items-center rounded-lg px-2 text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:outline-none disabled:opacity-40 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100';
 
-/** Einträge in der angezeigten Reihenfolge – so, wie man sie im Hauptbereich sieht (nur sichtbare Zeilen) */
+/** Entries in the order displayed – as you see them in the main area (only visible lines) */
 function visibleIds(selector: string, read: (el: HTMLElement) => string | undefined): string[] {
   const seen = new Set<string>();
   for (const el of document.querySelectorAll<HTMLElement>(`[data-shell-main] ${selector}`)) {
@@ -16,12 +16,12 @@ function visibleIds(selector: string, read: (el: HTMLElement) => string | undefi
   return [...seen];
 }
 
-/** Zeilen einer Liste, durch die eine Detailansicht blättern kann (ADR 0360) */
+/** Lines of a list through which a detail view can scroll (ADR 0360) */
 export const stepAttrs = (kind: DetailKind, id: string) => ({ 'data-step-kind': kind, 'data-step-id': id });
 
 /**
- * ADR 0213/0360: Durcharbeiten – voriger/nächster Eintrag der angezeigten Liste, ohne die Ansicht zu schließen. Knöpfe
- * im Kopf und j/k, solange nicht getippt wird. Aufgaben lesen `data-task-id`, alle anderen Arten `data-step-id`.
+ * ADR 0213/0360: Work through – previous/next entry of the displayed list without closing the view. buttons in
+ * the head and j/k as long as you don’t type. tasks read `data-task-id`, all other types `data-step-id`.
  */
 export function ListStepper({ kind, id, onOpen, labels }: { kind: DetailKind; id: string | undefined; onOpen: (id: string) => void; labels?: { prev: string; next: string } }) {
   const [around, setAround] = useState<{ prev?: string; next?: string }>({});
@@ -33,7 +33,7 @@ export function ListStepper({ kind, id, onOpen, labels }: { kind: DetailKind; id
       setAround(i < 0 ? {} : { prev: ids[i - 1], next: ids[i + 1] });
     };
     calc();
-    // die Ansicht kann sich ändern (Live-Abgleich, Filter, Ziehen)
+    // the view may change (live adjustment, filter, drag)
     const main = document.querySelector('[data-shell-main]');
     const mo = main ? new MutationObserver(() => calc()) : null;
     if (main && mo) mo.observe(main, { childList: true, subtree: true });

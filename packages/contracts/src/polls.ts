@@ -3,13 +3,13 @@ import { opIdSchema, patchOf, uuidSchema } from './common.js';
 import { daySchema } from './projects.js';
 import { eventWhenSchema, type EventWhen } from './schedule.js';
 
-/* ---------- Abstimmungen und Terminfindung (ADR 0307) ---------- */
+/* ---------- Votes and events (votes)ADR 0307 ---------- */
 
 /**
- * Zwei Arten: `dates` – Terminvorschläge, je Vorschlag Ja / Vielleicht (abschaltbar) / Nein; `choice` – Antworten zur
- * Wahl, eine oder mehrere. Abstimmen dürfen alle, die die Abstimmung sehen (auch Gäste, wenn das Werkzeug für sie
- * freigegeben ist); anlegen Leitung und Mitglieder mit „Bearbeiten“; ändern, schließen, löschen die anlegende Person
- * und die Leitung. `hideVotes`: Antworten anderer erst nach dem Schließen (die Leitung und die anlegende Person sehen sie).
+ * Two types: `dates` – date suggestions, per suggestion Yes / Perhaps (switch off) / No; `choice` – answers to
+ * the election, one or more. Vote is allowed to all who see the vote (even guests, if the tool is released for
+ * them); create lead and members with `edit'; change, close, delete the creator and lead. `hideVotes`: answers
+ * of others only after closing (the lead and creator see them).
  */
 export const POLL_KINDS = ['dates', 'choice'] as const;
 export type PollKind = (typeof POLL_KINDS)[number];
@@ -19,7 +19,7 @@ export const POLL_ANSWERS = ['yes', 'maybe', 'no'] as const;
 export type PollAnswer = (typeof POLL_ANSWERS)[number];
 export const POLL_OPTIONS_MAX = 30;
 
-/** Ein Vorschlag: Text (Auswahl) oder Termin (ganztägig oder mit Uhrzeit, ohne Serie) */
+/** A proposal: text (selection) or date (full day or time, without series) */
 export const pollOptionSchema = z.object({
   id: uuidSchema,
   label: z.string().trim().max(200).nullable().optional(),
@@ -59,7 +59,7 @@ export const createPollInput = z
 export const updatePollInput = z.object({
   opId: opIdSchema,
   expectedVersion: z.number().int().positive(),
-  /** Vorschläge: bestehende behalten ihre id (Antworten bleiben), neue bekommen eine neue id; fehlende entfallen samt Antworten */
+  /** Suggestions: existing ones keep their id (remain answers), new ones get a new id; missing ones are omitted together with answers */
   patch: patchOf({
     title: fields.title,
     description: fields.description,
@@ -71,14 +71,14 @@ export const updatePollInput = z.object({
   }),
 });
 
-/** Antwort einer Person: je Vorschlag Ja/Vielleicht/Nein (bei `choice`: nur `yes` für gewählte) */
+/** Answer of a person: yes/maybe/no per proposal (for `choice`: only `yes` for chosen) */
 export const votePollInput = z.object({
   opId: opIdSchema,
   answers: z.record(uuidSchema, z.enum(POLL_ANSWERS)),
   comment: z.string().trim().max(500).nullable().optional(),
 });
 
-/** Schließen mit Ergebnis; bei Terminfindung optional gleich als Termin anlegen (Werkzeug „Termine“ muss an sein) */
+/** Close with result; optionally create as an event when events are found (tool “Termine” must be on) */
 export const closePollInput = z.object({
   opId: opIdSchema,
   expectedVersion: z.number().int().positive(),
@@ -91,17 +91,17 @@ export interface PollOptionDto {
   id: string;
   label: string | null;
   when: EventWhen | null;
-  /** Zähler – leer (null), solange die Antworten verborgen sind */
+  /** Counter – empty (zero) as long as the answers are hidden */
   yes: number | null;
   maybe: number | null;
   no: number | null;
 }
 export interface PollVoteDto {
-  /** Konto der Person – null bei Antworten über den Abstimmungslink (ADR 0308) */
+  /** Account of the person – zero for answers via the voting link (ADR 0308) */
   userId: string | null;
-  /** eindeutiger Schlüssel (Konto oder Link-Antwort) */
+  /** Unique key (account or link response) */
   key: string;
-  /** frei gewählter Name bei Antworten über den Link */
+  /** freely chosen name for answers via the link */
   name?: string;
   answers: Record<string, PollAnswer>;
   comment: string | null;
@@ -126,44 +126,44 @@ export interface PollDto {
   closedAt: string | null;
   version: number;
   options: PollOptionDto[];
-  /** Antworten anderer – leer, solange verborgen */
+  /** Answers of others – empty, as long as hidden */
   votes: PollVoteDto[];
-  /** die eigene Antwort (immer sichtbar) */
+  /** Your own answer (always visible) */
   mine: PollVoteDto | null;
-  /** Anzahl Personen, die geantwortet haben (immer sichtbar) */
+  /** Number of people who responded (always visible) */
   voters: number;
-  /** darf ich ändern, schließen, löschen */
+  /** may I change, close, delete, */
   manage: boolean;
-  /** darf ich (noch) abstimmen */
+  /** May I (still) vote */
   canVote: boolean;
-  /** 0.301 (ADR 0308): Abstimmungslink – nur für die, die verwalten (sonst null) */
+  /** 0.301 (ADR 0308): Voting link – only for those who manage (otherwise zero) */
   link: string | null;
 }
 export interface PollsDto {
   items: PollDto[];
-  /** darf ich anlegen */
+  /** may I start */
   canCreate: boolean;
 }
 
-/* ---------- 0.301 (ADR 0308): abstimmen ohne Konto über einen Link ---------- */
+/* ---------- 0.301 (ADR 0308): vote without account via a link ---------- */
 
-/** Link an- oder ausschalten; `renew` erzeugt einen neuen Link (der alte gilt nicht mehr) */
+/** Turn on or off link; `renew` creates a new link (the old one no longer applies) */
 export const pollLinkInput = z.object({ opId: opIdSchema, expectedVersion: z.number().int().positive(), on: z.boolean(), renew: z.boolean().optional() });
 
 export const POLL_LINK_VOTES_MAX = 1000;
-/** Antwort über den Link: Name; zum Ändern die beim ersten Mal erhaltene id und das Geheimnis */
+/** Answer via the link: Name; to change the id received the first time and the secret */
 export const publicPollVoteInput = z.object({
   name: z.string().trim().min(1, 'Bitte deinen Namen angeben').max(80),
   answers: z.record(uuidSchema, z.enum(POLL_ANSWERS)),
   comment: z.string().trim().max(500).nullable().optional(),
   voteId: uuidSchema.optional(),
   secret: z.string().min(20).max(100).optional(),
-  /** Honigtopf – bleibt bei Menschen leer */
+  /** Honeypot – remains empty in people */
   website: z.string().max(200).optional(),
 });
 export const publicPollMeInput = z.object({ voteId: uuidSchema, secret: z.string().min(20).max(100) });
 
-/** Öffentliche Sicht: keine Namen anderer, Zähler nur wenn nicht verborgen */
+/** Public view: no names of others, counters only if not hidden */
 export interface PublicPollDto {
   title: string;
   description: string | null;
@@ -187,8 +187,8 @@ export interface PublicPollMineDto {
 }
 export interface PublicPollVoteResultDto {
   poll: PublicPollDto;
-  /** null = Antwort zurückgezogen */
+  /** zero = Response withdrawn */
   mine: PublicPollMineDto | null;
-  /** nur beim ersten Speichern – der Browser bewahrt es auf, um die Antwort später zu ändern */
+  /** only on first save – the browser keeps it to change the response later */
   secret?: string;
 }

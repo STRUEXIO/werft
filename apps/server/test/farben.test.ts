@@ -4,11 +4,11 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * ADR 0134 (Briefing Paket C): eigene Farben an jeder zuweisbaren Stelle. Fachlicher Farbwert = Palettenname oder
- * normalisiertes #RRGGBB; Label, Feldoption, Aufgabenakzent und Bereich behalten ihn beim Duplizieren (Vorlagen) und
- * im Export; Palettenfarben bleiben unverändert; ungültige Werte werden abgelehnt und nicht gespeichert.
+ * ADR 0134 (Briefing Package C): own colors at each assignable location. Professional color value = palette
+ * name or normalized #RRGGBB; label, field option, task accent and area keep it when duplicating (templates)
+ * and in export; palette colors remain unchanged; invalid values are rejected and not stored.
  */
-dbDescribe('Eigene Farben', () => {
+dbDescribe('Own colours', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -25,7 +25,7 @@ dbDescribe('Eigene Farben', () => {
     pid = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Farben' })).data.id;
   });
 
-  it('Label: eigene Farbe normalisiert, Palette bleibt, Ungültiges abgelehnt', async () => {
+  it('Label: own color normalized, palette remains, invalid rejected', async () => {
     const own = await as(ana).post(`/api/projects/${pid}/labels`, { opId: op(), name: 'Eigen', color: '#146b62' });
     expect(own.status).toBe(201);
     expect(own.data.color).toBe('#146B62');
@@ -43,7 +43,7 @@ dbDescribe('Eigene Farben', () => {
     ]);
   });
 
-  it('Feldoption, Akzent und Bereich mit eigener Farbe; Duplizieren (Vorlage) behält alle Farbwerte', async () => {
+  it('Field option, accent and area with its own color; duplicating (template) retains all color values', async () => {
     const f = await as(ana).post(`/api/projects/${pid}/fields`, { opId: op(), name: 'Phase', kind: 'select', options: [{ id: 'a', name: 'Aufbau', color: '#146b62' }, { id: 'b', name: 'Abbau', color: 'amber' }] });
     expect(f.status).toBe(201);
     expect(f.data.options.map((o: { color: string }) => o.color)).toEqual(['#146B62', 'amber']);
@@ -64,7 +64,7 @@ dbDescribe('Eigene Farben', () => {
     expect(task?.accent).toBe('#000000');
   });
 
-  it('Export enthält die Farbwerte unverändert', async () => {
+  it('Export contains the color values unchanged', async () => {
     const r = await as(ana).get(`/api/projects/${pid}/export.json`);
     expect(r.status).toBe(200);
     const text = JSON.stringify(r.data);

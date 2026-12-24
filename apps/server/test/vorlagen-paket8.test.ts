@@ -5,8 +5,8 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type Ev = { title: string; startDay: string | null; endDay: string | null; startTime: string | null };
 type Task = { title: string; dueDate: string | null };
 
-/** ADR 0234: Vorlagenpaket 8 – Regionalwettbewerb (zwei Tage), Mitgliederversammlung, Förderabschluss */
-dbDescribe('Vorlagenpaket 8', () => {
+/** ADR 0234: Template Package 8 – Regional Competition (two days), General Assembly, Financing End */
+dbDescribe('Template packet 8', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: { cookie: string; id: string };
@@ -30,7 +30,7 @@ dbDescribe('Vorlagenpaket 8', () => {
     ana = await inviteNewUser(app, admin, ws, 'ana@werft.test');
   });
 
-  it('T62: Jurierung am ersten, Feierstunde am zweiten Tag, Übergabe eine Woche danach', async () => {
+  it('T62: Judgment on the first day, ceremony on the second day, handover one week after', async () => {
     const tag1 = addDays(today, 300);
     const { events, tasks } = await install('T62', { wettbewerb: tag1, landeswettbewerb: addDays(tag1, 40) });
     expect(events.find((e) => e.title === 'Jurysitzung')).toMatchObject({ startDay: tag1, startTime: '16:30' });
@@ -38,7 +38,7 @@ dbDescribe('Vorlagenpaket 8', () => {
     expect(tasks.find((t) => t.title === 'Infos zu Ständen und Technik an die Landesebene geben')!.dueDate).toBe(addDays(tag1, 7));
   });
 
-  it('T63: Einladung vor der Satzungsfrist, Registeranmeldung nach dem Protokoll', async () => {
+  it('T63: Invitation before the statutory deadline, registration under the Protocol', async () => {
     const mv = addDays(today, 120);
     const { tasks } = await install('T63', { versammlung: mv });
     const due = (t: string) => tasks.find((x) => x.title === t)!.dueDate!;
@@ -46,7 +46,7 @@ dbDescribe('Vorlagenpaket 8', () => {
     expect(due('Änderungen beim Vereinsregister anmelden') > due('Protokoll schreiben und unterschreiben lassen')).toBe(true);
   });
 
-  it('T65 mehrtägig: Baustein ergänzt mehrtägigen Termin bis zum letzten Tag', async () => {
+  it('T65 multi-day: Modul supplements multi-day event until the last day', async () => {
     const start = addDays(today, 90);
     const r = await as().post(`/api/workspaces/${ws}/blueprints/T65/install`, { opId: op(), name: 'Fortbildung', anchors: { fortbildung: start, 'letzter-tag': addDays(start, 2) }, roles: {}, modules: ['mehrtaegig'] });
     expect(r.status, JSON.stringify(r.data)).toBe(201);
@@ -54,7 +54,7 @@ dbDescribe('Vorlagenpaket 8', () => {
     expect(events.find((e) => e.title === 'Fortbildung (mehrtägig)')).toMatchObject({ startDay: start, endDay: addDays(start, 2) });
   });
 
-  it('T69: vier Sitzungen im Jahreslauf, Vorbereitung am Termin', async () => {
+  it('T69: four sessions in the course of the year, preparation on the date', async () => {
     const beginn = addDays(today, 40);
     const { events, tasks } = await install('T69', { jahresbeginn: beginn, mv: addDays(beginn, 100) });
     expect(events.filter((e) => e.title.startsWith('Vorstandssitzung'))).toHaveLength(4);
@@ -62,7 +62,7 @@ dbDescribe('Vorlagenpaket 8', () => {
     expect(tasks.find((t) => t.title.startsWith('Sitzung 3 vorbereiten'))!.dueDate).toBe(addDays(beginn, 240));
   });
 
-  it('T66: Fristen aus Projektende und Nachweisfrist', async () => {
+  it('T66: Project end dates and deadlines for proof', async () => {
     const ende = addDays(today, 100);
     const frist = addDays(ende, 180);
     const { tasks } = await install('T66', { projektende: ende, nachweisfrist: frist });

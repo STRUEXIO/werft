@@ -12,7 +12,7 @@ export const drainSeconds = () => {
   const n = Number(process.env.WERFT_SHUTDOWN_DRAIN_SECONDS ?? 0);
   return Number.isFinite(n) && n > 0 ? Math.min(n, 120) : 0;
 };
-/** Für Tests */
+/** For tests */
 export const resetDraining = () => {
   draining = false;
 };

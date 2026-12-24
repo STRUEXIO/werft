@@ -3,7 +3,7 @@ import { t } from '../../i18n/index.js';
 import { copyText } from '../../platform/clipboard.js';
 import { toast } from '../../platform/toast.js';
 
-/** ADR 0251: Kopierknopf für Code – ohne Editor-Abhängigkeit (auch für gerenderte Notizen auf Freigabelinks) */
+/** ADR 0251: Copy button for code – without editor dependency (also for rendered notes on sharing links) */
 const ICON_COPY = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="13" height="13" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>';
 const ICON_DONE = '<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
 
@@ -31,7 +31,7 @@ export function copyButton(kind: 'block' | 'inline', text: () => string) {
   button.setAttribute('aria-label', t(kind === 'block' ? 'code.copyBlock' : 'code.copy'));
   button.title = t(kind === 'block' ? 'code.copyBlock' : 'code.copy');
   button.innerHTML = `<span data-icon>${ICON_COPY}</span>${kind === 'block' ? `<span data-label>${t('code.copy')}</span>` : ''}`;
-  // nicht den Fokus aus dem Editor ziehen und keine Auswahl im Dokument auslösen
+  // Do not drag the focus from the editor and do not trigger a selection in the document
   button.addEventListener('mousedown', (e) => e.preventDefault());
   button.addEventListener('click', (e) => {
     e.preventDefault();
@@ -41,7 +41,7 @@ export function copyButton(kind: 'block' | 'inline', text: () => string) {
   return button;
 }
 
-/** Für gerenderte Notizen außerhalb des Editors (Freigabelinks): Knöpfe an alle `pre` setzen */
+/** For rendered notes outside the editor (share links): Set buttons to all `pre` */
 export function enhanceCodeBlocks(root: HTMLElement) {
   for (const pre of root.querySelectorAll('pre')) {
     if (pre.querySelector(':scope > .code-copy')) continue;

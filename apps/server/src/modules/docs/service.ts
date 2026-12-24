@@ -27,13 +27,13 @@ import { t } from '../../platform/i18n/index.js';
 const { docPage, docContent, docVersion, docContributor, docComment, docAsset, projectMember } = schema;
 const scopeOf = (projectId: string) => ({ type: 'project' as const, id: projectId });
 
-/** Bereich einer Seite (P15) – per Trigger auf allen Ebenen geführt */
+/** Area of a page (P15) – guided by trigger on all levels */
 async function pageArea(tx: Tx, pageId: string): Promise<string | null> {
   const [r] = await tx.select({ areaId: docPage.areaId }).from(docPage).where(eq(docPage.id, pageId));
   return r?.areaId ?? null;
 }
 
-/** Automatische Version höchstens alle 10 Minuten aktiver Bearbeitung */
+/** Automatic version at most every 10 minutes of active editing */
 export const AUTO_VERSION_MS = 10 * 60_000;
 
 async function emitPage(tx: Tx, ctx: ProjectCtx, opId: string | null, dto: PageDto, meta?: Record<string, unknown> | null) {
@@ -67,9 +67,9 @@ async function lockTree(tx: Tx, projectId: string) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`pages/${projectId}`}))`);
 }
 
-/* ---------- Seiten ---------- */
+/* ---------- Pages ---------- */
 
-/** Neue Seite – ohne Titel „Ohne Titel“, ans Ende (oder nach einer Seite); leer oder mit gewählter Startvorlage. */
+/** New page – without title “Without title”, to the end (or after a page); empty or with selected starting template. */
 export async function createPage(ctx: ProjectCtx, input: { opId: string; id?: string; title?: string; parentId?: string | null; afterId?: string; areaId?: string | null; noteDate?: string | null; tags?: string[]; template?: 'meeting' | 'decision'; eventId?: string; minutes?: MinutesContent; text?: string }) {
   const { opId, ...request } = input;
   return runOperation<PageDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'page.create', request: { projectId: ctx.projectId, ...request } }, 201, async (tx) => {
@@ -80,14 +80,14 @@ export async function createPage(ctx: ProjectCtx, input: { opId: string; id?: st
       if (!p || p.archivedAt || !ctxSees(ctx, p.areaId)) throw unprocessable('Diese Seite gibt es nicht mehr.', { parentId: ['unbekannt'] });
     }
     const position = placeAmong(await siblings(tx, ctx.projectId, parentId), '', input.afterId ?? null);
-    // Bereich nur für Seiten der obersten Ebene (P14); Unterseiten gehören zu ihrer Ober-Seite
+    // Area only for top level sides (P14); bottom sides belong to their top side
     const areaId = parentId ? null : await assertArea(tx, ctx, input.areaId);
     if (input.id && (await tx.select({ id: docPage.id }).from(docPage).where(eq(docPage.id, input.id))).length) throw unprocessable('Diese Seiten-ID ist schon vergeben.');
     const [row] = await tx
       .insert(docPage)
       .values({ ...(input.id ? { id: input.id } : {}), workspaceId: ctx.workspaceId, projectId: ctx.projectId, parentId, areaId, title: input.title ?? t('Ohne Titel'), noteDate: input.noteDate, tags: input.tags, position, createdBy: ctx.actor.id, updatedBy: ctx.actor.id })
       .returning();
-    // ADR 0226: Protokoll zu einem Termin – Termin muss im Projekt liegen und sichtbar sein (sonst 404 wie unbekannt)
+    // ADR 0226: Meeting minutes for an event
     const event = input.eventId ? await meetingEvent(tx, ctx, input.eventId) : null;
     const json = event ? templateContent('meeting', event, input.minutes) : input.template ? templateContent(input.template) : input.text?.trim() ? textToJson(input.title ?? '', input.text.trim()) : null;
     await tx.insert(docContent).values({ pageId: row!.id, projectId: ctx.projectId, docId: randomUUID(), state: json ? Buffer.from(jsonToState(json)) : emptyState(), ...(json ? { html: jsonToHtml(json), text: jsonToText(json) } : {}) });
@@ -98,7 +98,7 @@ export async function createPage(ctx: ProjectCtx, input: { opId: string; id?: st
   });
 }
 
-/** ADR 0226: Termin für ein Protokoll – gleiche Sicht- und Projektprüfung wie beim Verknüpfen */
+/** ADR 0226: Date for a protocol – same visual and project review as when linking */
 async function meetingEvent(tx: Tx, ctx: ProjectCtx, id: string) {
   await checkRef(tx, ctx, { kind: 'event', id });
   const [e] = await tx.select({ id: schema.projectEvent.id, areaId: schema.projectEvent.areaId, agenda: schema.projectEvent.agenda }).from(schema.projectEvent).where(and(eq(schema.projectEvent.id, id), eq(schema.projectEvent.projectId, ctx.projectId)));
@@ -107,8 +107,7 @@ async function meetingEvent(tx: Tx, ctx: ProjectCtx, id: string) {
 }
 
 /**
- * ADR 0066: Seite mit Textinhalt in einer laufenden Operation anlegen (z. B. Übergabe-Notiz einer Regel). Oberste
- * Ebene, im angegebenen Bereich; Inhalt aus schlichtem Text (Absätze, „- “ als Liste).
+ * ADR 0066: Create a page with text content in an ongoing operation (e.g. handover note of a rule).
  */
 export async function insertPageWithText(tx: Tx, ctx: ProjectCtx, opId: string, input: { title: string; body: string; areaId: string | null }): Promise<string> {
   await lockTree(tx, ctx.projectId);
@@ -123,7 +122,7 @@ export async function insertPageWithText(tx: Tx, ctx: ProjectCtx, opId: string, 
   return row!.id;
 }
 
-/** Text → Seiteninhalt: Markdown (0.371.6 – Überschriften, Listen, Tabellen, Fett, Links); schlichter Text bleibt Absätze */
+/** Text → Page content: Markdown (0.371.6 – Headings, lists, tables, bold, links); plain text remains paragraphs */
 function textToJson(title: string, body: string): JSONContent {
   void title;
   return markdownToJson(body);
@@ -146,7 +145,7 @@ export async function renamePage(ctx: ProjectCtx, id: string, input: { opId: str
   });
 }
 
-/** Verschieben (anderer Ober-Seite oder andere Stelle); nie in sich selbst oder eine eigene Unterseite */
+/** Moving (other top side or other place); never in yourself or your own bottom */
 export async function movePage(ctx: ProjectCtx, id: string, input: { opId: string; expectedVersion: number; parentId: string | null; afterId?: string | null; beforeId?: string | null }) {
   const { opId, ...request } = input;
   return runOperation<PageDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'page.move', request: { id, ...request } }, 200, async (tx) => {
@@ -171,7 +170,7 @@ export async function movePage(ctx: ProjectCtx, id: string, input: { opId: strin
   });
 }
 
-/** Seite der obersten Ebene einem Bereich zuordnen (P14; null = Allgemein) */
+/** Assigning the side of the uppermost level to an area (P14; zero = General) */
 export async function assignPageArea(ctx: ProjectCtx, id: string, input: { opId: string; areaId: string | null; expectedVersion?: number; sourceAreaId?: string | null; moveRoot?: boolean; parentId?: string | null }) {
   const { opId, ...request } = input;
   return runOperation<PageDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'page.area', request: { id, ...request } }, 200, async (tx) => {
@@ -201,12 +200,12 @@ export async function assignPageArea(ctx: ProjectCtx, id: string, input: { opId:
   });
 }
 
-/** Bereich aufgelöst: Seiten eine Ebene nach oben (in der Operation des Bereichs) */
+/** Area resolved: Pages one level up (in the operation of the area) */
 export async function reassignArea(tx: Tx, projectId: string, from: string, to: string | null) {
   await tx.update(docPage).set({ areaId: to, version: sql`${docPage.version} + 1` }).where(and(eq(docPage.projectId, projectId), eq(docPage.areaId, from)));
 }
 
-/** In den Papierkorb bzw. zurück – immer mit allen Unterseiten */
+/** In the trash or back – always with all undersides */
 export async function archivePage(ctx: ProjectCtx, id: string, opId: string, restore = false) {
   return runOperation<PageDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: restore ? 'page.restore' : 'page.archive', request: { id } }, 200, async (tx) => {
     await lockTree(tx, ctx.projectId);
@@ -214,7 +213,7 @@ export async function archivePage(ctx: ProjectCtx, id: string, opId: string, res
     if (!row) throw notFound('Diese Seite gibt es nicht mehr.');
     const ids = await repo.subtree(tx, ctx.projectId, id);
     const now = new Date();
-    // Zurückholen unter eine gelöschte Ober-Seite? Dann auf die oberste Ebene
+    // Getting back under a deleted top page? Then to the top level
     let parentId = row.parentId;
     if (restore && parentId) {
       const p = await repo.getPage(tx, ctx.projectId, parentId);
@@ -242,16 +241,16 @@ export async function archivePage(ctx: ProjectCtx, id: string, opId: string, res
   });
 }
 
-/** Räume gelöschter Seiten schließen – nach dem Commit, damit niemand in eine gelöschte Seite weiterschreibt */
+/** Close rooms of deleted pages – after committing so that no one continues writing to a deleted page */
 function resetRoomLater(pageId: string) {
   setTimeout(() => resetRoom(pageId), 0);
 }
 
-/* ---------- Speichern aus dem Raum (rooms.ts) ---------- */
+/* ---------- Saving from Space (rooms.ts) ---------- */
 
 /**
- * Stand einer Seite ablegen (aufgerufen vom Live-Raum): Inhalt mit HTML und Text, Mitschreibende, „zuletzt
- * bearbeitet“, ggf. automatische Version. Liefert false, wenn das Dokument inzwischen ersetzt wurde (docId).
+ * File a page’s status (accessed from the live room): content with HTML and text, co-writer, “last edited”,
+ * automatic version if applicable. Delivers false if the document has since been replaced (docId).
  */
 export async function persistContent(page: { pageId: string; projectId: string; workspaceId: string }, docId: string, live: Y.Doc, actors: string[]): Promise<'ok' | 'stale' | 'gone'> {
   return db.transaction(async (tx) => {
@@ -277,11 +276,11 @@ export async function persistContent(page: { pageId: string; projectId: string; 
       .insert(docContent)
       .values({ pageId: page.pageId, projectId: page.projectId, docId, state, html, text, updatedAt: new Date() })
       .onConflictDoUpdate({ target: docContent.pageId, set: { state, html, text, updatedAt: new Date() } });
-    // ADR 0136: Seitenverweise für Rückverweise (nur Seiten desselben Projekts)
+    // ADR 0136: Page references for back references (only pages of the same project)
     await syncPageRefs(tx, page.projectId, page.pageId, pageRefsOf(json));
     if (!changed || !actors.length) return 'ok';
     const now = new Date();
-    // P22: Mitschreibende über einen Freigabelink tragen „~Name“ (kein Konto)
+    // P22: Co-writers via a share link carry "~Name" (no account)
     const linkName = (a: string) => (a.startsWith('~') ? a.slice(1) : null);
     for (const a of new Set(actors)) {
       const name = linkName(a);
@@ -301,7 +300,7 @@ export async function persistContent(page: { pageId: string; projectId: string; 
       .set({ updatedAt: now, updatedBy: viaLink ? null : last, updatedByLink: viaLink })
       .where(eq(docPage.id, page.pageId))
       .returning();
-    // Ein offener Schreibraum kann während eines Arbeitsgruppen-Umzugs bestehen bleiben.
+    // An open writing room can remain during a workgroup move.
     await emitEvent(tx, { scope: scopeOf(page.projectId), workspaceId: row.workspaceId, type: 'page.changed', actorId: viaLink ? null : last, opId: null, entityId: page.pageId, payload: repo.toPageDto(u!), area: u!.areaId });
     await touchActivity(tx, page.projectId);
     const lastV = await repo.lastVersion(tx, page.pageId);
@@ -322,11 +321,11 @@ async function addVersion(tx: Tx, projectId: string, pageId: string, v: { kind: 
   return row!;
 }
 
-/* ---------- Versionen ---------- */
+/* ---------- Versions ---------- */
 
 /**
- * Etappe C (Abnahme): den gespeicherten Stand einer Seite als benannte Version sichern – innerhalb einer anderen
- * Operation. Vorher den Raum speichern (`flushPage`), sonst fehlt das zuletzt Getippte.
+ * Stage C (receipt): save the saved status of a page as a named version within another operation. Save the room
+ * beforehand (`flushPage`), otherwise the last typed is missing.
  */
 export async function snapshotVersion(tx: Tx, projectId: string, pageId: string, by: string, label: string) {
   const [c] = await tx.select().from(docContent).where(eq(docContent.pageId, pageId));
@@ -334,7 +333,7 @@ export async function snapshotVersion(tx: Tx, projectId: string, pageId: string,
   return addVersion(tx, projectId, pageId, { kind: 'manual', label, state: c?.state ?? emptyState(), html: c?.html ?? '', text: c?.text ?? '', by, since: last?.createdAt ?? null });
 }
 
-/** „Stand sichern“: aktuelle Fassung als benannte Version (nach dem Speichern des Raums) */
+/** ‘Secure status’: current version as a named version (after the room has been saved) */
 export async function saveVersion(ctx: ProjectCtx, pageId: string, input: { opId: string; label?: string }) {
   const { opId, ...request } = input;
   return runOperation<ReturnType<typeof repo.toVersionDto>>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'page.version', request: { pageId, ...request } }, 201, async (tx) => {
@@ -356,9 +355,8 @@ export async function versionDetail(projectId: string, pageId: string, versionId
 }
 
 /**
- * Version wiederherstellen: der jetzige Stand wird vorher als Version gesichert, dann ersetzt die Version den Inhalt
- * (neues Dokument, neue docId). Alle, die die Seite offen haben, beginnen neu; nicht Gespeichertes bieten ihre
- * Browser zur Übernahme an.
+ * Restore version: the current version is previously backed up as a version, then the version replaces the
+ * content (new document, new docId).
  */
 export async function restoreVersion(ctx: ProjectCtx, pageId: string, versionId: string, opId: string) {
   const r = await runOperation<{ restored: number }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'page.version.restore', request: { pageId, versionId } }, 200, async (tx) => {
@@ -369,7 +367,7 @@ export async function restoreVersion(ctx: ProjectCtx, pageId: string, versionId:
     const [c] = await tx.select().from(docContent).where(eq(docContent.pageId, pageId)).for('update');
     const last = await repo.lastVersion(tx, pageId);
     if (c) await addVersion(tx, ctx.projectId, pageId, { kind: 'restore', label: `vor Wiederherstellen von Version ${v.number}`, state: c.state, html: c.html, text: c.text, by: ctx.actor.id, since: last?.createdAt ?? null });
-    // Neues Dokument aus dem Inhalt der Version (nicht der alte Yjs-Verlauf – sonst kämen gelöschte Teile zurück)
+    // New document from the contents of the version (not the old Yjs history – otherwise deleted parts would come back)
     const fresh = new Y.Doc();
     Y.applyUpdate(fresh, v.state);
     const state = Y.encodeStateAsUpdate(fresh);
@@ -385,7 +383,7 @@ export async function restoreVersion(ctx: ProjectCtx, pageId: string, versionId:
   return r;
 }
 
-/* ---------- Kommentare an Textstellen ---------- */
+/* ---------- Comments on text passages ---------- */
 
 async function emitComment(tx: Tx, ctx: ProjectCtx, opId: string, dto: PageCommentDto) {
   await lockTree(tx, ctx.projectId);
@@ -398,10 +396,10 @@ export async function createComment(ctx: ProjectCtx, pageId: string, input: { op
   return runOperation<PageCommentDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'page.comment.create', request: { pageId, ...request } }, 201, (tx) => insertPageComment(tx, ctx, opId, pageId, input));
 }
 
-/** Kommentar innerhalb einer laufenden Operation (ADR 0220: Antwort per Mail) */
+/** Comment within an ongoing operation (ADR 0220: reply by mail) */
 export async function insertPageComment(tx: Tx, ctx: ProjectCtx, opId: string, pageId: string, raw: { id: string; threadId?: string; body: string; bodyDoc?: DescriptionNode | null; quote?: string }): Promise<PageCommentDto> {
   {
-    // ADR 0230: mit Dokument ist der Klartext daraus abgeleitet (Erwähnungen als <@id>) – nie zwei Wahrheiten
+    // ADR 0230: with document the plain text is derived from it (mentions as <@id>) – never two truths
     const input = { ...raw, body: raw.bodyDoc ? descriptionText(raw.bodyDoc).trim() : raw.body };
     if (!input.body) throw unprocessable('Bitte etwas schreiben.');
     const page = await repo.getPage(tx, ctx.projectId, pageId);
@@ -413,7 +411,7 @@ export async function insertPageComment(tx: Tx, ctx: ProjectCtx, opId: string, p
     }
     const [exists] = await tx.select({ id: docComment.id }).from(docComment).where(eq(docComment.id, input.id));
     if (exists) throw unprocessable('Diese Kommentar-ID ist schon vergeben.');
-    // Erwähnungen nur von Projektmitgliedern
+    // Mentions only by project members
     const wanted = mentionsIn(input.body);
     const members = wanted.length ? (await tx.select({ userId: projectMember.userId }).from(projectMember).where(and(eq(projectMember.projectId, ctx.projectId), inArray(projectMember.userId, wanted)))).map((r) => r.userId) : [];
     const [row] = await tx
@@ -422,10 +420,10 @@ export async function insertPageComment(tx: Tx, ctx: ProjectCtx, opId: string, p
       .returning();
     const dto = repo.toCommentDto(row!);
     await emitComment(tx, ctx, opId, dto);
-    // Benachrichtigen: Erwähnte; im Thread alle bisher Beteiligten, sonst wer die Seite angelegt hat
+    // Notify: Mentioned; in the thread all previously involved, otherwise who created the page
     const thread = await tx.select({ authorId: docComment.authorId }).from(docComment).where(and(eq(docComment.threadId, threadId), isNull(docComment.deletedAt)));
     const others = input.threadId ? thread.map((t) => t.authorId).filter((x): x is string => !!x) : page.createdBy ? [page.createdBy] : [];
-    // ADR 0217: voller Kommentar (Namen statt IDs) und die kommentierte Stelle
+    // ADR 0217: full comment (names instead of IDs) and the commented position
     const detail = { text: await excerptOf(tx, ctx.projectId, input.body, true), facts: (input.threadId ? [] : input.quote ? [['Zur Stelle', `„${input.quote.slice(0, 400)}“`]] : []) as [string, string][] };
     const base = { workspaceId: ctx.workspaceId, projectId: ctx.projectId, taskId: null, pageId, threadId, actorId: ctx.actor.id, title: page.title, excerpt: input.body.replace(/<@[^>]+>/g, '@').slice(0, 200), detail };
     await notify(tx, { ...base, kind: 'mention', userIds: members });
@@ -435,9 +433,9 @@ export async function insertPageComment(tx: Tx, ctx: ProjectCtx, opId: string, p
 }
 
 /**
- * Projektinsel W11: „Als Aufgabe“ aus markiertem Text – eine Operation: Aufgabe (Liste geprüft) mit dem Textstand zum
- * Zeitpunkt der Ableitung als Beschreibung, Verknüpfung mit der Notiz als Anlass („Entstanden aus“). Dieselbe opId bei
- * Wiederholung oder Doppelklick liefert dieselbe Aufgabe.
+ * Project Island W11: “As a task” from marked text – an operation: task (checked list) with the text status at
+ * the time of derivation as a description, linking with the note as an occasion (“Originated from”) opId
+ * Repetition or double-click gives the same task.
  */
 export async function taskFromText(ctx: ProjectCtx, pageId: string, input: { opId: string; title: string; listId?: string; quote?: string; safeList?: boolean }) {
   const { opId, ...request } = input;
@@ -446,7 +444,7 @@ export async function taskFromText(ctx: ProjectCtx, pageId: string, input: { opI
     if (!page || page.archivedAt) throw notFound('Diese Seite gibt es nicht mehr.');
     const quote = input.quote?.trim();
     const day = new Date().toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Berlin' });
-    // Der Titel der Notiz steht bewusst nicht im Text: die Verknüpfung zeigt ihn nur, wer die Notiz sehen darf (W11)
+    // The title of the note is deliberately not in the text: the link only shows him who is allowed to see the note (W11)
     const description = quote ? `${quote.split('\n').map((l) => `> ${l}`).join('\n')}\n\n— Aus einer Notiz, Stand ${day}` : '— Aus einer Notiz';
     const task = await insertTask(tx, ctx, opId, { origin: 'content', title: input.title, ...(input.listId ? { listId: input.listId } : {}), description: description.slice(0, 100_000) }, { areaId: page.areaId, createList: !!input.safeList });
     const [row] = await tx.select({ areaId: schema.task.areaId }).from(schema.task).where(eq(schema.task.id, task.id));
@@ -455,13 +453,13 @@ export async function taskFromText(ctx: ProjectCtx, pageId: string, input: { opI
   });
 }
 
-/** Bearbeiten (nur eigene) und Erledigt/Wieder öffnen (alle, nur am ersten Kommentar eines Threads) */
+/** Edit (only own) and Do/Reopen (all, only on the first comment of a thread) */
 export async function updateComment(ctx: ProjectCtx, id: string, input: { opId: string; expectedVersion: number; patch: { body?: string; bodyDoc?: DescriptionNode | null; resolved?: boolean } }) {
   const { opId, ...request } = input;
   return runOperation<PageCommentDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'page.comment.update', request: { id, ...request } }, 200, async (tx) => {
     const [row] = await tx.select().from(docComment).where(and(eq(docComment.projectId, ctx.projectId), eq(docComment.id, id))).for('update');
     if (!row || row.deletedAt) throw notFound('Diesen Kommentar gibt es nicht mehr.');
-    // ADR 0230: neues Dokument ersetzt Text und Format; nur Klartext entfernt das Format
+    // ADR 0230: new document replaces text and format; only plain text removes the format
     const docText = input.patch.bodyDoc ? descriptionText(input.patch.bodyDoc).trim() : undefined;
     if (docText !== undefined && !docText) throw unprocessable('Bitte etwas schreiben.');
     const newBody = docText ?? input.patch.body;
@@ -493,7 +491,7 @@ export async function removeComment(ctx: ProjectCtx & { role: string }, id: stri
     const [row] = await tx.select().from(docComment).where(and(eq(docComment.projectId, ctx.projectId), eq(docComment.id, id))).for('update');
     if (!row || row.deletedAt) throw notFound('Diesen Kommentar gibt es nicht mehr.');
     if (row.authorId !== ctx.actor.id && ctx.role !== 'lead') throw forbidden('Nur eigene Kommentare oder als Projektleitung.');
-    // Erster Kommentar: der ganze Thread geht
+    // First comment: The whole thread goes
     const ids = row.id === row.threadId ? (await tx.select({ id: docComment.id }).from(docComment).where(eq(docComment.threadId, row.id))).map((r) => r.id) : [row.id];
     await tx.update(docComment).set({ deletedAt: new Date() }).where(inArray(docComment.id, ids));
     for (const cid of ids) {
@@ -503,7 +501,7 @@ export async function removeComment(ctx: ProjectCtx & { role: string }, id: stri
   });
 }
 
-/* ---------- Bilder ---------- */
+/* ---------- Pictures ---------- */
 
 const RASTER = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
 
@@ -545,9 +543,9 @@ export async function asset(projectId: string, id: string) {
   return row ?? null;
 }
 
-/* ---------- Aufräumen ---------- */
+/* ---------- Cleaning up ---------- */
 
-/** Seiten, die länger als `days` Tage im Papierkorb liegen, endgültig entfernen (mit Bildern) */
+/** Pages longer than `days` Days in the Trash, finally remove (with pictures) */
 export async function purgeArchived(days: number): Promise<number> {
   const rows = await db
     .select({ id: docPage.id, projectId: docPage.projectId, workspaceId: docPage.workspaceId })
@@ -568,7 +566,7 @@ export async function purgeArchived(days: number): Promise<number> {
   return rows.length;
 }
 
-/* ---------- ADR 0136: Wiki – Verweise, Startseite, Wissenspflege ---------- */
+/* ---------- ADR 0136: Wiki – References, Homepage, Knowledge Maintenance ---------- */
 
 export async function syncPageRefs(tx: Tx, projectId: string, pageId: string, refs: string[]) {
   await tx.delete(schema.pageRef).where(eq(schema.pageRef.fromPageId, pageId));
@@ -578,7 +576,7 @@ export async function syncPageRefs(tx: Tx, projectId: string, pageId: string, re
   if (known.length) await tx.insert(schema.pageRef).values(known.map((k) => ({ projectId, fromPageId: pageId, toPageId: k.id }))).onConflictDoNothing();
 }
 
-/** Rückverweise: Seiten, die auf diese Seite verweisen – nur sichtbare, nicht im Papierkorb */
+/** Backreferences: Pages that point to this page – only visible, not in the trash */
 export async function backlinks(ctx: ProjectCtx, pageId: string) {
   const all = await repo.pages(db, ctx.projectId, ctx.access);
   const byId = new Map(all.map((p) => [p.id, p]));
@@ -601,7 +599,7 @@ export async function backlinks(ctx: ProjectCtx, pageId: string) {
     .sort((a, b) => a.title.localeCompare(b.title, 'de'));
 }
 
-/** Startseite der Notizen (nur „Bearbeiten“; die Seite muss sichtbar sein) */
+/** Home of the notes (Edit only; the page must be visible) */
 export async function setDocsHome(ctx: ProjectCtx & { role: string }, input: { opId: string; pageId: string | null }) {
   if (ctx.role === 'guest' || (ctx.access?.stage && ctx.access.stage !== 'edit')) throw forbidden();
   return runOperation<{ home: string | null }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId: input.opId, kind: 'docs.home', request: { projectId: ctx.projectId, pageId: input.pageId } }, 200, async (tx) => {
@@ -619,7 +617,7 @@ export async function docsHome(projectId: string, visible: Set<string>): Promise
   return p?.home && visible.has(p.home) ? p.home : null;
 }
 
-/** Wissenspflege: verantwortlich (Projektmitglied), zuletzt geprüft, nächste Prüfung – alles optional */
+/** Knowledge maintenance: responsible (project member), last checked, next check – everything optional */
 export async function setReview(ctx: ProjectCtx & { role: string }, id: string, input: { opId: string; expectedVersion: number; patch: { ownerId?: string | null; reviewedOn?: string | null; reviewDue?: string | null } }) {
   if (ctx.role === 'guest') throw forbidden();
   const { opId, ...request } = input;

@@ -1,7 +1,8 @@
 /**
- * „Als Gast ansehen“ (P21): Die Projektleitung öffnet ein Projekt mit `?als=<Gast-ID>` in einem eigenen Tab. Dieser
- * Tab schickt bei jeder Anfrage `x-werft-als`; der Server antwortet mit der Sicht des Gastes und lehnt Änderungen ab.
- * Ohne Live-Abgleich und ohne Offline-Speicher – sonst landete die Gast-Sicht im Zwischenspeicher der Leitung.
+ * “Consider as a guest” (P21): The project management opens a project with `?als=<Gast-ID>` in its own tab.
+ * This tab sends for each request `x-werft-als`; the server responds with the view of the guest and rejects
+ * changes. Without live matching and without offline storage - otherwise the guest view ended up in the cache
+ * of the line.
  */
 export interface Preview {
   projectId: string;
@@ -20,7 +21,7 @@ function read(): Preview | null {
   }
 }
 
-/** Beim Start: `?als=` aus der Adresse übernehmen (und aus der Adresse entfernen) */
+/** At start: `?als=` Take it from the address (and remove it from the address) */
 export function initPreview() {
   current = read();
   const url = new URL(location.href);
@@ -31,7 +32,7 @@ export function initPreview() {
     try {
       sessionStorage.setItem(KEY, JSON.stringify(current));
     } catch {
-      /* gilt dann nur bis zum Neuladen */
+      /* Then only applies until reloading */
     }
     url.searchParams.delete('als');
     history.replaceState(history.state, '', url);
@@ -44,17 +45,17 @@ export function endPreview(projectId: string) {
   try {
     sessionStorage.removeItem(KEY);
   } catch {
-    /* egal */
+    /* Any */
   }
   current = null;
   window.close();
-  // Wenn der Tab sich nicht schließen lässt: normale Ansicht laden
+  // If the tab cannot be closed: load normal view
   location.href = `/p/${projectId}`;
 }
 
-/** W09: Vorschau mit geplantem Umfang (noch niemand eingeladen) – dieselbe Rechnung wie für einen echten Gast */
+/** W09: Preview with planned scope (no one has yet invited) – same bill as for a real guest */
 export function plannedPreviewId(access: string, whole: boolean, areaIds: string[], tools: string | null = null) {
-  // ADR 0235: `:w=<Werkzeuge>` – freigegebene Werkzeuge (leer = nur Aufgaben); fehlt = alle
+  // ADR 0235: `:w=<Werkzeuge>` – shared tools (empty = only tasks); missing = all
   return `~scope:${access}:${whole ? 1 : 0}:${whole ? '' : areaIds.join(',')}${tools !== null ? `:w=${tools}` : ''}`;
 }
 export const isPlanned = (userId: string) => userId.startsWith('~scope:');

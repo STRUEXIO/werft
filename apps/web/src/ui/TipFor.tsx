@@ -2,9 +2,8 @@ import { useEffect, useState, type RefObject } from 'react';
 import { TipBubble } from './Tip.js';
 
 /**
- * 0.200.0: Sofort-Hinweis an ein vorhandenes Element hängen (über Ref statt Ereignis-Props). Getrennt geladen
- * (`lazy`), damit Teile des Startpakets (Werkzeugleiste) ihn nur bei Bedarf nachladen. Unterhalb des Elements
- * angezeigt – die Werkzeugleiste liegt waagerecht.
+ * 0.200.0: Instant notice hanging on an existing item (via Ref instead of event props). loaded separately
+ * (`lazy`) so that parts of the starting package (toolbar) reload it only when needed.
  */
 export default function TipFor({ text, anchor }: { text: string; anchor: RefObject<HTMLElement | null> }) {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);

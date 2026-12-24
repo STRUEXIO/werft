@@ -17,9 +17,9 @@ import { getInstance } from './repository.js';
 import { loadRuntimeSettings } from './runtime.js';
 
 /**
- * 0.154 (ADR 0156): „Dateien und Speicher“, „Allgemeines“ und „Betrieb“ der Administration – eine validierte Quelle
- * für wirksame Grenzen mit Herkunft (Server/Instanz). Nur technische Metadaten, keine Inhalte. Unbekanntes (Proxy-
- * Grenze, freier Speicher ohne verlässliche Abfrage, Sicherung ohne Anbindung) wird als unbekannt gezeigt.
+ * 0.154 (ADR 0156): “Files and storage”, “General” and “Operation” of the administration – a validated source
+ * for effective borders with origin (server/instance). Technical metadata only, no content. Unknown (proxy
+ * border, free storage without reliable query, backup without connection) is shown as unknown.
  */
 const MB = 1024 * 1024;
 const num = (v: unknown) => Number(v ?? 0);
@@ -64,11 +64,11 @@ async function disk(): Promise<StorageDto['disk']> {
 }
 
 /**
- * Sicherung: nur aus einer echten Anbindung. `WERFT_BACKUP_STATUS_FILE` zeigt auf eine JSON-Datei des Sicherungsjobs
- * (`{ "ok": true, "at": "2026-10-31T02:00:00Z", "detail": "restic snapshot 1a2b" }`). Fehlt sie: „nicht überwacht“.
- * 0.156.2 (R156-03): Das ganze Schema wird geprüft. Grün nur bei booleschem `ok: true` und gültigem `at`, das höchstens
- * 36 h alt und höchstens 5 Minuten in der Zukunft liegt (Uhrtoleranz). Alles andere zeigt „ungültig“ oder „fehlgeschlagen“,
- * nie eine erfolgreiche Sicherung. Eine Statusdatei belegt keine geprüfte Wiederherstellung.
+ * Security: only from a real connection. `WERFT_BACKUP_STATUS_FILE` points to a JSON file of the security job
+ * ()`{ "ok": true, "at": "2026-10-31T02:00:00Z", "detail": "restic snapshot 1a2b" }`If it is missing, “not
+ * monitored”. 0.156.2 (R156-03): The whole scheme is checked `ok: true` and valid `at`, which is not more than
+ * 36 hours old and not more than 5 minutes in the future (clock tolerance). Everything else shows "invalid" or
+ * "failed", never a successful backup.
  */
 export const BACKUP_STALE_MS = 36 * 3600_000;
 export const BACKUP_CLOCK_SKEW_MS = 5 * 60_000;
@@ -106,7 +106,7 @@ export async function backup(): Promise<StorageDto['backup']> {
   }
 }
 
-/** längste laufende Zusage: „N Tage gelten noch bis …“ (bei gleicher Länge die späteste) */
+/** Longest ongoing commitment: “N days are still valid until...” (the latest for the same length) */
 function protection(l: InstanceLimits) {
   const eff = effectiveTrashDays(Date.now(), l);
   const g = trashGuards(l).filter((x) => x.days === eff && eff > (l.trashDays ?? config.trashDays));
@@ -160,8 +160,8 @@ export async function storageDto(): Promise<StorageDto> {
 }
 
 /**
- * Grenzen speichern (Instanz-Admin): nur senken, nie über die Servervorgabe; Standardlaufzeit ≤ Höchstlaufzeit.
- * Verkürzte Papierkorbfrist löscht nicht sofort (siehe `effectiveTrashDays`). Änderung im Operationsprotokoll.
+ * Save limits (instance admin): only lower, never exceed the server default; default runtime ≤ maximum runtime.
+ * Reduced Trash Period does not immediately delete (see `effectiveTrashDays`).
  */
 export async function saveLimits(user: SessionUser, input: z.infer<typeof limitsInput>) {
   requireInstanceAdmin(user);
@@ -176,7 +176,7 @@ export async function saveLimits(user: SessionUser, input: z.infer<typeof limits
     const before: InstanceLimits = row?.limits ?? {};
     const next: InstanceLimits = { ...before, ...l };
     for (const k of Object.keys(next) as (keyof InstanceLimits)[]) if (next[k] === null) delete next[k];
-    // R156-02: Zusagen beim Verkürzen gehen nie verloren – auch nicht bei weiteren Änderungen oder anderen Feldern
+    // R156-02: Commitments are never lost in shortening – not even in further changes or other fields
     const guards = nextTrashGuards(before, next);
     delete next.trashPrevDays;
     delete next.trashChangedAt;

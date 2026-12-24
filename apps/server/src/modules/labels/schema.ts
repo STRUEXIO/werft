@@ -3,7 +3,7 @@ import { ts } from '../../platform/db/types.js';
 import { project } from '../projects/schema.js';
 import { task } from '../tasks/schema.js';
 
-/** Farbige Labels je Projekt (Paket P8); Farben aus einer festen Auswahl (`LABEL_COLORS`) */
+/** Colour labels per project (package P8); colours from a fixed selection (`LABEL_COLORS`) */
 export const label = pgTable(
   'label',
   {

@@ -1,5 +1,5 @@
 /**
- * Vorlagenpaket 4 (0.108.0, ADR 0105): IT und Digitalisierung (T37–T42).
+ * Template package 4 (0.108.0, ADR 0105): IT and digitization (T37–T42).
  */
 export const PAKET_4: unknown[] = [
   {

@@ -6,9 +6,9 @@ import { api } from '../../platform/api.js';
 import { useProjectSnapshot, usePeopleAllowed } from '../../platform/queries.js';
 
 /**
- * ADR 0227: Beteiligte (Kontakte ohne Konto) an Aufgaben – für Zeilenhinweis, Tabellenfilter und Verteilung. Eine
- * Abfrage je Projekt; nur mit Werkzeug Personen und Personendaten-Recht (der Server prüft ohnehin, ohne Recht 403).
- * Zeilen lesen über einen einmal je Datenstand gebauten Index – keine Arbeit je Zeile und Abfrage.
+ * ADR 0227: Participants (contacts without an account) in tasks – for row indication, table filter and
+ * distribution. One query per project; only with the Persons and Personal Data Right tool (the server checks
+ * anyway, without right 403).
  */
 export const taskContactsKey = (projectId: string) => ['p', projectId, 'taskContacts'] as const;
 const index = new WeakMap<TaskContactDto[], Map<string, TaskContactDto[]>>();
@@ -34,7 +34,7 @@ export function useTaskContacts(projectId: string) {
     retry: false,
   });
   const items = withPeople && allowed ? (q.data?.items ?? NONE) : NONE;
-  // Zeilen lesen aus einem gemeinsamen Speicher – je Zeile nur ein Abo statt eigener Abfragen (große Listen)
+  // Read lines from a common memory – only one subscription per line instead of own queries (large lists)
   useEffect(() => publish(projectId, items), [projectId, items]);
   return { allowed: withPeople && allowed, items, of: (taskId: string) => byTask(items).get(taskId) ?? NONE };
 }
@@ -50,11 +50,11 @@ const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => void listeners.delete(l);
 };
-/** Beteiligte einer Aufgabe – stabile Referenz, solange sich der Datenstand nicht ändert */
+/** Participants in a task – stable reference as long as the data status does not change */
 const useContactsOf = (projectId: string, taskId: string) =>
   useSyncExternalStore(subscribe, () => (current.projectId === projectId && current.items.length ? (byTask(current.items).get(taskId) ?? NONE) : NONE));
 
-/** Kürzel aus dem Namen („Kim Berger“ → „KB“) */
+/** Abbreviation from the name (“Kim Berger” → “KB”) */
 export const initials = (name: string) =>
   name
     .split(/\s+/)
@@ -63,15 +63,15 @@ export const initials = (name: string) =>
     .map((w) => w[0]!.toLocaleUpperCase(locale))
     .join('') || '?';
 
-/** „Kim Berger – führt aus, liefert“ */
+/** “Kim Berger – Executes, Delivers” */
 export const contactText = (c: TaskContactDto) => `${c.name} – ${c.roles.join(', ')}`;
 
 /**
- * Zeilenhinweis: grauer Chip mit Umriss je beteiligtem Kontakt (bewusst anders als Zuständige – kein Konto); Rollen im
- * Tooltip und für Screenreader. Ab drei Kontakten zwei Chips und „+n“.
+ * Line note: grey chip with outline per contact involved (consciously different from the responsible person –
+ * no account); roles in the tooltip and for screen readers.
  */
 export function ContactChips({ projectId, taskId }: { projectId: string; taskId: string }) {
-  // Die Abfrage selbst hängt an der Ansicht (`useTaskContacts`); ohne Recht oder Daten bleibt der Speicher leer
+  // The query itself depends on the view ()`useTaskContacts`; without rights or data, the memory remains empty
   const list = useContactsOf(projectId, taskId);
   if (!list.length) return null;
   const shown = list.length > 2 ? list.slice(0, 2) : list;

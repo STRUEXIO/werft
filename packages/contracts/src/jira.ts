@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { opIdSchema, uuidSchema } from './common.js';
 
-/* ---------- F10 (ADR 0293): Jira ---------- */
+/* ---------- F10 ADR 0293: Jira ---------- */
 
 export interface JiraConfigDto {
   configured: boolean;

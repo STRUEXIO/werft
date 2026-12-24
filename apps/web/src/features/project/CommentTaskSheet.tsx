@@ -8,8 +8,8 @@ import { commentToTask } from './commentActions.js';
 import { QuoteBlock, ReplyToggle, replyValue, suggestFrom, useReplyDefault } from './fromComment.js';
 
 /**
- * ADR 0215: Aufgabe aus einem Aufgabenkommentar. Ganzer Kommentar oder markierte Stelle; eigene Aufgabe (Standard,
- * Liste der Aufgabe) oder Unteraufgabe; niemand vorgewählt. Kommentar und Aufgabe werden verknüpft.
+ * ADR 0215: Task from a task comment, full comment or marked position; own task (default, task list) or
+ * subtask; no one preselected; comment and task are linked.
  */
 export default function CommentTaskSheet({ snapshot, comment, quote, authorName, taskTitle, canSubtask, onClose }: {
   snapshot: ProjectSnapshotDto; comment: CommentDto; quote?: string; authorName: string; taskTitle: string; canSubtask: boolean; onClose: () => void;

@@ -5,14 +5,14 @@ import { chunked, type CopyRun } from '../templates/types.js';
 
 const { label, taskLabel } = schema;
 
-/** Labels des Projekts (Struktur – immer) */
+/** Labels of the project (structure – always) */
 export async function copyLabels(run: CopyRun) {
   const rows = await run.tx.select().from(label).where(eq(label.projectId, run.from));
   for (const r of rows) run.maps.label.set(r.id, randomUUID());
   if (rows.length) await run.tx.insert(label).values(rows.map((r) => ({ id: run.maps.label.get(r.id)!, workspaceId: run.workspaceId, projectId: run.to, name: r.name, color: r.color })));
 }
 
-/** Labels an kopierten Aufgaben */
+/** Labels on copied tasks */
 export async function copyTaskLabels(run: CopyRun) {
   const ids = [...run.maps.task.keys()];
   if (!ids.length) return;

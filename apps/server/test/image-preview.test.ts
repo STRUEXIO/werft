@@ -12,12 +12,12 @@ const key = () => randomUUID() + '/' + randomUUID();
 let root: string;
 beforeAll(async () => { root = await mkdtemp(path.join(tmpdir(), 'werft-images-')); settings.dataDir = root; });
 afterAll(async () => {
-  // Nur das in diesem Test frisch angelegte Verzeichnis entfernen.
+  // Remove only the directory freshly created in this test.
   const rel = path.relative(tmpdir(), root);
   if (!rel.startsWith('werft-images-') || rel.includes(path.sep)) throw new Error('Unsicheres Testverzeichnis');
   await rm(root, { recursive: true, force: true });
 });
-it('erzeugt begrenzte WebP-Größen, orientiert EXIF und lässt Originalbytes unverändert', async () => {
+it('Creates limited WebP sizes, aligns EXIF and leaves original bytes unchanged', async () => {
   const id = key();
   const original = await sharp({ create: { width: 2400, height: 1600, channels: 3, background: '#bb5522' } }).jpeg().withMetadata({ orientation: 6 }).toBuffer();
   await files.storeBuffer(original, id);
@@ -28,7 +28,7 @@ it('erzeugt begrenzte WebP-Größen, orientiert EXIF und lässt Originalbytes un
   expect(a.orientation).toBeUndefined();
   expect(await files.readAll(id)).toEqual(original);
 });
-it('fasst gleichzeitige Abrufe zusammen und nutzt anschließend den Cache', async () => {
+it('combines simultaneous retrievals and then uses the cache', async () => {
   const id = key();
   await files.storeBuffer(await sharp({ create: { width: 600, height: 400, channels: 4, background: '#aa44aa80' } }).png().toBuffer(), id);
   const spy = vi.spyOn(sharp.prototype, 'webp');
@@ -41,7 +41,7 @@ it('fasst gleichzeitige Abrufe zusammen und nutzt anschließend den Cache', asyn
     expect((await sharp(results[0]).metadata()).hasAlpha).toBe(true);
   } finally { spy.mockRestore(); }
 });
-it('trennt verschiedene Quellfassungen und entfernt den Cache mit der Quelle', async () => {
+it('separates different source versions and removes the cache with the source', async () => {
   const a = key(), b = key();
   for (const [id, color] of [[a, 'red'], [b, 'blue']]) await files.storeBuffer(await sharp({ create: { width: 80, height: 60, channels: 3, background: color! } }).png().toBuffer(), id!);
   expect((await imageBytes(a, 320)).equals(await imageBytes(b, 320))).toBe(false);
@@ -50,7 +50,7 @@ it('trennt verschiedene Quellfassungen und entfernt den Cache mit der Quelle', a
   await expect(imageBytes(a, 320)).rejects.toMatchObject({ status: 404 });
   expect((await sharp(await imageBytes(b, 320)).metadata()).width).toBe(80);
 });
-it('liefert private Antworten und 304; freie Größen, aktive Formate und beschädigte Bilder werden abgewiesen', async () => {
+it('provides private responses and 304; free sizes, active formats and corrupted images are rejected', async () => {
   const id = key();
   await files.storeBuffer(await sharp({ create: { width: 64, height: 48, channels: 3, background: 'olive' } }).png().toBuffer(), id);
   const row = { storageKey: id, mime: 'image/png' }, req = new Request('http://localhost/image');

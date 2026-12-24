@@ -14,8 +14,7 @@ import { copyText } from '../../platform/clipboard.js';
 const KEY = ['me', 'tokens'] as const;
 
 /**
- * Persönliche API-Zugänge (G12, ADR 0095): anlegen (Zweck, lesen/schreiben, Ablauf), das Geheimnis genau einmal
- * zeigen, widerrufen. Ein Zugang handelt mit den eigenen Rechten – nie mehr.
+ * Personal API access (G12, ADR 0095): Create (purpose, read/write, expiration), show the secret once, revoke.
  */
 export function ApiTokens() {
   const q = useQuery({ queryKey: KEY, queryFn: () => api.get<{ items: ApiTokenDto[] }>('/api/me/tokens') });
@@ -66,7 +65,7 @@ export function ApiTokens() {
               <Copy className="size-4" aria-hidden />
             </Button>
           </span>
-          {/* ADR 0274: KI-Agenten (Claude, ChatGPT, Cursor …) verbinden sich mit derselben Adresse über MCP */}
+          {/* ADR 0274: AI agents (Claude, ChatGPT, Cursor...) connect to the same address via MCP */}
           <span className="mt-2 block text-xs" data-token-mcp="">{t('tokens.mcp', { url: `${location.origin}/mcp` })}</span>
           <code className="mt-1 block break-all rounded bg-zinc-100 px-2 py-1 text-xs dark:bg-zinc-800">{`claude mcp add --transport http werft ${location.origin}/mcp --header "Authorization: Bearer ${secret}"`}</code>
         </Notice>

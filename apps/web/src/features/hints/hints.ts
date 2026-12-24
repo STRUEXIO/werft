@@ -5,29 +5,26 @@ import { api, newOpId } from '../../platform/api.js';
 import { toast } from '../../platform/toast.js';
 
 /**
- * Briefing „Arbeitsfreude“ AF08: situative Vorschläge nach einem relevanten EIGENEN Ereignis.
- *
- * Regeln (bewusst hier an einer Stelle):
- * - Höchstens ein Vorschlag zugleich; ein neuer ersetzt einen älteren (der ältere ist der veraltete).
- * - Nicht dazwischenschieben: solange gezogen wird, ein Fenster/Popover offen ist oder getippt wird, wartet der
- *   Vorschlag – höchstens eine Minute, danach verfällt er.
- * - Kein Fokus-Diebstahl, keine Sperre: der Vorschlag erscheint in einer ruhigen Zone und wird vorgelesen (status).
- * - Vor dem Zeigen und vor der Aktion wird der Anlass erneut geprüft (`valid`); ohne gültige Aktion kein Vorschlag.
- * - Beantwortete oder abgelehnte Vorschläge mit `key` kommen nicht wieder (Zustand je Person auf dem Server,
- *   `/me/hints`); „Solche Hinweise ausschalten“ gilt für die Art; Produkttipps insgesamt im Profil.
- * - Ausgelöst wird nur aus Antworten auf eigene Änderungen dieses Tabs (Ausgangskorb) – Neuladen, Wiederverbinden
- *   und ein zweiter Tab erzeugen keine Hinweise.
- * Technische Fehler laufen weiter über die Hinweise unten (toast) und sind nicht abschaltbar.
+ * Briefing “Jobby” AF08: situational suggestions after a relevant own Event. * Rules (consciously here at one
+ * point): - At most one suggestion at the same time; a new one replaces an older one (the older one is the
+ * obsolete one). - Do not interfere: as long as a window/popover is drawn or typed, the suggestion waits - at
+ * most one minute, then it expires. - No focus theft, no lock: the suggestion appears in a quiet zone and is
+ * read aloud (status). - Before showing and before the action, the occasion is re-examined`valid`; without
+ * valid action no proposal. - Replies or rejected proposals with `key` do not come back (state per person on
+ * the server), `/me/hints`; “Turn off such hints” applies to the type; product tips in the profile as a whole.
+ * - Triggered only from responses to own changes of this tab (outgoing basket) – reloading, reconnecting and a
+ * second tab generate no hints. Technical errors continue to run via the hints below (toast) and cannot be
+ * switched off.
  */
 export interface Hint {
-  /** Art (für „Solche Hinweise ausschalten“), z. B. `unblocked`, `subtasks`, `pin-page` */
+  /** Type (for “turn off such hints”) e.g. `unblocked`, `subtasks`, `pin-page` */
   kind: string;
-  /** Dauerhafter Schlüssel: einmal beantwortet oder abgelehnt → nicht wieder (z. B. `pin-page:<id>`) */
+  /** Permanent key: answered once or rejected → not again (e.g. `pin-page:<id>`) */
   key?: string;
-  /** Texte werden erst beim Zeigen gebildet (Texte der nachgeladenen Teile) */
+  /** Texts are formed only when showing (texts of the reloaded parts) */
   text: () => string;
   action: { label: () => string; run: () => unknown };
-  /** Anlass noch gegeben? Vor dem Zeigen, regelmäßig während des Zeigens und vor der Aktion */
+  /** Before showing, regularly during showing and before the action */
   valid?: () => boolean | Promise<boolean>;
 }
 
@@ -40,13 +37,13 @@ const SHOW_MS = 25_000;
 
 let active: ActiveHint | null = null;
 
-/** Aufträge aus einer Vorschlags-Aktion an eine Ansicht, die erst noch erscheint (Strukturhilfe, Aufgabe aus Thema) */
+/** Orders from a proposal action to a view that is still appearing (structural aid, task from topic) */
 export const requests = { structure: null as string | null, topicTask: null as string | null };
 let seq = 0;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
-/* Zustand je Person (einmal je Sitzung geladen; nach Änderungen lokal mitgeführt) */
+/* Condition per person (loaded once per session; carried locally after changes) */
 let states: Promise<HintsDto> | null = null;
 const loadStates = () => (states ??= api.get<HintsDto>('/api/me/hints').catch((): HintsDto => ({ tips: true, states: {} })));
 
@@ -54,7 +51,7 @@ export function hintStates(): Promise<HintsDto> {
   return loadStates();
 }
 
-/** Zustand setzen (null = vergessen). `_tips` = alle Produkttipps; `kind:<art>` = eine Art */
+/** Set state (zero = forgotten). `_tips` = all product tips; `kind:<art>` = a kind of */
 export async function setHintState(key: string, state: 'done' | 'dismissed' | 'off' | null): Promise<HintsDto> {
   const r = await api.put<HintsDto>('/api/me/hints', { opId: newOpId(), key, state });
   states = Promise.resolve(r);
@@ -67,13 +64,13 @@ export async function resetHints(): Promise<HintsDto> {
   return r;
 }
 
-/** Nach Abmelden/Anmelden einer anderen Person neu laden */
+/** Reload after logging off/registering another person */
 export function forgetHintStates() {
   states = null;
   close();
 }
 
-/* Nicht dazwischenschieben */
+/* Not to interfere */
 let pointerDown = false;
 if (typeof window !== 'undefined') {
   window.addEventListener('pointerdown', () => (pointerDown = true), true);
@@ -98,7 +95,7 @@ const check = async (h: Hint) => {
   }
 };
 
-/** Vorschlag anmelden. Ob und wann er erscheint, entscheiden die Regeln oben. */
+/** If and when it appears, the rules above decide. */
 export async function suggest(h: Hint): Promise<void> {
   const s = await loadStates();
   if (!s.tips || s.states[`kind:${h.kind}`] === 'off' || (h.key && s.states[h.key])) return;
@@ -116,7 +113,7 @@ export async function suggest(h: Hint): Promise<void> {
 }
 let pendingId = 0;
 
-/** Während des Zeigens: veraltete Vorschläge verschwinden; nach einer Weile ohne Bedienung auch */
+/** During showing: outdated suggestions disappear; after a while without operation also */
 let held = false;
 function watch(id: number, h: Hint) {
   let shown = 0;
@@ -130,7 +127,7 @@ function watch(id: number, h: Hint) {
   setTimeout(() => void tick(), 3000);
 }
 
-/** Zeiger auf dem Vorschlag oder Fokus darin: er bleibt stehen */
+/** Pointer on the proposal or focus in it: it stops */
 export function holdHint(on: boolean) {
   held = on;
 }
@@ -142,7 +139,7 @@ export function close(id?: number) {
   emit();
 }
 
-/** Antworten auf den Vorschlag */
+/** Responses to the proposal */
 export async function answer(how: 'act' | 'later' | 'off') {
   const h = active;
   if (!h) return;

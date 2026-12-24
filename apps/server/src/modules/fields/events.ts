@@ -7,8 +7,8 @@ import { getProject, projectSettings } from '../projects/repository.js';
 import type { ProjectCtx } from '../tasks/service.js';
 
 /**
- * ADR 0239: Feldart „Termin“ – der Wert ist die ID eines Termins des Projekts. Datum und Titel kommen immer vom Termin;
- * wird er verschoben, wandert der Wert mit (es gibt nichts zu kopieren). Wird der Termin gelöscht, leert sich das Feld.
+ * ADR 0239: Field type "Termin" - the value is the ID of a project date. Date and title always come from the
+ * date; if it is moved, the value moves with it (there is nothing to copy).
  */
 const { projectEvent, customField, task } = schema;
 
@@ -25,7 +25,7 @@ export async function checkEventValue(tx: Tx, ctx: ProjectCtx, f: CustomFieldDto
   return raw;
 }
 
-/** Termin gelöscht: Terminfelder, die auf ihn zeigen, leeren */
+/** Deleted event: event fields pointing to him, empty */
 export async function clearEventValues(tx: Tx, projectId: string, eventId: string) {
   const fields = await tx.select({ id: customField.id }).from(customField).where(and(eq(customField.projectId, projectId), eq(customField.kind, 'event')));
   for (const f of fields)

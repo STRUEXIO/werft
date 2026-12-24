@@ -5,10 +5,10 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * ADR 0230: Notizkommentare formatiert wie Aufgabenkommentare – Dokument gespeichert, Klartext daraus abgeleitet
- * (Erwähnungen als <@id> → Benachrichtigung), keine Bilder, ältere Kommentare ohne Dokument bleiben gültig.
+ * ADR 0230: Note comments formatted like task comments – document saved, plain text derived from it (mentions
+ * as <@id> → notification), no images, older comments without document remain valid.
  */
-dbDescribe('Notizkommentare mit Format', () => {
+dbDescribe('Comments with format', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: User;
   let ben: User;
@@ -31,7 +31,7 @@ dbDescribe('Notizkommentare mit Format', () => {
     page = (await as(ana).post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Protokoll' })).data.id;
   });
 
-  it('speichert das Dokument, leitet den Klartext ab und benachrichtigt Erwähnte', async () => {
+  it('saves the document, derives the plain text and notifies the mentioned', async () => {
     const id = randomUUID();
     const bodyDoc = doc(
       par({ type: 'text', text: 'Schlussworte', marks: [{ type: 'bold' }] }, { type: 'text', text: ' – bitte prüfen ' }, { type: 'mention', attrs: { id: ben.id } }),
@@ -45,7 +45,7 @@ dbDescribe('Notizkommentare mit Format', () => {
     expect(r.data.body).not.toContain('egal');
     const inbox = (await as(ben).get('/api/notifications')).data.items as { kind: string; pageId?: string }[];
     expect(inbox.some((n) => n.kind === 'mention' && n.pageId === page)).toBe(true);
-    // Bearbeiten: neues Dokument ersetzt Text und Format; reiner Text entfernt das Format
+    // Edit: new document replaces text and format; plain text removes the format
     const edited = await as(ana).patch(`/api/page-comments/${id}`, { opId: op(), expectedVersion: r.data.version, patch: { body: 'x', bodyDoc: doc(par({ type: 'text', text: 'Neu', marks: [{ type: 'italic' }] })) } });
     expect(edited.data).toMatchObject({ body: 'Neu' });
     expect(edited.data.bodyDoc.content[0].content[0].marks[0].type).toBe('italic');
@@ -53,7 +53,7 @@ dbDescribe('Notizkommentare mit Format', () => {
     expect(plain.data).toMatchObject({ body: 'Nur Text', bodyDoc: null });
   });
 
-  it('lehnt Bilder und leere Dokumente ab; Kommentare ohne Dokument bleiben gültig', async () => {
+  it('rejects images and blank documents; comments without document remain valid', async () => {
     const img = doc(par({ type: 'text', text: 'Bild' }), { type: 'image', attrs: { src: '/api/attachments/x?inline=1', alt: 'x' } });
     expect((await as(ana).post(`/api/pages/${page}/comments`, { opId: op(), id: randomUUID(), body: 'Bild', bodyDoc: img })).status).toBe(400);
     expect((await as(ana).post(`/api/pages/${page}/comments`, { opId: op(), id: randomUUID(), body: 'x', bodyDoc: doc(par()) })).status).toBe(422);

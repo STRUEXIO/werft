@@ -4,9 +4,9 @@ import { isLinkGuestEmail, TOOL_REGISTRY, toolVisible, type GuestAccess, type Pr
 import { db, schema } from '../../platform/db/index.js';
 
 /**
- * W1 (ADR 0070): Vorschau beim Zuschalten eines Werkzeugs – wer es sieht und wer nicht, nach derselben Regel wie der
- * Snapshot (`toolVisible`). Rein lesend, nur für die Projektleitung. Gäste mit Teilfreigabe sehen im Werkzeug nur
- * Inhalte ihrer Bereiche/Aufgaben (`scoped`).
+ * W1 (ADR 0070): Preview when a tool is switched on – who sees it and who doesn’t, following the same rule as
+ * the snapshot (`toolVisible`Read-only, for project management only. Partial users will only see content of
+ * their areas/tasks in the tool`scoped`).
  */
 export async function toolAudience(projectId: string, tool: ProjectTool): Promise<ToolAudienceDto> {
   const rows = await db

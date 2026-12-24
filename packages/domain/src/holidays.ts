@@ -1,10 +1,10 @@
 import { addDays } from './dates.js';
 
 /**
- * Feiertagskalender (ADR 0102): gesetzliche Feiertage in Deutschland je Bundesland. Werktage = Montag–Freitag ohne
- * diese Feiertage. „none“ schließt nur Wochenenden aus (und heißt so in der Oberfläche), „DE“ nur bundesweite Tage.
- * Regionale Sonderfälle innerhalb eines Landes (Augsburger Friedensfest, Mariä Himmelfahrt in Teilen Bayerns,
- * Fronleichnam in Teilen Sachsens/Thüringens) sind bewusst nicht enthalten.
+ * Holiday calendar (ADR 0102): public holidays in Germany per federal state. Workdays = Monday-Friday without
+ * these public holidays. “none” excludes only weekends (and so in the surface), “DE” only nationwide days.
+ * Regional special cases within a country (Augsburg Peace Festival, Mariä Himmelfahrt in parts of Bavaria,
+ * Fronleichnam in parts of Saxony/Thuringia) are deliberately not included.
  */
 export const HOLIDAY_REGIONS = ['none', 'DE', 'DE-BW', 'DE-BY', 'DE-BE', 'DE-BB', 'DE-HB', 'DE-HH', 'DE-HE', 'DE-MV', 'DE-NI', 'DE-NW', 'DE-RP', 'DE-SL', 'DE-SN', 'DE-ST', 'DE-SH', 'DE-TH'] as const;
 export type HolidayRegion = (typeof HOLIDAY_REGIONS)[number];
@@ -33,7 +33,7 @@ export const HOLIDAY_REGION_NAMES: Record<HolidayRegion, string> = {
 
 const pad = (n: number) => String(n).padStart(2, '0');
 
-/** Ostersonntag (gregorianisch, Algorithmus nach Meeus/Jones/Butcher) */
+/** Easter Sunday (Gregorian, algorithm according to Meeus/Jones/Butcher) */
 export function easterSunday(year: number): string {
   const a = year % 19;
   const b = Math.floor(year / 100);
@@ -52,7 +52,7 @@ export function easterSunday(year: number): string {
   return `${year}-${pad(month)}-${pad(day)}`;
 }
 
-/** Buß- und Bettag: Mittwoch vor dem 23. November */
+/** Penance and Betting: Wednesday before 23 November */
 function repentanceDay(year: number) {
   const nov23 = new Date(Date.UTC(year, 10, 23));
   const back = ((nov23.getUTCDay() - 3 + 7) % 7) || 7;
@@ -66,7 +66,7 @@ export interface Holiday {
 
 const cache = new Map<string, Holiday[]>();
 
-/** Feiertage eines Jahres für eine Region, nach Datum sortiert */
+/** Holidays of one year for a region, sorted by date */
 export function holidaysOf(year: number, region: HolidayRegion): Holiday[] {
   if (region === 'none') return [];
   const key = `${year}:${region}`;
@@ -99,7 +99,7 @@ export function holidaysOf(year: number, region: HolidayRegion): Holiday[] {
   return list;
 }
 
-/** Ist dieser Tag in der Region ein gesetzlicher Feiertag? (Wochenenden zählt `addWorkdays` selbst) */
+/** Is this day a public holiday in the region? (weekends counts) `addWorkdays` Self-sufficient */
 export function holidayCheck(region: HolidayRegion): (day: string) => boolean {
   if (region === 'none') return () => false;
   return (day) => holidaysOf(Number(day.slice(0, 4)), region).some((h) => h.day === day);

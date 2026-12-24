@@ -19,13 +19,12 @@ import { PAKET_13 } from './catalog-p13.js';
 import { PAKET_14 } from './catalog-p14.js';
 
 /**
- * Mitgelieferter Vorlagenkatalog (ADR 0062) – die zwölf Startvorlagen aus dem Entwicklerbericht „Vorlagen,
- * Automationen und Rechte“ (T01, T02, T05, T07, T08, T13, T19, T25, T27, T31, T43, T49). Inhalte sind Werft-eigene
- * Arbeitszusammenhänge: Aufgaben beginnen mit einem Verb und haben ein prüfbares Ergebnis, Notizen bringen Gliederung
- * und Leitfragen. Keine Personen, keine Logos, keine Zugangsdaten. Fehlende Fähigkeiten (Formulare G03, Maileingang
- * G04, Budget G08 …) stehen ehrlich als manuelle Brücke da.
- *
- * Neue Fassung einer Vorlage: `contentVersion` erhöhen – bereits erzeugte Projekte bleiben unverändert.
+ * Provided template catalogue ADR 0062 – the twelve starting templates from the developer report “templates,
+ * automations and rights” (T01, T02, T05, T07, T08, T13, T19, T25, T27, T31, T43, T49). Contents are
+ * Werft-owned working contexts: tasks start with a verb and have a testable result, notes bring outline and
+ * guiding questions. No people, no logos, no access data. Missing skills (Forms G03, Mail Inbox G04, Budget G08
+ * ...) are honestly a manual bridge. * New version of a template: `contentVersion` increase – already generated
+ * projects remain unchanged.
  */
 const raw: unknown[] = [
   {
@@ -350,7 +349,7 @@ const raw: unknown[] = [
       { from: { kind: 'task', key: 'grafik' }, to: { kind: 'folder', key: 'standgrafik' } },
       { from: { kind: 'page', key: 'einsatz' }, to: { kind: 'task', key: 'einteilen' } },
       { from: { kind: 'event', key: 'messe-termin' }, to: { kind: 'task', key: 'messe' } },
-      // Fassung 5: Kosten an der Arbeit, die sie verursacht (ADR 0116); Nachbereitung als nächster Schritt (ADR 0115)
+      // Version 5: Cost of work it causes (ADR 0116); follow-up as next step (ADR 0115)
       { from: { kind: 'budget', key: 'flaechenmiete' }, to: { kind: 'task', key: 'flaeche' } },
       { from: { kind: 'budget', key: 'standbau' }, to: { kind: 'task', key: 'aufbau' } },
       { from: { kind: 'budget', key: 'grafik-druck' }, to: { kind: 'task', key: 'druckfreigabe' } },
@@ -485,7 +484,7 @@ const raw: unknown[] = [
       { from: { kind: 'task', key: 'unterlagen' }, to: { kind: 'folder', key: 'material' } },
       { from: { kind: 'event', key: 'workshop-termin' }, to: { kind: 'task', key: 'durchfuehren' } },
       { from: { kind: 'task', key: 'durchfuehren' }, to: { kind: 'task', key: 'auswerten' }, origin: true, meaning: 'next' },
-      // Fassung 5: Honorar, Raum und Material hängen an der Arbeit, die sie auslöst (ADR 0116)
+      // Version 5: Fee, space and materials hang on the work that triggers it (ADR 0116)
       { from: { kind: 'budget', key: 'honorar' }, to: { kind: 'task', key: 'durchfuehren' } },
       { from: { kind: 'budget', key: 'raumkosten' }, to: { kind: 'task', key: 'raum' } },
       { from: { kind: 'budget', key: 'materialkosten' }, to: { kind: 'task', key: 'materialliste' } },
@@ -1078,7 +1077,7 @@ const raw: unknown[] = [
 ];
 
 const num = (r: unknown) => Number(String((r as { key: string }).key).slice(1));
-/** ADR 0105 ff.: weitere Vorlagen in Paketen (je zwei Kategorien) – Katalog nach Kennung geordnet */
+/** ADR 0105 ff.: further templates in packages (two categories each) – catalogue arranged by identifier */
 const all = [...raw, ...PAKET_1, ...PAKET_2, ...PAKET_3, ...PAKET_4, ...PAKET_5, ...PAKET_6, ...PAKET_7, ...PAKET_8, ...PAKET_9, ...PAKET_10, ...PAKET_11, ...PAKET_12, ...PAKET_13, ...PAKET_14].sort((a, b) => num(a) - num(b));
 
 /** ADR 0350: templates whose projects have a place – the name the project shows for it */

@@ -26,11 +26,11 @@ import { docExtensions, freezeEmbeds, jsonToHtml, jsonToMarkdown, jsonToState, j
 import { syncPageRefs } from './service.js';
 
 /**
- * ADR 0137 (Briefing Paket E, Stufe 4): portables Wiki-Paket. Eine Seite, ein Teilbaum oder alle sichtbaren Seiten als
- * ZIP mit lesbarem Markdown (relative Links, Bilder), dem verlustfreien Werft-Inhalt je Seite (`.json`) und einem
- * Manifest. Exportiert wird nur, was die ausführende Person sieht (Einbettungen eingefroren, Verweise auf Nicht-
- * Sichtbares neutral). Import mit Vorschau: Struktur, Bilder, Konflikte (schon importiert) und Nicht-Unterstütztes
- * vor dem Anlegen; Wiederholung erzeugt keine unbemerkten Duplikate. Markdown-Dateien einzeln gehen ebenfalls.
+ * ADR 0137 (briefing package E, level 4): portable wiki package. One page, one subtree or all visible pages as
+ * ZIP with readable markdown (relative links, images), lossless Werft content per page (`.json`) and a
+ * manifest. Export is only what the executing person sees (imposals frozen, references to non-visible neutral).
+ * Import with preview: structure, images, conflicts (already imported) and unsupported before creation;
+ * repetition does not produce unnoticed duplicates. Markdown files are also available individually.
  */
 type Ctx = ProjectCtx & { role: string };
 const { docPage, docContent, docAsset } = schema;
@@ -53,7 +53,7 @@ type Manifest = {
   exportedAt: string;
   project: string;
   root: string | null;
-  /** `mdHash` (0.142): Prüfsumme des exportierten Markdowns – weicht sie ab, wurde die Seite in Markdown bearbeitet */
+  /** `mdHash` (0.142): Checksum of the exported markdown – if it deviates, the page was edited in Markdown */
   pages: { id: string; title: string; parentId: string | null; md: string; json: string; mdHash?: string; noteDate?: string | null; tags?: string[] }[];
   assets: { id: string; file: string; mime: string }[];
   excluded: string[];
@@ -66,7 +66,7 @@ async function scope(ctx: Ctx, rootId: string | null): Promise<PageDto[]> {
   if (!rootId) return visible;
   if (!visible.some((p) => p.id === rootId)) throw notFound();
   const ids = new Set(await repo.subtree(db, ctx.projectId, rootId));
-  // nur sichtbare Seiten, deren Ober-Seite mitkommt (sonst würde der Baum Lücken bekommen)
+  // only visible sides whose top side comes along (otherwise the tree would get gaps)
   const keep = new Map<string, PageDto>();
   for (const p of visible.filter((x) => ids.has(x.id)).sort((a, b) => depthOf(visible, a) - depthOf(visible, b))) if (p.id === rootId || (p.parentId && keep.has(p.parentId))) keep.set(p.id, p);
   return [...keep.values()];
@@ -104,7 +104,7 @@ export async function exportPackage(ctx: Ctx, rootId: string | null): Promise<{ 
   if (!pages.length) throw unprocessable('Es gibt hier keine Seite zum Exportieren.');
   const byId = new Map(pages.map((p) => [p.id, p]));
   const today = todayIn(config.timeZone);
-  // Dateinamen: Baum als Ordner, gleiche Titel unterscheidbar
+  // Filename: tree as folder, same title distinguishable
   const filePath = new Map<string, string>();
   const usedNames = new Set<string>();
   const ordered = [...pages].sort((a, b) => depthOf(pages, a) - depthOf(pages, b) || a.position.localeCompare(b.position));
@@ -120,7 +120,7 @@ export async function exportPackage(ctx: Ctx, rootId: string | null): Promise<{ 
   const contents = await db.select({ pageId: docContent.pageId, state: docContent.state }).from(docContent).where(inArray(docContent.pageId, pages.map((p) => p.id)));
   const stateOf = new Map(contents.map((c) => [c.pageId, c.state]));
   const allVisible = new Map((await repo.pages(db, ctx.projectId, ctx.access)).map((p) => [p.id, p]));
-  // 1. Inhalte (Einbettungen eingefroren, Verweise außerhalb des Pakets aufgelöst) und benutzte Bilder
+  // Content (freezing embeds, resolving references outside the package) and used images
   const jsonOf = new Map<string, JSONContent>();
   const used = new Set<string>();
   for (const p of ordered) {
@@ -137,7 +137,7 @@ export async function exportPackage(ctx: Ctx, rootId: string | null): Promise<{ 
     walk(json);
     jsonOf.set(p.id, json);
   }
-  // 2. Bilder (nur dieses Projekts)
+  // Images (only of this project)
   const assets = new Map<string, { file: string; mime: string }>();
   if (used.size) {
     for (const a of await db.select().from(docAsset).where(and(eq(docAsset.projectId, ctx.projectId), inArray(docAsset.id, [...used])))) {
@@ -146,7 +146,7 @@ export async function exportPackage(ctx: Ctx, rootId: string | null): Promise<{ 
       zip[file] = new Uint8Array(await readAll((await files.open(a.storageKey)).stream));
     }
   }
-  // 3. Seiten: lesbares Markdown mit relativen Links und Bildern, daneben der verlustfreie Inhalt
+  // Pages: readable markdown with relative links and images, next to the lossless content
   const mdHash = new Map<string, string>();
   for (const p of ordered) {
     const json = jsonOf.get(p.id)!;
@@ -179,7 +179,7 @@ export async function exportPackage(ctx: Ctx, rootId: string | null): Promise<{ 
   return { name: `${safeName(root ?? 'Wiki')}.zip`, zip: zipSync(zip, { level: 6 }) };
 }
 
-/** Verweise innerhalb des Pakets behalten (ID), alle anderen auflösen */
+/** Keep references within the package (ID), resolve all others */
 function resolvePageLinksPartial(json: JSONContent, inPackage: (id: string) => boolean, resolve: (id: string) => { title: string; href: string | null } | null): JSONContent {
   const walk = (n: JSONContent): JSONContent => {
     if (n.type === 'werftPageLink') {
@@ -219,11 +219,11 @@ async function readAll(stream: ReadableStream): Promise<Buffer> {
 export type ParsedPage = { key: string; title: string; parentKey: string | null; json: JSONContent; sourceKey: string | null; noteDate?: string | null; tags?: string[] };
 export type Parsed = { format: 'werft' | 'markdown' | 'html' | 'docx'; packageId: string | null; pages: ParsedPage[]; images: Map<string, { data: Uint8Array; mime: string }>; warnings: string[]; unsupported: string[] };
 
-/** Markdown → Seiteninhalt (über HTML und das Schema; Unbekanntes fällt weg, wird aber gemeldet) */
+/** Markdown → Page content (via HTML and the schema; unknown drops out but is reported) */
 /**
- * N08 (0.142): relative Verweise in Markdown-Paketen. `pageOf` löst eine Datei im Paket (normalisierter Pfad, ohne
- * Fragment) auf den Schlüssel der importierten Seite auf; daraus wird ein `werftPageLink` (neue ID beim Anlegen).
- * Nicht auflösbare Ziele bleiben lesbar („Text (Ziel)“) und werden in der Vorschau einzeln gemeldet.
+ * N08 (0.142): relative references in markdown packages. `pageOf` resolves a file in the package (normalized
+ * path, without fragment) to the key of the imported page; it becomes a `werftPageLink` Non-resolvable targets
+ * remain readable ("text (target)") and are reported individually in the preview.
  */
 export type LinkResolver = { dir: string; pageOf: (file: string) => string | null; unresolved: (href: string) => void };
 
@@ -260,14 +260,14 @@ export function markdownToJson(md: string, report: (msg: string) => void, links?
 const sha = (v: string) => createHash('sha256').update(v).digest('hex').slice(0, 32);
 const escapeAttr = (v: string) => v.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 
-/** HTML → Seiteninhalt nach dem Schema; Skripte, Formulare, fremde Bilder fallen weg */
+/** HTML → Page content according to the scheme; scripts, forms, foreign images are eliminated */
 export function htmlToJson(html: string, report: (msg: string) => void): JSONContent {
   if (/<(script|iframe|object|embed|form)\b/i.test(html)) report('active');
   const cleaned = html.replace(/<(script|style|iframe|object|embed|form)\b[\s\S]*?<\/\1>/gi, '').replace(/<(script|iframe|object|embed)\b[^>]*>/gi, '');
   return generateJSON(cleaned, docExtensions) as JSONContent;
 }
 
-/** Bilder im Inhalt: Pfad im Paket bzw. data:-URI → Platzhalter `pkg:<schlüssel>`; Externes fällt weg (gemeldet) */
+/** Images in content: Path in package or data:-URI → placeholder `pkg:<key>`; External is removed (reported) */
 function collectImages(json: JSONContent, base: string, images: Parsed['images'], zipFiles: Record<string, Uint8Array> | null, report: (msg: string) => void): JSONContent {
   const walk = (n: JSONContent): JSONContent[] => {
     if ((n.type === 'image' || n.type === 'video')) {
@@ -307,7 +307,7 @@ function unzipSafely(body: Uint8Array): Record<string, Uint8Array> {
       total += f.originalSize;
       if (entries > MAX_ENTRIES || total > MAX_UNZIPPED) throw new AppError(422, 'unprocessable', 'Das Paket ist zu groß (zu viele oder zu große Dateien).');
       const n = path.normalize(f.name);
-      // keine absoluten Pfade, kein Ausbrechen, keine verschachtelten Archive
+      // No absolute paths, no breaking out, no nested archives
       if (f.name.includes('\\') || n.startsWith('/') || n.startsWith('..') || /\.(zip|jar|7z|rar)$/i.test(n)) return false;
       return !f.name.endsWith('/');
     },
@@ -315,7 +315,7 @@ function unzipSafely(body: Uint8Array): Record<string, Uint8Array> {
   return out;
 }
 
-/** Datei bzw. Paket lesen (ohne zu schreiben) */
+/** Reading the file or package (without writing) */
 export async function parseUpload(body: Uint8Array, name: string): Promise<Parsed> {
   if (body.byteLength > MAX_BYTES) throw new AppError(413, 'unprocessable', 'Die Datei ist zu groß (höchstens 50 MB).');
   const warnings: string[] = [];
@@ -338,14 +338,14 @@ export async function parseUpload(body: Uint8Array, name: string): Promise<Parse
         if (!metadata.success) throw unprocessable('Ungültiges Notizdatum oder ungültige Tags im Paket.');
         const raw = zf[p.json] ?? null;
         let json: JSONContent;
-        // N08: Export → in Markdown bearbeitet → Import: dann gilt das Markdown (mit aufgelösten Verweisen), nicht der alte Stand
+        // N08: Export → processed in Markdown → Import: then the markdown (with resolved references) applies, not the old status
         const edited = !!(raw && p.mdHash && zf[p.md] && sha(strFromU8(zf[p.md]!)) !== p.mdHash);
         if (edited) warnings.push(`edited:${p.title}`);
         if (raw && !edited) json = sanitize(JSON.parse(strFromU8(raw)) as JSONContent);
         else if (zf[p.md]) {
           let md = strFromU8(zf[p.md]!);
-          // Die unveränderte exportierte Angabenzeile steht bereits im Manifest. Beim Bearbeiten des
-          // übrigen Markdowns nicht zusätzlich als normalen Seiteninhalt importieren.
+          // The unchanged exported line of information is already in the manifest.
+          // Do not import other markdowns as normal page content.
           if (metadata.data.noteDate || metadata.data.tags.length) {
             const prefix = jsonToMarkdown(withNoteMetadata({ type: 'doc', content: [] }, metadata.data), p.title);
             if (md.startsWith(prefix)) md = `# ${p.title}\n\n${md.slice(prefix.length).trimStart()}`;
@@ -356,7 +356,7 @@ export async function parseUpload(body: Uint8Array, name: string): Promise<Parse
           warnings.push(`missing:${p.title}`);
           continue;
         }
-        // Bilder aus dem Paket (verlustfreier Inhalt zeigt auf /api/doc-assets/<id>)
+        // Images from the package (lossless content shows on /api/doc-assets/<id>)
         const byAsset = new Map(m.assets.map((a) => [a.id, a]));
         const mapAssets = (n: JSONContent): JSONContent => {
           if ((n.type === 'image' || n.type === 'video')) {
@@ -377,7 +377,7 @@ export async function parseUpload(body: Uint8Array, name: string): Promise<Parse
       if (m.pages.length > MAX_PAGES) warnings.push('too-many');
       return { format: 'werft', packageId: m.packageId, pages, images, warnings, unsupported: [...unsupported] };
     }
-    // fremdes ZIP mit Markdown-Dateien: Ordner = Baum
+    // foreign ZIP with markdown files: Folder = tree
     const mds = Object.keys(zf).filter((k) => /\.(md|markdown)$/i.test(k)).sort();
     if (!mds.length) throw unprocessable('Im Paket wurden keine Markdown-Dateien gefunden.');
     const pages: ParsedPage[] = [];
@@ -388,7 +388,7 @@ export async function parseUpload(body: Uint8Array, name: string): Promise<Parse
       const title = /^# (.+)$/m.exec(md)?.[1]?.trim() || path.basename(f).replace(/\.(md|markdown)$/i, '');
       const dir = path.dirname(f);
       const parentKey = keyOfDir.get(dir) ?? keyOfDir.get(path.dirname(dir) + '/' + path.basename(dir)) ?? null;
-      // Verweis auf eine Datei des Pakets → Seitenverweis (Ordnerverweis: gleichnamige .md bzw. index.md/README.md darin)
+      // Reference to a file of the package → page reference (folder reference:.md of the same name or index.md/README.md therein)
       const pageOf = (target: string) => {
         for (const c of [target, `${target}.md`, `${target}.markdown`, `${target.replace(/\/$/, '')}.md`, path.join(target, 'index.md'), path.join(target, 'README.md')]) if (taken.has(path.normalize(c))) return path.normalize(c);
         return null;
@@ -397,7 +397,7 @@ export async function parseUpload(body: Uint8Array, name: string): Promise<Parse
       pages.push({ key: f, title: title.slice(0, 200), parentKey: parentKey !== f ? parentKey : null, json, sourceKey: null });
       keyOfDir.set(f.replace(/\.(md|markdown)$/i, ''), f);
     }
-    // Ober-Seite = gleichnamige Datei neben dem Ordner
+    // Top page = same-name file next to the folder
     for (const p of pages) if (!p.parentKey) p.parentKey = keyOfDir.get(path.dirname(p.key)) ?? null;
     return { format: 'markdown', packageId: null, pages, images, warnings, unsupported: [...unsupported] };
   }
@@ -421,7 +421,7 @@ export async function parseUpload(body: Uint8Array, name: string): Promise<Parse
   throw unprocessable('Unterstützt werden Werft-Pakete (ZIP), Markdown, HTML und Word (.docx).');
 }
 
-/** Bereits importierte Seiten (gleiches Paket) – Wiederholung soll keine unbemerkten Duplikate erzeugen */
+/** Already imported pages (same package) – Repeat should not create unnoticed duplicates */
 async function alreadyImported(q: Tx | typeof db, projectId: string, keys: string[]): Promise<Map<string, string>> {
   if (!keys.length) return new Map();
   const rows = await q.select({ id: docPage.id, key: docPage.importKey }).from(docPage).where(and(eq(docPage.projectId, projectId), inArray(docPage.importKey, keys), isNotNull(docPage.importKey)));
@@ -461,11 +461,11 @@ export async function importPages(ctx: Ctx, parsed: Parsed, input: { opId: strin
         }
         const areaId = input.parentId ? null : await assertArea(tx, ctx, input.areaId);
         const existing = input.onExisting === 'skip' ? await alreadyImported(tx, ctx.projectId, parsed.pages.map((p) => p.sourceKey).filter((k): k is string => !!k)) : new Map<string, string>();
-        // neue IDs; schon Importiertes bleibt (Verweise zeigen auf die vorhandene Seite)
+        // new IDs; already imported remains (references point to the existing page)
         const idOf = new Map<string, string>();
         for (const p of parsed.pages) idOf.set(p.key, (p.sourceKey && existing.get(p.sourceKey)) || randomUUID());
         const create = parsed.pages.filter((p) => !(p.sourceKey && existing.has(p.sourceKey)));
-        // Bilder ablegen (einmal je Datei)
+        // Put down pictures (once per file)
         const assetId = new Map<string, string>();
         for (const [key, img] of parsed.images) {
           const id = randomUUID();
@@ -474,7 +474,7 @@ export async function importPages(ctx: Ctx, parsed: Parsed, input: { opId: strin
           stored.push(storageKey);
           assetId.set(key, id);
         }
-        // Seiten in Baum-Reihenfolge anlegen
+        // Create pages in tree order
         const done = new Set<string>();
         const lastPos = new Map<string | null, string>();
         const siblingsEnd = async (parent: string | null) => {
@@ -527,7 +527,7 @@ export async function importPages(ctx: Ctx, parsed: Parsed, input: { opId: strin
   }
 }
 
-/** Verweise (`werftPageLink`) auf neue IDs, Bilder auf neue Assets; Unbekanntes wird neutral */
+/** References ()`werftPageLink` on new IDs, images on new assets; unknown becomes neutral */
 function remapImport(json: JSONContent, idOf: Map<string, string>, assetId: Map<string, string>): JSONContent {
   const walk = (n: JSONContent): JSONContent | null => {
     if (n.type === 'werftPageLink') {
@@ -540,7 +540,7 @@ function remapImport(json: JSONContent, idOf: Map<string, string>, assetId: Map<
         const id = assetId.get(src.slice(4));
         return id ? { ...n, attrs: { ...n.attrs, src: `/api/doc-assets/${id}` } } : null;
       }
-      return null; // keine fremden Asset-Adressen übernehmen
+      return null; // Do not take over foreign asset addresses
     }
     if (n.type === 'werftEmbed') return { type: 'paragraph', content: [{ type: 'text', text: 'Eingebetteter Inhalt (nicht übernommen)' }] };
     return n.content ? { ...n, content: n.content.map(walk).filter((x): x is JSONContent => !!x) } : n;
@@ -549,14 +549,14 @@ function remapImport(json: JSONContent, idOf: Map<string, string>, assetId: Map<
 }
 
 const isNullParent = () => isNull(docPage.parentId);
-// derselbe Schlüssel wie beim Anlegen einzelner Seiten (`lockTree`)
+// same key as when creating individual pages (`lockTree`)
 const sqlLock = (projectId: string) => sql`select pg_advisory_xact_lock(hashtext(${`pages/${projectId}`}))`;
 
-/* ---------- ADR 0138: Sammelausgabe (Lesen/Weitergabe) ---------- */
+/* ---------- ADR 0138: Collective output (reading/forwarding) ---------- */
 
 /**
- * Seite, Teilbaum oder alle sichtbaren Seiten als ein Dokument mit Inhaltsverzeichnis (Word; PDF über den gehärteten
- * Umwandler). Getrennt vom Paket zum Bearbeiten/Wiederherstellen: nur zum Lesen, ohne Rückweg.
+ * Page, subtree or all visible pages as a document with table of contents (Word; PDF via the hardened
+ * converter).
  */
 export async function collection(ctx: Ctx, rootId: string | null, format: 'docx' | 'pdf') {
   const { jsonToDocx } = await import('./richtext.js');
@@ -564,7 +564,7 @@ export async function collection(ctx: Ctx, rootId: string | null, format: 'docx'
   if (!pages.length) throw unprocessable('Es gibt hier keine Seite für die Sammelausgabe.');
   const byId = new Map(pages.map((p) => [p.id, p]));
   const today = todayIn(config.timeZone);
-  // Reihenfolge wie im Baum (Tiefensuche), Nummern 1, 1.1, …
+  // Order as in the tree (depth search), points 1, 1.1,...
   const kids = (parent: string | null) => pages.filter((p) => (parent ? p.parentId === parent : !p.parentId || !byId.has(p.parentId))).sort((a, b) => a.position.localeCompare(b.position));
   const order: { page: PageDto; num: string; depth: number }[] = [];
   const walk = (parent: string | null, prefix: string, depth: number) => kids(parent).forEach((p, i) => (order.push({ page: p, num: `${prefix}${i + 1}`, depth }), walk(p.id, `${prefix}${i + 1}.`, depth + 1)));

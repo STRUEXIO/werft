@@ -1,4 +1,4 @@
-// Erzeugt mit tools/generate-symbols.mjs aus lucide-react 0.545.0.
+// Created with tools/generate-symbols.mjs from lucide-react 0.545.0.
 import { ZapOff, ZoomIn, ZoomOut } from 'lucide-react';
 const symbols = {
   'zap-off': ZapOff,

@@ -1,7 +1,7 @@
 /**
- * Ereignisse sind ein dauerhaftes Protokoll für die Synchronisation (Leitlinie, Seite 8). Jedes Ereignis gehört
- * zu genau einem Strom (`scope`). Die laufende Nummer `seq` ist innerhalb des Stroms streng monoton und entspricht
- * der Commit-Reihenfolge. Inhalte, die nicht jede Person im Strom sehen darf, gehören nie in `payload`.
+ * Events are a permanent protocol for synchronization (guideline, page 8) Each event belongs to exactly one
+ * stream (in German)`scope`The order number `seq` is strictly monotone within the stream and corresponds to the
+ * commit order, content that not every person in the stream is allowed to see never belongs in `payload`.
  */
 export type ScopeType = 'workspace' | 'project';
 
@@ -42,9 +42,9 @@ export const EVENT_TYPES = [
   'label.changed',
   'label.removed',
   'field.changed',
-  /** P25: geteilte gespeicherte Ansicht geändert/entfernt (Payload nur die ID) */
+  /** P25: Shared saved view changed/removed (payload only ID) */
   'view.changed',
-  // 0.152 (ADR 0154): Tags/Ansichten der Ablage geändert (nur Invalidierung)
+  // 0.152 (ADR 0154): Tags/views of filing changed (invalidation only)
   'tags.changed',
   'view.removed',
   'field.removed',
@@ -70,58 +70,58 @@ export const EVENT_TYPES = [
   'talk.message.removed',
   'area.changed',
   'area.removed',
-  /** P15: Sichtbarkeit, Teams oder Bereichszuordnung geändert – Clients laden den Projektstand neu */
+  /** P15: Visibility, teams or area allocation changed – clients reload the project status */
   'access.changed',
-  /** Audit F07: Seite, Datei oder Thema an die Übersicht geheftet/gelöst (Payload: kind, targetId, on) */
+  /** Audit F07: Page, file or topic stapled/solved to the overview (payload: child, targetId, on) */
   'page.pinned',
   'file.pinned',
   'talk.pinned',
-  /** Audit F10: Verknüpfung gesetzt/gelöst – je Ende ein Ereignis mit dessen Bereich (Payload: kind, id) */
+  /** Audit F10: Set/resolved link – an event with its area at each end (payload: child, id) */
   'link.changed',
-  /** Audit 0.36 Etappe C: Abnahme angefragt, entschieden oder zurückgezogen (Payload: ApprovalDto; Bereich des Inhalts) */
+  /** Audit 0.36 Stage C: Requested, decided or withdrawn (Payload: ApprovalDto; Content area) */
   'approval.changed',
-  // ADR 0086: Freigabeverfahren (Lauf über Stufen)
+  // ADR 0086: Approval procedure (run over stages)
   'approval.run.changed',
   'file.comment.changed',
-  // ADR 0064: Projekteingang (nie an Gäste zugestellt)
+  // ADR 0064: Project entrance (never delivered to guests)
   'intake.changed',
   'event.changed',
   'event.removed',
-  // ADR 0077: Entscheidungsanfragen
+  // ADR 0077: Decision Requests
   'decision.changed',
-  // ADR 0339: Protokolle vor Ort
+  // ADR 0339: Minutes on site
   'inspection.changed',
   'inspection.removed',
-  // ADR 0342: Ablaufpläne (Minutenregie)
+  // ADR 0342: Schedules (Minute Direction)
   'runsheet.changed',
   'runsheet.removed',
   'floorplan.changed',
   'floorplan.removed',
-  // ADR 0347: Material- und Mietlisten (Daten der Einsatzplanung)
+  // ADR 0347: Material and rental lists (data of the operational planning)
   'material.changed',
   'material.removed',
-  // ADR 0080: Personen und Anmeldungen (Nutzlast nur Kennungen – Daten lädt, wer sie sehen darf)
+  // ADR 0080: People and logins (payload only identifiers – data loads who is allowed to see them)
   'people.changed',
-  // ADR 0082: Budget (nie an Gäste; Nutzlast mit Beträgen nur für Bearbeitende des Bereichs)
+  // ADR 0082: Budget (never to guests; payload with amounts only for editors of the area)
   'budget.changed',
-  // ADR 0083: Ressourcen/Buchungen und Einsätze (nur Bearbeitende; Helfer laden ihre eigenen Einsätze gezielt)
+  // ADR 0083: Resources/Bookings and Assignments (Editors only; Helpers load their own assignments specifically)
   'resource.changed',
   'shift.changed',
-  // ADR 0084: Ziele & Risiken (nie an Gäste)
+  // ADR 0084: Goals & Risks (never to guests)
   'goal.changed',
   'poll.changed',
   'risk.changed',
-  // ADR 0085: Zeit – Nutzlast nur Kennungen, nie im Verlauf (Zeiten sind persönlich)
+  // ADR 0085: Time – payload only identifiers, never in progress (times are personal)
   'time.changed',
   /** F11 (ADR 0289): effort of a task changed */
   'task.effort',
   /** F10 (ADR 0293): Jira links of a task changed */
   'task.jira',
   'intake.form.changed',
-  // ADR 0066: Regel-Lauf (nur Leitung/Mitglieder mit „Bearbeiten“)
+  // ADR 0066: Rules Run (only lead/members with "Edit")
   'automation.run',
   'automation.changed',
-  // ADR 0125: Papierkorb (Arbeitsgruppen-Strom, nur Kennung – Lobby lädt neu)
+  // ADR 0125: Trash (work group power, identifier only – lobby reloads)
   'project.trashed',
   'project.purged',
   'project.workspace.changed',
@@ -135,7 +135,7 @@ export interface EventDto {
   entityId: string | null;
   opId: string | null;
   actorId: string | null;
-  /** Nur Daten, die alle Abonnenten des Stroms sehen dürfen */
+  /** Only data that all subscribers of the stream are allowed to see */
   payload: unknown;
   createdAt: string;
 }

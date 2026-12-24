@@ -8,7 +8,7 @@ import type { ProjectMemberDto } from '@werft/contracts';
 import { descriptionImageId, descriptionLink, type DescriptionNode } from '@werft/domain';
 import { t } from '../../i18n/index.js';
 
-/** Sichere, leichte Kommentaransicht: React escaped Text; kein HTML-Parser und kein Editor je Kommentar. */
+/** Secure, light comment view: React escaped text; no HTML parser and no editor per comment. */
 export function FormattedText({ doc, members, onImage }: { doc: DescriptionNode; members: ProjectMemberDto[]; onImage?: (id: string) => void }) {
   const node = (n: DescriptionNode, index: number): ReactNode => {
     const children = n.content?.map(node);
@@ -49,7 +49,7 @@ async function copyWithToast(text: string) {
   toast(t(ok ? 'code.copied' : 'code.copyFailed'), { kind: ok ? 'success' : 'error' });
 }
 
-/** ADR 0251: Kopierknopf am Codeblock – nicht Teil des Dokuments; Kopieren nur über copyText (iOS-Ersatzweg) */
+/** ADR 0251: Copy button on the code block – not part of the document; copy only via copyText (iOS replacement path) */
 export function CopyCode({ text }: { text: string }) {
   const [copied, setCopied] = useState(false);
   return <button type="button" className="code-copy" data-copied={copied ? '' : undefined} aria-label={t('code.copyBlock')} title={t('code.copyBlock')} onClick={async () => {

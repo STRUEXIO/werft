@@ -5,7 +5,7 @@ import { requireUser, type AppEnv } from '../../app/context.js';
 import { badRequest, parseJson } from '../../app/errors.js';
 import * as service from './service.js';
 
-/** Briefing „Arbeitsfreude“ AF14: „Weiterarbeiten“ – zuletzt selbst geöffnete Inhalte */
+/** Briefing “Joy at work” AF14: “Continuing work” – most recently self-opened content */
 export const recentRoutes = new Hono<AppEnv>();
 
 recentRoutes.get('/me/recent', async (c) => {

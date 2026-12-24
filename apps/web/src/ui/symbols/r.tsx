@@ -1,4 +1,4 @@
-// Erzeugt mit tools/generate-symbols.mjs aus lucide-react 0.545.0.
+// Created with tools/generate-symbols.mjs from lucide-react 0.545.0.
 import { Rabbit, Radar, Radiation, Radical, RadioReceiver, RadioTower, Radio, Radius, RailSymbol, Rainbow, Rat, Ratio, ReceiptCent, ReceiptEuro, ReceiptIndianRupee, ReceiptJapaneseYen, ReceiptPoundSterling, ReceiptRussianRuble, ReceiptSwissFranc, ReceiptText, ReceiptTurkishLira, Receipt, RectangleCircle, RectangleEllipsis, RectangleGoggles, RectangleHorizontal, RectangleVertical, Recycle, Redo2, RedoDot, Redo, RefreshCcwDot, RefreshCcw, RefreshCwOff, RefreshCw, Refrigerator, Regex, RemoveFormatting, Repeat1, Repeat2, Repeat, ReplaceAll, Replace, ReplyAll, Reply, Rewind, Ribbon, RockingChair, RollerCoaster, Rose, Rotate3d, RotateCcwKey, RotateCcwSquare, RotateCcw, RotateCwSquare, RotateCw, RouteOff, Route, Router, Rows2, Rows3, Rows4, Rss, RulerDimensionLine, Ruler, RussianRuble } from 'lucide-react';
 const symbols = {
   'rabbit': Rabbit,

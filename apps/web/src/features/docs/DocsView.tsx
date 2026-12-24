@@ -80,9 +80,9 @@ import { Material, materialStore, useMaterialRows, useNoteMaterial } from './Not
 const NoteSide = lazy(() => import('./NoteSidePanel.js').then((m) => ({ default: m.NoteSide })));
 
 /**
- * Notizen und Dokumente (Paket P12, Bedienvertrag „Notizen“). Seiten bilden je Projekt einen Baum; jede Seite wird
- * gemeinsam live geschrieben (Cursor der anderen sichtbar), Versionen sichern Stände, Kommentare hängen an
- * Textstellen. Klein anfangen: ohne Seiten nur „Erste Seite anlegen“; Papierkorb erscheint erst mit Inhalt.
+ * Notes and documents (package P12, service contract “Notes”). Pages form one tree for each project; each page
+ * is written live together (cursor of the others visible), save versions of stands, comments hang at text
+ * passages. Start small: without pages only “Create first page”; wastepaper basket only appears with contents.
  */
 export function DocsView({
   snapshot,
@@ -96,11 +96,11 @@ export function DocsView({
   createNew,
 }: {
   snapshot: ProjectSnapshotDto;
-  /** Bereiche (P14): im Baum nur Seiten des gewählten Bereichs (Unterseiten gehören zu ihrer Ober-Seite) */
+  /** Areas (P14): in the tree only sides of the selected area (bottom pages belong to their top side) */
   areas?: AreaDto[];
   areaFilter?: AreaFilter;
   pageId?: string;
-  /** ADR 0226: Datei oder Termin angedockt neben der Notiz */
+  /** ADR 0226: File or event docked next to the note */
   side?: { fileId?: string; eventId?: string };
   onOpenTask?: (id: string) => void;
   meId: string;
@@ -127,7 +127,7 @@ export function DocsView({
     [pages, projectId, meId, open, areaFilter],
   );
 
-  // Aus der Befehlspalette („Neue Seite“): einmal anlegen und öffnen
+  // From the command range (“New page”): Create and open once
   const created = useRef(false);
   useEffect(() => {
     if (!createNew || !pages || !meId || created.current) return;
@@ -138,9 +138,9 @@ export function DocsView({
 
   usePaletteActions('docs', [{ id: 'new-page', label: t('docs.new'), keywords: 'notiz seite dokument protokoll anlegen', icon: <FilePlus2 className="size-4" />, run: () => add(null) }]);
 
-  // ADR 0136: ohne gewählte Seite öffnet die Startseite (falls festgelegt und sichtbar)
+  // ADR 0136: without selected page opens the home page (if set and visible)
   const home = q.data?.home ?? null;
-  // nur beim Betreten der Notizen – „Alle Seiten“ führt danach wieder zum Baum
+  // only when entering the notes – “All pages” leads back to the tree
   const homeUsed = useRef(!!pageId);
   useEffect(() => {
     if (homeUsed.current || !q.data) return;
@@ -152,7 +152,7 @@ export function DocsView({
   if (!pages) return <ViewSkeleton kind="split" />;
   const trashCount = trash.data?.items.length ?? 0;
   const templateSheet = templateOpen && <NoteTemplateSheet projectId={projectId} withEvents={snapshot.project.tools.includes('events')} onClose={() => setTemplateOpen(false)} onCreate={(title, template, noteDate, event) => {
-    // ADR 0226: mit Termin – Bereich des Termins, Ablauf als Überschriften; der Termin öffnet gleich daneben
+    // ADR 0226: with event – area of the event, expiration as headings; the event opens right next to it
     const id = createPage(projectId, pages, null, meId, title, event ? event.areaId : newAreaId(areaFilter), { template, noteDate, ...(event ? { eventId: event.id } : {}) });
     setTemplateOpen(false);
     if (event) void navigate({ to: '/p/$projectId/notizen', params: { projectId }, search: { seite: id, termin: event.id } });
@@ -175,7 +175,7 @@ export function DocsView({
             {t('docs.trash', { n: trashCount })}
           </Button>
         )}
-        {/* ADR 0137: ein vorhandenes Handbuch gleich übernehmen */}
+        {/* ADR 0137: Adopt an existing manual */}
         {rights.edit && !rights.guest && (
           <Button variant="ghost" className="mt-2" onClick={() => setPorting('import')} data-wiki-import-open="">
             <FileUp className="size-4" aria-hidden /> {t('wiki.import')}
@@ -261,7 +261,7 @@ export function DocsView({
   );
 }
 
-/* ---------- Seitenbaum ---------- */
+/* ---------- Side tree ---------- */
 
 function PageTree({
   pages,
@@ -283,7 +283,7 @@ function PageTree({
   home: string | null;
 }) {
   const rights = useRights();
-  // 0.321.1: zugeklappte Zweige bleiben zu – je Projekt gemerkt (wie Ansicht und Sortierung), bis man sie aufklappt
+  // 0.321.1: Closed branches remain closed – noticed per project (such as view and sorting) until they are folded open
   const treeKey = `werft.docsTree.${projectId}`;
   const [collapsed, setCollapsedState] = useState<Set<string>>(() => new Set(storage.get<string[]>(treeKey) ?? []));
   const setCollapsed = useCallback((next: Set<string> | ((s: Set<string>) => Set<string>)) => setCollapsedState((old) => {
@@ -291,7 +291,7 @@ function PageTree({
     if (value !== old) storage.set(treeKey, [...value]);
     return value;
   }), [treeKey]);
-  // gelöschte Seiten nicht ewig mitschleppen
+  // Do not carry deleted pages forever
   useEffect(() => {
     if (!pages.length) return;
     const ids = new Set(pages.map((p) => p.id));
@@ -301,7 +301,7 @@ function PageTree({
   useEffect(()=>{const ids=new Set<string>(JSON.parse(parentPath));setCollapsed(old=>[...ids].some(id=>old.has(id))?new Set([...old].filter(id=>!ids.has(id))):old);setFilters({...emptyNoteFilters});},[currentId,parentPath,setCollapsed]);
 
   const expand = useCallback((id: string) => setCollapsed(s => s.has(id) ? new Set([...s].filter(x => x !== id)) : s), [setCollapsed]);
-  // ADR 0136: Suche im Seitenbaum – Treffer mit Pfad, ohne den Baum kennen zu müssen
+  // ADR 0136: Search in the side tree – hit with path without having to know the tree
   const [filters, setFilters] = useState({ ...emptyNoteFilters });
   const filtered = noteFiltersActive(filters);
   const allHits = filtered ? filterNotes(pages, filters, matchArea) : [];
@@ -358,7 +358,7 @@ function PageTree({
           {p.reviewDue && p.reviewDue < todayIso() && <span className="size-2 shrink-0 rounded-full bg-amber-500" aria-label={t('docs.dueOverdue', { date: p.reviewDue })} role="img" data-review-due="" />}
           {rights.edit && <Menu small label={t('docs.pageMenu', { title: p.title })} trigger={<MoreHorizontal className="size-4 text-zinc-400" aria-hidden />}>
             {() => (
-              // 0.150 (ADR 0152): 1 Bearbeiten · 2 Organisieren · 5 Entfernen
+              // 0.150 (ADR 0152): 1 Edit · 2 Organize · 5 Remove
               <MenuGroups
                 groups={[
                   { key: 'open', items: <MenuItem onSelect={() => onAdd(p.id)}>{t('docs.addSub')}</MenuItem> },
@@ -450,7 +450,7 @@ function PageTree({
   );
 }
 
-/** Eine Ebene höher: direkt hinter die bisherige Ober-Seite */
+/** One level higher: directly behind the previous top side */
 function outdent(p: PageDto, pages: PageDto[]) {
   const parent = pages.find((x) => x.id === p.parentId);
   if (!parent) return;
@@ -459,7 +459,7 @@ function outdent(p: PageDto, pages: PageDto[]) {
   movePage(p, pages, parent.parentId, after?.id ?? null);
 }
 
-/** Verschieben ohne Ziehen: Ziel-Seite (oder oberste Ebene) wählen; nie unter sich selbst */
+/** Move without drag: Select destination side (or top level); never under yourself */
 function MoveSheet({ page, pages, onClose }: { page: PageDto; pages: PageDto[]; onClose: () => void; onOpen: (id: string) => void }) {
   const [q, setQ] = useState('');
   const blocked = new Set([page.id, ...descendants(pages, page.id)]);
@@ -497,7 +497,7 @@ function breadcrumb(pages: PageDto[], id: string): PageDto[] {
   return out;
 }
 
-/* ---------- Eine Seite ---------- */
+/* ---------- One side ---------- */
 
 function PageView({
   panel,
@@ -524,15 +524,15 @@ function PageView({
 }) {
   const rights = useRights();
   const projectId = snapshot.project.id;
-  // Audit F07: Seite an die Übersicht heften
+  // Audit F07: Add a page to the overview
   const isPinned = usePinned(projectId, !rights.guest && snapshot.project.tools.includes('overview'));
   const page = pages.find((p) => p.id === pageId);
   const [sharing, setSharing] = useState(false);
   const [reviewing, setReviewing] = useState(false);
-  // Erst wenn der Server die Seite kennt, gibt es einen Raum (eine eben angelegte Seite wartet kurz)
+  // Only when the server knows the page, there is a room (a page just created is waiting for a short time)
   const confirmed = !!page && page.version > 0;
   const detail = usePage(projectId, pageId, confirmed);
-  // AF14: geöffnete Notiz für „Weiterarbeiten“ merken
+  // AF14: Remember open note for “Continue”
   useEffect(() => {
     if (confirmed) touchRecent('page', pageId);
   }, [confirmed, pageId]);
@@ -560,7 +560,7 @@ function PageView({
   const openTasks = useTasks(projectId, 'open');
   const tasks = useMemo(() => openTasks.data?.pages.flatMap((p) => p.items) ?? [], [openTasks.data]);
   const materialRows = useMaterialRows(projectId, material.items, pages, tasks, snapshot.lists);
-  // ADR 0226: auch die Leiste daneben (Datei/Termin) bietet das Material an
+  // ADR 0226: also the bar next to it (file/date) offers the material
   useEffect(() => materialStore.set(pageId, materialRows));
   useEffect(() => () => materialStore.clear(pageId), [pageId]);
   const side = useNoteSide();
@@ -575,7 +575,7 @@ function PageView({
   const [activeThread, setActiveThread] = useState<string | null>(null);
   const [draftThread, setDraftThread] = useState<{ id: string; quote: string } | null>(null);
   const threadStyle = useThreadStyles(projectId, pageId, activeThread);
-  // ADR 0132: Lesemodus – ohne Bearbeitungsleisten, ruhige Lesebreite; ohne Bearbeitungsrecht immer
+  // ADR 0132: Reading mode – without editing bars, quiet reading width; without editing right always
   const [readPref, setReadPref] = useState(() => {
     try {
       return localStorage.getItem('werft.docs.mode') === 'read';
@@ -590,7 +590,7 @@ function PageView({
     try {
       localStorage.setItem('werft.docs.mode', next ? 'read' : 'edit');
     } catch {
-      /* nur für diese Sitzung */
+      /* Only for this session */
     }
   };
 
@@ -605,7 +605,7 @@ function PageView({
   const startComment = useCallback(
     (quote: string) => {
       if (!editor || editor.state.selection.empty) return;
-      // Die Stelle sofort markieren (lebt im Text mit); ohne abgeschickten Kommentar wird sie wieder entfernt
+      // Mark the position immediately (lives in the text); it is removed again without a sent comment
       const id = newUuid();
       editor.chain().setMark('comment', { threadId: id }).run();
       setDraftThread({ id, quote });
@@ -673,7 +673,7 @@ function PageView({
   );
 
   return (
-    // ADR 0230: rechte Leiste wächst mit (18–24rem), damit Kommentare, Inhalt und Material lesbar bleiben
+    // ADR 0230: right bar grows at (18-24rem) to keep comments, content and material readable
     <div ref={pageRef} className={panel && wide ? 'grid grid-cols-[minmax(0,1fr)_clamp(18rem,32%,24rem)] gap-6' : ''}>
       {threadStyle}
       <article className={`min-w-0 ${reading ? 'docs-reading' : ''}`} data-doc-mode={reading ? 'read' : 'edit'}>
@@ -704,7 +704,7 @@ function PageView({
           <Button ref={outlineButton} variant="ghost" aria-label={t('docs.outlineTitle')} title={t('docs.outlineTitle')} aria-expanded={outlineOpen} data-outline-toggle="" onClick={() => onPanelChange(outlineOpen ? null : 'outline')}>
             <ListTree className="size-4" aria-hidden />
           </Button>
-          {/* ADR 0226: nur mit Verweisen (Regel R2) – oder solange der Reiter offen ist */}
+          {/* ADR 0226: only with references (Rule R2) – or as long as the rider is open */}
           {(material.items.length > 0 || materialOpen) && (
             <Button ref={materialButton} variant="ghost" aria-label={t('noteSide.material')} title={t('noteSide.material')} aria-expanded={materialOpen} data-material-toggle="" onClick={() => onPanelChange(materialOpen ? null : 'material')}>
               <Paperclip className="size-4" aria-hidden />
@@ -716,7 +716,7 @@ function PageView({
             {d?.openComments ? <span className="text-xs">{d.openComments}</span> : null}
           </Button>
           <Menu label={t('docs.pageActions')} trigger={<MoreHorizontal className="size-5" aria-hidden />}>
-            {/* 0.150 (ADR 0152): 1 Bearbeiten · 3 Zusammenarbeiten · 4 Weiterverwenden/Nachsehen · 5 Entfernen */}
+            {/* 0.150 (ADR 0152): 1 Edit · 3 Collaborate · 4 Reuse/Return · 5 Remove */}
             <MenuGroups
               groups={[
                 {
@@ -745,7 +745,7 @@ function PageView({
                           <ClipboardCheck className="size-4" aria-hidden /> {t('docs.review')}
                         </MenuItem>
                       )}
-                      {/* P20: Seite per Link teilen */}
+                      {/* P20: Share the page by link */}
                       {mayShare(snapshot.project) && (
                         <MenuItem onSelect={() => setTimeout(() => setSharing(true), 0)}>
                           <Link2 className="size-4" aria-hidden /> {t('share.menu')}
@@ -797,10 +797,10 @@ function PageView({
         </div>
         {sharing && <ShareDialog open onClose={() => setSharing(false)} project={snapshot.project} kind="page" targetId={page.id} title={page.title || t('docs.untitled')} />}
         {reviewing && <ReviewSheet page={page} snapshot={snapshot} onClose={() => setReviewing(false)} />}
-        {/* ADR 0232: voller Bereichspfad (Unterseiten gehören zum Bereich ihrer obersten Seite) */}
+        {/* ADR 0232: full range path (bottoms belong to the top of their page) */}
         <AreaPath areaId={breadcrumb(pages, page.id)[0]?.areaId ?? null} className="mt-1" />
         <NoteMetadata page={page} pages={pages} editable={rights.edit && !reading && page.version > 0} />
-        {/* ADR 0136: Wissenspflege – nur, wenn etwas festgelegt ist */}
+        {/* ADR 0136: Knowledge maintenance – only if something is fixed */}
         {(page.reviewOwnerId || page.reviewedOn || page.reviewDue) && (
           <p className="mt-1 flex flex-wrap gap-x-2 text-xs text-zinc-500" data-page-review="">
             {page.reviewOwnerId && <span>{t('docs.reviewMeta', { name: nameOr(names, page.reviewOwnerId) })}</span>}
@@ -815,7 +815,7 @@ function PageView({
               ))}
           </p>
         )}
-        {/* Abnahme 0.49 F03: eine ruhige Metazeile (zuletzt geändert bzw. angelegt) – Weiteres aufklappbar, ohne doppelte Namen */}
+        {/* Take-off 0.49 F03: a quiet meta line (last changed or created) – More foldable, without double names */}
         {(() => {
           const updated = (page.updatedBy || page.updatedByLink) && page.updatedAt !== page.createdAt;
           const updatedName = page.updatedByLink ? t('former.link', { name: page.updatedByLink }) : nameOr(names, page.updatedBy);
@@ -910,14 +910,14 @@ function PageView({
             </p>
           ) : null}
         </div>
-        {/* ADR 0176 (S4): Der Editor bleibt großzügig; nur Beziehungen und Abnahme stehen darunter als Abschnitte */}
+        {/* ADR 0176 (S4): The editor remains generous; only relationships and approval are under it as sections */}
         <div className="mt-6 space-y-4">
           <DetailSection id={`page-${pageId}-relations`} title={t('docs.sec.relations')} icon={Link2} data-detail-section="beziehungen">
-            {/* Audit F10: Verknüpfungen der Seite */}
+            {/* Audit F10: Linking the page */}
             <Linked projectId={projectId} self={{ kind: 'page', id: pageId }} tools={snapshot.project.tools} projectKey={snapshot.project.key} />
             <Backlinks projectId={projectId} pageId={pageId} />
           </DetailSection>
-          {/* Etappe C: Abnahme dieser Notiz (feste Version) */}
+          {/* Stage C: approval of this note (fixed version) */}
           <DetailSection id={`page-${pageId}-approval`} title={t('docs.sec.approval')} icon={BadgeCheck} data-detail-section="abnahme">
             <ApprovalPanel projectId={projectId} kind="page" targetId={pageId} title={page.title || t('docs.untitled')} bare />
           </DetailSection>
@@ -939,7 +939,7 @@ function PageView({
   );
 }
 
-/** Titel direkt in der Seite bearbeiten (Enter oder Verlassen speichert) */
+/** Edit title directly in the page (save Enter or Leave) */
 function TitleInput({ page, readOnly }: { page: PageDto; readOnly?: boolean }) {
   const rights = useRights();
   const [v, setV] = useState(page.title);
@@ -948,7 +948,7 @@ function TitleInput({ page, readOnly }: { page: PageDto; readOnly?: boolean }) {
   useEffect(() => {
     if (!focused.current) setV(page.title);
   }, [page.title]);
-  // Audit F03: langer Titel bricht um statt abgeschnitten zu werden – Höhe folgt dem Inhalt
+  // Audit F03: long title breaks over instead of being cut off – height follows the content
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -978,7 +978,7 @@ function TitleInput({ page, readOnly }: { page: PageDto; readOnly?: boolean }) {
         if (e.key === 'Enter' && !e.nativeEvent.isComposing) {
           e.preventDefault();
           (e.target as HTMLTextAreaElement).blur();
-          // Weiter im Text
+          // Further in the text
           setTimeout(() => document.querySelector<HTMLElement>('.werft-doc[contenteditable="true"]')?.focus(), 0);
         } else if (e.key === 'Escape') {
           setV(page.title);
@@ -990,7 +990,7 @@ function TitleInput({ page, readOnly }: { page: PageDto; readOnly?: boolean }) {
   );
 }
 
-/** Export: vorher speichern lassen, dann als Datei herunterladen */
+/** Export: save before, then download as a file */
 async function download(session: CollabSession | null, pageId: string, format: 'md' | 'docx') {
   await session?.flush();
   const a = document.createElement('a');
@@ -1001,7 +1001,7 @@ async function download(session: CollabSession | null, pageId: string, format: '
   a.remove();
 }
 
-/** 0.309: PDF im Corporate Design vom Server (LibreOffice) – Fehler als Hinweis statt Fehlerseite */
+/** 0.309: PDF in the corporate design of the server (LibreOffice) – error as an indication instead of error page */
 async function downloadPdf(session: CollabSession | null, pageId: string) {
   await session?.flush();
   const id = toast(t('docs.pdfBusy'), { ms: 60_000 });
@@ -1031,7 +1031,7 @@ const NO_AREAS: AreaDto[] = [];
 
 const todayIso = () => todayIn('Europe/Berlin');
 const dayLabel = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
-/** ADR 0136: automatische Rückverweise – nur Seiten, die die Person sieht */
+/** ADR 0136: automatic back-references – only pages that the person sees */
 function Backlinks({ projectId, pageId }: { projectId: string; pageId: string }) {
   const q = useQuery({ queryKey: ['p', projectId, 'pages', 'backlinks', pageId], queryFn: () => api.get<{ items: PageBacklinkDto[] }>(`/api/pages/${pageId}/backlinks`), staleTime: 10_000 });
   const items = q.data?.items ?? [];
@@ -1053,7 +1053,7 @@ function Backlinks({ projectId, pageId }: { projectId: string; pageId: string })
   );
 }
 
-/** ADR 0136: Wissenspflege – alles optional, keine Pflichtfreigabe */
+/** ADR 0136: Knowledge maintenance – everything optional, no mandatory release */
 function ReviewSheet({ page, snapshot, onClose }: { page: PageDto; snapshot: ProjectSnapshotDto; onClose: () => void }) {
   const [owner, setOwner] = useState(page.reviewOwnerId ?? '');
   const [reviewed, setReviewed] = useState(page.reviewedOn ?? '');

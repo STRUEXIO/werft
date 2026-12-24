@@ -1,8 +1,8 @@
 import type { TaskDto } from '@werft/contracts';
 
 /**
- * ADR 0172: eine Sortierung für alle Spalten. Karten mit Boardposition nach Schlüssel, Altbestand ohne Position danach
- * in Listenreihenfolge (wie der Server beim Neuverteilen).
+ * ADR 0172: sorting for all columns. Cards with board position by key, old stock without position thereafter in
+ * list order (like the server when redistributing).
  */
 export function boardCompare(listIndex: Map<string, number>) {
   return (a: TaskDto, b: TaskDto) => {
@@ -21,8 +21,8 @@ export function boardCompare(listIndex: Map<string, number>) {
 }
 
 /**
- * ADR 0172 (W-R01): Einfügestelle aus der Geometrie – eine Rechnung für Linie und Ablegen. Gezählt werden die Karten
- * der Zielspalte OHNE die gezogene, deren Mitte über dem Zeiger liegt. Lücken zwischen Karten treffen so genau.
+ * ADR 0172 (W-R01): Inserts from the geometry – a calculation for line and deposit without The one drawn, the
+ * center of which is above the pointer.
  */
 export function dropIndex(centers: number[], y: number): number {
   let i = 0;

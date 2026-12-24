@@ -8,20 +8,21 @@ import { LoadError, ViewSkeleton } from '../../ui/Skeleton.js';
 import { Button } from '../../ui/ui.js';
 
 /**
- * Persönlicher Eingang (Paket P6): Erwähnungen, Zuweisungen, Kommentare und Erledigtes bei gefolgten Aufgaben.
- * Ein Fenster über der aktuellen Seite – kein eigener Ort neben Lobby, Mein Tag und Befehlspalette (Insel-Prinzip).
+ * Personal entrance (package P6): mentions, assignments, comments and accomplishments on tasks followed. A
+ * window above the current page – no separate location next to Lobby, My Day and Command Palette (island
+ * principle).
  */
-/** Inhalt des Eingangs erst beim Öffnen laden (Startpaket) */
+/** Contents of the input only when opening loading (start packet) */
 const InboxBody = lazy(() => import('./InboxPanel.js'));
 
 export function InboxButton() {
   const [open, setOpen] = useState(false);
   const unread = useUnread(true).data?.unread ?? 0;
-  // Auch aus der Befehlspalette zu öffnen
+  // Open also from the command palette
   useEffect(() => {
     const onOpen = () => setOpen(true);
     window.addEventListener('werft:inbox', onOpen);
-    // P23: Link aus der E-Mail-Zusammenfassung (/?eingang=1) öffnet den Eingang
+    // P23: Link from the email summary (/?input=1) opens the input
     const url = new URL(location.href);
     if (url.searchParams.has('eingang')) {
       url.searchParams.delete('eingang');

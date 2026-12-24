@@ -1,8 +1,8 @@
 import { dismiss, hold, release, useToasts } from '../platform/toast.js';
 
 /**
- * Hinweise unten. R156-08: Sie liegen über fixierten Aktionsleisten (`--werft-bottom-bar`, siehe `useBottomBar`) und
- * über dem sicheren Bereich; am Handy sind höchstens zwei sichtbar (die neuesten). Hinweise nehmen nie den Fokus.
+ * R156-08: They are located above fixed action bars`--werft-bottom-bar`, see `useBottomBar` and above the safe
+ * area; on the mobile phone, at most two are visible (the latest).
  */
 export function Toaster() {
   const toasts = useToasts();
@@ -18,7 +18,7 @@ export function Toaster() {
           key={x.id}
           data-toast=""
           role={x.kind === 'error' ? 'alert' : 'status'}
-          // Markieren: ein Klick auf einen Hinweis (z. B. „Rückgängig“) schließt kein offenes Fenster (Sheet)
+          // Mark: a click on a notice (e.g. “Undo”) does not close an open window (sheet)
           onPointerEnter={() => hold(x.id)}
           onPointerLeave={() => release(x.id)}
           onFocus={() => hold(x.id)}

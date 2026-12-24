@@ -27,7 +27,7 @@ function migrationsFolder(): string {
   throw new Error('Migrationsordner nicht gefunden');
 }
 
-/** Migrationen laufen beim Start; die Advisory-Sperre sorgt dafür, dass mehrere Instanzen sie nur einmal ausführen. */
+/** Migrations run at start; the advisory lock ensures that several instances only execute them once. */
 export async function runMigrations(): Promise<void> {
   const migrator = postgres(config.databaseUrl, { max: 1, onnotice: () => {}, ...tls });
   try {
@@ -39,7 +39,7 @@ export async function runMigrations(): Promise<void> {
   }
 }
 
-/** Wartet beim Containerstart, bis PostgreSQL erreichbar ist */
+/** Wait at the container launch until PostgreSQL is reachable */
 export async function waitForDatabase(maxSeconds = 60): Promise<void> {
   const started = Date.now();
   for (;;) {
@@ -54,7 +54,7 @@ export async function waitForDatabase(maxSeconds = 60): Promise<void> {
   }
 }
 
-/** Datenbankfehlercode (postgres.js setzt `code`, drizzle verpackt ihn in `cause`) */
+/** Database error code (postgres.js sets `code`, drizzle packs it in `cause`) */
 export function pgCode(err: unknown): string | undefined {
   const e = err as { code?: string; cause?: { code?: string } } | null;
   return e?.code ?? e?.cause?.code;
@@ -63,9 +63,8 @@ export function pgCode(err: unknown): string | undefined {
 const TRANSIENT = new Set(['40P01', '40001']);
 
 /**
- * Transaktion bei vorübergehenden Konflikten (Deadlock, Serialisierung) begrenzt wiederholen (aus KaBa). Die
- * Funktion muss alles innerhalb der Transaktion neu lesen; Nebenwirkungen nur über Ereignisse und Aufträge in
- * derselben Transaktion.
+ * Repeat transaction in temporary conflicts (deadlock, serialization) limited (from KaBa).The function must
+ * read everything within the transaction; side effects only about events and orders in the same transaction.
  */
 export async function txRetry<T>(label: string, fn: (tx: Tx) => Promise<T>, attempts = 3): Promise<T> {
   for (let i = 1; ; i++) {

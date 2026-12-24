@@ -14,10 +14,10 @@ import * as repo from './repository.js';
 import { publicProject } from './service.js';
 
 /**
- * ADR 0125 (Nachprüfung 0.111 U03 Stufe 3): Papierkorb für Projekte. „In den Papierkorb“ archiviert zugleich (nur lesen,
- * Freigaben/Formulare/Regeln/Abo ruhen) und blendet das Projekt für alle aus – nur die Projektleitung sieht es im
- * Papierkorb der Lobby, kann es wiederherstellen, exportieren oder gesondert endgültig löschen. Nach der dokumentierten
- * Aufbewahrung (`WERFT_TRASH_DAYS`) löscht der stündliche Lauf endgültig.
+ * ADR 0125 (Review 0.111 U03 Stage 3): Trash for projects. „Into the Trash archives at the same time (only
+ * read, releases/forms/rules/subscription rest) and hides the project for everyone – only the project
+ * management sees it in the lobby’s Trash, can restore it, export it or delete it separately`WERFT_TRASH_DAYS`
+ * finally clears the hourly run.
  */
 const { project, projectMember, user } = schema;
 type Q = Tx | typeof db;
@@ -27,7 +27,7 @@ const wsScope = (workspaceId: string) => ({ type: 'workspace' as const, id: work
 export const retentionDays = () => effectiveTrashDays();
 export const purgeOn = (trashedAt: Date, days = effectiveTrashDays()) => addDays(todayIn(config.timeZone, trashedAt), days);
 
-/** Papierkorb der Lobby: nur Projekte, die die Person leitet */
+/** Lobby Trash: only projects that the person leads */
 export async function trashed(workspaceId: string, userId: string): Promise<TrashedProjectDto[]> {
   const rows = await db
     .select({ p: project, by: user.name })
@@ -73,7 +73,7 @@ export async function restoreFromTrash(actor: SessionUser, projectId: string, op
 
 const count = async (q: Q, query: ReturnType<typeof sql>) => Number(((await q.execute(query)) as unknown as { n: number | string }[])[0]?.n ?? 0);
 
-/** Vorschau vor dem endgültigen Löschen: was verloren geht und was gerade noch läuft – rein lesend */
+/** Preview before the final deletion: what is lost and what is still running – pure reading */
 export async function deletePreview(projectId: string): Promise<DeletePreviewDto> {
   const p = (await repo.getProject(db, projectId))!;
   const n = (table: string, extra = '') => count(db, sql.raw(`select count(*)::int as n from "${table}" where project_id = '${projectId}'${extra ? ` and ${extra}` : ''}`));
@@ -114,9 +114,9 @@ export async function deletePreview(projectId: string): Promise<DeletePreviewDto
 export const BLOB_TABLES = ['file_version', 'attachment', 'talk_attachment', 'doc_asset', 'intake_attachment', 'intake_upload', 'file_preview', 'inspection_photo', 'project_plan'] as const;
 
 /**
- * Endgültig löschen – nur aus dem Papierkorb. Entfernt das Projekt samt aller Inhalte (Fremdschlüssel kaskadieren),
- * den Ereignisstrom des Projekts, die Linkgast-Konten seiner Links und den Eintrag in Teams; Dateien im Speicher erst
- * nach dem Commit (nur, was sonst niemand mehr nutzt).
+ * Delete the project and all content (cascade foreign keys), the project’s event stream, the link guest
+ * accounts of its links and the entry in teams; files in memory only after committing (only what no one else
+ * uses).
  */
 export async function purgeProject(by: { id: string; workspaceId: string; confirmName: string } | null, projectId: string, opId: string) {
   const p = by ? null : await repo.getProject(db, projectId);
@@ -128,12 +128,12 @@ export async function purgeProject(by: { id: string; workspaceId: string; confir
     const [row] = await tx.select().from(project).where(and(eq(project.id, projectId), eq(project.workspaceId, workspaceId))).for('update');
     if (!row) throw notFound();
     if (by) {
-      // nur die Leitung; für alle anderen bleibt ein Projekt im Papierkorb unbekannt
+      // only the management; for everyone else, a project remains unknown in the waste bin
       const [m] = await tx.select({ role: projectMember.role }).from(projectMember).where(and(eq(projectMember.projectId, projectId), eq(projectMember.userId, by.id)));
       if (!m || (row.trashedAt && m.role !== 'lead')) throw notFound();
       if (m.role !== 'lead') throw forbidden('Das darf nur die Projektleitung.');
       if (!row.trashedAt) throw unprocessable('Endgültig löschen geht nur aus dem Papierkorb.');
-      // ausdrücklich: den Projektnamen eintippen
+      // expressly: type the project name
       if (by.confirmName.trim() !== row.name.trim()) throw badRequest('Zum endgültigen Löschen den Projektnamen genau eingeben.', { confirmName: ['abweichend'] });
     } else if (!row.trashedAt) throw unprocessable('Endgültig löschen geht nur aus dem Papierkorb.');
     keys = [];
@@ -157,7 +157,7 @@ export async function removeBlobs(keys: string[]) {
   }
 }
 
-/** Stündlich: Projekte nach Ablauf der Aufbewahrung endgültig löschen */
+/** Hourly: Delete projects after storage has expired */
 export async function purgeExpiredProjects(days = effectiveTrashDays(), batch = 10): Promise<number> {
   const rows = await db
     .select({ id: project.id })

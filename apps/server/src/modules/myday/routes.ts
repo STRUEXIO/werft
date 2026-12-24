@@ -16,7 +16,7 @@ myday.get('/me/day', async (c) => {
   return c.json(await service.myDayOf(user, service.zoneOr(c.req.query('tz'), config.timeZone)));
 });
 
-/** 0.156 (ADR 0158): Bausteine (Agenda, Wartet auf mich, Weiterarbeiten) und persönliche Einstellungen */
+/** 0.156 (ADR 0158): Building blocks (Agenda, Wait for me, Continue working) and personal settings */
 myday.get('/me/day/blocks', async (c) => {
   const user = requireUser(c);
   const today = c.req.query('today') ?? '';

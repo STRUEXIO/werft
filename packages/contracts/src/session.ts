@@ -11,11 +11,11 @@ export interface MeDto {
   };
   workspaces: WorkspaceDto[];
   /**
-   * Abnahme 0.63: nur für Linkgäste – Zustand des Zugangs über den Projektlink, damit offene Ansichten verständlich
-   * sagen können, warum nichts mehr erreichbar ist (ruht: Teilen per Link aus, Notfallsperre, abgelaufen)
+   * Approval 0.63: only for link guests – condition of access via the project link, so that open views can
+   * clearly say why nothing is reachable anymore (rests: Share by link, emergency block, expired)
    */
   linkAccess?: { projectId: string; project: string; state: 'active' | 'paused' | 'locked' | 'expired' } | null;
-  /** 0.151 (ADR 0153): persönliche Darstellung (fehlt = nie gewählt → System/Normal/Dezent) */
+  /** 0.151 (ADR 0153): personal representation (missing = never selected → System/Normal/Decent) */
   display?: DisplayPrefs | null;
   /** ADR 0318: the instance lets Werft fetch link addresses (title suggestion, link check) */
   linkLookup?: boolean;
@@ -37,11 +37,11 @@ export const LANGUAGES = ['en', 'de'] as const;
 export type Language = (typeof LANGUAGES)[number];
 export const languageInput = /* @__PURE__ */ (() => z.object({ language: z.enum(LANGUAGES).nullable() }).strict())();
 
-/* ---------- 0.151 (ADR 0153): persönliche Darstellung ---------- */
+/* ---------- 0.151 (ADR 0153): personal representation ---------- */
 export const DISPLAY_THEMES = ['system', 'light', 'dark'] as const;
 export const DISPLAY_DENSITIES = ['normal', 'compact'] as const;
 export const DISPLAY_MOTIONS = ['subtle', 'reduced'] as const;
-/** 0.200.0: Werkzeugleiste – Symbol + Text (bei Platzmangel automatisch kompakt), nur Symbole, nur Text */
+/** 0.200.0: Toolbar – Symbol + Text (automatically compact in case of lack of space), symbols only, text only */
 export const DISPLAY_TOOLBARS = ['auto', 'icons', 'text'] as const;
 /** ADR 0246: insight strips (small charts above a tool) – on/off for the person, and hidden per tool */
 export const DISPLAY_INSIGHTS = ['on', 'off'] as const;
@@ -69,7 +69,7 @@ export const DETAIL_KINDS = ['task', 'file', 'event', 'contact', 'intake', 'deci
 export type DetailKind = (typeof DETAIL_KINDS)[number];
 export type DetailMode = 'sheet' | 'full';
 export const DEFAULT_DISPLAY_PREFS: DisplayPrefs = { theme: 'system', density: 'normal', motion: 'subtle', toolbar: 'auto', insights: 'on', insightsHidden: [], style: 'lively' };
-// `toolbar`/`insights…` optional: ältere geöffnete Clients senden sie noch nicht
+// `toolbar`/`insights…` Optional: Older open clients do not send them yet
 export const displayInput = /* @__PURE__ */ (() =>
   z
     .object({
@@ -92,14 +92,14 @@ export const displayInput = /* @__PURE__ */ (() =>
     })
     .strict())();
 
-/** Öffentlich vor der Anmeldung */
+/** Public before the notification */
 export interface PublicConfigDto {
   instanceName: string;
   logo?: string | null;
-  /** 0.151: Logo für dunklen Hintergrund und eigenes Favicon der Instanz */
+  /** 0.151: Logo for dark background and own favicon of the instance */
   logoDark?: string | null;
   favicon?: string | null;
-  /** 0.154 (ADR 0156): wirksame Upload-Grenze (Ablage, Anhänge, Fassungen) für frühe Rückmeldung */
+  /** 0.154 (ADR 0156): effective upload limit (sheet, attachments, versions) for early response */
   maxUploadBytes?: number;
   color?: string | null;
   version: string;

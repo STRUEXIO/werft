@@ -8,7 +8,7 @@ import { db, schema } from '../../platform/db/index.js';
 import { projectCtx } from '../tasks/routes.js';
 import * as service from './service.js';
 
-/** Gespeicherte Ansichten (P25) – auch für Gäste (nur persönlich) */
+/** Saved views (P25) – also for guests (only in person) */
 export const viewRoutes = new Hono<AppEnv>();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

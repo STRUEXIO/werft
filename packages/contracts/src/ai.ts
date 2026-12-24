@@ -210,7 +210,7 @@ export interface AiActionDto {
   /** subtask, task, assign: a project member (never a guest) */
   assigneeId?: string | null;
   assigneeName?: string | null;
-  /** checklist */
+  /** Checklist */
   items?: string[];
   /** event: day, optional start time (HH:MM) and duration */
   day?: string;
@@ -308,7 +308,7 @@ export const aiPlanInput = /* @__PURE__ */ (() =>
     .object({ name: z.string().trim().min(1).max(200), description: z.string().trim().max(6000), keyDate: day.optional(), start: day.optional(), materialIds: z.array(uuidSchema).max(AI_PLAN_MAX_MATERIAL).optional() })
     .strict()
     .refine((x) => x.description.length >= 20 || (x.materialIds?.length ?? 0) > 0, { path: ['description'], message: 'Bitte das Projekt mit ein paar Sätzen beschreiben oder Dateien anhängen.' }))();
-/** ADR 0336: a file read for „Mit KI planen“ – only the extracted text is kept (one day) */
+/** ADR 0336: a file read for “Plan with AI” – only the extracted text is kept (one day) */
 export interface AiPlanMaterialDto {
   id: string;
   name: string;
@@ -334,19 +334,19 @@ export interface AiPlanDto {
 /** after the plan was created: switch on the AI journal (optional) and note the plan there */
 export const aiPlanNoteInput = /* @__PURE__ */ (() => z.object({ resultId: uuidSchema, journal: z.enum(['off', 'daily', 'weekly']).optional(), events: z.boolean().optional() }).strict())();
 
-/** ADR 0331: Modelle abfragen, bevor die Schnittstelle gespeichert ist (Schlüssel wie beim Speichern) */
+/** ADR 0331: query models before the interface is stored (keys as when saving) */
 export const aiModelsListInput = /* @__PURE__ */ (() =>
   z
     .object({
       kind: z.enum(AI_KINDS),
       baseUrl: z.string().trim().url().max(300),
-      /** null/absent = gespeicherter Schlüssel (gleiche Adresse); '' = ohne Schlüssel */
+      /** null/absent = stored key (same address); '' = without key */
       apiKey: z.string().trim().max(1000).nullable().optional(),
     })
     .strict())();
 export interface AiModelsListDto {
-  /** Modelle, die Text erzeugen, sortiert (bekannte zuerst) */
+  /** Models that generate text sorted (known first) */
   models: string[];
-  /** azure: Bereitstellungen lassen sich nicht abfragen – Namen von Hand eintragen */
+  /** azure: Provisions cannot be queried – enter names by hand */
   unsupported?: boolean;
 }

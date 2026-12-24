@@ -9,8 +9,8 @@ type User = { cookie: string; id: string };
 type Req = { messages: { role: string; content: unknown }[] };
 type Entry = { id: string; title: string; body: string; bodyDoc: unknown; authorId: string | null; internal: boolean; aiPeriod?: string | null; occurredOn: string; kind: string; links?: { kind: string; title: string }[] };
 
-describe('KI-Journal: fälliger Zeitraum', () => {
-  it('täglich ab 6 Uhr der Vortag, wöchentlich die Vorwoche (Mo–So)', () => {
+describe('AI journal: Due period', () => {
+  it('daily from 6 o’clock the previous day, weekly the previous week (Mo–So)', () => {
     expect(duePeriod('daily', '2026-12-10', 5)).toBeNull();
     expect(duePeriod('daily', '2026-12-10', 6)).toEqual({ key: 'day:2026-12-09', from: '2026-12-09', to: '2026-12-09', kind: 'day' });
     expect(duePeriod('weekly', '2026-12-10', 8)).toEqual({ key: 'week:2026-11-30', from: '2026-11-30', to: '2026-12-06', kind: 'week' });
@@ -22,11 +22,11 @@ describe('KI-Journal: fälliger Zeitraum', () => {
 });
 
 /**
- * ADR 0326: KI-Journal – die Projektleitung schaltet Tages- oder Wochenzusammenfassungen ein (nur wenn die Instanz es
- * erlaubt); die Liste kommt aus dem Aktivitätsverlauf, nur mit dem, was alle Lesenden sehen; Aufgaben sind verlinkt;
- * die KI schreibt nur die Einleitung; je Zeitraum höchstens ein Eintrag, leere Zeiträume ohne Eintrag.
+ * ADR 0326: AI Journal – Project management turns on daily or weekly summaries (only if the instance allows);
+ * the list comes from the activity history, only with what all readers see; tasks are linked; the AI only
+ * writes the introduction; one entry at most per period, empty periods without entry.
  */
-dbDescribe('KI-Journal', () => {
+dbDescribe('AI journal', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let admin: string, ana: User, ben: User, w1: string, pid: string;
   let server: Server;
@@ -53,7 +53,7 @@ dbDescribe('KI-Journal', () => {
     const doneStatus = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.statuses.find((x: { category: string }) => x.category === 'done').id;
     await as(ana).patch(`/api/tasks/${done.id}`, { opId: op(), expectedVersion: done.version, patch: { statusId: doneStatus } });
     await as(ana).post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Standplan', text: 'Halle 2' });
-    // privater Bereich von Ana: Ben sieht ihn nicht – also auch nicht im Journal
+    // Ana's private area: Ben doesn't see him - so not in the journal either
     const priv = (await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Für mich', private: true })).data.id;
     const privList = (await as(ana).post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Merken', areaId: priv })).data.id;
     await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Geheimes Budget', listId: privList });
@@ -73,7 +73,7 @@ dbDescribe('KI-Journal', () => {
   });
   afterAll(() => server?.close());
 
-  it('standardmäßig aus; einschalten nur mit Freigabe der Instanz und nur durch die Projektleitung', async () => {
+  it('off standard; switch on only with release of the instance and only by the project management', async () => {
     expect((await as(ana).get(`/api/projects/${pid}/ai/journal`)).data).toEqual({ allowed: false, mode: 'off', events: false, canManage: true });
     expect((await as(ana).put(`/api/projects/${pid}/ai/journal`, { opId: op(), mode: 'daily' })).status).toBe(403);
     const on = await client(app, admin).put('/api/admin/assistant', { opId: op(), mode: 'off', userIds: [], journal: true });
@@ -83,7 +83,7 @@ dbDescribe('KI-Journal', () => {
     expect((await as(ana).put(`/api/projects/${pid}/ai/journal`, { opId: op(), mode: 'daily' })).data).toMatchObject({ mode: 'daily' });
   });
 
-  it('„Jetzt zusammenfassen“: verlinkte Liste ohne Privates, KI schreibt nur die Einleitung', async () => {
+  it('“Summary Now”: linked list without private, AI only writes the introduction', async () => {
     got.length = 0;
     expect((await as(ben).post(`/api/projects/${pid}/ai/journal/run`, { opId: op(), period: 'day' })).status).toBe(403);
     const r = await as(ana).post(`/api/projects/${pid}/ai/journal/run`, { opId: op(), period: 'day' });
@@ -106,11 +106,11 @@ dbDescribe('KI-Journal', () => {
     expect(e!.links!.map((l) => l.title)).toEqual(expect.arrayContaining(['Flyer drucken', 'Messestand planen', 'Standplan']));
   });
 
-  it('stündlich: der Vortag genau einmal, leere Zeiträume ohne Eintrag', async () => {
+  it('hourly: the previous day exactly once, empty periods without entry', async () => {
     const { runAiJournal } = await import('../src/modules/ai/journal.js');
     const { config } = await import('../src/app/config.js');
     const today = todayIn(config.timeZone);
-    // morgen Mittag: fällig ist heute
+    // Tomorrow at noon: due today
     const tomorrow = new Date(`${addDays(today, 1)}T11:00:00Z`);
     expect(await runAiJournal(tomorrow)).toBe(1);
     expect(await runAiJournal(tomorrow)).toBe(0);
@@ -118,13 +118,13 @@ dbDescribe('KI-Journal', () => {
     expect(daily).toHaveLength(1);
     expect(daily[0]!.title).toMatch(/^Tageszusammenfassung /);
     expect(daily[0]!.occurredOn).toBe(today);
-    // übermorgen: morgen ist nichts passiert
+    // the day after tomorrow: nothing happened tomorrow
     const before = (await entries(ana)).length;
     expect(await runAiJournal(new Date(`${addDays(today, 2)}T11:00:00Z`))).toBe(0);
     expect((await entries(ana)).length).toBe(before);
   });
 
-  it('ausgeschaltet: kein Eintrag mehr; die Leitung kann KI-Einträge bearbeiten', async () => {
+  it('switched off: no more entry; the line can process AI records', async () => {
     expect((await as(ana).put(`/api/projects/${pid}/ai/journal`, { opId: op(), mode: 'off' })).data).toMatchObject({ mode: 'off' });
     const { runAiJournal } = await import('../src/modules/ai/journal.js');
     expect(await runAiJournal(new Date(Date.now() + 5 * 86_400_000))).toBe(0);
@@ -133,10 +133,10 @@ dbDescribe('KI-Journal', () => {
     const x = full.entry ?? full;
     expect((await as(ben).patch(`/api/journal/${e!.id}`, { opId: op(), expectedVersion: x.version, title: 'Neu' })).status).toBe(403);
   });
-  it('je Entscheidung und Meilenstein sofort ein Eintrag (ADR 0328) – nicht rückwirkend, nichts Privates, einmal', async () => {
+  it('one entry immediately for each decision and milestone (ADR 0328) – not retroactively, nothing private, once', async () => {
     const { runAiMoments } = await import('../src/modules/ai/journal.js');
     const list = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.lists[0].id;
-    // schon vorher entschieden: kommt nicht rückwirkend
+    // decided before: does not come retroactively
     const old = (await as(ana).post(`/api/projects/${pid}/decisions`, { opId: op(), id: randomUUID(), question: 'Alte Frage?', responsibleId: ana.id })).data;
     await as(ana).post(`/api/decisions/${old.id}/record`, { opId: op(), expectedVersion: old.version, text: 'Schon erledigt' });
     expect((await as(ana).put(`/api/projects/${pid}/ai/journal`, { opId: op(), mode: 'off', events: true })).data).toMatchObject({ mode: 'off', events: true });
@@ -149,10 +149,10 @@ dbDescribe('KI-Journal', () => {
     const mm = (await as(ben).patch(`/api/tasks/${m.id}`, { opId: op(), expectedVersion: m.version, patch: { milestone: true } })).data;
     const doneStatus = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.statuses.find((x: { category: string }) => x.category === 'done').id;
     await as(ben).patch(`/api/tasks/${m.id}`, { opId: op(), expectedVersion: mm.version, patch: { statusId: doneStatus } });
-    // normale Aufgabe erledigt: kein Eintrag
+    // normal task done: no entry
     const n = (await as(ben).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Kleinkram', listId: list })).data;
     await as(ben).patch(`/api/tasks/${n.id}`, { opId: op(), expectedVersion: n.version, patch: { statusId: doneStatus } });
-    // privater Bereich: Meilenstein dort bleibt außen vor
+    // private sector: milestone there remains outside
     const priv = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.lists.find((l: { name: string }) => l.name === 'Merken').id;
     const pm = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Geheimer Meilenstein', listId: priv })).data;
     const pm2 = (await as(ana).patch(`/api/tasks/${pm.id}`, { opId: op(), expectedVersion: pm.version, patch: { milestone: true } })).data;

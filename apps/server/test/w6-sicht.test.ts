@@ -5,23 +5,23 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string; name: string };
 
 /**
- * Gesamtprüfung W6 (ADR 0088): Sichtregeln aller neuen Werkzeuge quer geprüft – für Leitung, Mitglied ohne Teambereich,
- * Mitglied mit Stufe „Ansehen“, namentlichen Gast und Linkgast. (1) Live-Abgleich (JS `seesEvent`) und Verlauf (SQL
- * `eventCondition`) liefern dieselbe Ereignismenge; (2) kein geheimer Text erscheint in Ereignissen, Lesewegen, Suche
- * oder Benachrichtigungen bei Personen, die ihn nicht sehen dürfen.
+ * Overall Test W6 (ADR 0088): Visual rules of all new tools cross-checked – for management, member without team
+ * area, member with level “View”, named guest and link guest. (1) Live matching (JS `seesEvent`) and course
+ * (SQL `eventCondition`) deliver the same amount of events; (2) no secret text appears in events, reading
+ * paths, searches or notifications for people who are not allowed to see it.
  */
-dbDescribe('Gesamtprüfung W6: Sichtregeln quer über alle neuen Werkzeuge', () => {
+dbDescribe('Overall test W6: Visibility rules across all new tools', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
-  let ana: User; // Leitung
-  let ben: User; // Mitglied (Bearbeiten), nicht im Teambereich
-  let vera: User; // Mitglied, Stufe „Ansehen“
-  let gast: User; // namentlicher Gast (Bearbeiten, ganzes Projekt)
-  let link: User | null = null; // Linkgast
+  let ana: User; // Manager
+  let ben: User; // Member (edit), not in the team area
+  let vera: User; // Member, Level “Respect”
+  let gast: User; // Named guest (editing, whole project)
+  let link: User | null = null; // Guest using a link
   let pid: string;
   let intern: string;
   const as = (u: User) => client(app, u.cookie);
-  /** Geheimnisse je Kategorie: wer sie sehen darf */
+  /** Secrets per category: who can see them */
   const S = {
     journal: 'GEHEIM-JOURNALOFFEN',
     journalTeam: 'GEHEIM-JOURNALTEAM',
@@ -73,7 +73,7 @@ dbDescribe('Gesamtprüfung W6: Sichtregeln quer über alle neuen Werkzeuge', () 
       }
     }
 
-    // Inhalte in allen Werkzeugen – offen und im Teambereich
+    // Content in all tools – open and in the team area
     const ok = (r: { status: number; data: unknown }) => expect(r.status, JSON.stringify(r.data)).toBeLessThan(300);
     for (const [title, areaId] of [[S.journal, null], [S.journalTeam, intern]] as const) ok(await as(ana).post(`/api/projects/${pid}/journal`, { opId: op(), id: randomUUID(), title, kind: 'update', occurredOn: '2026-11-15', areaId, body: '', bodyDoc: null, attachmentIds: [] }));
     ok(await as(ana).post(`/api/projects/${pid}/budget/lines`, { opId: op(), id: randomUUID(), title: S.budget, planCents: 1000 }));
@@ -91,7 +91,7 @@ dbDescribe('Gesamtprüfung W6: Sichtregeln quer über alle neuen Werkzeuge', () 
     ok(await as(ana).post(`/api/projects/${pid}/decisions`, { opId: op(), id: randomUUID(), question: S.decisionTeam, areaId: intern, responsibleId: ana.id, options: [{ id: 'a', label: 'Ja' }, { id: 'b', label: 'Nein' }] }));
   });
 
-  /** wer welches Geheimnis sehen darf */
+  /** Who can see what secret */
   const allowed = (u: User): Set<string> => {
     if (u === ana) return new Set(Object.values(S));
     const s = new Set<string>([S.journal]);
@@ -101,7 +101,7 @@ dbDescribe('Gesamtprüfung W6: Sichtregeln quer über alle neuen Werkzeuge', () 
   };
   const leaks = (u: User, text: string) => Object.values(S).filter((x) => text.includes(x) && !allowed(u).has(x));
 
-  it('Live-Abgleich und Verlauf filtern dieselben Ereignisse', async () => {
+  it('Live matching and history filtering the same events', async () => {
     const { db, schema } = await import('../src/platform/db/index.js');
     const { and, eq } = await import('drizzle-orm');
     const { accessFor, eventCondition, seesEvent } = await import('../src/modules/access/service.js');
@@ -118,7 +118,7 @@ dbDescribe('Gesamtprüfung W6: Sichtregeln quer über alle neuen Werkzeuge', () 
     }
   });
 
-  it('Lesewege, Verlauf, Suche und Hinweise zeigen nichts Fremdes', async () => {
+  it('Reading paths, course, search and clues show nothing foreign', async () => {
     const paths = ['/journal', '/report', '/baselines', '/budget', '/resources?from=2027-01-01&to=2027-03-31', '/goals', '/time?from=2026-01-01&to=2026-12-31', '/people', '/decisions', '/activity', '/register?filter=open', '/snapshot', ''];
     for (const u of [ben, vera, gast, ...(link ? [link] : [])]) {
       let text = '';
@@ -129,17 +129,17 @@ dbDescribe('Gesamtprüfung W6: Sichtregeln quer über alle neuen Werkzeuge', () 
       text += JSON.stringify((await as(u).get('/api/notifications')).data);
       for (const q of ['GEHEIM']) text += JSON.stringify((await as(u).get(`/api/search?q=${q}`)).data);
       expect(leaks(u, text), `${u.name}`).toEqual([]);
-      // Gegenprobe: was erlaubt ist, kommt auch an (die Prüfung ist nicht leer)
+      // Counter-test: what is allowed also arrives (the test is not empty)
       for (const x of allowed(u)) if (x !== S.shiftOther || u === ben) expect(text, `${u.name} sieht ${x}`).toContain(x);
     }
     expect(link, 'Linkgast geprüft').not.toBeNull();
-    // Linkgäste: nie verbindlich (Freigabestufe), nie eingeteilt (Einsatz)
+    // Link guests: never binding (approval level), never divided (use)
     const t = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Plakat' })).data;
     const run = await as(ana).post(`/api/projects/${pid}/approval-runs`, { opId: op(), id: randomUUID(), kind: 'task', targetId: t.id, steps: [{ name: 'Prüfung', mode: 'any', approverIds: [link!.id] }] });
     expect(run.status).toBe(422);
     expect(run.data.message).toMatch(/Projektlink/);
     expect((await as(ana).post(`/api/projects/${pid}/shifts`, { opId: op(), id: randomUUID(), title: 'x', userId: link!.id, when: { startDay: '2027-02-02', startTime: '09:00', endTime: '10:00' } })).status).toBe(422);
-    // Gast sieht genau seinen Einsatz, sonst kein W6-Werkzeug mit Inhalten
+    // Guest sees exactly his use, otherwise no W6 tool with content
     const g = (await as(gast).get(`/api/projects/${pid}/resources?from=2027-01-01&to=2027-03-31`)).data;
     expect(g.shifts.map((s: { title: string }) => s.title)).toEqual(['Mein Einsatz']);
     const tools = (await as(gast).get(`/api/projects/${pid}`)).data.tools as string[];
@@ -150,7 +150,7 @@ dbDescribe('Gesamtprüfung W6: Sichtregeln quer über alle neuen Werkzeuge', () 
     }
   });
 
-  it('K21 fremde Direkt-ID: Objekte eines anderen Projekts sind über dieses Projekt nie erreichbar (404/422)', async () => {
+  it('K21 Foreign Direct ID: Objects of another project are never accessible via this project (404/422)', async () => {
     const other = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Anderes' })).data;
     const o = (await as(ana).get(`/api/projects/${other.id}`)).data;
     await as(ana).patch(`/api/projects/${other.id}`, { opId: op(), expectedVersion: o.version, patch: { tools: ['budget', 'resources', 'goals', 'time', 'people'] } });
@@ -171,7 +171,7 @@ dbDescribe('Gesamtprüfung W6: Sichtregeln quer über alle neuen Werkzeuge', () 
       as(ana).patch(`/api/projects/${pid}/people/${contact.id}`, { opId: op(), expectedVersion: 1, patch: { name: 'x' } }),
     ];
     for (const r of await Promise.all(tries)) expect([404, 422], JSON.stringify(r.data)).toContain(r.status);
-    // Nichtmitglied: das fremde Projekt selbst ist unsichtbar
+    // Non-member: the another project itself is invisible
     for (const path of ['/budget', '/resources', '/goals', '/time', '/people']) expect((await as(ben).get(`/api/projects/${other.id}${path}`)).status).toBe(404);
   });
 });

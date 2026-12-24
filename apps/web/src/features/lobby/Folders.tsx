@@ -12,8 +12,8 @@ import { Sheet } from '../../ui/Sheet.js';
 import { Button, Input } from '../../ui/ui.js';
 
 /**
- * ADR 0124 (Nachprüfung 0.111 U03 Stufe 2): persönliche Lobby-Ordner. Ordnen nur die eigene Lobby – keine Rechte, keine
- * Änderung für Kolleginnen. Projekte per Menü („In Ordner verschieben“) oder per Ziehen auf eine Ordnerkachel ablegen.
+ * ADR 0124 (check 0.111 U03 Level 2): Personal lobby folder. Arrange only your own lobby – no rights, no change
+ * for colleagues. Put projects on a menu (“Move to folder”) or on a folder tile by dragging.
  */
 const DEPTH = 3;
 export const folderKey = (ws: string) => ['lobby-folders', ws] as const;
@@ -40,7 +40,7 @@ const pathOf = (all: LobbyFolderDto[], id: string | null) => {
   return out;
 };
 
-/** Projekt in einen Ordner legen – sofort sichtbar, bei Fehler neu laden */
+/** Put project in a folder – immediately visible, reload in case of errors */
 export async function placeProject(p: ProjectCardDto, folderId: string | null) {
   queryClient.setQueriesData<{ items: ProjectCardDto[] }>({ queryKey: ['ws', p.workspaceId] }, (old) => (old?.items ? { ...old, items: old.items.map((x) => (x.id === p.id ? { ...x, folderId } : x)) } : old));
   try {
@@ -52,7 +52,7 @@ export async function placeProject(p: ProjectCardDto, folderId: string | null) {
   }
 }
 
-/** Brotkrumen und Ordnerkacheln der aktuellen Ebene */
+/** Bread crumbs and folder tiles of the current level */
 export function FolderBar({ workspaceId, current, onOpen, projects }: { workspaceId: string; current: string | null; onOpen: (id: string | null) => void; projects: ProjectCardDto[] }) {
   const q = useFolders(workspaceId);
   const all = q.data?.items ?? [];
@@ -60,7 +60,7 @@ export function FolderBar({ workspaceId, current, onOpen, projects }: { workspac
   const [over, setOver] = useState<string | null>(null);
   const path = pathOf(all, current);
   const kids = all.filter((f) => f.parentId === current);
-  // Projekte im Ordner samt Unterordnern
+  // Projects in the folder and subfolders
   const inside = (id: string): number => projects.filter((p) => p.folderId === id).length + all.filter((f) => f.parentId === id).reduce((n, f) => n + inside(f.id), 0);
   async function dissolve(f: LobbyFolderDto) {
     try {
@@ -173,7 +173,7 @@ function FolderForm({ workspaceId, value, onClose }: { workspaceId: string; valu
   );
 }
 
-/** „In Ordner verschieben“ – Weg ohne Ziehen (Menü an der Karte) */
+/** “Move to Folder” – Away without dragging (menu on the card) */
 export function MoveToFolder({ project, onClose }: { project: ProjectCardDto; onClose: () => void }) {
   const q = useFolders(project.workspaceId);
   const all = q.data?.items ?? [];

@@ -17,9 +17,9 @@ import { FileTransferSheet } from './FileTransfer.js';
 import { resultText, TagSheet } from './FileTags.js';
 
 /**
- * 0.153 (ADR 0155): Auswahl und Sammelaktionen der Ablage. Die Leiste steht unten über dem Inhalt (verdeckt keine
- * Zeile: Platz wird freigehalten), nennt die Anzahl und „Alle sichtbaren (n)“ – nie still mehr als geladen. Jede Aktion
- * prüft auf dem Server neu und meldet „n geändert, m nicht verändert“ mit Gründen.
+ * 0.153 (ADR 0155): Selection and Collection actions of the tray. The bar is placed above the contents (no line
+ * hidden: space is kept clear), indicates the number and “All visible(s)” – never more than loaded. Each action
+ * checks on the server and reports “n changed, m not changed” with reasons.
  */
 const reload = (pid: string) => {
   void queryClient.invalidateQueries({ queryKey: ['p', pid, 'files'] });
@@ -38,10 +38,10 @@ export function SelectionBar({
 }: {
   projectId: string;
   selected: FileDto[];
-  /** geladene, sichtbare Dateien – „Alle sichtbaren auswählen“ benennt genau diesen Umfang */
+  /** loaded, visible files – “Select all visible” specifies exactly this scope */
   visible: number;
   folderOptions: (exclude?: string | null) => TargetOption[];
-  /** T06 (0.158): neue Treffer kommen noch – Aktionen bis dahin gesperrt */
+  /** T06 (0.158): new hits are still coming – actions blocked until then */
   updating?: boolean;
   onSelectAll: () => void;
   onClear: () => void;
@@ -59,7 +59,7 @@ export function SelectionBar({
   }, [action, moveTo, onClear]);
   const ids = selected.map((f) => f.id);
   const bytes = selected.reduce((a, f) => a + f.size, 0);
-  // R156-08: Hinweise liegen über der Leiste, nie darauf
+  // R156-08: Notes lie above the bar, never on it
   const barRef = useRef<HTMLDivElement>(null);
   useBottomBar(barRef);
   const btn = 'inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium hover:bg-white/10 disabled:opacity-40';
@@ -164,7 +164,7 @@ export function SelectionBar({
   );
 }
 
-/** Vorschau vor dem Verschieben: Zielpfad, Anzahl, freie Namen, Leserkreis mit ausdrücklicher Bestätigung */
+/** Preview before moving: destination path, number, free name, readership with explicit confirmation */
 function MoveConfirm({ projectId, fileIds, folderId, onClose, onDone }: { projectId: string; fileIds: string[]; folderId: string | null; onClose: () => void; onDone: () => void }) {
   const [p, setP] = useState<BulkMovePreviewDto | null>(null);
   const [wider, setWider] = useState(false);

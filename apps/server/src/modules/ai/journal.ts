@@ -78,7 +78,7 @@ export async function setAiJournal(ctx: AiCtx, input: { opId: string; mode: AiJo
   return aiJournalOf(ctx);
 }
 
-/** „Jetzt zusammenfassen“: today so far or this week so far, written right away (no deduplication) */
+/** Today so far or this week so far, written right away (no deduplication) */
 export async function runNow(ctx: AiCtx, period: 'day' | 'week', lang: 'de' | 'en') {
   if (ctx.role !== 'lead') throw forbidden('Nur die Projektleitung kann das KI-Journal einstellen.');
   if (!(await allowedNow(ctx.workspaceId))) throw notFound();

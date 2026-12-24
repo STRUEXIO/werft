@@ -6,8 +6,8 @@ import { positionText, ts } from '../../platform/db/types.js';
 import { project } from '../projects/schema.js';
 
 /**
- * Eigene Felder je Projekt (P18, ADR 0021). Die Art steht beim Anlegen fest; Auswahlwerte liegen am Feld. Die Werte
- * selbst stehen in `task.fields` (jsonb: Feld-ID → Wert), damit Lesen, Sortieren und Kopieren ohne Zusatztabellen gehen.
+ * Own fields per project (P18), ADR 0021: The species is fixed at creation; selection values are on the field
+ * `task.fields` (jsonb: field ID → value) so that reading, sorting and copying go without additional tables.
  */
 export const customField = pgTable(
   'custom_field',
@@ -16,14 +16,14 @@ export const customField = pgTable(
     workspaceId: uuid('workspace_id').notNull(),
     projectId: uuid('project_id').notNull(),
     name: text('name').notNull(),
-    /** null = überall; sonst nur in diesen Listen. Werte bleiben beim Verschieben erhalten. */
+    /** zero = everywhere; otherwise only in these lists. Values are retained when moved. */
     listIds: jsonb('list_ids').$type<string[] | null>(),
     kind: text('kind').$type<FieldKind>().notNull(),
-    /** ADR 0238: nur Personenfelder – Mitglieder (null/„members“), Kontakte oder beides */
+    /** ADR 0238: only person fields – members (null/“members”), contacts or both */
     source: text('source').$type<PersonSource>(),
-    /** ADR 0239: Personenfeld mit mehreren Personen (Wert = Liste) */
+    /** ADR 0239: Person field with several persons (value = list) */
     multiple: boolean('multiple').notNull().default(false),
-    /** ADR 0239: Wert auf Karten und Zeilen zeigen („Host: Lena Brandt“) */
+    /** ADR 0239: Show value on cards and lines (“Host: Lena Brandt”) */
     showOnCard: boolean('show_on_card').notNull().default(false),
     options: jsonb('options').$type<FieldOptionDto[]>().notNull().default(sql`'[]'::jsonb`),
     position: positionText('position').notNull(),

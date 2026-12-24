@@ -8,11 +8,11 @@ import { projectContact } from '../people/schema.js';
 import { customField } from '../fields/schema.js';
 
 /**
- * Audit F10: Verknüpfung zweier Inhalte im selben Projekt (Aufgabe, Seite, Datei, Thema). Ungerichtet – gespeichert in
- * fester Reihenfolge (`a` < `b` nach „Art:ID“), damit jedes Paar nur einmal vorkommt. Ohne Fremdschlüssel auf die
- * Inhalte (mehrere Arten); gelesen wird nur, was es noch gibt und was die Person sieht. Datei ↔ Aufgabe: `file_link`.
+ * Audit F10: Linking two contents in the same project (task, page, file, topic). Undirected – stored in fixed
+ * order (`a` < `b` according to "Type:ID") so that each pair occurs only once. Without foreign keys to the
+ * contents (several types); only what is left and what the person sees is read. File ↔ Task: `file_link`.
  */
-/** ADR 0115: Bedeutung einer Herkunft (vom Anlass aus gelesen) */
+/** ADR 0115: Meaning of an Origin (read from the occasion) */
 export type LinkMeaning = 'next' | 'prep';
 
 export const contentLink = pgTable(
@@ -24,9 +24,9 @@ export const contentLink = pgTable(
     aId: uuid('a_id').notNull(),
     bKind: text('b_kind').$type<'task' | 'page' | 'file' | 'topic' | 'intake' | 'event' | 'decision' | 'goal' | 'risk' | 'budget' | 'contact' | 'shift' | 'folder' | 'journal' | 'comment' | 'approval'>().notNull(),
     bId: uuid('b_id').notNull(),
-    /** Projektinsel W11: welches Ende der Anlass war („Entstanden aus“) – null = einfach verknüpft */
+    /** Project Island W11: which end of the event was ("Originated from") – zero = simply linked */
     origin: text('origin').$type<'a' | 'b'>(),
-    /** Nachprüfung 0.111 (ADR 0115): fachliche Bedeutung einer Herkunft – „nächster Schritt“, „Vorbereitung“ */
+    /** Review 0.111 (ADR 0115): technical significance of an origin – “next step”, “preparation” */
     meaning: text('meaning').$type<LinkMeaning>(),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -40,10 +40,10 @@ export const contentLink = pgTable(
 );
 
 /**
- * ADR 0135 (Briefing Paket D): Kontextrolle einer Person an einem Anlass – typisierte Ergänzung zu `content_link`
- * (Kontakt ↔ Anlass), ohne `origin`/`meaning` zu überladen. Mehrere Rollen je Paar mit eigener ID und Version; dieselbe
- * Bezeichnung zweimal am selben Paar gibt es nicht. `contact_id` null = offene Rolle (aus einer Vorlage). Beschreibend:
- * keine Rechte, kein Konto, keine Einladung. Kontakt gelöscht → seine Rollen gehen mit.
+ * ADR 0135 (briefing package D): Context role of a person at an event – typed addition to `content_link`
+ * (contact ↔ event), without overloading `origin`/`meaning`. Multiple roles per pair with their own ID and
+ * version; the same designation twice on the same pair does not exist. `contact_id` null = open role (from a
+ * template).
  */
 export const linkRole = pgTable(
   'link_role',
@@ -55,7 +55,7 @@ export const linkRole = pgTable(
     targetKind: text('target_kind').$type<RoleTargetKind>().notNull(),
     targetId: uuid('target_id').notNull(),
     role: text('role').notNull(),
-    /** ADR 0238: Rolle gehört zu einem Kontaktfeld (Name = Feldname; Feld gelöscht → Rolle weg) */
+    /** ADR 0238: Role belongs to a contact field (name = field name; field deleted → Role removed) */
     fieldId: uuid('field_id').references(() => customField.id, { onDelete: 'cascade' }),
     contribution: text('contribution'),
     version: integer('version').notNull().default(1),

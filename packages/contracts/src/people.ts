@@ -1,11 +1,12 @@
 import { z } from 'zod';
 import { opIdSchema, patchOf, uuidSchema } from './common.js';
 
-/* ---------- Personen & Teilnahme (W6/G06+G14 Stufe 1, ADR 0080) ---------- */
+/* ---------- People & Participants (W6/G06+G14 Level 1, ADR 0080) ---------- */
 
 /**
- * Kontakt ≠ Benutzerkonto ≠ Teilnahme: keines erzeugt das andere. Personendaten sehen nur die Projektleitung und
- * ausdrücklich freigeschaltete Mitglieder („gesondertes Recht“) – nie Gäste, nie über die allgemeine Mitgliederliste.
+ * Contact ≠ User account ≠ Participation: none generates the other. Personal data can only be seen by the
+ * project management and explicitly activated members ("separate right") - never guests, never via the general
+ * membership list.
  */
 export const REGISTRATION_STATES = ['requested', 'confirmed', 'waitlist', 'cancelled'] as const;
 export type RegistrationState = (typeof REGISTRATION_STATES)[number];
@@ -15,7 +16,7 @@ const contactFields = {
   email: z.string().trim().toLowerCase().email('Bitte eine gültige E-Mail-Adresse').max(254).nullable(),
   phone: z.string().trim().max(60).nullable(),
   organization: z.string().trim().max(200).nullable(),
-  /** Fachfunktion (Referentin, Helfer …) – gibt keine Rechte */
+  /** Specialist function (speaker, helper...) – does not give rights */
   functionLabel: z.string().trim().max(80).nullable(),
   note: z.string().trim().max(2000).nullable(),
   /** ADR 0250: more ways to reach someone */
@@ -71,7 +72,7 @@ export const companionSchema = z.object({
   extra: z.record(z.string().min(1).max(40), z.union([z.string().trim().max(200), z.boolean()])).default({}),
 });
 export type Companion = z.infer<typeof companionSchema>;
-/** ADR 0349: own guest fields of an event (e.g. „Strom am Platz“, „Dolmetschung“) */
+/** ADR 0349: own guest fields of an event (e.g. “Strom am Platz”, “Interpretation”) */
 export const guestFieldSchema = z.object({ id: z.string().min(1).max(40), name: z.string().trim().min(1, 'Bitte einen Namen angeben').max(40), kind: z.enum(['check', 'text']) });
 export type GuestField = z.infer<typeof guestFieldSchema>;
 export const GUEST_FIELDS_MAX = 6;
@@ -112,7 +113,7 @@ export const updateSeatingInput = z.object({
   opId: opIdSchema,
   expectedVersion: z.number().int().nonnegative(),
   patch: patchOf({
-    /** ADR 0349: name of the choice (Menü, Workshop, Sprache …) */
+    /** ADR 0349: name of the choice (menu, workshop, language...) */
     choiceLabel: z.string().trim().min(1).max(40),
     fields: z.array(guestFieldSchema).max(GUEST_FIELDS_MAX, `Höchstens ${GUEST_FIELDS_MAX} Angaben`).refine((f) => new Set(f.map((x) => x.id)).size === f.length, 'Angaben doppelt'),
     menus: z.array(z.string().trim().min(1).max(60)).max(12, 'Höchstens 12 Menüs').refine((m) => new Set(m.map((x) => x.toLowerCase())).size === m.length, 'Menüs doppelt'),
@@ -132,7 +133,7 @@ export interface SeatingDto {
   version: number;
 }
 export const promoteInput = z.object({ opId: opIdSchema });
-/** Anmeldung aus dem Eingang übernehmen (ADR 0080): Kontakt aus Absender oder vorhandener Kontakt */
+/** Accept login from receipt (ADR 0080): Contact from sender or existing contact */
 export const intakeRegistrationInput = z.object({ opId: opIdSchema, eventId: uuidSchema, contactId: uuidSchema.optional(), registrationId: uuidSchema });
 
 export interface ContactDto {
@@ -158,13 +159,13 @@ export interface ContactDto {
   createdAt: string;
   updatedAt: string;
   version: number;
-  /** Anzahl Anmeldungen (sichtbare Termine) */
+  /** Number of registrations (visible dates) */
   registrations: number;
 }
 
 export interface ContactCreatedDto {
   contact: ContactDto;
-  /** gleiche E-Mail-Adresse bei anderen Kontakten – nur ein Prüfhinweis, nie zusammengeführt */
+  /** same email address for other contacts – only a check note, never merged */
   similar: { id: string; name: string }[];
 }
 
@@ -176,7 +177,7 @@ export interface RegistrationDto {
   contactEmail: string | null;
   state: RegistrationState;
   intakeItemId: string | null;
-  /** Wartelisten-Reihenfolge (1 = rückt zuerst nach) */
+  /** Waiting list order (1 = moves first) */
   waitlistPosition: number | null;
   attended: boolean | null;
   attendedAt: string | null;
@@ -196,7 +197,7 @@ export interface EventRegistrationsDto {
   seats: SeatsDto;
 }
 
-/** Belegung – nur Zahlen, für alle sichtbar, die den Termin sehen */
+/** Occupation – only numbers, visible to all who see the date */
 export interface SeatsDto {
   confirmed: number;
   requested: number;
@@ -204,26 +205,27 @@ export interface SeatsDto {
 }
 
 export interface PeopleAccessDto {
-  /** darf die aktuelle Person Personendaten sehen? */
+  /** Can the current person see personal data? */
   allowed: boolean;
-  /** freigeschaltete Mitglieder (nur für die Leitung) */
+  /** Unlocked members (only for management) */
   userIds: string[];
-  /** ADR 0081: Aufbewahrungsfrist in Tagen nach dem letzten Termin (null = keine automatische Löschung) */
+  /** ADR 0081: Retention period in days after the last event (zero = no automatic deletion) */
   retentionDays: number | null;
 }
 
 /**
- * ADR 0227: Beteiligte (Kontakte ohne Konto) an Aufgaben – für Zeilenhinweis, Filter und Verteilung. Nur mit
- * Personendaten-Recht; nur sichtbare Aufgaben und Kontakte. Je Aufgabe und Kontakt ein Eintrag mit allen Rollen.
+ * ADR 0227: Participants (contacts without an account) in tasks – for line reference, filter and distribution.
+ * With personal data right only; visible tasks and contacts only. One entry with all roles per task and
+ * contact.
  */
 export interface TaskContactDto {
   taskId: string;
   contactId: string;
   name: string;
   roles: string[];
-  /** Aufgabe erledigt (für die Verteilung offener Aufgaben) */
+  /** Task done (for the distribution of open tasks) */
   done: boolean;
-  /** Bereich der Aufgabe (für die Verteilung im gewählten Bereich) */
+  /** Area of task (for distribution in the selected area) */
   areaId: string | null;
 }
 

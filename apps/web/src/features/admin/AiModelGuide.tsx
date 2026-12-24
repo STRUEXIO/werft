@@ -3,12 +3,12 @@ import { AI_CATALOG, AI_USE_TIER, AI_USES, modelInfo, type AiTier, type AiUse } 
 import { locale, t, type MessageKey } from '../../i18n/index.js';
 import { Sheet } from '../../ui/Sheet.js';
 
-/** ADR 0331: Hinweise zur Modellwahl – Klasse, Listenpreis, wofür das Modell passt */
+/** ADR 0331: Model selection notes – class, list price, what the model fits for */
 const RANK: Record<AiTier, number> = { small: 0, medium: 1, strong: 2, top: 3 };
 const usd = (n: number) => `$${n.toLocaleString(locale, { minimumFractionDigits: Number.isInteger(n) ? 0 : 2, maximumFractionDigits: 2 })}`;
 export const priceText = (p: { input: number; output: number }) => t('aiModel.price', { input: usd(p.input), output: usd(p.output) });
 
-/** Kurze Zeile unter einem Modellfeld: Klasse, Preis und ob die Klasse zur Funktion passt */
+/** Short line under a model field: class, price and whether the class fits the function */
 export function ModelBadge({ model, use }: { model: string; use?: AiUse }) {
   const id = model.trim();
   if (!id) return null;
@@ -37,7 +37,7 @@ function TierChip({ tier, guessed }: { tier: AiTier; guessed?: boolean }) {
   );
 }
 
-/** Übersicht: welche Klasse für welche Funktion, dazu die abgerufenen (oder bekannten) Modelle mit Daten */
+/** Overview: which class for which function, plus the retrieved (or known) models with data */
 export function ModelGuideSheet({ models, onClose, onPick }: { models: string[] | null; onClose: () => void; onPick?: (id: string) => void }) {
   const list = models?.length ? models : AI_CATALOG.map((e) => e.example);
   return (

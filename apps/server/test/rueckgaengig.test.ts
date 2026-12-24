@@ -5,10 +5,10 @@ type User = { cookie: string; id: string };
 type T = { id: string; title: string; version: number; completedAt: string | null; dueDate: string | null };
 
 /**
- * Briefing „Arbeitsfreude“ Etappe B: Rückgängig als geprüfte Gegenoperation (AF12) – Erledigen einer Wiederholung
- * samt entstandener Nachfolgerin; Hinweis-Zustände je Person (AF08/AF10).
+ * Briefing “Joy of Work” Stage B: Undound as a tested counter-operation (AF12) – Completing a repetition and
+ * resulting successor; Note states per person (AF08/AF10).
  */
-dbDescribe('Rückgängig und Hinweise', () => {
+dbDescribe('Backward and guidance', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: User;
   let ben: User;
@@ -27,7 +27,7 @@ dbDescribe('Rückgängig und Hinweise', () => {
     pid = (await as(ana).post(`/api/workspaces/${s.workspaceId}/projects`, { opId: op(), name: 'Team' })).data.id;
   });
 
-  it('einfache Aufgabe: wieder offen; Versionsprüfung; schon offen = nichts', async () => {
+  it('simple task: open again; version check; already open = nothing', async () => {
     let t = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Protokoll' })).data as T;
     t = await complete(t);
     expect((await as(ana).post(`/api/tasks/${t.id}/reopen`, { opId: op(), expectedVersion: t.version - 1 })).status).toBe(409);
@@ -37,33 +37,33 @@ dbDescribe('Rückgängig und Hinweise', () => {
     expect(again.data.successor).toBeNull();
   });
 
-  it('Wiederholung: unveränderte Nachfolgerin verschwindet, erneutes Erledigen erzeugt genau eine neue', async () => {
+  it('Repetition: unchanged successor disappears, re-execution creates exactly a new', async () => {
     let t = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Wochenbericht' })).data as T;
     t = (await as(ana).patch(`/api/tasks/${t.id}`, { opId: op(), expectedVersion: t.version, patch: { dueDate: '2026-11-02', repeat: { unit: 'week', interval: 1, basis: 'due' } } })).data;
     t = await complete(t);
-    expect((await tasks()).filter((x) => x === 'Wochenbericht')).toHaveLength(1); // Nachfolgerin
+    expect((await tasks()).filter((x) => x === 'Wochenbericht')).toHaveLength(1); // Successor
     const r = await as(ana).post(`/api/tasks/${t.id}/reopen`, { opId: op(), expectedVersion: t.version });
     expect(r.data.successor).toBe('removed');
-    expect((await tasks()).filter((x) => x === 'Wochenbericht')).toHaveLength(1); // nur die wieder offene
+    expect((await tasks()).filter((x) => x === 'Wochenbericht')).toHaveLength(1); // Only the open again
     t = await complete(await get(t.id));
-    expect((await tasks()).filter((x) => x === 'Wochenbericht')).toHaveLength(1); // wieder genau eine Nachfolgerin
+    expect((await tasks()).filter((x) => x === 'Wochenbericht')).toHaveLength(1); // Exactly one more successor
   });
 
-  it('Wiederholung: schon bearbeitete Nachfolgerin bleibt und wird nicht doppelt erzeugt', async () => {
+  it('Repetition: already processed successor remains and is not generated twice', async () => {
     let t = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Teamrunde' })).data as T;
     t = (await as(ana).patch(`/api/tasks/${t.id}`, { opId: op(), expectedVersion: t.version, patch: { dueDate: '2026-11-03', repeat: { unit: 'week', interval: 1, basis: 'due' } } })).data;
     t = await complete(t);
     const open = ((await as(ana).get(`/api/projects/${pid}/tasks?state=open`)).data.items as T[]).find((x) => x.title === 'Teamrunde')!;
-    await as(ben).get(`/api/tasks/${open.id}`); // (ben ist nicht im Projekt – 404, unerheblich)
+    await as(ben).get(`/api/tasks/${open.id}`); // (ben is not in the project – 404, irrelevant)
     await as(ana).patch(`/api/tasks/${open.id}`, { opId: op(), expectedVersion: open.version, patch: { description: 'Agenda: Budget' } });
     const r = await as(ana).post(`/api/tasks/${t.id}/reopen`, { opId: op(), expectedVersion: t.version });
     expect(r.data.successor).toBe('kept');
     expect((await tasks()).filter((x) => x === 'Teamrunde')).toHaveLength(2);
     await complete(await get(t.id));
-    expect((await tasks()).filter((x) => x === 'Teamrunde')).toHaveLength(1); // keine zweite Nachfolgerin
+    expect((await tasks()).filter((x) => x === 'Teamrunde')).toHaveLength(1); // No second successor
   });
 
-  it('Hinweise: je Person merken, Tipps aus und wieder an, zurücksetzen', async () => {
+  it('Notes: remembering each person, tips from and back on, resetting', async () => {
     expect((await as(ana).get('/api/me/hints')).data).toEqual({ tips: true, states: {} });
     await as(ana).put('/api/me/hints', { opId: op(), key: 'pin-page:abc', state: 'dismissed' });
     await as(ana).put('/api/me/hints', { opId: op(), key: 'intro:liste', state: 'done' });

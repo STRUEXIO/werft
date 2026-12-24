@@ -6,7 +6,7 @@ import { toast } from '../../platform/toast.js';
 import { t } from '../../i18n/index.js';
 import type { AssignKind } from './areaActions.js';
 
-/** Bereichsverwaltung erst mit ihrer Oberfläche laden; Ausgangskorb-Handler bleiben im Startpaket. */
+/** Area management will load only with their surface; starting basket handlers will remain in the starting package. */
 export function createArea(projectId: string, areas: AreaDto[], meId: string, name: string, parentId: string | null, color: string | null, icon: AreaDto['icon'] = null): string {
   const opId = newOpId();
   const id = newUuid();
@@ -19,8 +19,8 @@ export function createArea(projectId: string, areas: AreaDto[], meId: string, na
 }
 
 /**
- * ADR 0210: eigener privater Bereich „Für mich“ – nur oben, ohne Team, nur für mich sichtbar. Ohne Dialog: Name und
- * Aussehen lassen sich danach wie bei jedem Bereich ändern.
+ * ADR 0210: own private area “For me” – only upstairs, without a team, only visible to me. Without dialogue:
+ * name and appearance can then be changed as with any area.
  */
 export function createPrivateArea(projectId: string, areas: AreaDto[], meId: string): string {
   const opId = newOpId();
@@ -78,7 +78,7 @@ export function removeAreaMember(a: AreaDto, userId: string) {
     .catch(() => {});
 }
 
-/* ---------- Inhalte zuordnen ---------- */
+/* ---------- Assigning content ---------- */
 
 
 const assignUrl = { list: '/api/lists', folder: '/api/folders', page: '/api/pages', topic: '/api/topics' } as const;

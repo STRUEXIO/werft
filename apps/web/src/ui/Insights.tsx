@@ -17,7 +17,7 @@ export function InsightStrip({ tool, children, className }: { tool: InsightTool;
   const on = useInsights(tool);
   const look = useInsightStyle();
   const cover = useProjectCover();
-  // 0.338.0: am Handy (unter sm) zunächst nur die erste Zeile – aufklappbar, je Werkzeug gemerkt; ab sm unverändert
+  // 0.338.0: on the mobile phone (under sm) first only the first line – foldable, noticed per tool; unchanged from sm
   const key = `werft.insights.open.${tool}`;
   const [open, setOpen] = useState(() => storage.get<boolean>(key) ?? false);
   if (!on) return null;

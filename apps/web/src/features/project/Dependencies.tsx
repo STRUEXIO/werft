@@ -12,8 +12,7 @@ import { TaskPicker } from './Guests.js';
 import { changeDependencies } from './taskActions.js';
 
 /**
- * Abhängigkeiten in den Aufgabendetails (P26): „Wartet auf“ (änderbar) und „Blockiert“ (wer auf diese wartet).
- * Leer und ohne Bearbeiten-Recht: nichts anzeigen (Regel R2).
+ * Dependencies in the task details (P26): "Wait" (changeable) and "Blocked" (who is waiting for them).
  */
 export function Dependencies({
   task,
@@ -26,7 +25,7 @@ export function Dependencies({
   task: TaskDto;
   projectKey: string;
   onOpenTask: (id: string) => void;
-  /** Audit F08: ohne Abhängigkeiten ist der Bereich ausgeblendet; „Vorgänger hinzufügen“ in den Details öffnet ihn */
+  /** Audit F08: without dependencies, the area is hidden; “Add predecessor” in the details opens it */
   startAdding?: boolean;
   onCancel?: () => void;
   onRemoveSuccessor?: (id: string) => void;

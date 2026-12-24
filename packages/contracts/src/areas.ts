@@ -2,11 +2,11 @@ import { z } from 'zod';
 import { SYMBOL_IDS, type SymbolId } from '@werft/domain';
 import { opIdSchema, patchOf, uuidSchema } from './common.js';
 
-/* ---------- Paket P14: Bereiche und Teams ---------- */
+/* ---------- Package P14: Areas and Teams ---------- */
 
 export const AREA_ROLES = ['lead', 'member'] as const;
 export type AreaRole = (typeof AREA_ROLES)[number];
-/** Bis zu drei Ebenen (Bereich › Unterbereich › Unterbereich) */
+/** Up to three levels (area › subarea › subarea) */
 export const AREA_MAX_DEPTH = 3;
 
 export interface AreaMemberDto {
@@ -15,18 +15,18 @@ export interface AreaMemberDto {
 }
 
 /**
- * Sichtbarkeit (P15): `project` = alle im Projekt; `team` = nur das Team des Bereichs, die Teams übergeordneter
- * Bereiche und die Projektleitung. Unterbereiche eines verborgenen Bereichs sind mit verborgen.
+ * Visibility (P15): `project` = all in the project; `team` = only the team of the area, the teams of
+ * higher-level areas and the project management.
  */
 export const AREA_VISIBILITIES = ['project', 'team'] as const;
 /**
- * ADR 0210: `private` = nur die Person, die ihn angelegt hat – auch nicht die Projektleitung. Entsteht nur beim
- * Anlegen (`private: true`) und lässt sich nicht umschalten; höchstens einer je Person und Projekt, nur oberste Ebene.
+ * ADR 0210: `private` = only the person who created it – not even the project management. only arises when
+ * creating (`private: true`) and cannot be switched; at most one per person and project, only top level.
  */
 export type AreaVisibility = (typeof AREA_VISIBILITIES)[number] | 'private';
 
 /**
- * Bereich in einem Projekt. Inhalte (Listen, Ordner, Seiten, Themen) tragen `areaId`; ohne = „Allgemein“.
+ * Content (lists, folders, pages, topics) carry `areaId`; without = "general".
  */
 export interface AreaDto {
   icon?: SymbolId | null;
@@ -37,7 +37,7 @@ export interface AreaDto {
   color: string | null;
   position: string;
   visibility: AreaVisibility;
-  /** ADR 0210: nur bei privaten Bereichen (und nur für die besitzende Person sichtbar) */
+  /** ADR 0210: only for private areas (and only visible to the owner) */
   ownerId?: string | null;
   members: AreaMemberDto[];
   version: number;
@@ -58,7 +58,7 @@ export const moveAreaInput = /* @__PURE__ */ (() => z.object({
   beforeId: z.union([uuidSchema, z.literal('allgemein')]).nullable().optional(),
 }))();
 export const areaMemberInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, role: z.enum(AREA_ROLES) }))();
-/** Inhalt einem Bereich zuordnen (null = Allgemein) */
+/** Assign content to an area (zero = general) */
 export const assignAreaInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, areaId: uuidSchema.nullable() }))();
 
 /** Versioned subtree movement; parentId is used when restoring a previous location. */

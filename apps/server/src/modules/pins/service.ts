@@ -11,12 +11,12 @@ import type { ProjectCtx } from '../tasks/service.js';
 type Q = Tx | typeof db;
 const { projectPin, docPage, file, folder, talkTopic } = schema;
 
-/** Ereignisart je Inhalt – fällt so unter die Bereichsregeln der Werkzeuge (nur wer den Inhalt sieht, erfährt davon) */
+/** Event type per content – thus falls under the range rules of the tools (only those who see the content will find out about it) */
 const EVENT: Record<PinKind, EventType> = { page: 'page.pinned', file: 'file.pinned', topic: 'talk.pinned' };
 
 /**
- * Anheften an die Übersicht (Audit F07). Wie bei Aufgaben: Mitglieder dürfen anheften, Gäste nicht (Gast-Liste).
- * Ausblenden des Werkzeugs entfernt nichts – nur die Anzeige folgt dem zugeschalteten Werkzeug.
+ * As with tasks: members are allowed to pin, guests are not (guest list). Hiding the tool does not remove
+ * anything – only the display follows the connected tool.
  */
 export async function setPin(ctx: ProjectCtx, input: { opId: string; kind: PinKind; targetId: string; on: boolean }) {
   const { opId, ...request } = input;
@@ -41,10 +41,10 @@ export async function setPin(ctx: ProjectCtx, input: { opId: string; kind: PinKi
   );
 }
 
-/** Angeheftetes eines Projekts, das es noch gibt und das die Person sieht – zuletzt angeheftet zuerst */
+/** Sticked to a project that still exists and that the person sees – last sticked first */
 export async function pinnedItems(q: Q, projectId: string, access?: Access, scope?: AreaScope): Promise<PinnedItemDto[]> {
   const out: PinnedItemDto[] = [];
-  // Nur aus zugeschalteten Werkzeugen (ausgeblendet = aus dem Weg; die Markierung bleibt für später)
+  // Only from tools connected (hidden = out of the way; the marking remains for later)
   const [p] = await q.select({ settings: schema.project.settings }).from(schema.project).where(eq(schema.project.id, projectId));
   const tools = (p?.settings?.tools ?? []).filter((x) => seesTool(access, x));
   const base = (kind: PinKind) => and(eq(projectPin.projectId, projectId), eq(projectPin.kind, kind));
@@ -76,7 +76,7 @@ export async function pinnedItems(q: Q, projectId: string, access?: Access, scop
   return out.sort((a, b) => b.pinnedAt.localeCompare(a.pinnedAt)).slice(0, 20);
 }
 
-/** Nur die IDs (für „Anheften“/„Lösen“ in den Werkzeugen) */
+/** Only the IDs (for “Tackle”/“Solve” in the tools) */
 export async function pinnedIds(q: Q, projectId: string): Promise<{ kind: PinKind; targetId: string }[]> {
   return q.select({ kind: projectPin.kind, targetId: projectPin.targetId }).from(projectPin).where(eq(projectPin.projectId, projectId)).orderBy(desc(projectPin.pinnedAt));
 }

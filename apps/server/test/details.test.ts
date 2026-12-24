@@ -18,10 +18,10 @@ type Task = {
 };
 
 /**
- * Paket P8 „Aufgaben vertiefen“: Unteraufgaben (eine Ebene), Checklisten mit Aufwerten, Priorität, Labels,
- * Abschnitte in Listen, Fortschritt im Listenkopf. Zähler ändern die Version der Aufgabe nicht.
+ * Package P8 “Deepen tasks”: subtasks (one level), upgrade checklists, priority, labels, sections in lists,
+ * progress in the list header. Counters do not change the version of the task.
  */
-dbDescribe('Aufgaben vertiefen', () => {
+dbDescribe('Deepening tasks', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: { cookie: string; id: string };
@@ -44,7 +44,7 @@ dbDescribe('Aufgaben vertiefen', () => {
     otherPid = (await b().post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Fremd' })).data.id;
   });
 
-  it('Unteraufgaben: eine Ebene, nicht in der Liste, Zähler ohne Versionssprung', async () => {
+  it('Subtasks: one level, not in the list, counter without version jump', async () => {
     const parent = await mk('Busse organisieren');
     const s1 = await mk('Angebote einholen', { parentId: parent.id });
     const s2 = await mk('Vertrag unterschreiben', { parentId: parent.id });
@@ -58,19 +58,19 @@ dbDescribe('Aufgaben vertiefen', () => {
     await c().patch(`/api/tasks/${s1.id}`, { opId: op(), expectedVersion: s1.version, patch: { statusId: done.id } });
     const p = await get(parent.id);
     expect([p.subtaskCount, p.subtaskDone, p.version]).toEqual([2, 1, parent.version]);
-    // Archivieren einer Unteraufgabe senkt den Zähler
+    // Archiving a subtask lowers the counter
     await c().del(`/api/tasks/${s2.id}`, { opId: op() });
     expect((await get(parent.id)).subtaskCount).toBe(1);
   });
 
-  it('Checkliste: anlegen, abhaken, verschieben, aufwerten zur Unteraufgabe', async () => {
+  it('Checklist: Create, tick off, move, upgrade to subtask', async () => {
     const t = await mk('Material packen');
     const a = (await c().post(`/api/tasks/${t.id}/checklist`, { opId: op(), text: 'Zelte' })).data;
     const z = (await c().post(`/api/tasks/${t.id}/checklist`, { opId: op(), text: 'Kocher' })).data;
     const m = (await c().post(`/api/tasks/${t.id}/checklist`, { opId: op(), text: 'Planen', afterId: a.id })).data;
     let items = (await c().get(`/api/tasks/${t.id}/checklist`)).data.items;
     expect(items.map((i: { text: string }) => i.text)).toEqual(['Zelte', 'Planen', 'Kocher']);
-    // Abhaken ohne Versionsprüfung (zwei Personen haken gleichzeitig ab)
+    // Check without version check (two people check at the same time)
     expect((await c().patch(`/api/checklist/${a.id}`, { opId: op(), expectedVersion: 99, patch: { done: true } })).status).toBe(200);
     expect((await c().patch(`/api/checklist/${a.id}`, { opId: op(), expectedVersion: 0, patch: { text: 'X' } })).status).toBe(409);
     await c().post(`/api/checklist/${z.id}/move`, { opId: op(), beforeId: a.id });
@@ -78,7 +78,7 @@ dbDescribe('Aufgaben vertiefen', () => {
     expect(items.map((i: { text: string }) => i.text)).toEqual(['Kocher', 'Zelte', 'Planen']);
     let p = await get(t.id);
     expect([p.checklistCount, p.checklistDone, p.version]).toEqual([3, 1, t.version]);
-    // Aufwerten: Text und Erledigt-Zustand bleiben, Punkt verschwindet; Wiederholung derselben opId ist idempotent
+    // Upgrading: text and completed state remain, point disappears; repetition of the same opId is idempotent
     const promoteOp = op();
     const r = await c().post(`/api/tasks/${t.id}/checklist/${a.id}/promote`, { opId: promoteOp });
     expect(r.status).toBe(201);
@@ -91,7 +91,7 @@ dbDescribe('Aufgaben vertiefen', () => {
     expect((await get(t.id)).checklistCount).toBe(1);
   });
 
-  it('Priorität und Labels (als Delta, nur Labels des Projekts)', async () => {
+  it('Priority and labels (as delta, only labels of the project)', async () => {
     const t = await mk('Plakate drucken');
     const u = await c().patch(`/api/tasks/${t.id}`, { opId: op(), expectedVersion: t.version, patch: { priority: 1 } });
     expect(u.data.priority).toBe(1);
@@ -106,15 +106,15 @@ dbDescribe('Aufgaben vertiefen', () => {
     expect(r.data.labelIds).toEqual([dringend.id]);
     const snap = (await c().get(`/api/projects/${pid}/snapshot`)).data;
     expect(snap.labels.map((l: { name: string }) => l.name).sort()).toEqual(['Dringend', 'Druck']);
-    // Label umbenennen und löschen: Aufgaben verlieren nur die Zuordnung
+    // Rename and delete label: tasks only lose the task
     expect((await c().patch(`/api/labels/${dringend.id}`, { opId: op(), expectedVersion: dringend.version, patch: { name: 'Eilig' } })).data.name).toBe('Eilig');
     expect((await c().del(`/api/labels/${dringend.id}`, { opId: op() })).status).toBe(200);
     expect((await get(t.id)).labelIds).toEqual([]);
-    // Fremdes Label: 404
+    // Foreign label: 404
     expect((await c().patch(`/api/labels/${fremd.id}`, { opId: op(), expectedVersion: 0, patch: { name: 'Y' } })).status).toBe(404);
   });
 
-  it('Abschnitte: anlegen, Aufgaben einsortieren, verschieben, auflösen ohne Datenverlust', async () => {
+  it('Sections: Create, sort tasks, move, resolve without data loss', async () => {
     const listId = (await c().get(`/api/projects/${pid}/snapshot`)).data.lists[0].id;
     const vorher = (await c().post(`/api/projects/${pid}/sections`, { opId: op(), listId, name: 'Vorher' })).data;
     const vorOrt = (await c().post(`/api/projects/${pid}/sections`, { opId: op(), listId, name: 'Vor Ort' })).data;
@@ -133,12 +133,12 @@ dbDescribe('Aufgaben vertiefen', () => {
     expect([after.id, after.sectionId, after.listId]).toEqual([t.id, null, listId]);
     snap = (await c().get(`/api/projects/${pid}/snapshot`)).data;
     expect(snap.sections.map((s: { name: string }) => s.name)).toEqual(['Vorher']);
-    // Abschnitt aus einer anderen Liste geht nicht
+    // Section from another list does not
     const other = (await c().post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Nachher' })).data;
     expect((await c().post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'x', listId: other.id, sectionId: vorher.id })).status).toBe(422);
   });
 
-  it('Fortschritt im Listenkopf (offen/erledigt) aus dem Snapshot', async () => {
+  it('Progress in the list header (open/done) from the snapshot', async () => {
     const snap = (await c().get(`/api/projects/${pid}/snapshot`)).data;
     const first = snap.lists.find((l: { name: string | null }) => l.name !== 'Nachher');
     expect(typeof first.openCount).toBe('number');
@@ -147,7 +147,7 @@ dbDescribe('Aufgaben vertiefen', () => {
     expect([nachher.openCount, nachher.doneCount]).toEqual([0, 0]);
   });
 
-  it('Projektgrenzen: Ben sieht Checkliste, Abschnitte und Unteraufgaben von Anas Projekt nicht', async () => {
+  it('Project Boundaries: Ben Doesn\'t See Checklist, Sections, and Subtasks of Ana\'s Project', async () => {
     const t = await mk('Geheim');
     const item = (await c().post(`/api/tasks/${t.id}/checklist`, { opId: op(), text: 'x' })).data;
     expect((await b().get(`/api/tasks/${t.id}/checklist`)).status).toBe(404);
@@ -158,7 +158,7 @@ dbDescribe('Aufgaben vertiefen', () => {
     expect((await b().del(`/api/sections/${sec.id}`, { opId: op() })).status).toBe(404);
   });
 
-  it('Mein Tag nennt bei Unteraufgaben die übergeordnete Aufgabe', async () => {
+  it('My day calls for subtasks the higher task', async () => {
     const parent = await mk('Zeltlager');
     await mk('Heringe zählen', { parentId: parent.id, assigneeIds: [ana.id] });
     const d = (await c().get('/api/me/day?tz=Europe/Berlin')).data;

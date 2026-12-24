@@ -5,11 +5,11 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * Vorlagen mit W6-Werkzeugen (ADR 0087): neue Fassungen legen Budgetpositionen, Ressourcen, Ziele/Risiken und einen
- * Vorschlag für Freigabeverfahren an – nur Struktur, nichts wird gebucht oder gestartet. Ältere Projekte ergänzen per
- * Baustein; bestehende Inhalte bleiben unverändert.
+ * Templates with W6 tools (ADR 0087): new versions create budget positions, resources, goals/risks and a
+ * proposal for approval procedures – only structure, nothing is booked or started. Older projects are
+ * supplemented by module; existing content remains unchanged.
  */
-dbDescribe('Vorlagen mit Budget, Einsätzen, Zielen, Zeit und Freigabeverfahren', () => {
+dbDescribe('Templates with budget, assignments, goals, time and approval procedures', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -26,7 +26,7 @@ dbDescribe('Vorlagen mit Budget, Einsätzen, Zielen, Zeit und Freigabeverfahren'
     ben = await inviteNewUser(app, admin, ws, 'ben@werft.test');
   });
 
-  it('T08 Fassung 4: Budget im internen Bereich, Transporter mit Puffer; Vorschau zählt mit', async () => {
+  it('T08 version 4: Budget in the internal area, van with buffer; preview counts with', async () => {
     const plan = (await as(ana).post(`/api/workspaces/${ws}/blueprints/T08/plan`, { anchors: {} })).data;
     expect(plan.counts).toMatchObject({ budget: 5, resources: 2 });
     const p = (await as(ana).post(`/api/workspaces/${ws}/blueprints/T08/install`, { opId: op(), name: 'Messe', anchors: { messebeginn: addDays(today, 90), messeende: addDays(today, 92) }, roles: {}, modules: [] })).data;
@@ -41,11 +41,11 @@ dbDescribe('Vorlagen mit Budget, Einsätzen, Zielen, Zeit und Freigabeverfahren'
     expect(r.bookings).toEqual([]);
   });
 
-  it('älteres Projekt (Fassung 3) ergänzt „Budget und Einsätze zuschalten“ – bestehende Inhalte bleiben', async () => {
+  it('older project (version 3) supplements “Cast on budget and assignments” – existing content remains', async () => {
     const p = (await as(ana).post(`/api/workspaces/${ws}/blueprints/T08/install`, { opId: op(), name: 'Messe alt', anchors: {}, roles: {}, modules: [] })).data;
     const { db, schema } = await import('../src/platform/db/index.js');
     const { eq } = await import('drizzle-orm');
-    // Zustand eines Projekts aus Fassung 3 nachbilden: ohne die neuen Werkzeuge und Inhalte
+    // Re-create the status of a project from version 3: without the new tools and content
     const [row] = await db.select().from(schema.project).where(eq(schema.project.id, p.id));
     // Legacy projects predate project-owned workpath/module snapshots.
     await db.update(schema.project).set({ settings: { ...row!.settings, planSteps: undefined, planModules: undefined, tools: ['overview', 'docs', 'files', 'events'], blueprint: { ...row!.settings!.blueprint!, contentVersion: 3 } } }).where(eq(schema.project.id, p.id));
@@ -61,7 +61,7 @@ dbDescribe('Vorlagen mit Budget, Einsätzen, Zielen, Zeit und Freigabeverfahren'
     expect((await as(ana).get(`/api/projects/${p.id}/tasks?state=open`)).data.items.length).toBe(tasksBefore);
   });
 
-  it('T19 Fassung 2: Wirkungsziel und Risiken mit Erst-Einschätzung, verknüpft mit Aufgaben; Zeit zugeschaltet', async () => {
+  it('T19 version 2: Impact objective and risks with initial assessment, linked to tasks; time switched on', async () => {
     const p = (await as(ana).post(`/api/workspaces/${ws}/blueprints/T19/install`, { opId: op(), name: 'Förderung', anchors: {}, roles: {}, modules: [] })).data;
     expect(p.tools).toEqual(expect.arrayContaining(['budget', 'time', 'goals']));
     const g = (await as(ana).get(`/api/projects/${p.id}/goals`)).data;
@@ -74,7 +74,7 @@ dbDescribe('Vorlagen mit Budget, Einsätzen, Zielen, Zeit und Freigabeverfahren'
     expect((await as(ana).get(`/api/projects/${p.id}/time`)).status).toBe(200);
   });
 
-  it('T31 Fassung 4: Vorschlag für Freigabeverfahren mit Personen aus den Rollen – nichts startet', async () => {
+  it('T31 version 4: Proposal for approval procedures with people from the roles – nothing starts', async () => {
     const p = (await as(ana).post(`/api/workspaces/${ws}/blueprints/T31/install`, { opId: op(), name: 'Flyer', anchors: {}, roles: { gestaltung: ben.id }, modules: [] })).data;
     const full = (await as(ana).get(`/api/projects/${p.id}`)).data;
     expect(full.approvalPreset).toEqual([

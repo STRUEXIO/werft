@@ -1,8 +1,9 @@
 /**
- * Vorlagenpaket 8 (0.228.0, ADR 0234): Vorlagen für Verbände und außerschulische MINT-Bildung – Regionalwettbewerb
- * (zwei Tage, Gegenstück zu T61), Mitgliederversammlung, MINT-Ferienkurs, Lehrkräftefortbildung, Abschluss eines
- * Förderprojekts, Aufnahme eines Mitglieds und Amtsübergabe im Ehrenamt. Rechtliche Hinweise nur als Prüfpunkte
- * („laut Satzung“, „laut Bescheid“) – keine Rechtsberatung, keine Personen, keine Adressen.
+ * Template package 8 (0.228.0), ADR 0234: Templates for associations and extracurriculars MINT-Education -
+ * Regional competition (two days, counterpart to T61), General Assembly, MINTHoliday course, teacher training,
+ * completion of a funding project, acceptance of a member and handover of office in the volunteer office. Legal
+ * information only as checkpoints ("according to the statutes", "according to the notification") - no legal
+ * advice, no persons, no addresses.
  */
 const NAME = { key: 'name', label: 'Name', kind: 'text', required: true, role: 'name' } as const;
 const EMAIL = { key: 'email', label: 'E-Mail-Adresse', kind: 'email', required: true, role: 'email' } as const;
@@ -23,7 +24,7 @@ const UEB = d('uebergabe');
 const UEBW = wd('uebergabe');
 
 export const PAKET_8: unknown[] = [
-  /* ====================================================================== T62 Regionalwettbewerb */
+  /* ======================================================================================================================================= */
   {
     key: 'T62',
     contentVersion: 1,
@@ -169,7 +170,7 @@ export const PAKET_8: unknown[] = [
     acceptance: 'Verschiebt sich der Wettbewerb, wandern beide Tage mit; die Übergabe an die nächste Ebene bleibt eine Woche danach.',
   },
 
-  /* ====================================================================== T63 Mitgliederversammlung */
+  /* ======================================================================================================================================= */
   {
     key: 'T63',
     contentVersion: 1,
@@ -280,7 +281,7 @@ export const PAKET_8: unknown[] = [
     acceptance: 'Die Einladung ist vor Ablauf der Satzungsfrist fällig; Registeranmeldung folgt erst auf das unterschriebene Protokoll.',
   },
 
-  /* ====================================================================== T64 MINT-Ferienkurs */
+  /* ====================================================================== T64 MINT-Holiday course */
   {
     key: 'T64',
     contentVersion: 1,
@@ -374,7 +375,7 @@ export const PAKET_8: unknown[] = [
     acceptance: 'Ein Kurs mit vollen Plätzen führt Nachrückende auf der Warteliste; Notfalldaten sind für Kursleitende nicht über die Suche erreichbar.',
   },
 
-  /* ====================================================================== T65 Lehrkräftefortbildung */
+  /* =============================================================================================================================================== */
   {
     key: 'T65',
     contentVersion: 1,
@@ -455,7 +456,7 @@ export const PAKET_8: unknown[] = [
     acceptance: 'Die Entscheidung über die Durchführung ist zwei Wochen vorher fällig und blockiert die Info an die Teilnehmenden.',
   },
 
-  /* ====================================================================== T66 Förderprojekt abschließen */
+  /* =============================================================================================================================================== */
   {
     key: 'T66',
     contentVersion: 1,
@@ -533,7 +534,7 @@ export const PAKET_8: unknown[] = [
     acceptance: 'Der Nachweis ist erst einreichbar, wenn Sachbericht und Zahlen gegengelesen sind; Belege sind nur für das Team sichtbar.',
   },
 
-  /* ====================================================================== T67 Mitglied aufnehmen */
+  /* ======================================================================================================================================= */
   {
     key: 'T67',
     contentVersion: 1,
@@ -600,7 +601,7 @@ export const PAKET_8: unknown[] = [
     acceptance: 'Die Bestätigung folgt erst auf den Beschluss; das Gespräch nach drei Monaten ist eingeplant.',
   },
 
-  /* ====================================================================== T68 Amtsübergabe */
+  /* =============================================================================================================================================== */
   {
     key: 'T68',
     contentVersion: 1,
@@ -651,7 +652,7 @@ export const PAKET_8: unknown[] = [
     manual: ['Passwörter gehören in einen Passwortmanager, nicht in Werft.', 'Registeranmeldung und Bankvollmachten laufen außerhalb.'],
     acceptance: 'Rechte der bisherigen Person werden erst entzogen, wenn Zugänge und Vollmachten übertragen sind.',
   },
-  /* ====================================================================== T69 Vorstandsjahr */
+  /* ======================================================================================================================================= */
   {
     key: 'T69',
     contentVersion: 1,

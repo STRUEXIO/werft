@@ -1,6 +1,6 @@
 /**
- * ADR 0367: In Klartext-Feldern (Chats, Journal-Kommentare, Ergebnisse, Mail-Antworten) gilt ``` als Codeblock –
- * wie in Markdown. Nur zur Anzeige; gespeichert bleibt der Text unverändert.
+ * ADR 0367: In plaintext fields (chats, journal comments, results, mail replies), ``` is considered a code
+ * block – as in Markdown.
  */
 export type FencePart = { kind: 'text'; text: string } | { kind: 'code'; code: string };
 

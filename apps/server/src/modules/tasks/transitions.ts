@@ -9,16 +9,16 @@ import { changedSince, target as approvalTarget } from '../approvals/service.js'
 import { statusesForList } from './repository.js';
 
 /**
- * ADR 0170 (Briefing „Zusammenhänge“ W3): optionale, verbindliche Übergänge. EIN Prüfdienst für alle Schreibwege, die
- * den Status einer Aufgabe setzen (Einzeländerung, Haken, Ziehen, Tabelle, Sammelaktion, Anlegen im Zielstatus, Import,
- * Offline-Abgleich, Automationen): er läuft im fachlichen Schreibvorgang auf dem frischen Stand. Ohne Regel ändert sich
- * nichts. Regeln sind Bedingungen, keine Aktionen – sie verschieben nie etwas (Verhältnis zu ADR 0127).
+ * ADR 0170 (briefing "Contexts" W3): optional, binding transitions. A test service for all write paths that set
+ * the status of a task (individual change, tick, drag, table, collective action, creation in the target status,
+ * import, offline matching, automation): it runs in the professional write process up to date. Without a rule,
+ * nothing changes. Rules are conditions, not actions - they never move anything (ratio to ADR 0127).
  */
 const { statusRule, task, taskAssignee, taskDependency, projectMember, approval, customField, fileLink, contentLink } = schema;
 type Q = Tx | typeof db;
 type Rule = typeof statusRule.$inferSelect;
 
-/** Zustand, gegen den geprüft wird – bei einer Änderung schon mit den Werten derselben Änderung */
+/** Condition under which the test is carried out – if the change occurs, already with the values of the same change */
 export interface TaskState {
   taskId: string | null;
   assigneeIds?: string[];
@@ -44,7 +44,7 @@ export async function listRules(q: Q, projectId: string): Promise<StatusRuleDto[
 
 const empty = (v: unknown) => v === null || v === undefined || (typeof v === 'string' && v.trim() === '');
 
-/** Nicht erfüllte Voraussetzungen für den Eintritt in `statusId` – `access` bestimmt, was als „verborgen“ gilt */
+/** Unfulfilled requirements for entry into `statusId` – `access` determines what is considered "hidden" */
 export async function problemsFor(q: Q, projectId: string, state: TaskState, statusId: string, access?: Access, rules?: Rule[]): Promise<TransitionProblemDto[]> {
   const all = rules ?? (await q.select().from(statusRule).where(and(eq(statusRule.projectId, projectId), eq(statusRule.statusId, statusId))));
   const mine = all.filter((r) => r.statusId === statusId);
@@ -85,11 +85,10 @@ export async function problemsFor(q: Q, projectId: string, state: TaskState, sta
 }
 
 /**
- * W-R04 (ADR 0173): Gilt eine Abnahme für genau den festgelegten Bezug und ihren geprüften Stand?
- * - `task`: letzte nicht zurückgezogene Abnahme der Aufgabe ist erteilt und der Inhalt seitdem unverändert,
- * - `file`/`page`: für mindestens eine mit der Aufgabe verknüpfte Datei/Seite ist die letzte nicht zurückgezogene Abnahme
- *   erteilt und gilt der aktuellen Fassung. Abnahmen anderer, nicht verknüpfter Inhalte zählen nie.
- * `stale`: eine erteilte Abnahme gibt es, aber ihr Stand ist überholt (erneut abnehmen lassen).
+ * W-R04 ADR 0173: Does a decree apply to the established reference and its tested status? `task`: last
+ * non-retracted approval of the task is granted and the contents since then unchanged, - `file`/`page`: for at
+ * least one file/page associated with the task, the last unretracted approval is granted and applies to the
+ * current version. `stale`There is an excuse for it, but its status is obsolete (repeat).
  */
 async function approvalValid(q: Q, projectId: string, taskId: string, ref: ApprovalRuleRef): Promise<{ ok: boolean; stale: boolean }> {
   let targets: string[] = [];
@@ -131,8 +130,8 @@ const reasonText = (p: TransitionProblemDto, fieldName: (id: string) => string |
           : `die Angabe „${p.ref === 'dueDate' ? 'Fällig' : p.ref === 'description' ? 'Beschreibung' : p.ref === 'priority' ? 'Priorität' : (fieldName(p.ref!) ?? 'Feld')}“`;
 
 /**
- * Im Schreibvorgang prüfen: Sperren werfen 409 `transition_blocked` (Ausgangszustand bleibt), Hinweise lassen durch.
- * Ausnahme nur durch die Leitung mit Begründung und nur für Regeln mit erlaubter Ausnahme – kaputte Regeln nie.
+ * Check in the write process: locks throw 409 `transition_blocked`, leave hints through. Exception only by the
+ * line with reasoning and only for rules with allowed exception - broken rules never.
  */
 export async function guardTransition(tx: Tx, ctx: { projectId: string; actor: { id: string }; access?: Access }, state: TaskState, statusId: string, statusName: string, override?: { reason: string }) {
   const problems = await problemsFor(tx, ctx.projectId, state, statusId, ctx.access);
@@ -147,14 +146,14 @@ export async function guardTransition(tx: Tx, ctx: { projectId: string; actor: {
   throw new AppError(409, 'transition_blocked', `„${statusName}“ verlangt: ${await blockedText(tx, blocking)}.`, { current: { statusId, problems: blocking } });
 }
 
-/** Lesbarer Text der Voraussetzungen („eine zuständige Person, …“) – für Sperren, Hinweise und Vorschauen */
+/** Readable text of the requirements (“a responsible person,...”) – for blocks, notices and previews */
 export async function blockedText(q: Q, problems: TransitionProblemDto[]): Promise<string> {
   const ids = problems.filter((p) => p.kind === 'field' && p.ref && isUuid(p.ref)).map((p) => p.ref!);
   const names = new Map(ids.length ? (await q.select({ id: customField.id, name: customField.name }).from(customField).where(inArray(customField.id, ids))).map((x) => [x.id, x.name]) : []);
   return problems.map((p) => reasonText(p, (id) => names.get(id))).join(', ');
 }
 
-/** Voraussetzungen je Status für eine Aufgabe (Anzeige vor dem Wechsel) */
+/** Requirements per status for a task (display before switching) */
 export async function transitionsOf(projectId: string, taskId: string, access?: Access): Promise<TaskTransitionsDto> {
   const rules = await db.select().from(statusRule).where(eq(statusRule.projectId, projectId));
   if (!rules.length) return { statuses: [] };
@@ -172,7 +171,7 @@ type RuleCtx = { workspaceId: string; projectId: string; actor: { id: string } }
 const scopeOf = (projectId: string) => ({ type: 'project' as const, id: projectId });
 
 async function emitRule(tx: Tx, ctx: RuleCtx, opId: string, id: string, change: 'added' | 'changed' | 'removed') {
-  // Verlauf: Regeländerungen werden protokolliert (ohne Aufgabentitel); vorhandene Aufgaben bleiben, wo sie sind
+  // History: Rule changes are logged (without task title); existing tasks remain where they are
   await emitEvent(tx, { scope: scopeOf(ctx.projectId), workspaceId: ctx.workspaceId, type: 'status.rule.changed', actorId: ctx.actor.id, opId, entityId: id, payload: { id, change }, meta: { action: 'status-rule' } });
 }
 
@@ -181,7 +180,7 @@ export async function addRule(ctx: RuleCtx, input: { opId: string; id: string; s
   return runOperation<StatusRuleDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'status.rule.add', request: { projectId: ctx.projectId, ...request } }, 201, async (tx) => {
     const [st] = await tx.select({ id: schema.taskStatus.id }).from(schema.taskStatus).where(and(eq(schema.taskStatus.projectId, ctx.projectId), eq(schema.taskStatus.id, input.statusId)));
     if (!st) throw unprocessable('Diesen Status gibt es in diesem Projekt nicht.', { statusId: ['unbekannt'] });
-    // W-R04: „Abnahme erteilt“ trägt ihren Bezug ausdrücklich (Vorgabe: die Aufgabe selbst)
+    // W-R04: “Approval granted” is expressly referred to (default: the task itself)
     const ref = input.kind === 'field' ? (input.ref ?? null) : input.kind === 'approval' ? (input.ref ?? 'task') : null;
     if (input.kind === 'approval' && !(APPROVAL_RULE_REFS as readonly string[]).includes(ref!)) throw unprocessable('Diesen Abnahmebezug gibt es nicht.', { ref: ['unbekannt'] });
     if (input.kind === 'field') {

@@ -12,9 +12,8 @@ import { Sheet } from '../../ui/Sheet.js';
 import { Button, Input, Notice, Select } from '../../ui/ui.js';
 
 /**
- * ADR 0339: Protokoll vor Ort – Liste, Entwurf (Punkte bewerten, Notiz, Fotos aus der Kamera), Unterschriften auf dem
- * Gerät (oder mit getipptem Namen bestätigen – ein Weg ohne Zeichnen). Der Entwurf wird lokal mitgeschrieben und
- * automatisch gespeichert; nach dem Unterschreiben ist das Protokoll unveränderlich und liegt als PDF in der Ablage.
+ * ADR 0339: On-site log – list, draft (evaluate points, note, photographs from the camera), signatures on the
+ * device (or confirm with typed name – a path without drawing).
  */
 type View = { kind: 'list' } | { kind: 'edit'; id: string } | { kind: 'sign'; id: string };
 const key = (pid: string) => ['p', pid, 'inspections'] as const;

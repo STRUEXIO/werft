@@ -3,7 +3,7 @@ import { addDays, todayIn } from '@werft/domain';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /** ADR 0338: repeatable modules – added once per run, each with its own label and key date */
-dbDescribe('Wiederholbare Bausteine', () => {
+dbDescribe('Repeatable building blocks', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, ws: string, pid: string;
   let ana: { cookie: string; id: string };
   const c = () => client(app, ana.cookie);
@@ -19,7 +19,7 @@ dbDescribe('Wiederholbare Bausteine', () => {
     ana = await inviteNewUser(app, setup.cookie, ws, 'serie@werft.test');
   });
 
-  it('nicht beim Anlegen wählbar; danach beliebig oft mit Bezeichnung und eigenem Stichtag', async () => {
+  it('not selectable at creation; after that, as often as desired with designation and own deadline', async () => {
     const anchors = { drehbeginn: addDays(today, 60), abgabe: addDays(today, 200) };
     expect((await c().post(`/api/workspaces/${ws}/blueprints/T86/install`, { opId: op(), name: 'Serie', anchors, roles: {}, modules: ['weitere-folge'] })).status).toBe(422);
     pid = (await c().post(`/api/workspaces/${ws}/blueprints/T86/install`, { opId: op(), name: 'Serie', anchors, roles: {}, modules: [] })).data.id;
@@ -46,7 +46,7 @@ dbDescribe('Wiederholbare Bausteine', () => {
     expect(tasks.find((t) => t.title === 'Rohschnitt erstellen · Folge 3')?.dueDate).toBe(addDays(today, 106));
   });
 
-  it('Datum nur für eigene Stichtage des Bausteins; nicht wiederholbare Bausteine bleiben einmalig', async () => {
+  it('Date only for own dates of the building block; non-repeatable building blocks remain unique', async () => {
     const bad = await c().post(`/api/projects/${pid}/plan/modules/weitere-folge/apply`, { opId: op(), expectedVersion: (await read()).plan.version, label: 'Folge 4', anchorDates: { abgabe: addDays(today, 10) } });
     expect(bad.status).toBe(422);
     const once = (await c().post(`/api/workspaces/${ws}/blueprints/T02/install`, { opId: op(), name: 'Kunde', anchors: {}, roles: {}, modules: ['abschluss'] })).data.id;

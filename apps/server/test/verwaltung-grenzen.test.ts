@@ -8,11 +8,11 @@ import { effectiveTrashDays } from '../src/platform/limits.js';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /**
- * 0.154 (ADR 0156): Administration – wirksame Grenzen mit Herkunft, nur senken, Upload genau am Limit und ein Byte
- * darüber, verkürzte Papierkorbfrist ohne Sofortlöschung, Vorgaben nur für neue Freigabelinks, Sicherung nur aus echter
- * Quelle, Versionskonflikt.
+ * 0.154 (ADR 0156): Administration – effective limits with origin, only lower, upload exactly at the limit and
+ * one byte above, shortened trash period without immediate deletion, presets only for new release links, backup
+ * only from real source, version conflict.
  */
-dbDescribe('Administration: Grenzen und Speicher', () => {
+dbDescribe('Administration: Limits and Memory', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let admin: string;
   let ws: string;
@@ -44,7 +44,7 @@ dbDescribe('Administration: Grenzen und Speicher', () => {
     process.env = env;
   });
 
-  it('nur Instanz-Admins; Servervorgaben mit Herkunft; Sicherung „nicht überwacht“', async () => {
+  it('Only instance admins; server defaults with origin; backup “not monitored”', async () => {
     expect((await client(app, ana.cookie).get('/api/admin/storage')).status).toBe(403);
     const s = await storage();
     expect(s.upload).toMatchObject({ effectiveMb: 50, serverMb: 50, instanceMb: null, origin: 'server', proxyKnown: false });
@@ -54,7 +54,7 @@ dbDescribe('Administration: Grenzen und Speicher', () => {
     expect(s.paths.find((p: { key: string }) => p.key === 'forms').maxMb).toBe(10);
   });
 
-  it('Upload-Grenze: nur senken; genau am Limit ja, ein Byte darüber nein; Konfiguration nennt sie', async () => {
+  it('Upload limit: only lower; right at the limit yes, a byte above it no; configuration calls it', async () => {
     expect((await limits({ maxUploadMb: 51 })).status).toBe(422);
     expect((await limits({ maxUploadMb: 0 })).status).toBe(400);
     expect((await limits({ maxUploadMb: 1.5 })).status).toBe(400);
@@ -65,12 +65,12 @@ dbDescribe('Administration: Grenzen und Speicher', () => {
     expect((await client(app).get('/api/config')).data.maxUploadBytes).toBe(1024 * 1024);
     expect((await upload(1024 * 1024)).status).toBeLessThan(300);
     expect((await upload(1024 * 1024 + 1)).status).toBe(413);
-    // Versionskonflikt
+    // Version conflict
     expect((await client(app, admin).put('/api/admin/limits', { opId: op(), expectedVersion: 0, limits: { maxUploadMb: 2 } })).status).toBe(409);
     expect((await limits({ maxUploadMb: null })).data.upload.effectiveMb).toBe(50);
   });
 
-  it('Papierkorbfrist: verkürzt gilt die alte bis „jetzt + neue Frist“; verlängert sofort', async () => {
+  it('Recycle bin period: shortened the old to “now + new period” applies; extended immediately', async () => {
     const r = await limits({ trashDays: 7 });
     expect(r.data.retention).toMatchObject({ instanceDays: 7, effectiveDays: config.trashDays, protectedDays: config.trashDays, origin: 'instance' });
     expect(effectiveTrashDays(Date.now() + 8 * 86_400_000)).toBe(7);
@@ -79,7 +79,7 @@ dbDescribe('Administration: Grenzen und Speicher', () => {
     await limits({ trashDays: null });
   });
 
-  it('Freigabelinks: Vorgaben nur für neue Links; längste Laufzeit begrenzt', async () => {
+  it('Share links: Requirements only for new links; longest runtime limited', async () => {
     const a = client(app, ana.cookie);
     const task = (await a.post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Plan' })).data.id;
     const old = (await a.post(`/api/projects/${pid}/shares`, { opId: op(), kind: 'task', targetId: task })).data;
@@ -90,12 +90,12 @@ dbDescribe('Administration: Grenzen und Speicher', () => {
     const task2 = (await a.post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Plan 2' })).data.id;
     expect((await a.post(`/api/projects/${pid}/shares`, { opId: op(), kind: 'task', targetId: task2 })).data.expiresOn).toBe(addDays(today, 7));
     expect((await a.post(`/api/projects/${pid}/shares`, { opId: op(), kind: 'task', targetId: task2, expiresOn: addDays(today, 31) })).status).toBe(422);
-    // bestehender Link blieb unbefristet
+    // The existing link remained indefinitely
     expect(((await a.get(`/api/projects/${pid}/shares`)).data.items as { id: string; expiresOn: string | null }[]).find((x) => x.id === old.id)?.expiresOn).toBeNull();
     await limits({ shareDefaultDays: null, shareMaxDays: null });
   });
 
-  it('Sicherung: Status nur aus angebundener Quelle (ok, alt, fehlgeschlagen)', async () => {
+  it('Security: status only from connected source (ok, old, failed)', async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'werft-backup-'));
     const file = path.join(dir, 'status.json');
     process.env.WERFT_BACKUP_STATUS_FILE = file;

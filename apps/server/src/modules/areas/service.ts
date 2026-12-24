@@ -10,9 +10,9 @@ import type { ProjectCtx } from '../tasks/service.js';
 import { ctxSeesStructure, seesStructure, emitAccessChanged, stageOf, type Access } from '../access/service.js';
 
 /**
- * Bereiche und Teams (Paket P14). Verwalten darf die Projektleitung und die Bereichsleitung (des Bereichs selbst
- * oder eines übergeordneten). Inhalte zuordnen dürfen alle im Projekt – das läuft in den jeweiligen Modulen über
- * `assertArea`. Auflösen verschiebt Inhalte und Unterbereiche eine Ebene nach oben (Rückweg, nichts geht verloren).
+ * Areas and teams (package P14). Manage the project management and the area management (of the area itself or a
+ * higher level). Assign content to everyone in the project – this runs in the respective modules via
+ * `assertArea`. Resolution moves content and sub-areas one level up (return, nothing is lost).
  */
 
 const { area, areaMember, projectMember } = schema;
@@ -20,9 +20,9 @@ type Q = Tx | typeof db;
 type Ctx = ProjectCtx & { role: string };
 const scopeOf = (projectId: string) => ({ type: 'project' as const, id: projectId });
 
-/* ---------- Lesen ---------- */
+/* ---------- Read more ---------- */
 
-/** Bereiche des Projekts – mit `access` nur die, die die Person sieht (P15) */
+/** Areas of the project – with `access` only those that the person sees (P15) */
 export async function areas(q: Q, projectId: string, access?: Access): Promise<AreaDto[]> {
   const rows = (await q.select().from(area).where(eq(area.projectId, projectId)).orderBy(asc(area.position), asc(area.id))).filter((r) => seesStructure(access, r.id));
   if (!rows.length) return [];
@@ -46,10 +46,10 @@ export async function areas(q: Q, projectId: string, access?: Access): Promise<A
 }
 
 /**
- * Audit 0.36 F01: Auswahl der Bereichsleiste für Sammelansichten (Übersicht, Verlauf). `alle`/leer = ganzes Projekt
- * (undefined), `allgemein` = ohne Bereich (null), sonst Bereich samt Unterbereichen. Unbekannt = leere Menge (nichts).
- * 0.199.0: `<id>!` = nur diese Ebene, ohne Unterbereiche (persönliche Wahl in der Bereichsleiste).
- * Rechte bleiben davon unberührt – die Abfragen filtern zusätzlich mit dem Zugriffsbereich.
+ * Audit 0.36 F01: Selection of the area bar for collective views (overview, history). `alle`/empty = whole
+ * project (undefined), `allgemein` = no area (zero), otherwise area including sub-areas. Unknown = empty amount
+ * (nothing). 0.199.0: `<id>!` = only this level, without sub-areas (personal choice in the area bar). Rights
+ * remain unaffected - the queries filter additionally with the access area.
  */
 export type AreaScope = undefined | null | string[];
 export async function areaScope(q: Q, projectId: string, raw: string | undefined): Promise<AreaScope> {
@@ -70,7 +70,7 @@ export async function areaScope(q: Q, projectId: string, raw: string | undefined
   return [...out];
 }
 
-/** SQL-Bedingung „Inhalt liegt im gewählten Bereich“ für eine Bereichsspalte */
+/** SQL Condition “Content is in the selected range” for a range column */
 export function scopeCondition(scope: AreaScope, col: AnyPgColumn | SQL): SQL | undefined {
   if (scope === undefined) return undefined;
   if (scope === null) return sql`${col} is null`;
@@ -83,8 +83,8 @@ async function areaDto(q: Q, projectId: string, id: string): Promise<AreaDto> {
 }
 
 /**
- * Für andere Module: gibt es diesen Bereich in diesem Projekt und sieht die Person ihn (P15)? null = Allgemein –
- * gültig, solange die Person „Allgemein“ sieht. Verborgene Bereiche sehen aus wie unbekannte.
+ * For other modules: is there this area in this project and does the person see it (P15)? null = General –
+ * valid as long as the person sees “General”.
  */
 export async function assertArea(q: Q, ctx: { projectId: string; access?: Access }, areaId: string | null | undefined): Promise<string | null> {
   const unknown = () => unprocessable('Diesen Bereich gibt es in diesem Projekt nicht.', { areaId: ['unbekannt'] });
@@ -115,16 +115,16 @@ const descendants = (rows: Row[], id: string): string[] => {
   const kids = rows.filter((r) => r.parentId === id).map((r) => r.id);
   return [...kids, ...kids.flatMap((k) => descendants(rows, k))];
 };
-/** Höhe des Teilbaums (1 = ohne Unterbereiche) */
+/** Height of sub-tree (1 = without subdivisions) */
 const height = (rows: Row[], id: string): number => 1 + Math.max(0, ...rows.filter((r) => r.parentId === id).map((r) => height(rows, r.id)));
 
-/** ADR 0210: privater Bereich in der Kette (private liegen nur oben, also höchstens einer) */
+/** ADR 0210: private area in the chain (private are only at the top, so at most one) */
 const privateOf = (rows: Row[], areaId: string | null): Row | undefined =>
   ancestors(rows, areaId).map((a) => rows.find((r) => r.id === a)!).find((r) => r.visibility === 'private');
 
 /**
- * ADR 0210: Inhalte in einen privaten Bereich holen – nur, wenn dadurch niemand eine Aufgabe verliert, die ihr oder
- * ihm zugewiesen ist. `taskIds` = Aufgaben, die mitwandern. Andere Ziele: keine Prüfung.
+ * ADR 0210: Bring content into a private space – only if it means no one loses a task assigned to him or her.
+ * `taskIds` = tasks that wander. Other goals: no exam.
  */
 export async function assertPrivateTarget(q: Q, projectId: string, areaId: string | null, taskIds: string[]): Promise<void> {
   if (!areaId) return;
@@ -138,9 +138,9 @@ export async function assertPrivateTarget(q: Q, projectId: string, areaId: strin
   if (other) throw unprocessable('Aufgaben, die anderen zugewiesen sind, können nicht in deinen privaten Bereich – sonst würden sie für diese Personen verschwinden.', { areaId: ['anderen zugewiesen'] });
 }
 
-/** Projektleitung oder Leitung des Bereichs bzw. eines übergeordneten Bereichs */
+/** Project management or management of the area or a higher-level area */
 async function canManage(q: Q, ctx: Ctx, rows: Row[], areaId: string | null): Promise<boolean> {
-  // ADR 0210: einen privaten Bereich verwaltet nur, wem er gehört – auch nicht die Projektleitung
+  // ADR 0210: manages a private area only to whom it belongs – not even the project management
   const own = privateOf(rows, areaId);
   if (own) return own.ownerId === ctx.actor.id;
   if (ctx.role === 'lead') return true;
@@ -172,7 +172,7 @@ function placeAmong(siblings: { id: string; position: string }[], selfId: string
   return keyBetween(others.at(-1)?.position ?? null, null);
 }
 
-/** Allgemein ist kein Inhaltsbereich, bekommt aber einen Platz zwischen den Hauptbereichen. */
+/** General is not a content area, but gets a place between the main areas. */
 async function orderedSiblings(tx: Tx, projectId: string, rows: Row[], parentId: string | null, includeDefault = false) {
   const siblings: { id: string; position: string }[] = rows.filter(r => r.parentId === parentId);
   if (parentId) return siblings;
@@ -187,12 +187,12 @@ async function emitArea(tx: Tx, ctx: ProjectCtx, opId: string, dto: AreaDto, met
   await emitEvent(tx, { scope: scopeOf(ctx.projectId), workspaceId: ctx.workspaceId, type: 'area.changed', actorId: ctx.actor.id, opId, entityId: dto.id, payload: dto, meta: meta ?? null, area: dto.id });
 }
 
-/** Liegt der Bereich (oder ein übergeordneter) „nur fürs Team“ oder privat? Dann ändern Wechsel die Sichtbarkeit. */
+/** Is the area (or a higher-level) “only for the team” or private? then change the visibility. */
 const inTeamOnly = (rows: Row[], id: string) => ancestors(rows, id).some((a) => rows.find((r) => r.id === a)?.visibility !== 'project');
 
-/* ---------- Bereiche ---------- */
+/* ---------- Areas ---------- */
 
-/** Anlegen: oberste Ebene nur die Projektleitung, Unterbereiche auch die Bereichsleitung; wer anlegt, leitet ihn */
+/** Creating: top level only the project management, sub-areas also the area management; who creates, leads him */
 export async function createArea(ctx: Ctx, input: { opId: string; id?: string; name: string; parentId?: string | null; icon?: import('@werft/domain').SymbolId | null; color?: string | null; private?: boolean }) {
   const { opId, ...request } = input;
   return runOperation<AreaDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'area.create', request: { projectId: ctx.projectId, ...request } }, 201, async (tx) => {
@@ -201,7 +201,7 @@ export async function createArea(ctx: Ctx, input: { opId: string; id?: string; n
     const parentId = input.parentId ?? null;
     if (parentId && (!rows.some((r) => r.id === parentId) || !ctxSeesStructure(ctx, parentId))) throw unprocessable('Diesen Bereich gibt es nicht mehr.', { parentId: ['unbekannt'] });
     if (input.private) {
-      // ADR 0210: eigener privater Bereich – alle, die im Projekt bearbeiten dürfen; nur oben, höchstens einer
+      // ADR 0210: own private area – all those who are allowed to work in the project; only above, at most one
       if (ctx.role === 'guest' || ctx.access?.guest || stageOf(ctx.access) !== 'edit') throw forbidden('Einen privaten Bereich legen Projektmitglieder an, die bearbeiten dürfen.');
       if (parentId) throw unprocessable('Ein privater Bereich liegt immer auf der obersten Ebene.', { parentId: ['nur oberste Ebene'] });
       if (rows.some((r) => r.visibility === 'private' && r.ownerId === ctx.actor.id)) throw unprocessable('Du hast in diesem Projekt schon einen privaten Bereich.', { private: ['schon vorhanden'] });
@@ -230,10 +230,10 @@ export async function createArea(ctx: Ctx, input: { opId: string; id?: string; n
         ...(input.private ? { visibility: 'private' as const, ownerId: ctx.actor.id } : {}),
       })
       .returning();
-    // Private Bereiche haben kein Team
+    // Private areas do not have a team
     if (!input.private) await tx.insert(areaMember).values({ areaId: row!.id, projectId: ctx.projectId, userId: ctx.actor.id, role: 'lead' });
     const dto = await areaDto(tx, ctx.projectId, row!.id);
-    // Ereignis mit Bereich: andere bekommen es nicht (Live, Verlauf)
+    // Event with area: others do not get it (live, course)
     await emitArea(tx, ctx, opId, dto, { action: 'area-created', name: dto.name });
     return dto;
   });
@@ -251,7 +251,7 @@ export async function updateArea(ctx: Ctx, id: string, input: { opId: string; ex
     const row = await lockArea(tx, ctx.projectId, id);
     await mustManage(tx, ctx, await all(tx, ctx.projectId), id);
     if (row.version !== input.expectedVersion) throw versionConflict(await areaDto(tx, ctx.projectId, id));
-    // ADR 0210: privat bleibt privat – veröffentlichen geht über „Auflösen“ oder Verschieben einzelner Inhalte
+    // ADR 0210: private stays private – publish goes via “resolution” or moving individual content
     if (input.patch.visibility && row.visibility === 'private') throw unprocessable('Ein privater Bereich lässt sich nicht umschalten.', { visibility: ['privat'] });
     const visibility = input.patch.visibility ?? row.visibility;
     await tx
@@ -266,7 +266,7 @@ export async function updateArea(ctx: Ctx, id: string, input: { opId: string; ex
   });
 }
 
-/** Verschieben (andere Ober-Ebene oder Reihenfolge); nie unter sich selbst, höchstens drei Ebenen */
+/** Move (other upper level or order); never below yourself, maximum three levels */
 export async function moveArea(ctx: Ctx, id: string, input: { opId: string; expectedVersion: number; parentId: string | null; beforeId?: string | null }) {
   const { opId, ...request } = input;
   return runOperation<AreaDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'area.move', request: { id, ...request } }, 200, async (tx) => {
@@ -277,7 +277,7 @@ export async function moveArea(ctx: Ctx, id: string, input: { opId: string; expe
     const target = input.parentId;
     if (target && (!rows.some((r) => r.id === target) || !ctxSeesStructure(ctx, target))) throw unprocessable('Diesen Bereich gibt es nicht mehr.');
     if (target && (target === id || descendants(rows, id).includes(target))) throw unprocessable('Ein Bereich kann nicht unter sich selbst liegen.');
-    // ADR 0210: private Bereiche bleiben oben und nehmen keine Unterbereiche auf
+    // ADR 0210: private areas remain on top and do not include sub-areas
     if (target && row.visibility === 'private') throw unprocessable('Ein privater Bereich liegt immer auf der obersten Ebene.');
     if (target && privateOf(rows, target)) throw unprocessable('Private Bereiche haben keine Unterbereiche.');
     await mustManage(tx, ctx, rows, row.parentId ?? id);
@@ -299,8 +299,8 @@ export async function moveArea(ctx: Ctx, id: string, input: { opId: string; expe
 }
 
 /**
- * Auflösen: Inhalte (Listen, Ordner, Seiten, Themen) und Unterbereiche wandern in den übergeordneten Bereich bzw.
- * nach „Allgemein“. `reassign` erledigt das je Modul in derselben Transaktion; ein Ereignis für alle (Clients laden neu).
+ * Resolve: Content (lists, folders, pages, topics) and sub-areas move to the higher-level area or to “general”.
+ * `reassign` does this per module in the same transaction; one event for all (reload clients).
  */
 export async function dissolveArea(ctx: Ctx, id: string, opId: string, reassign: (tx: Tx, from: string, to: string | null) => Promise<void>) {
   return runOperation<{ id: string; parentId: string | null }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'area.dissolve', request: { id } }, 200, async (tx) => {
@@ -310,7 +310,7 @@ export async function dissolveArea(ctx: Ctx, id: string, opId: string, reassign:
     await mustManage(tx, ctx, rows, row.parentId ?? id);
     await reassign(tx, id, row.parentId);
     const kids = rows.filter((r) => r.parentId === id).sort((a, b) => (a.position < b.position ? -1 : 1));
-    // Unterbereiche an die Stelle des aufgelösten Bereichs (Reihenfolge bleibt)
+    // Sub-areas to replace the resolved area (order remains)
     let after = row.position;
     const siblings = await orderedSiblings(tx, ctx.projectId, rows, row.parentId);
     const next = siblings.filter((r) => r.position > row.position).sort((a, b) => (a.position < b.position ? -1 : 1))[0]?.position ?? null;
@@ -325,7 +325,7 @@ export async function dissolveArea(ctx: Ctx, id: string, opId: string, reassign:
       after = pos;
     }
     await tx.delete(area).where(eq(area.id, id));
-    // Inhalte und Unterbereiche wandern nach oben – dort sehen sie ggf. andere Personen
+    // Content and sub-areas move up – where they may see other people
     if (inTeamOnly(rows, id)) await emitAccessChanged(tx, ctx, opId);
     await emitEvent(tx, {
       scope: scopeOf(ctx.projectId),
@@ -335,7 +335,7 @@ export async function dissolveArea(ctx: Ctx, id: string, opId: string, reassign:
       opId,
       entityId: id,
       payload: { id, parentId: row.parentId },
-      // ADR 0210: der Name eines privaten Bereichs gehört nicht in den gemeinsamen Verlauf
+      // ADR 0210: the name of a private area does not belong in the common course
       meta: row.visibility === 'private' ? null : { action: 'area-dissolved', name: row.name },
     });
     return { id, parentId: row.parentId };
@@ -344,7 +344,7 @@ export async function dissolveArea(ctx: Ctx, id: string, opId: string, reassign:
 
 /* ---------- Team ---------- */
 
-/** Aufnehmen oder Rolle ändern (nur Projektmitglieder) */
+/** Record or change role (only project members) */
 export async function setMember(ctx: Ctx, id: string, userId: string, input: { opId: string; role: AreaRole }) {
   const { opId, ...request } = input;
   return runOperation<AreaDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'area.member.set', request: { id, userId, ...request } }, 200, async (tx) => {
@@ -354,7 +354,7 @@ export async function setMember(ctx: Ctx, id: string, userId: string, input: { o
     if (own.visibility === 'private') throw unprocessable('Ein privater Bereich hat kein Team.', { userId: ['privat'] });
     const [pm] = await tx.select({ userId: projectMember.userId, role: projectMember.role }).from(projectMember).where(and(eq(projectMember.projectId, ctx.projectId), eq(projectMember.userId, userId)));
     if (!pm) throw unprocessable('Diese Person ist nicht im Projekt.', { userId: ['kein Projektmitglied'] });
-    // Gäste (P15) sind in keinem Team – ihre Sicht regelt die Freigabe
+    // Guests (P15) are not in any team – their view regulates the release
     if (pm.role === 'guest') throw unprocessable('Gäste können nicht ins Team aufgenommen werden.', { userId: ['Gast'] });
     await tx
       .insert(areaMember)
@@ -368,7 +368,7 @@ export async function setMember(ctx: Ctx, id: string, userId: string, input: { o
   });
 }
 
-/** Aus dem Team nehmen (Leitung) oder selbst austreten */
+/** Take out of the team (lead) or resign yourself */
 export async function removeMember(ctx: Ctx, id: string, userId: string, opId: string) {
   return runOperation<AreaDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'area.member.remove', request: { id, userId } }, 200, async (tx) => {
     await lockArea(tx, ctx.projectId, id);

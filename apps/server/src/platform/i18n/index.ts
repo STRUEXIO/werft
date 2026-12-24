@@ -31,7 +31,7 @@ for (const [source, target] of Object.entries(en)) {
       return '([\\s\\S]+?)';
     })
     .join('');
-  // more literal text first: "Höchstens {0} Tags je Projekt." before "Höchstens {0}"
+  // more literal text first: "Highest {0} tags per project." before "Highest {0}"
   patterns.push({ re: new RegExp(`^${body}$`), names, target, weight: source.replace(/\{\w+\}/g, '').length });
 }
 patterns.sort((a, b) => b.weight - a.weight);

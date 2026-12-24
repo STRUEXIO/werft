@@ -2,7 +2,7 @@ import { beforeAll, expect, it } from 'vitest';
 import { eq, sql as query } from 'drizzle-orm';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-dbDescribe('Arbeitsgruppen umorganisieren', () => {
+dbDescribe('Reorganizing workspaces', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, admin: ReturnType<typeof client>, source: string, target: string, pid: string, taskId: string, pageId: string;
   let member: Awaited<ReturnType<typeof inviteNewUser>>;
   let savedBlob: string;
@@ -27,7 +27,7 @@ dbDescribe('Arbeitsgruppen umorganisieren', () => {
     await db.insert(schema.attachment).values({ projectId: pid, workspaceId: source, taskId, name: 'Plan.txt', mime: 'text/plain', storageKey: savedBlob, ...stored });
   });
 
-  it('keine stillen Mitgliedschaften; fremde Arbeitsgruppe und fehlende Leitung bleiben geschützt', async () => {
+  it('No silent memberships; foreign workspace and lack of leadership remain protected', async () => {
     const p = await preview(); expect(p.status).toBe(200); expect(p.data.blockers.join()).toContain('mara');
     expect((await admin.post(`/api/projects/${pid}/workspace`, { opId: op(), sourceId: source, targetId: target, fingerprint: p.data.fingerprint })).status).toBe(422);
     expect((await client(app, member.cookie).get(`/api/workspaces/${source}/delete-preview`)).status).toBe(403);
@@ -36,7 +36,7 @@ dbDescribe('Arbeitsgruppen umorganisieren', () => {
     await db.insert(schema.workspaceMember).values({ workspaceId: target, userId: member.id, role: 'member' });
   });
 
-  it('veraltete Vorschau abweisen, Projekt samt Unterinhalten und stabilen IDs atomar umziehen', async () => {
+  it('Reject obsolete preview, move project with subcontent and stable IDs atomically', async () => {
     const stale = (await preview()).data;
     const p = (await admin.get(`/api/projects/${pid}`)).data;
     await admin.patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { name: 'Umzug geprüft' } });
@@ -51,13 +51,13 @@ dbDescribe('Arbeitsgruppen umorganisieren', () => {
     const { db, schema } = await import('../src/platform/db/index.js');
     expect((await db.select().from(schema.docPage).where(eq(schema.docPage.id, pageId)))[0]?.workspaceId).toBe(target);
     expect((await db.select().from(schema.checklistItem).where(eq(schema.checklistItem.taskId, taskId)))[0]?.workspaceId).toBe(target);
-    // Kein Projektinhalt darf mit der alten Mandanten-ID zurückbleiben, auch nicht in indirekten Kindtabellen.
+    // No project content must be left with the old tenant ID, not even in indirect child tables.
     const tables = await db.execute(query`select table_name from information_schema.columns where table_schema = 'public' and column_name in ('project_id','workspace_id') group by table_name having count(*) = 2`);
-    // Protokolle (Audit, Versand) halten fest, wo etwas geschah – sie sind Verlauf, kein Projektinhalt (ADR 0300/0301)
+    // Logs (audit, shipping) record where something happened – they are progress, not project content (ADR 0300/0301)
     for (const row of tables.filter((r) => !['audit_log', 'delivery_log'].includes(String(r.table_name)))) expect((await db.execute(query`select 1 from ${query.identifier(String(row.table_name))} where project_id = ${pid} and workspace_id <> ${target}`)).length, String(row.table_name)).toBe(0);
   });
 
-  it('Löschen zählt Archiv und Papierkorb; Bestätigung und neue Inhalte schützen vor versehentlichem Löschen', async () => {
+  it('Deletion counts archive and trash; confirmation and new content protect against accidental deletion', async () => {
     const archived = (await admin.post(`/api/workspaces/${source}/projects`, { opId: op(), name: 'Archiv' })).data;
     await admin.patch(`/api/projects/${archived.id}`, { opId: op(), expectedVersion: archived.version, patch: { archived: true } });
     const trash = (await admin.post(`/api/workspaces/${source}/projects`, { opId: op(), name: 'Papierkorb' })).data;
@@ -87,7 +87,7 @@ dbDescribe('Arbeitsgruppen umorganisieren', () => {
     expect((await db.select().from(schema.workspaceMember).where(eq(schema.workspaceMember.workspaceId, source))).length).toBe(0);
     expect((await db.select().from(schema.docPage).where(eq(schema.docPage.id, pageId))).length).toBe(1);
     const { runOneJob } = await import('../src/platform/jobs.js');
-    while (await runOneJob()) { /* einschließlich des dauerhaften Speicher-Aufräumauftrags */ }
+    while (await runOneJob()) { /* including the permanent storage cleanup task */ }
     const { stat } = await import('node:fs/promises');
     const { config } = await import('../src/app/config.js');
     const { join } = await import('node:path');

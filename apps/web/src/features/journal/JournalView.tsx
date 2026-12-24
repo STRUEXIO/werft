@@ -39,14 +39,14 @@ import { saveJournal, archiveJournal } from './journalMutations.js';
 import { useJournal } from './journalQueries.js';
 import { kindColors, kindIcons } from './kinds.js';
 import { AiAvatar, AiJournalButton, AiJournalMark } from './AiJournal.js';
-// ADR 0214: Teilen-Dialog (mit Empfängervorschau) erst beim Öffnen laden
+// ADR 0214: Share Dialogue (with receiver preview) only load when opened
 const JournalShare = lazy(() => import('./JournalShare.js').then((m) => ({ default: m.JournalShare })));
 const InternalMark = () => <span className="inline-flex items-center gap-1 rounded-full bg-zinc-100 px-2 py-1 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-200" title={t('journal.internalHint')}><Lock className="size-3" aria-hidden />{t('journal.internal')}</span>;
 
 const kinds = JOURNAL_KINDS;
 const icons = kindIcons;
 const colors = kindColors;
-/** ADR 0216: Herkunftsfilter auch für noch nicht bestätigte (vorgemerkte) Einträge */
+/** ADR 0216: Origin filter also for unconfirmed (pre-registered) entries */
 const ORIGIN_KINDS: Record<string, string[]> = { task: ['task'], comment: ['comment'], page: ['page'], topic: ['topic'], file: ['file', 'folder'], event: ['event'], decision: ['decision', 'approval'] };
 const originMatches = (x: JournalEntryDto, o: string) => { const src = x.links?.find(l => l.relation === 'origin'); return o === 'none' ? !src : !!src && (ORIGIN_KINDS[o] ?? []).includes(src.kind); };
 export const kindLabel = (kind: JournalKind) => t(`journal.kind.${kind}` as MessageKey);
@@ -151,7 +151,7 @@ export function JournalForm({ p, entry, sourceContext, onClose, onSaved }: { p: 
   </div></Sheet>;
 }
 
-/** Quellbereich vor dem Öffnen auflösen: Aufgabe erbt Liste, Datei erbt Ordner. */
+/** Resolve Source Area before opening: Task inherits list, file inherits folder. */
 export function JournalCaptureForm({ p, sourceContext, onClose, onSaved }: { p: Props; sourceContext: JournalSource; onClose: () => void; onSaved: (id: string) => void }) {
   const q = useQuery({ queryKey: ['p', p.snapshot.project.id, 'journalSource', sourceContext.kind, sourceContext.id],
     queryFn: () => api.get<{ areaId: string | null }>(`/api/projects/${p.snapshot.project.id}/journal/source?${new URLSearchParams({ kind: sourceContext.kind, id: sourceContext.id })}`), staleTime: 0 });

@@ -2,7 +2,7 @@ import type { MinutesContent } from '@werft/contracts';
 import type { JSONContent } from '@tiptap/core';
 import { t } from '../../platform/i18n/index.js';
 
-/** Kleine Startvorlagen; eigener Seiteninhalt ab dem Anlegen, keine laufende Bindung an eine Vorlage. */
+/** Small start templates; own page content from the time of creation, no running binding to a template. */
 const bullets = (xs: string[]): JSONContent => ({ type: 'bulletList', content: xs.map((x) => ({ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: x }] }] })) });
 
 export function templateContent(kind: 'meeting' | 'decision', event?: { id: string; agenda: { time: string | null; title: string }[] }, minutes?: MinutesContent): JSONContent {
@@ -18,17 +18,17 @@ export function templateContent(kind: 'meeting' | 'decision', event?: { id: stri
   const sections = kind === 'meeting' ? [t('Vorbereitung'), discussed, t('Entscheidungen'), t('Aufgaben')] : [t('Fragestellung'), t('Optionen'), t('Entscheidung'), t('Begründung'), t('Nächste Schritte')];
   const content: JSONContent[] = sections.flatMap(text => [
     { type: 'heading', attrs: { level: 2 }, content: [{ type: 'text', text }] },
-    // ADR 0226: Protokoll zu einem Termin – die Programmpunkte des Ablaufs als Unterpunkte von „Besprochen“
+    // ADR 0226: Meeting minutes for an event
     ...(event && text === discussed && event.agenda.length
       ? event.agenda.flatMap(a => [{ type: 'heading', attrs: { level: 3 }, content: [{ type: 'text', text: a.time ? `${a.time} ${a.title}` : a.title }] }, { type: 'paragraph' }])
       : [{ type: 'paragraph' }]),
   ]);
-  // Der Termin selbst steht als lebende Einbettung oben
+  // The date itself stands as a living embedding above
   if (event) content.unshift({ type: 'werftEmbed', attrs: { kind: 'event', ref: event.id, filter: 'open' } });
   return { type: 'doc', content };
 }
 
-/** Metadaten nur im Export voranstellen; der bearbeitbare Seiteninhalt bleibt unverändert. */
+/** Prefix metadata only in export; the editable page content remains unchanged. */
 export function withNoteMetadata(json: JSONContent, page: { noteDate?: string | null; tags?: string[] }): JSONContent {
   const parts: string[] = [];
   if (page.noteDate) parts.push(`Notizdatum: ${page.noteDate.split('-').reverse().join('.')}`);

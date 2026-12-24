@@ -8,14 +8,13 @@ import { formatDue, t, today } from '../../i18n/index.js';
 import { api } from '../../platform/api.js';
 import { useMe, useNextSteps, useOverview } from '../../platform/queries.js';
 
-// Getrennt geladen: Texte und Auswahlfenster der nächsten Schritte gehören nicht ins Startpaket
+// Separately loaded: Texts and selection windows of the next steps do not belong in the starting package
 const NextSteps = lazy(() => import('./NextSteps.js').then((m) => ({ default: m.NextSteps })));
 
 /**
- * Projektinsel W13: verständlicher erster Bildschirm für Gäste – worum es geht (Zweck), was ich darf und bis wann,
- * wichtige Inhalte (Angeheftetes, das ich sehen darf), meine nächsten Schritte (W12: Abnahmen, Rückmeldungen,
- * startklare und fällige Aufgaben) und meine übrigen offenen Aufgaben. Alles aus denselben, serverseitig geprüften
- * Lesewegen wie für Mitglieder – nie Hinweise auf Verborgenes.
+ * Project Island W13: understandable first screen for guests – what it is (purpose), what I am allowed and
+ * until when, important content (stacked things I am allowed to see), my next steps (W12: approvals, feedback,
+ * ready-to-go and due tasks) and my other open tasks.
  */
 export function GuestStart({ project, members, onOpenTask }: { project: ProjectDto; members: ProjectMemberDto[]; onOpenTask: (id: string) => void }) {
   const guest = project.guest!;
@@ -36,7 +35,7 @@ export function GuestStart({ project, members, onOpenTask }: { project: ProjectD
       <p data-guest-bar="" className="text-zinc-600 dark:text-zinc-300">
         {t(`guestBar.${guest.access}`)}
         {guest.until && <span className="ml-1 font-medium">{t('guestBar.until', { date: formatDue(guest.until) })}</span>}
-        {/* Gesamtabnahme 0.58: über einen Projektlink dabei – Name selbst angegeben, Link kann enden */}
+        {/* Total approval 0.58: via a project link – name self-indicated, link can end */}
         {viaLink && <span className="block text-xs text-zinc-500" data-guest-link="">{t('guestBar.viaLink', { name: me?.name ?? '' })}</span>}
       </p>
       {hasPinned && (

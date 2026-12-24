@@ -9,7 +9,7 @@ import { priorityName } from './Labels.js';
 import { createTask } from './taskActions.js';
 import { listName } from './structureActions.js';
 
-/** Was der aktive Filter eindeutig vorgibt (W05) – nur zulässige Werte; Termin-Filter nie (kein willkürlicher Termin) */
+/** What the active filter clearly specifies (W05) – only permitted values; event filter never (no arbitrary event) */
 export interface TablePreset {
   assigneeId: string | null;
   statusId: string | null;
@@ -25,10 +25,11 @@ interface Recent {
 }
 
 /**
- * Auftrag Projektinsel W05: Aufgaben direkt in der Tabelle anlegen. Eine Eingabezeile am Tabellenende (der Knopf
- * „Aufgabe hinzufügen“ oben führt hierher): Titel genügt, Enter legt an und lässt weiterschreiben, Tab erreicht Liste,
- * Termin und Zuständige, Escape verwirft die Eingabe. Was der Filter vorgibt, steht sichtbar daneben. Jede Anlage wird
- * bestätigt – mit direktem Zugang, auch wenn sie den Filter nicht erfüllt oder außerhalb des geladenen Ausschnitts liegt.
+ * Task Project Island W05: Create tasks directly in the table. An input line at the bottom of the table (the
+ * Add Task button at the top leads here): Title is sufficient, Enter creates and lets continue, Tab reaches
+ * list, event and responsible, Escape discards the input. What the filter specifies is visible next to it. Each
+ * attachment is confirmed - with direct access, even if it does not meet the filter or is outside the loaded
+ * section.
  */
 export function TableAdd({
   projectId,
@@ -65,7 +66,7 @@ export function TableAdd({
   const [due, setDue] = useState('');
   const [assignee, setAssignee] = useState(preset.assigneeId ?? '');
   const [recent, setRecent] = useState<Recent[]>([]);
-  // Bereich/Listen wechseln: zulässige Liste sichtbar vorbelegen
+  // Change area/lists: allowed list visible pre-registered
   useEffect(() => {
     if (!lists.some((l) => l.id === listId)) setListId(lists[0]?.id ?? '');
   }, [lists, listId]);
@@ -94,7 +95,7 @@ export function TableAdd({
       draftKey,
     }).then(
       (task) => setRecent((r) => r.map((x) => (x.key === key ? { ...x, id: task.id } : x))),
-      // Ablehnung: der Ausgangskorb gibt den Titel ins Feld zurück und erklärt die Ursache
+      // Rejection: the starting basket returns the title to the field and explains the cause
       () => setRecent((r) => r.map((x) => (x.key === key ? { ...x, failed: true } : x))),
     );
     setDue('');
@@ -106,7 +107,7 @@ export function TableAdd({
       submit();
       inputRef.current?.focus();
     } else if (e.key === 'Escape' && (draft || due)) {
-      // Noch nicht Angelegtes kontrolliert verwerfen (ein zweites Escape schließt nichts Fremdes)
+      // Not yet created controlled discard (a second escape does not close anything foreign)
       e.preventDefault();
       e.stopPropagation();
       setDraft('');

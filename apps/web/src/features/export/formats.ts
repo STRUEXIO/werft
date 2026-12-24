@@ -4,20 +4,20 @@ import '../../i18n/deLazy.js';
 import { language, t } from '../../i18n/index.js';
 
 /**
- * 0.201.0: Ausgabe einer Ansicht als Druck/PDF (HTML), Excel (.xlsx) und CSV – gleiche Machart wie das Projektjournal.
- * Reine Funktionen (getestet in formats.test.ts); nur Text, keine Formeln, keine fremden Inhalte.
+ * 0.201.0: Output of a view as print/pdf (HTML), Excel (.xlsx) and CSV – same design as the project journal.
+ * Pure functions (tested in formats.test.ts); only text, no formulas, no foreign content.
  */
 export interface ExportMeta {
   project: string;
-  /** Exportstand, lesbar */
+  /** Export status, legible */
   stamp: string;
 }
 
 const xml = (v: string) => v.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
-/** Zeilen ohne Gruppenzeilen zählen */
+/** Count rows without group lines */
 export const rowCount = (m: ExportModel) => m.groups.reduce((n, g) => n + g.rows.length, 0);
 
-/** CSV (Semikolon, BOM für Excel). Zellen, die wie Formeln beginnen, werden entschärft (CSV-Injection). */
+/** CSV (semicolon, BOM for Excel). Cells that start out like formulas are defused (CSV injection). */
 export function toCsv(m: ExportModel): string {
   const cell = (v: string) => `"${(/^[\s]*[=+@-]/.test(v) && !/^-?\d/.test(v.trim()) ? "'" + v : v).replace(/"/g, '""')}"`;
   const grouped = m.groups.length > 1 || !!m.groups[0]?.title;
@@ -32,7 +32,7 @@ const colName = (i: number) => {
   return s;
 };
 
-/** Excel: Kopfzeile fixiert, Autofilter, Textumbruch; Gruppen als eigene Spalte; zweites Blatt „Exportstand“ */
+/** Excel: header fixed, autofilter, text break; groups as a separate column; second sheet “Export status” */
 export function toXlsx(m: ExportModel, meta: ExportMeta): Uint8Array {
   const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
   const grouped = m.groups.length > 1 || !!m.groups[0]?.title;
@@ -56,7 +56,7 @@ export function toXlsx(m: ExportModel, meta: ExportMeta): Uint8Array {
   return zipSync(Object.fromEntries(Object.entries(files).map(([k, v]) => [k, strToU8('<?xml version="1.0" encoding="UTF-8" standalone="yes"?>' + v)])));
 }
 
-/** Druck/PDF: A4 quer bei vielen Spalten, Kopf mit Projekt, Ansicht, Auswahl und Exportstand; Gruppen als Zwischentitel */
+/** Pressure/PDF: A4 across many columns, head with project, view, selection and export status; groups as intermediate titles */
 export function toHtml(m: ExportModel, meta: ExportMeta): string {
   const landscape = m.columns.length > 5;
   const cls = (c: ExportModel['columns'][number] | undefined) => [c?.align ? 'r' : '', c?.nowrap || c?.align ? 'n' : ''].filter(Boolean).join(' ');

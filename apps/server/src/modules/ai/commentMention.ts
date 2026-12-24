@@ -1,10 +1,11 @@
 /*
- * ADR 0324: „@KI“ in task comments. Someone mentions the assistant in a comment; it answers with its own comment, marked
- * as AI, in the same thread. Everyone who can see the task reads the answer, so the assistant only uses what ALL of them
- * may see: it searches only the task's project, and every hit (and every subtask it names) is checked against each
- * reader's rights – guests with access to the task included. The task itself, its checklist and the latest comments go
- * to the AI endpoint as context. Read only (suggestions with buttons follow in ADR 0325). Switched on in the instance
- * administration („auch in Kommentaren“), only for people who may use the assistant at all.
+ * ADR 0324: ‘@AI’ in task comments. Someone mentions the assistant in a comment; it answers with its own
+ * comment, marked as AI, in the same thread. Everyone who can see the task reads the answer, so the assistant
+ * only uses what ALL of them may see: it searches only the task's project, and every hit (and every subtask it
+ * names) is checked against each reader's rights – guests with access to the task included. The task itself,
+ * its checklist and the latest comments go to the AI endpoint as context. Read only (suggestions with buttons
+ * follow in ADR 0325). Switched on in the instance administration (also in comments), only for people who may
+ * use the assistant at all.
  */
 import { and, asc, desc, eq, isNull, sql } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';

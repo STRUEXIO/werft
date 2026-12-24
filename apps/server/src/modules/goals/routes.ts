@@ -5,7 +5,7 @@ import { parseJson } from '../../app/errors.js';
 import { projectCtx } from '../tasks/routes.js';
 import * as service from './service.js';
 
-/** Ziele & Risiken (ADR 0084) – Lese-/Schreibrecht und Bereich prüft der Dienst */
+/** Objectives & Risks (ADR 0084) – Reading/writing rights and area are checked by the service */
 export const goalRoutes = new Hono<AppEnv>();
 const gctx = async (c: Parameters<typeof projectCtx>[0]) => (await projectCtx(c, c.req.param('pid') ?? '')) as service.GoalsCtx;
 const json = <T extends { body: unknown; status: 200 | 201 }>(c: { json: (b: unknown, s: 200 | 201) => Response }, r: T) => c.json(r.body, r.status);

@@ -2,8 +2,9 @@ import type { NotifyPrefsDto } from '@werft/contracts';
 import { api, newOpId } from './api.js';
 
 /**
- * Web Push auf diesem Gerät (P23, ADR 0026). Anmelden braucht Netz (Push-Dienst des Browsers) und eine Erlaubnis
- * der Person – deshalb direkt statt über den Ausgangskorb; die opId entsteht trotzdem vor dem Senden.
+ * Web Push on this device (P23, ADR 0026). Logging in requires network (browser push service) and permission
+ * from the person – therefore directly instead of via the source basket; the opId is still created before
+ * sending.
  */
 export type PushSupport = 'ok' | 'install' | 'unsupported';
 
@@ -12,7 +13,7 @@ const standalone = () => window.matchMedia?.('(display-mode: standalone)').match
 
 export function pushSupport(): PushSupport {
   if ('serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window) return 'ok';
-  // iPhone/iPad: Push nur in der installierten App (Zum Home-Bildschirm)
+  // iPhone/iPad: Push only in the installed app (To Home screen)
   if (isIos() && !standalone()) return 'install';
   return 'unsupported';
 }
@@ -36,7 +37,7 @@ function keyBytes(b64url: string): Uint8Array<ArrayBuffer> {
   return out;
 }
 
-/** Kurzer Name des Geräts für die Liste („Chrome auf Android“) */
+/** Short name of the device for the list (“Chrome on Android”) */
 export function deviceLabel(): string {
   const ua = navigator.userAgent;
   const browser = /Edg\//.test(ua) ? 'Edge' : /Firefox\//.test(ua) ? 'Firefox' : /Chrome\//.test(ua) ? 'Chrome' : /Safari\//.test(ua) ? 'Safari' : 'Browser';
@@ -44,14 +45,14 @@ export function deviceLabel(): string {
   return os ? `${browser} auf ${os}` : browser;
 }
 
-/** Erlaubnis holen, beim Push-Dienst anmelden, Gerät am Server eintragen */
+/** Get permission, log in to the push service, enter device on the server */
 export async function enablePush(vapidKey: string): Promise<NotifyPrefsDto> {
   const perm = await Notification.requestPermission();
   if (perm !== 'granted') throw new Error('denied');
   const reg = await registration();
   await navigator.serviceWorker.ready;
   let sub = await reg.pushManager.getSubscription();
-  // Anderer Schlüssel (Server-Geheimnis gewechselt): neu anmelden
+  // Other key (server secret changed): log in again
   if (sub && sub.options.applicationServerKey) {
     const have = new Uint8Array(sub.options.applicationServerKey);
     const want = keyBytes(vapidKey);
@@ -66,7 +67,7 @@ export async function enablePush(vapidKey: string): Promise<NotifyPrefsDto> {
   return api.post<NotifyPrefsDto>('/api/me/push', { opId, endpoint: json.endpoint, keys: json.keys, label: deviceLabel() });
 }
 
-/** Dieses Gerät abmelden (auch beim Abmelden aus Werft: sonst bekäme das nächste Konto fremde Hinweise) */
+/** Log off this device (also when logging out of Werft: otherwise the next account would get foreign information) */
 export async function disablePush(): Promise<NotifyPrefsDto | null> {
   const sub = await currentSubscription().catch(() => null);
   if (!sub) return null;

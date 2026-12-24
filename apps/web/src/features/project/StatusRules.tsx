@@ -11,7 +11,7 @@ import { fieldLabel, useStatusRules } from './transitions.js';
 
 const KINDS: StatusRuleKind[] = ['assignee', 'predecessors', 'approval', 'field'];
 
-/** ADR 0170 (W3): Voraussetzungen einer Spalte – nur die Projektleitung pflegt sie (Server prüft das Recht) */
+/** ADR 0170 (W3): Requirements of a column – only the project management maintains them (server checks the right) */
 export function StatusRules({ projectId, status, fields }: { projectId: string; status: TaskStatusDto; fields: CustomFieldDto[] }) {
   const q = useStatusRules(projectId);
   const rules = (q.data?.items ?? []).filter((r) => r.statusId === status.id);
@@ -92,7 +92,7 @@ export function StatusRules({ projectId, status, fields }: { projectId: string; 
             ))}
           </Select>
         )}
-        {/* W-R04 (ADR 0173): Abnahmebezug ausdrücklich wählen */}
+        {/* W-R04 (ADR 0173): Select purchase explicitly */}
         {kind === 'approval' && (
           <Select aria-label={t('rules.pickApproval')} value={approvalRef} onChange={(e) => setApprovalRef(e.target.value)} data-rule-approval="">
             {APPROVAL_RULE_REFS.map((r) => (

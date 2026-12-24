@@ -36,7 +36,7 @@ export const filesRoutes = new Hono<AppEnv>();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const opBody = z.object({ opId: opIdSchema });
 
-/** Über eine Datei- bzw. Ordner-ID das Projekt ermitteln – fremd und unbekannt sehen gleich aus (404) */
+/** Determine the project via a file or folder ID – strange and unknown look the same (404) */
 async function fileCtx(c: Context<AppEnv>) {
   const id = c.req.param('fid') ?? '';
   return { ctx: await entityCtx(c, 'file', id), id };
@@ -46,7 +46,7 @@ async function folderCtx(c: Context<AppEnv>) {
   return { ctx: await entityCtx(c, 'folder', id), id };
 }
 
-/** Roher Upload wie bei Anhängen: `x-werft-upload` erzwingt einen Preflight, Name in `x-file-name`, opId im Query */
+/** Raw upload as for attachments: `x-werft-upload` enforces a preflight, name in `x-file-name`, opId In the Query */
 async function receive(c: Context<AppEnv>) {
   if (c.req.header('x-werft-upload') !== '1') throw badRequest('Ungültiger Upload.');
   const opId = opIdSchema.safeParse(c.req.query('opId'));
@@ -55,7 +55,7 @@ async function receive(c: Context<AppEnv>) {
   try {
     name = decodeURIComponent(c.req.header('x-file-name') ?? 'Datei');
   } catch {
-    /* Standardname */
+    /* Default name */
   }
   const upload = await storage.receive(c.req.raw.body);
   return { opId: opId.data, name, mime: c.req.header('content-type') ?? '', upload };
@@ -70,7 +70,7 @@ filesRoutes.get('/projects/:pid/files', async (c) => {
   return c.json({ folders, files: await repo.filesIn(db, ctx.projectId, folderId, ctx.access, ctx.actor.id), ...(await repo.counts(db, ctx.projectId, ctx.access)) });
 });
 
-/** 0.149 (ADR 0151): sortieren, suchen, eingrenzen – Ordner oder ganzes Projekt, Seiten nach dem Filtern */
+/** 0.149 (ADR 0151): sort, search, narrow down – folder or entire project, pages after filtering */
 filesRoutes.get('/projects/:pid/files/query', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   const parsed = fileQueryInput.safeParse(c.req.query());
@@ -83,7 +83,7 @@ filesRoutes.get('/projects/:pid/files/query', async (c) => {
   return c.json(await queryFiles(db, ctx.projectId, input, ctx.access, ctx.actor.id));
 });
 
-/* ---------- 0.152 (ADR 0154): Tags und gespeicherte Datei-Ansichten ---------- */
+/* ---------- 0.152 (ADR 0154): Tags and saved file views ---------- */
 filesRoutes.get('/projects/:pid/file-tags', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   return c.json({ items: await tags.listTags(db, ctx) });
@@ -137,7 +137,7 @@ filesRoutes.delete('/projects/:pid/file-views/:id', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/* ---------- 0.153 (ADR 0155): Sammelaktionen ---------- */
+/* ---------- 0.153 (ADR 0155): Collective actions ---------- */
 filesRoutes.post('/projects/:pid/files/move', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   const input = await parseJson(c, bulkMoveInput);
@@ -150,7 +150,7 @@ filesRoutes.post('/projects/:pid/files/trash-many', async (c) => {
   const r = await bulk.trashFiles(ctx, await parseJson(c, bulkTrashInput));
   return c.json(r.body, r.status);
 });
-/** ZIP der Auswahl – Rechte gelten beim Abruf; IDs im Query (kein Inhalt in der Adresse) */
+/** ZIP of selection – rights apply when retrieved; IDs in the query (no content in the address) */
 filesRoutes.get('/projects/:pid/files/zip', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   const ids = (c.req.query('ids') ?? '').split(',').filter((x) => uuid.test(x));
@@ -178,14 +178,14 @@ filesRoutes.get('/projects/:pid/files/attachments', async (c) => {
   return c.json({ items: await repo.taskAttachments(db, ctx.projectId, ctx.access) });
 });
 
-/** W03: Bilder für die Titelbild-Wahl (alle Ordner, nur Sichtbares) */
+/** W03: Images for the cover image choice (all folders, only visible) */
 filesRoutes.get('/projects/:pid/files/images', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
-  // ADR 0235: ohne Werkzeug „Dateien“ keine Bilder aus der Ablage
+  // ADR 0235: without the “files” tool, no images from the shelf
   return c.json({ items: await repo.visibleImages(db, ctx.projectId, toolAccess(ctx.access, 'files')) });
 });
 
-/** 0.145 (ADR 0147): Dateien in ein anderes Projekt (Vorschau mit `dryRun`) */
+/** 0.145 (ADR 0147): Files in another project (preview with `dryRun`) */
 filesRoutes.post('/projects/:pid/files/transfer', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   const input = await parseJson(c, transferFilesInput);
@@ -304,7 +304,7 @@ filesRoutes.put('/files/:fid/links', async (c) => {
   return c.json(r.body, r.status);
 });
 
-// --- Projektinsel W08: Rückmeldungen an Dateien, persönlicher Lesestand ---
+// ---------- Project Island W08: File feedback, personal reading status ----------
 const commentId = (c: Context<AppEnv>) => {
   const id = c.req.param('cid') ?? '';
   if (!uuid.test(id)) throw notFound('Diese Rückmeldung gibt es nicht mehr.');
@@ -340,14 +340,14 @@ filesRoutes.post('/files/:fid/comments/:cid/task', async (c) => {
   return c.json(r.body, r.status);
 });
 
-// F02: Rückmeldung einer bestehenden Aufgabe zuordnen bzw. lösen
+// F02: Assigning or solving feedback to an existing task
 filesRoutes.put('/files/:fid/comments/:cid/task', async (c) => {
   const { ctx, id } = await fileCtx(c);
   const r = await comments.assignTask(ctx, id, commentId(c), await parseJson(c, assignFileCommentTaskInput));
   return c.json(r.body, r.status);
 });
 
-// F02: Anlässe einer Aufgabe (Rückmeldungen an Dateien)
+// F02: Occasions of a task (returns to files)
 filesRoutes.get('/tasks/:tid/feedback', async (c) => {
   const ctx = await entityCtx(c, 'task', c.req.param('tid'));
   return c.json({ items: await comments.feedbackOfTask({ ...ctx, access: toolAccess(ctx.access, 'files') }, c.req.param('tid')) });
@@ -366,8 +366,8 @@ filesRoutes.put('/files/:fid/seen', async (c) => {
 });
 
 /**
- * Herunterladen (auch ältere Fassungen über `?version=`). Eingebettet nur sichere Rasterbilder; alles andere als
- * Download mit `nosniff` und Sandbox – PDFs zeigt der Browser über pdf.js aus den Bytes an, nie als eigenes Dokument.
+ * Downloading (also older versions of) `?version=`Embedded only secure raster images; anything but download
+ * with `nosniff` and sandbox – the browser displays PDFs from the bytes via pdf.js, never as its own document.
  */
 filesRoutes.get('/files/:fid/download', async (c) => {
   const { ctx, id } = await fileCtx(c);
@@ -399,13 +399,13 @@ filesRoutes.get('/files/:fid/download', async (c) => {
       'content-disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(row.name)}`,
       'x-content-type-options': 'nosniff',
       'content-security-policy': "sandbox; default-src 'none'",
-      // Eine bestimmte Fassung ändert sich nie; die aktuelle (ohne `?version=`) kann jederzeit wechseln (Audit F01).
+      // A certain version never changes; the current one (without `?version=`) can change at any time (Audit F01).
       'cache-control': version ? 'private, max-age=31536000, immutable' : 'private, no-cache',
     },
   });
 });
 
-/** ADR 0130: Office-Vorschau (PDF je Fassung) – gleiche Rechte wie das Herunterladen, Ausgabe nie als eigenes Dokument */
+/** ADR 0130: Office preview (PDF per version) – same rights as downloading, never output as a separate document */
 filesRoutes.get('/files/:fid/preview', async (c) => {
   const { ctx, id } = await fileCtx(c);
   const version = c.req.query('version');
@@ -475,7 +475,7 @@ filesRoutes.delete('/folders/:oid', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** Dateien aus der Ablage, die mit einer Aufgabe verknüpft sind (in den Aufgabendetails) */
+/** Files from the shelf that are associated with a task (in the task details) */
 filesRoutes.get('/tasks/:tid/files', async (c) => {
   requireUser(c);
   const tid = c.req.param('tid');

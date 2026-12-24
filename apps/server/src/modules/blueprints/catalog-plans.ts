@@ -74,7 +74,7 @@ const AGENDA: Row[] = [
 ];
 
 export const PLANS: Record<string, CatalogPlan> = {
-  /* ---------------- Feste, Tage, Veranstaltungen ---------------- */
+  /* ---------- Feasts, Days, Events ---------- */
   T07: {
     tools: ['events'],
     events: [{ key: 'fest', title: 'Fest', start: at('festtag'), startTime: '14:00', endTime: '22:00' }],
@@ -287,7 +287,7 @@ export const PLANS: Record<string, CatalogPlan> = {
     changes: 'Neu: Ablaufplan und Gästeliste für die Eröffnung.',
   },
 
-  /* ---------------- Mehrtägige Programme: ein Plan je Tag (ADR 0354) ---------------- */
+  /* ---------- Multi-day programmes: one plan per day ADR 0354 ---------- */
   T11: {
     runSheets: [
       {
@@ -379,7 +379,7 @@ export const PLANS: Record<string, CatalogPlan> = {
     changes: 'Neu: Ablaufpläne für den ersten Kurstag, einen Kurstag und den Abschlusstag mit Präsentation.',
   },
 
-  /* ---------------- Gremien: Sitzungen nach Bedarf ergänzen ---------------- */
+  /* ---------- Bodies: supplement meetings as needed ---------- */
   T69: {
     summary: 'Vier Vorstandssitzungen und eine Klausur im Jahreslauf – weitere Sitzungen je nach Rhythmus ergänzbar, mit festen Themen je Quartal, Tagesordnung mit Zeiten, Beschlussliste und Bezug zur Mitgliederversammlung.',
     runSheets: [1, 2, 3, 4].map((n) => ({ key: `to-${n}`, title: `Tagesordnung Sitzung ${n}`, event: `sitzung-${n}`, rows: AGENDA })),
@@ -403,7 +403,7 @@ export const PLANS: Record<string, CatalogPlan> = {
     changes: 'Neu: Baustein „Weitere Vorstandssitzung“ (mehrfach, mit eigenem Datum) für mehr als vier Sitzungen; jede Sitzung hat eine Tagesordnung mit Zeiten als Ablaufplan.',
   },
 
-  /* ---------------- Hochzeit ---------------- */
+  /* ---------- Wedding ---------- */
   T88: {
     tools: ['people'],
     runSheets: wedding('tag-t'),
@@ -468,7 +468,7 @@ export const PLANS: Record<string, CatalogPlan> = {
     changes: 'Neu: Tagesablauf als Ablaufplan mit Live-Modus und Link für Dienstleister.',
   },
 
-  /* ---------------- Medien ---------------- */
+  /* ---------- Media ---------- */
   T85: {
     runSheets: [
       {
@@ -521,7 +521,7 @@ export const PLANS: Record<string, CatalogPlan> = {
     changes: 'Neu: Regieplan als Ablaufplan mit Spalten für Quelle, Grafik und Ton.',
   },
 
-  /* ---------------- Orte ---------------- */
+  /* ---------- Locations ---------- */
   T14: { site: 'Kursort', changes: 'Neu: Kursort mit Adresse und Anfahrt in der Übersicht.' },
   T15: { site: 'Schule', changes: 'Neu: Ort mit Adresse in der Übersicht.' },
   T46: { site: 'Neuer Standort', changes: 'Neu: neuer Standort mit Adresse und Anfahrt in der Übersicht.' },
@@ -531,7 +531,7 @@ export const PLANS: Record<string, CatalogPlan> = {
   T102: { site: 'Standort', changes: 'Neu: Standort mit Adresse in der Übersicht.' },
   T113: { site: 'Standort', changes: 'Neu: Standort mit Adresse in der Übersicht.' },
 
-  /* ---------------- Protokoll vor Ort ---------------- */
+  /* ---------- Local minutes ---------- */
   T70: { tasks: { 'abnahme-t': { description: protocol('Bauabnahme') }, vorbegehung: { description: protocol('Bauabnahme') + ' Für die interne Vorbegehung genügt es ohne Unterschrift.' } }, changes: 'Abnahme und Vorbegehung mit „Protokoll vor Ort“ (Vorlage Bauabnahme).' },
   T71: { tasks: { begehung: { description: protocol('Bauabnahme') } }, changes: 'Gewährleistungsbegehung mit „Protokoll vor Ort“.' },
   T73: { tasks: { abnahme: { description: protocol('Bauabnahme') } }, changes: 'Abnahme beim Kunden mit „Protokoll vor Ort“.' },
@@ -546,7 +546,7 @@ export const PLANS: Record<string, CatalogPlan> = {
   T119: { tasks: { abnahme: { description: protocol('Inbetriebnahme') } }, changes: 'Abnahme und Übergabe mit „Protokoll vor Ort“ (Vorlage Inbetriebnahme).' },
   T121: { tasks: { ibn: { description: protocol('Inbetriebnahme') } }, changes: 'Inbetriebnahme mit „Protokoll vor Ort“.' },
 
-  /* ---------------- Stundenkontingent ---------------- */
+  /* ---------- Hourly quota ---------- */
   T82: {
     tasks: { stand: { title: 'Kontingent im Blick behalten', description: 'Das Stundenkontingent steht unter Zeit › Auswerten bei Kunde/Kostenstelle: Stunden je Monat und Warnschwelle eintragen – die Leitung bekommt bei Warnschwelle und 100 % einen Hinweis, der Monatsbericht entsteht als PDF.' } },
     firstStep: 'Lege unter Zeit › Auswerten das Monatskontingent und die Warnschwelle fest.',

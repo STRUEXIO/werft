@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /** ADR 0341: feedback at a point in time of a video – alone or with a spot on the frame */
-dbDescribe('Rückmeldungen an Zeitpunkten', () => {
+dbDescribe('Response at time', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, pid: string, fileId: string;
   let ana: { cookie: string; id: string };
   const c = () => client(app, ana.cookie);
@@ -24,7 +24,7 @@ dbDescribe('Rückmeldungen an Zeitpunkten', () => {
 
   const post = (anchor: unknown, body = 'Logo zu früh') => c().post(`/api/files/${fileId}/comments`, { opId: op(), id: randomUUID(), body, anchor });
 
-  it('Zeitpunkt allein und mit Stelle; auf Zehntel gerundet', async () => {
+  it('Time alone and with digit; rounded to tenths', async () => {
     const a = await post({ t: 42.345 });
     expect(a.status, JSON.stringify(a.data)).toBe(201);
     expect(a.data.anchor).toEqual({ t: 42.3 });
@@ -37,7 +37,7 @@ dbDescribe('Rückmeldungen an Zeitpunkten', () => {
     expect(fb[0]).toMatchObject({ anchor: { t: 3 }, mime: 'video/webm' });
   });
 
-  it('Download liefert Teilstücke (Spulen im Player)', async () => {
+  it('Download provides parts (coils in the player)', async () => {
     const r = await app.request(`/api/files/${fileId}/download`, { headers: { cookie: ana.cookie, range: 'bytes=10-19' } });
     expect(r.status).toBe(206);
     expect(r.headers.get('content-range')).toMatch(/^bytes 10-19\/\d+$/);
@@ -50,7 +50,7 @@ dbDescribe('Rückmeldungen an Zeitpunkten', () => {
     expect(bad.status).toBe(416);
   });
 
-  it('lehnt Unvollständiges ab', async () => {
+  it('Rejects incomplete', async () => {
     for (const anchor of [{ t: 5, page: 2 }, { x: 0.5 }, { t: -1 }, { t: 2, w: 0.1, h: 0.1 }, {}]) expect((await post(anchor)).status, JSON.stringify(anchor)).toBe(400);
   });
 });

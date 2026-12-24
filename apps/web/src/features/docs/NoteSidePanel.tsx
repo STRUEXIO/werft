@@ -18,9 +18,9 @@ const EventSheet = lazy(() => import('../schedule/EventsView.js').then((m) => ({
 const linkClass = 'inline-flex min-h-11 items-center rounded-lg px-3 text-sm text-zinc-700 hover:bg-zinc-100 dark:text-zinc-300 dark:hover:bg-zinc-800';
 
 /**
- * ADR 0226: Datei bzw. Termin angedockt neben der Notiz. Dieselben Arbeitsplätze wie in Ablage und Terminen
- * (`FilePreview`, `EventSheet`) – ob ausgewichen oder überlagert wird, entscheidet wie überall `syncDock` (ADR 0223).
- * „In Ablage öffnen“ bzw. „In Terminen öffnen“ ist der Weg ins Werkzeug mit allem Drumherum.
+ * ADR 0226: File or event docked next to the note, the same workstations as in storage and events`FilePreview`,
+ * `EventSheet`) – whether to avoid or overlay, decides as everywhere `syncDock` (ADR 0223“Open in storage” or
+ * “Open in events” is the way into the tool with everything around it.
  */
 export function NoteSide({
   snapshot,
@@ -96,7 +96,7 @@ function SideFile({ snapshot, fileId, onClose, onOpenTask }: { snapshot: Project
   );
 }
 
-/** Material der Notiz direkt in der Leiste – die Leiste liegt über dem Kopf der Notiz, ein Wechsel bleibt ein Klick */
+/** Material of the note directly in the bar – the bar is above the head of the note, a change remains a click */
 function MaterialMenu({ current }: { current: string }) {
   const { rows } = usePublishedMaterial();
   const side = useNoteSide();

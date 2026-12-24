@@ -10,8 +10,8 @@ import { rowCount, toCsv, toHtml, toXlsx } from './formats.js';
 type Format = 'html' | 'xlsx' | 'csv';
 
 /**
- * 0.201.0: Exportfenster für jede Ansicht. Holt beim Öffnen den Stand der Ansicht (genau das Sichtbare) und gibt ihn
- * als Druck/PDF, Excel oder CSV aus – wie beim Projektjournal.
+ * 0.201.0: Export window for each view. Upon opening, get the view status (exactly what is visible) and output
+ * it as print/PDF, Excel or CSV – as in the project journal.
  */
 export default function ExportSheet({ project, onClose }: { project: string; onClose: () => void }) {
   const [model, setModel] = useState<ExportModel | null>(null);
@@ -50,7 +50,7 @@ export default function ExportSheet({ project, onClose }: { project: string; onC
     frame.current = f;
     f.title = t('export.print');
     f.style.cssText = 'position:fixed;left:-10000px;top:0;width:297mm;height:210mm;border:0';
-    // Aus geprüftem Text erzeugt (alles escapt), keine Skripte und keine externen Inhalte
+    // Created from verified text (everything escapt), no scripts and no external content
     f.setAttribute('sandbox', 'allow-same-origin allow-modals');
     const loaded = new Promise<void>((resolve) => (f.onload = () => resolve()));
     f.srcdoc = html;

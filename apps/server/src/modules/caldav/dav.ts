@@ -258,7 +258,7 @@ function itemProps(i: Item, withData: boolean) {
   };
 }
 
-/* ---------- handler ---------- */
+/* ---------- Handlers ---------- */
 
 type Where = { kind: 'root' } | { kind: 'principals' } | { kind: 'principal' } | { kind: 'home' } | { kind: 'collection'; key: string } | { kind: 'item'; key: string; name: string } | { kind: 'none' };
 function where(path: string, s: Session): Where {

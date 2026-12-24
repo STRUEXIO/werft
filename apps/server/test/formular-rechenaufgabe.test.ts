@@ -3,7 +3,7 @@ import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /** 0.317 (ADR 0317): optional computing task (ALTCHA protocol) on public forms – signed, form-bound, used once */
-dbDescribe('Formular-Rechenaufgabe', () => {
+dbDescribe('Forms computing task', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: { cookie: string; id: string };
   let pid: string;
@@ -32,7 +32,7 @@ dbDescribe('Formular-Rechenaufgabe', () => {
     await as(ana).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['intake'] } });
   });
 
-  it('mit Rechenaufgabe: ohne/falsch/doppelt abgelehnt, gelöst angenommen, Wiederholung behält die Quittung', async () => {
+  it('with computing task: without/false/double rejected, accepted solved, repetition retains the receipt', async () => {
     const f = await openForm({ challenge: true });
     expect(f.challenge).toBe(true);
     expect((await pub().get(`/api/f/${f.token}`)).data.challenge).toBe(true);
@@ -49,11 +49,11 @@ dbDescribe('Formular-Rechenaufgabe', () => {
     const ok = await send(altcha, sid);
     expect(ok.status).toBe(201);
     expect(ok.data.receipt).toBeTruthy();
-    // Netzwerk-Wiederholung derselben Einreichung: dieselbe Quittung
+    // Network repetition of the same submission: same receipt
     expect((await send(altcha, sid)).data.receipt).toBe(ok.data.receipt);
-    // dieselbe Lösung für eine neue Einreichung: verbraucht
+    // same solution for a new submission: consumed
     expect((await send(altcha, randomUUID(), 'Ben')).data.code).toBe('challenge');
-    // Lösung gilt nur für ihr Formular
+    // Solution only applies to your form
     const other = await openForm({ challenge: true });
     const c2 = (await pub().get(`/api/f/${other.token}/challenge`)).data;
     expect((await pub().post(`/api/f/${f.token}`, { submissionId: randomUUID(), answers: { name: 'Cem' }, altcha: solve(c2) })).data.code).toBe('challenge');
@@ -61,7 +61,7 @@ dbDescribe('Formular-Rechenaufgabe', () => {
     expect(items.map((x) => x.senderName)).toEqual(['Anna']);
   });
 
-  it('ohne Rechenaufgabe: keine Aufgabe, Einreichung wie bisher; Ablauf und Aufräumen', async () => {
+  it('without computing task: no task, submission as before; procedure and cleaning up', async () => {
     const f = await openForm();
     expect((await pub().get(`/api/f/${f.token}`)).data.challenge).toBeUndefined();
     expect((await pub().get(`/api/f/${f.token}/challenge`)).status).toBe(404);

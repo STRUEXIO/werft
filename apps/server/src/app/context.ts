@@ -20,18 +20,18 @@ export interface SessionUser {
 export type AppEnv = {
   Variables: {
     user: SessionUser | null;
-    /** ADR 0095: Anmeldung über einen API-Zugang; ADR 0370: oder einen CalDAV-Zugang (nur Aufgabenwege, eine Arbeitsgruppe) */
+    /** ADR 0095: Sign-up via API access; ADR 0370: or a CalDAV access (only task paths, one workgroup) */
     token: { id: string; scope: 'read' | 'write'; kind?: 'caldav'; workspaceId?: string; projectIds?: string[]; myDay?: 'off' | 'selected' | 'all' } | null;
   };
 };
 
-/** Lädt die Sitzung einmal je Anfrage */
+/** Invites the session once per request */
 export const sessionMiddleware: MiddlewareHandler<AppEnv> = async (c, next) => {
-  // ADR 0095: API-Zugang statt Sitzung – ungültig ist ungültig (kein Rückfall auf Cookies)
+  // ADR 0095: API access instead of session – invalid is invalid (no return to cookies)
   const bearer = c.req.header('authorization');
   if (bearer && /^Bearer\s+/i.test(bearer)) {
     const secret = bearer.replace(/^Bearer\s+/i, '').trim();
-    // ADR 0370: CalDAV-Passwort – nur die Aufgabenwege (Erlaubnisliste), nur die eigene Arbeitsgruppe
+    // ADR 0370: CalDAV password – only the task paths (permission list), only your own workspace
     if (secret.startsWith(CALDAV_PREFIX)) {
       const w = await caldavUser(secret);
       if (!w) throw unauthorized();

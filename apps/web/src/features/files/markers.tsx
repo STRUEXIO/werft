@@ -4,9 +4,9 @@ import { t } from '../../i18n/index.js';
 import { useFileCommentList } from './FileComments.js';
 
 /**
- * Markierungen an Dateien (G15, ADR 0094): Rückmeldungen zeigen auf eine Stelle im Bild oder auf einer PDF-Seite –
- * als Punkt (tippen/klicken) oder Rahmen (ziehen). Gemeinsamer Zustand für Vorschau und Rückmeldungen: Markieren an/aus,
- * Entwurf der Markierung, hervorgehobene Rückmeldung. Koordinaten sind Anteile (0–1) der angezeigten Seite.
+ * File tags (G15, ADR 0094): Feedback points to a spot in the image or on a PDF page – as a point (tap/click)
+ * or a frame (draw). Common state for preview and feedback: mark on/off, design of the tag, highlighted
+ * feedback. Coordinates are portions (0–1) of the page displayed.
  */
 export type Anchor = FileCommentAnchorDto & { x: number; y: number };
 interface State {
@@ -15,7 +15,7 @@ interface State {
   /** ADR 0341: a draft may be a point in time only (video/audio) */
   draft: FileCommentAnchorDto | null;
   active: string | null;
-  /** wer `active` gesetzt hat – die andere Seite holt es in den Blick */
+  /** Who has set `active` – the other side takes it into view */
   from: 'pin' | 'list' | null;
 }
 let state: State = { fileId: null, picking: false, draft: null, active: null, from: null };
@@ -77,7 +77,7 @@ export const media = {
   },
 };
 
-/** Fortlaufende Nummern der markierten Rückmeldungen (in Reihenfolge des Anlegens) – gleich in Vorschau und Liste */
+/** Serial numbers of the marked feedbacks (in order of creation) – in preview and list */
 export function markNumbers(items: readonly FileCommentDto[]): Map<string, number> {
   const m = new Map<string, number>();
   [...items]
@@ -90,7 +90,7 @@ export function markNumbers(items: readonly FileCommentDto[]): Map<string, numbe
 const clamp = (v: number) => Math.min(1, Math.max(0, v));
 const round = (v: number) => Math.round(v * 10_000) / 10_000;
 
-/** Ebene über einem Bild bzw. einer PDF-Seite: Markierungen der angezeigten Fassung + Markieren per Zeiger */
+/** Level above an image or PDF page: Markings of the displayed version + markings by pointer */
 export function MarkLayer({ projectId, fileId, versionNumber, page, time }: { projectId: string; fileId: string; versionNumber: number; page?: number; /** ADR 0341: video – only spots at this point in time */ time?: number }) {
   const s = useMarks();
   const { items } = useFileCommentList(projectId, fileId);
@@ -100,7 +100,7 @@ export function MarkLayer({ projectId, fileId, versionNumber, page, time }: { pr
   const near = (c: FileCommentDto) => (time === undefined ? c.anchor!.t === undefined : c.anchor!.t !== undefined && Math.abs(c.anchor!.t - time) < 0.5);
   const here = items.filter((c) => numbers.has(c.id) && c.versionNumber === versionNumber && (c.anchor!.page ?? 1) === (page ?? 1) && near(c));
   const mine = s.fileId === fileId;
-  // Aus der Liste angesteuert: Markierung in den Blick holen
+  // From the list addressed: Taking the marker into view
   useEffect(() => {
     if (!mine || s.from !== 'list' || !s.active || !here.some((c) => c.id === s.active)) return;
     box.current?.querySelector(`[data-mark="${CSS.escape(s.active)}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -116,7 +116,7 @@ export function MarkLayer({ projectId, fileId, versionNumber, page, time }: { pr
   const toAnchor = (a: { x: number; y: number }, b: { x: number; y: number }): Anchor => {
     const w = Math.abs(b.x - a.x);
     const h = Math.abs(b.y - a.y);
-    // kleine Bewegung = Punkt (Tippen ohne Ziehen ist der Weg ohne Ziehen)
+    // small movement = point (Tip without drag is the path without drag)
     if (w < 0.02 && h < 0.02) return { ...(page ? { page } : {}), ...at0, x: round(a.x), y: round(a.y) };
     return { ...(page ? { page } : {}), ...at0, x: round(Math.min(a.x, b.x)), y: round(Math.min(a.y, b.y)), w: round(w), h: round(h) };
   };
@@ -164,7 +164,7 @@ function Mark({ anchor: a, n, id, label, active, resolved, task = null }: { anch
       {a.w !== undefined && a.h !== undefined && (
         <span aria-hidden className={`pointer-events-none absolute rounded border-2 ${tone} ${active ? 'ring-2 ring-[var(--color-accent)]' : ''}`} style={{ left: `${a.x * 100}%`, top: `${a.y * 100}%`, width: `${a.w * 100}%`, height: `${a.h * 100}%` }} />
       )}
-      {/* 44-px-Tippziel, sichtbar ein kleiner Punkt mit Nummer – am Rahmen oben links */}
+      {/* 44-px tip target, visible a small point with number – on the frame at the top left */}
       <button
         type="button"
         data-mark={id}

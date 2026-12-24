@@ -21,7 +21,7 @@ ALTER TABLE "former_member" ADD CONSTRAINT "former_member_project_id_project_id_
 ALTER TABLE "task_grant" ADD CONSTRAINT "task_grant_project_id_user_id_project_member_project_id_user_id_fk" FOREIGN KEY ("project_id","user_id") REFERENCES "public"."project_member"("project_id","user_id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "task_grant" ADD CONSTRAINT "task_grant_project_id_task_id_task_project_id_id_fk" FOREIGN KEY ("project_id","task_id") REFERENCES "public"."task"("project_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "task_grant_task_idx" ON "task_grant" USING btree ("task_id");--> statement-breakpoint
--- P21: Aufgabe an bestehenden Inhaltsereignissen nachtragen (Verlauf und Live für Gäste mit Aufgaben-Freigabe)
+-- P21: Backfill task references for history and live updates for guests with task-level access.
 UPDATE "event" SET "task_id" = ("meta"->>'taskId')::uuid WHERE "scoped" AND "meta" ? 'taskId' AND "meta"->>'taskId' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';--> statement-breakpoint
 UPDATE "event" SET "task_id" = ("payload"->>'taskId')::uuid WHERE "scoped" AND "task_id" IS NULL AND "type" ~ '^(comment|attachment|checklist)\.' AND "payload"->>'taskId' ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';--> statement-breakpoint
 UPDATE "event" SET "task_id" = "entity_id"::uuid WHERE "scoped" AND "task_id" IS NULL AND "type" LIKE 'task.%' AND "entity_id" ~ '^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$';

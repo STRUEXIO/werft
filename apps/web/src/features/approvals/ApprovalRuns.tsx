@@ -13,8 +13,9 @@ import { Sheet } from '../../ui/Sheet.js';
 import { Button, Field, Input, Select } from '../../ui/ui.js';
 
 /**
- * Freigabeverfahren (G10, ADR 0086): geordnete Stufen über ausdrückliche Abnahmen – „alle“ oder „eine Person genügt“.
- * Die Abnahmen selbst erscheinen weiter im Abnahme-Block; hier stehen Stufen, Stand, Vertretung und Zurückziehen.
+ * Approval procedure (G10, ADR 0086): ordered levels via explicit approvals – “all” or “one person is
+ * sufficient” The approvals themselves continue to appear in the approval block; here are levels, status,
+ * representation and withdrawal.
  */
 export const runsKey = (pid: string, id: string) => ['p', pid, 'approvalRuns', id];
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t('error.generic'), { kind: 'error' });
@@ -141,10 +142,10 @@ type StepF = { name: string; mode: RunStepMode; approverIds: string[] };
 
 function StartSheet({ projectId, kind, targetId, title, me, onClose }: { projectId: string; kind: ApprovalKind; targetId: string; title: string; me: string; onClose: () => void }) {
   const snap = useProjectSnapshot(projectId).data;
-  // N01: Linkgäste nehmen nicht verbindlich ab; die startende Person nicht selbst
+  // N01: Link guests do not accept binding; the starting person does not himself
   const people = (snap?.members ?? []).filter((m) => m.userId !== me && !m.viaLink);
   const rights = useRights();
-  // ADR 0087: Vorschlag aus der Vorlage (Personen aus den Rollen) – frei änderbar, nichts startet von selbst
+  // ADR 0087: Proposal from the template (people from the roles) – freely changeable, nothing starts by itself
   const preset = snap?.project.approvalPreset;
   const [steps, setSteps] = useState<StepF[]>(() =>
     preset?.length

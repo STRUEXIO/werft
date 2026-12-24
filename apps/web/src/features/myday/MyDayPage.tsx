@@ -43,16 +43,16 @@ import { LoadError, StaleNotice, ViewSkeleton } from '../../ui/Skeleton.js';
 import { AgendaBlock, CustomizeButton, CustomizeDay, FilterNotice, hideToday, PlanPrompt, RecentBlock, saveDayPrefs, useDayBlocks, useHiddenToday, useToday, WaitingBlock } from './DayBlocks.js';
 
 /**
- * Mein Tag (Paket P7) – einer der drei projektübergreifenden Orte. Feste Datumsgruppen ohne Einstellungen (Idee:
- * monday „My Work“); leere Gruppen erscheinen nicht. Kleine Änderungen (abhaken, Termin, vormerken) direkt hier,
- * jede Zeile zeigt ihr Projekt. Seit 0.204.0 (ADR 0211) öffnet sich die Aufgabe hier in Mein Tag; „Im Projekt öffnen“
- * wechselt ausdrücklich ins Projekt.
+ * My tag (package P7) – one of the three cross-project locations. Fixed date groups without settings (idea:
+ * monday “My Work”); empty groups do not appear. Small changes (tick off, date, note) directly here, each line
+ * shows their project. Since 0.204.0 (ADR 0211) the task opens here in My day; “Open in the project” changes
+ * explicitly to the project.
  */
 
 type GroupKey = 'focus' | 'overdue' | 'today' | 'week' | 'nextWeek' | 'later' | 'none';
 const GROUPS: GroupKey[] = ['focus', 'overdue', 'today', 'week', 'nextWeek', 'later', 'none'];
 
-/** Briefing AF16: im Tagesfokus = selbst vorgemerkt und (ohne Tag oder) ab heute */
+/** Briefing AF16: in the daily focus = self-marked and (without day or) from today */
 export const inFocus = (x: Pick<MyTaskDto, 'pinned' | 'pinnedFor'>, now: string) => x.pinned && (!x.pinnedFor || x.pinnedFor <= now);
 
 export function groupOf(task: Pick<MyTaskDto, 'dueDate' | 'pinned' | 'pinnedFor'>, now: string): GroupKey {
@@ -77,7 +77,7 @@ export function MyDayPage({ opened = null }: { opened?: DayOpen | null } = {}) {
   const navigate = useNavigate();
   const pending = useOutboxEntries(outbox);
   const [showDone, setShowDone] = useState(false);
-  // 0.156 (ADR 0158): Tageswechsel um Mitternacht und bei Rückkehr in die App
+  // 0.156 (ADR 0158): Change of day at midnight and on return to the app
   const now = useToday();
   const blocksQ = useDayBlocks(now);
   const prefs = blocksQ.data?.prefs ?? normalizeMyDayPrefs(null);
@@ -85,19 +85,19 @@ export function MyDayPage({ opened = null }: { opened?: DayOpen | null } = {}) {
   const hiddenToday = useHiddenToday(me?.user.id ?? '', now);
   const [customize, setCustomize] = useState(false);
   const [planningView,setPlanningView]=useState(false);
-  // AF16: eigene Reihenfolge des Fokus (sofort sichtbar, gespeichert über /me/day/order)
+  // AF16: own order of focus (immediately visible, stored via /me/day/order)
   const [order, setOrder] = useState<string[] | null>(null);
-  // AF16: bewusst weitere Aufgaben wählen – für heute oder für morgen
+  // AF16: consciously choose more tasks – for today or tomorrow
   const [pick, setPick] = useState<'today' | 'tomorrow' | null>(null);
 
-  // Live: jedes Projekt, in dem etwas für mich liegt, mit dem Cursor des gelesenen Stands abonnieren
+  // Live: subscribe to any project in which something is for me with the cursor of the read stand
   const projects = q.data?.projects;
   useEffect(() => {
     if (!projects) return;
     const offs = projects.map((p) => realtime.subscribe({ type: 'project', id: p.id }, p.cursor));
     return () => offs.forEach((off) => off());
   }, [projects?.map((p) => p.id).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
-  // R156-06: auch Projekte nur mit Terminen, Einsätzen oder Wartendem live abonnieren (Cursor aus der Bausteine-Abfrage)
+  // R156-06: also subscribe to projects only with events, assignments or waiting live (cursor from the module query)
   const blockProjects = blocksQ.data?.projects;
   useEffect(() => {
     if (!blockProjects) return;
@@ -106,7 +106,7 @@ export function MyDayPage({ opened = null }: { opened?: DayOpen | null } = {}) {
   }, [blockProjects?.map((p) => p.id).join(',')]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const all = useMemo(() => withPending(q.data?.items ?? [], q.data?.doneToday ?? [], pending), [q.data, pending]);
-  // Projektfilter (persönlich): Ausgefiltertes wird gezählt und genannt, nie still weggelassen
+  // Project filter (personal): filtered out is counted and named, never silently omitted
   const hiddenKey = prefs.hiddenProjects.join(',');
   const { open, done } = useMemo(() => ({ open: all.open.filter((x) => !hiddenP.has(x.projectId)), done: all.done.filter((x) => !hiddenP.has(x.projectId)) }), [all, hiddenKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const names = useProjectNames();
@@ -120,7 +120,7 @@ export function MyDayPage({ opened = null }: { opened?: DayOpen | null } = {}) {
       else list.sort((a, b) => (a.dueDate ?? '9999') .localeCompare(b.dueDate ?? '9999') || a.projectName.localeCompare(b.projectName, locale) || (a.position < b.position ? -1 : 1));
     return g;
   }, [open, names, now, order]); // eslint-disable-line react-hooks/exhaustive-deps
-  // AF16: Abschluss – nur wenn heute selbst Vorgemerktes erledigt wurde und nichts mehr offen im Fokus ist
+  // AF16: Closure – only if pre-recorded items have been completed today and nothing is openly in focus anymore
   const focusDone = done.filter((x) => x.pinned && (!x.pinnedFor || x.pinnedFor <= now)).length;
   const planDone = grouped.get('focus')!.length === 0 && focusDone > 0;
   const lively = useLively();
@@ -128,20 +128,20 @@ export function MyDayPage({ opened = null }: { opened?: DayOpen | null } = {}) {
   const tomorrow = addDays(now, 1);
   const forTomorrow = open.filter((x) => x.pinned && x.pinnedFor && x.pinnedFor > now).length;
 
-  // 0.204.0 (ADR 0211): Aufgaben öffnen sich hier in Mein Tag; „Im Projekt öffnen“ steht im Kopf der Aufgabe
+  // 0.204.0 (ADR 0211): Tasks open here in My Day; “Opening in Project” is in the head of the task
   const openTask = (x: Pick<TaskDto, 'id' | 'projectId'>, replace = false) => void navigate({ to: '/heute', search: dayTaskSearch(x.projectId, x.id), replace });
   const closeDetail = () => void navigate({ to: '/heute', search: {} });
-  // Projekt des zuletzt geöffneten Inhalts merken, damit die Seitenleiste beim Schließen animiert ausblendet
+  // Project to remember the last opened content so the sidebar hides when animated
   const [detailProject, setDetailProject] = useState(opened?.projectId ?? null);
   if (opened && opened.projectId !== detailProject) setDetailProject(opened.projectId);
   const openId = opened?.kind === 'task' ? opened.id : null;
-  // 0.205.0 (ADR 0212): Gruppierung nach Datum oder nach Projekt; der Fokus steht immer oben
+  // 0.205.0 (ADR 0212): Grouping by date or by project; the focus is always on top
   const byProject = prefs.groupBy === 'project';
   const sections = useMemo((): Section[] => {
     const tone = (k: GroupKey): Section['tone'] => (k === 'focus' ? 'focus' : k === 'overdue' ? 'overdue' : 'plain');
     if (!byProject) return GROUPS.map((k) => ({ key: k, title: t(`myday.group.${k}` as MessageKey), tone: tone(k), rows: grouped.get(k)! })).filter((x) => x.rows.length);
     const byP = new Map<string, Row[]>();
-    // in Gruppenreihenfolge einsammeln – je Projekt bleibt so die Datumsfolge (überfällig, heute, Woche …) erhalten
+    // collect in group order – the date sequence (overdue, today, week...) is preserved for each project
     for (const k of GROUPS) if (k !== 'focus') for (const r of grouped.get(k)!) (byP.get(r.projectId) ?? byP.set(r.projectId, []).get(r.projectId)!).push(r);
     const projects = [...byP.values()].sort((a, b) => a[0]!.projectName.localeCompare(b[0]!.projectName, locale));
     const focus = grouped.get('focus')!;
@@ -152,14 +152,14 @@ export function MyDayPage({ opened = null }: { opened?: DayOpen | null } = {}) {
   }, [grouped, byProject]);
   const flat = useMemo(() => sections.flatMap((x) => x.rows), [sections]);
 
-  // 0.205.0 (ADR 0212) – Durcharbeiten: am breiten Bildschirm dockt die Aufgabe neben der Liste an
+  // 0.205.0 (ADR 0212) – Working through: on the wide screen, the task docks next to the list
   const wide = useDockable();
   const docked = wide && opened?.kind === 'task';
   const openIdx = openId ? flat.findIndex((r) => r.id === openId) : -1;
   const prevRow = openIdx > 0 ? flat[openIdx - 1] : undefined;
   const nextRow = openIdx >= 0 ? flat[openIdx + 1] : undefined;
   const step = openIdx >= 0 ? { prev: prevRow && (() => openTask(prevRow, true)), next: nextRow && (() => openTask(nextRow, true)), label: t('myday.stepping') } : null;
-  // j/k blättern, solange eine Aufgabe offen ist und nicht getippt wird (in der Liste blättert die Liste selbst)
+  // Scroll j/k as long as a task is open and is not typed (the list itself scrolls in the list)
   const stepRef = useRef(step);
   stepRef.current = step;
   useEffect(() => {
@@ -175,8 +175,8 @@ export function MyDayPage({ opened = null }: { opened?: DayOpen | null } = {}) {
     return () => document.removeEventListener('keydown', on);
   }, [openId]);
 
-  // 0.205.0 – Erledigt und weiter: wird die offene Aufgabe erledigt, öffnet sich die nächste (aus dem Fokus: die nächste
-  // im Fokus; ist der Fokus leer, schließt die Seitenleiste und der Tagesplan meldet sich)
+  // 0.205.0 – Completed and further: if the open task is completed, the next one opens (from the focus: the next one)
+  // in focus; if the focus is empty, the sidebar closes and the daily schedule reports
   const lastSeen = useRef<{ id: string; next?: Row; prev?: Row; focus: boolean } | null>(null);
   useEffect(() => {
     if (!openId) return void (lastSeen.current = null);
@@ -193,7 +193,7 @@ export function MyDayPage({ opened = null }: { opened?: DayOpen | null } = {}) {
     } else closeDetail();
   }, [flat, openId, all.done]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // 0.205.0 – Jetzt dran: gilt nur heute und nur, solange die Aufgabe offen in Mein Tag steht
+  // 0.205.0 – Now it is only valid today and only as long as the task is open in My day
   const current = prefs.current && prefs.current.day === now ? (flat.find((r) => r.id === prefs.current!.taskId) ?? null) : null;
   const currentDone = !!prefs.current && all.done.some((d) => d.id === prefs.current!.taskId);
   useEffect(() => {
@@ -214,7 +214,7 @@ export function MyDayPage({ opened = null }: { opened?: DayOpen | null } = {}) {
   const timedToday = agenda.filter((x) => x.kind === 'event').length;
   const planOffer = on('agenda') && on('focus') && timedToday > 0 && grouped.get('focus')!.length === 0 && !planDone && !pick && open.some((x) => !x.pinned) && !hiddenToday.has('plan');
   const me_ = me?.user.id ?? '';
-  // Wiederholungen nach einem Fehler halten den Tag nicht auf (dann Fehler mit „Erneut versuchen“)
+  // Repeats after an error do not stop the day (then errors with “Try again”)
   const blocksFailed = !b && (blocksQ.isError || blocksQ.failureCount > 0);
   const dayReady = !!q.data && (!blocksQ.isPending || blocksFailed);
 
@@ -300,7 +300,7 @@ export function MyDayPage({ opened = null }: { opened?: DayOpen | null } = {}) {
           : k === 'recent'
             ? recent.length > 0 && <RecentBlock key="recent" items={recent} />
             : done.length > 0 && (
-                // Heute geschafft: ruhiger Rückblick auf eigene Arbeit – keine Rangliste, keine Quote
+                // Today achieved: a quiet look back on your own work – no ranking, no quota
                 <section key="done" aria-label={t('dayb.block.done')} data-day-block="done">
                   <h2 className="text-sm font-semibold text-zinc-600 dark:text-zinc-400">
                     {t('dayb.block.done')} <span className="font-normal text-zinc-500">{done.length}</span>
@@ -334,7 +334,7 @@ export function MyDayPage({ opened = null }: { opened?: DayOpen | null } = {}) {
             {/* ADR 0248: one friendly sentence about the day (lively style) */}
             {lively && dayReady && <span className="font-medium text-zinc-700 dark:text-zinc-300"> · {dayTotal === 0 ? t('myday.sumFree') : done.length >= dayTotal ? t('myday.sumDone') : t('myday.sumLeft', { n: dayTotal - done.length })}</span>}
           </p>
-          {/* 0.157: Knopf steht von Anfang an (kein späteres Einschieben); bereit, sobald die Einstellungen da sind */}
+          {/* 0.157: Button is available from the beginning (no later insertion); ready as soon as the settings are available */}
           {!planningView && (
             <span role="group" aria-label={t('myday.groupBy')} className="inline-flex rounded-lg border border-zinc-200 p-0.5 dark:border-zinc-700" data-day-groupby={byProject ? 'project' : 'date'}>
               {(['date', 'project'] as const).map((g) => (
@@ -360,8 +360,10 @@ export function MyDayPage({ opened = null }: { opened?: DayOpen | null } = {}) {
       {dayReady && <FilterNotice names={hiddenNames} hiddenCount={filteredOut} onClear={() => void saveDayPrefs({ ...prefs, hiddenProjects: [] }, now)} />}
       {dayReady && planOffer && <PlanPrompt events={timedToday} onPick={() => setPick('today')} onDismiss={() => hideToday(me_, 'plan')} />}
       {dayReady && q.data && q.data.mentions.length > 0 && <Mentions items={q.data.mentions} me={me_} />}
-      {/* 0.157 (ADR 0163): Reihenfolge und Bausteine stehen erst fest, wenn Aufgaben UND Einstellungen da sind – vorher
-          die Ladestruktur, damit keine Agenda nachträglich vor eine schon bediente Aufgabenliste rutscht */}
+      {/*
+       * 0.157 (ADR 0163): Order and building blocks are only fixed when tasks AND settings are available – before the
+       * loading structure, so that no agenda slips in front of an already served task list.
+       */}
       {!q.data && (q.isError || q.failureCount > 0) ? (
         <LoadError onRetry={() => void q.refetch()} />
       ) : !dayReady ? (
@@ -391,7 +393,7 @@ export function MyDayPage({ opened = null }: { opened?: DayOpen | null } = {}) {
   );
 }
 
-/** Projektnamen aus den Projektkarten aller Workspaces (auch für Projekte ohne Treffer, z. B. beim Anlegen) */
+/** Project names from the project cards of all workspaces (also for projects without hits, e.g. when creating) */
 function useProjectNames() {
   const me = useMe().data;
   const cards = useQueries({
@@ -421,8 +423,8 @@ function useAllProjects(): ProjectCardDto[] {
 }
 
 /**
- * Anzeige = Serverstand + offene Änderungen aus dem Ausgangskorb, projektübergreifend. Neu aus Mein Tag Angelegtes
- * (vorgemerkt) erscheint sofort; Erledigtes wandert nach „heute erledigt“.
+ * Display = server status + open changes from the starting basket, across projects. New things created (noted)
+ * from My Day appear immediately; things done move to “done today”.
  */
 function withPending(items: MyTaskDto[], doneToday: MyTaskDto[], pending: OutboxEntry[]) {
   if (!pending.length) return { open: items, done: doneToday };
@@ -449,20 +451,20 @@ function ProjectChip({ name, color, list, wide }: { name: string; color: string 
   );
 }
 
-/** Neue Aufgabe für heute – Projekt wählen (zuletzt genutztes vorausgewählt), wird mir zugewiesen und vorgemerkt */
+/** New task for today – Selecting project (preselected last used), will be assigned to me and remembered */
 function AddForToday({ userId }: { userId: string }) {
   const projects = useAllProjects().filter((p) => !p.archived);
   const [projectId, setProjectId] = useState<string>(() => storage.get<string>('werft.myday.project') ?? '');
   const [title, setTitle] = useState('');
   const chosen = projects.find((p) => p.id === projectId) ?? projects[0];
-  // Listenwahl (P9) nur, wenn das gewählte Projekt mehrere Listen hat (Regel R6)
+  // Selection of lists (P9) only if the selected project has several lists (Rule R6)
   const snap = useProjectSnapshot(chosen?.id ?? '', !!chosen);
   const lists = (snap.data?.lists ?? []).filter((l) => !l.id.startsWith('tmp-'));
   const listKey = `werft.myday.list.${chosen?.id}`;
   const [listId, setListId] = useState<string>('');
   const remembered = listId || storage.get<string>(listKey) || '';
   const chosenList = lists.length > 1 ? (lists.find((l) => l.id === remembered) ?? lists[0]) : undefined;
-  // 0.313: Datum am Titelende wie in der Projektliste
+  // 0.313: Date at the end of the title as in the project list
   const calendar = useWorkCalendar(chosen?.id ?? '');
   const [keepText, setKeepText] = useState<string | null>(null);
   const due = title.trim() && keepText !== title ? splitDueSuffix(title, calendar.today, calendar.isHoliday) : null;
@@ -555,7 +557,7 @@ function Mentions({ items, me }: { items: NotificationDto[]; me: string }) {
                 </span>
                 <span className="shrink-0 text-xs text-zinc-500">{formatWhen(n.createdAt)}</span>
               </button>
-              {/* 0.205.0 (ADR 0212): direkt antworten – als Kommentar an der Aufgabe */}
+              {/* 0.205.0 (ADR 0212): reply directly – as a comment on the task */}
               {n.taskId && replying !== n.id && (
                 <Button variant="ghost" onClick={() => setReplying(n.id)} data-mention-reply="">
                   {t('myday.reply')}
@@ -576,7 +578,7 @@ function ReplyForm({ n, me, onDone }: { n: NotificationDto; me: string; onDone: 
     const body = text.trim();
     if (!body || !n.taskId) return;
     void import('../project/commentActions.js').then((m) => {
-      // die erwähnende Person zurück erwähnen – sie erfährt so von der Antwort
+      // Mention the person mentioned back – so she learns of the answer
       m.addComment(n.projectId, n.taskId!, me, n.actorId && n.actorId !== me ? `<@${n.actorId}> ${body}` : body);
       markRead([n.id]);
       toast(t('myday.replySent'));
@@ -616,7 +618,7 @@ function ReplyForm({ n, me, onDone }: { n: NotificationDto; me: string; onDone: 
   );
 }
 
-/** 0.205.0 (ADR 0212): „Jetzt dran“ – die eine Aufgabe, an der ich gerade sitze; mit Timer, wenn das Projekt Zeit erfasst */
+/** 0.205.0 (ADR 0212): “Turn on now” – the one task I’m currently sitting on; with timer when the project captures time */
 function NowCard({ x, onOpen, onClear }: { x: Row; onOpen: () => void; onClear: () => void }) {
   const snap = useProjectSnapshot(x.projectId);
   const withTime = !!snap.data?.project.tools.includes('time');
@@ -644,7 +646,7 @@ function NowCard({ x, onOpen, onClear }: { x: Row; onOpen: () => void; onClear: 
   );
 }
 
-/** 0.205.0 (ADR 0212): Tagesabschluss – ab dem Nachmittag, solange noch etwas im Fokus steht */
+/** 0.205.0 (ADR 0212): End of the day – from the afternoon, as long as something is still in focus */
 function CloseDay({ n, onAll, onLater }: { n: number; onAll: () => void; onLater: () => void }) {
   return (
     <section role="status" data-day-close="" className="rounded-xl border border-zinc-200 bg-zinc-50 p-4 dark:border-zinc-800 dark:bg-zinc-900">
@@ -662,7 +664,7 @@ function CloseDay({ n, onAll, onLater }: { n: number; onAll: () => void; onLater
   );
 }
 
-/** Ist es (Ortszeit) schon nach `hour` Uhr? Schaltet von selbst um. */
+/** Is it (local time) already after `hour` clock? Switches by itself. */
 function useAfterHour(hour: number): boolean {
   const [after, setAfter] = useState(() => new Date().getHours() >= hour);
   useEffect(() => {
@@ -672,7 +674,7 @@ function useAfterHour(hour: number): boolean {
     const id = setTimeout(() => setAfter(true), Math.max(0, at.getTime() - Date.now()));
     return () => clearTimeout(id);
   }, [after, hour]);
-  // nach Mitternacht wieder „vor“ der Stunde
+  // After midnight again "before" the hour
   useEffect(() => {
     const on = () => setAfter(new Date().getHours() >= hour);
     document.addEventListener('visibilitychange', on);
@@ -684,9 +686,8 @@ function useAfterHour(hour: number): boolean {
 type Section = { key: string; title: string; tone: 'focus' | 'overdue' | 'plain'; rows: Row[]; color?: string };
 
 /**
- * Gruppen mit Tastatur wie in der Liste: ↑/↓, Leertaste erledigt, Enter öffnet, f Termin, h vormerken; 0.205.0: m/w/o
- * verschieben, n „Jetzt dran“. Ist eine Aufgabe angedockt offen (`following`), öffnet das Blättern in der Liste die
- * jeweils gewählte Aufgabe gleich mit.
+ * Groups with keyboard as in the list: ↑/↓, spacebar done, enter open, f date, h note; 0.205.0: m/w/o move, n
+ * "now on". If a task docked open (`following`), browsing in the list opens the selected task immediately.
  */
 function DayRows({
   sections,
@@ -741,7 +742,7 @@ function DayRows({
     const i = flat.findIndex((r) => r.id === x.id);
     const pendingRow = x.id.startsWith('tmp-');
     let handled = true;
-    // AF16: Fokus per Tastatur ordnen (Alt+Pfeil) – gleiches Ergebnis wie Ziehen
+    // AF16: Align focus by keyboard (Alt+arrow) – same result as drag
     if (e.altKey && (e.key === 'ArrowUp' || e.key === 'ArrowDown') && focusIds.includes(x.id)) moveFocus(x.id, focusIds.indexOf(x.id) + (e.key === 'ArrowUp' ? -1 : 1));
     else if (e.key === 'ArrowDown' || e.key === 'j') focus(flat[Math.min(flat.length - 1, i + 1)]?.id, true);
     else if (e.key === 'ArrowUp' || e.key === 'k') focus(flat[Math.max(0, i - 1)]?.id, true);
@@ -828,12 +829,12 @@ function DayRows({
 const DayRow = memo(function DayRow(p: {
   x: Row;
   tabbable: boolean;
-  /** 0.205.0: gerade in der Seitenleiste offen */
+  /** 0.205.0: straight open in the sidebar */
   open: boolean;
-  /** 0.205.0: „Jetzt dran“ */
+  /** 0.205.0: “Now it’s time” */
   current: boolean;
   onCurrent: () => void;
-  /** 0.205.0: nach Projekt gruppiert – das Projekt steht schon in der Überschrift */
+  /** 0.205.0: grouped by project – the project is already in the heading */
   hideProject: boolean;
   picker: PickerKind | null;
   onPicker: (k: PickerKind | null) => void;
@@ -841,12 +842,12 @@ const DayRow = memo(function DayRow(p: {
   onKeyDown: (e: KeyboardEvent<HTMLLIElement>) => void;
   onOpen: () => void;
   overdueDays: number;
-  /** im Tagesfokus: Stelle und Verschieben (AF16) */
+  /** in the daily focus: Position and shift (AF16) */
   focus?: { index: number; count: number; move: (to: number) => void };
-  /** bewusst weitere wählen: Tag, für den vorgemerkt wird */
+  /** Choose more consciously: day for which you will be earmarked */
   pick: string | null;
   now: string;
-  /** 0.156: kompakte Darstellung – ohne Zusatzzeilen (Übergeordnete Aufgabe, Projekt unter dem Titel) */
+  /** 0.156: compact presentation – without additional lines (Superordinate task, project under the title) */
   compact?: boolean;
 }) {
   const { x } = p;
@@ -855,7 +856,7 @@ const DayRow = memo(function DayRow(p: {
   const style = p.focus ? { transform: DndCSS.Transform.toString(sortable.transform), transition: sortable.transition } : undefined;
   const tomorrow = addDays(p.now, 1);
   const navigate = useNavigate();
-  // AF03: Angaben öffnen die Aufgabe im passenden Bereich (Kommentare) bzw. kleine Arbeitsräume
+  // AF03: Information opens the task in the appropriate area (comments) or small workspaces
   const openIn = (id: string, tab?: TaskDetailTab) => void navigate({ to: '/heute', search: dayTaskSearch(x.projectId, id, tab) });
   return (
     <li
@@ -887,10 +888,10 @@ const DayRow = memo(function DayRow(p: {
           {p.current && <span className="mr-1 rounded bg-[var(--color-accent)] px-1 text-xs font-medium text-white" data-current-mark="">{t('myday.currentMark')}</span>}
           {x.pinned && x.pinnedFor && x.pinnedFor > p.now && <span className="mr-1 rounded bg-zinc-100 px-1 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{t('myday.tomorrowMark')}</span>}
           {x.title}
-          {/* Unteraufgabe: wozu sie gehört (Paket P8) */}
+          {/* Subtask: to which it belongs (package P8) */}
           {x.parentTitle && !p.compact && <span className="ml-2 text-xs text-zinc-500">↳ {x.parentTitle}</span>}
         </span>
-        {/* Etappe D: am schmalen Handy steht das Projekt unter dem Titel – sonst bleibt vom Titel nur „A…“ */}
+        {/* Stage D: on the narrow mobile phone, the project is under the title – otherwise the title will only remain “A...” */}
         <span className={p.compact || p.hideProject ? 'hidden' : 'block sm:hidden'}>
           <ProjectChip name={x.projectName} color={x.projectColor} list={x.listName} wide />
         </span>
@@ -937,7 +938,7 @@ const DayRow = memo(function DayRow(p: {
 
 const NO_MEMBERS: never[] = [];
 
-/** Fokus-Reihenfolge: eigene Ordnung (lokal sofort, sonst vom Server), danach Zeitpunkt des Vormerkens */
+/** Focus order: own order (local immediately, otherwise from the server), after which time of note */
 function focusOrder(a: MyTaskDto, b: MyTaskDto, order: string[] | null): number {
   if (order) {
     const ia = order.indexOf(a.id);
@@ -951,7 +952,7 @@ function saveOrder(ids: string[]) {
   void api.put('/api/me/day/order', { opId: newOpId(), taskIds: ids.filter((x) => !x.startsWith('tmp-')) }).catch(() => toast(t('sync.failed', { message: t('error.generic') }), { kind: 'error' }));
 }
 
-/** Kleiner Einstieg in der Lobby und im Kopf */
+/** Small introduction in the lobby and in the head */
 export function MyDayLink() {
   return (
     <Link to="/heute" className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm hover:bg-zinc-100 dark:hover:bg-zinc-800" activeProps={{ className: 'bg-zinc-100 dark:bg-zinc-800' }}>

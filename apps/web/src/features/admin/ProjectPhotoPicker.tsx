@@ -9,7 +9,7 @@ const categoryTitle = (category: string) => t(`photos.category.${category}` as M
 const searchable = (value: string) => value.toLocaleLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
 
 /** The local library and custom uploads share the same appearance preview before saving. */
-export function ProjectPhotoPicker({ value, onChange, label = t('brand.cover'), hint = t('brand.coverHint'), upload = true }: { value: string | null; onChange: (value: string | null) => void; label?: string; hint?: string; /** ADR 0332: nur die Bibliothek (Lobby-Widgets) */ upload?: boolean }) {
+export function ProjectPhotoPicker({ value, onChange, label = t('brand.cover'), hint = t('brand.coverHint'), upload = true }: { value: string | null; onChange: (value: string | null) => void; label?: string; hint?: string; /** ADR 0332: only the library (lobby widgets) */ upload?: boolean }) {
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<ProjectPhotoCategory | ''>('');

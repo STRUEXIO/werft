@@ -6,11 +6,11 @@ type User = { cookie: string; id: string };
 type Ev = { id: string; title: string; state: string; allDay: boolean; startDay: string | null; endDay: string | null; startTime: string | null; endTime: string | null; startAt: string | null; endAt: string | null; timeZone: string; version: number; cancelReason: string | null; responsibleIds: string[] };
 
 /**
- * W3 Stufe 1 (ADR 0072): Termine als eigener Inhalt. Entwurf ohne Zeit, ganztägig mehrtägig, mit Uhrzeit und Zone,
- * Zeitumstellung (gibt es nicht / doppelt), Absage bleibt nachvollziehbar, Vorbereitung als Aufgabe mit Herkunft,
- * Sicht nach Bereich (Gäste lesen nur), Kalender-Abo mit Terminen, Duplizieren mit Verschiebung (K13–K16).
+ * W3 Level 1 (ADR 0072): Dates as own content. Draft without time, full-day multi-day, with time and zone, time
+ * change (there is no / double), cancellation remains traceable, preparation as a task with origin, view by
+ * area (guests read only), calendar subscription with dates, duplication with shift (K13–K16).
  */
-dbDescribe('Termine (W3)', () => {
+dbDescribe('Events (W3)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -40,7 +40,7 @@ dbDescribe('Termine (W3)', () => {
     gast.id = (await as(gast).get('/api/me')).data.user.id;
   });
 
-  it('Entwurf ohne Zeit; ganztägig mehrtägig (Ende einschließlich); mit Uhrzeit in Ortszeit', async () => {
+  it('Draft without time; full day multi-day (end inclusive); with time in local time', async () => {
     const d = await create(ana, { title: 'Aufbautag' });
     expect(d.status).toBe(201);
     expect(d.data).toMatchObject({ state: 'draft', startDay: null, timeZone: 'Europe/Berlin' });
@@ -49,16 +49,16 @@ dbDescribe('Termine (W3)', () => {
     expect((await create(ana, { title: 'x', when: { allDay: true, startDay: '2027-03-09', endDay: '2027-03-08' } })).status).toBe(422);
     const t = await create(ana, { title: 'Standbesprechung', when: { allDay: false, startDay: '2027-03-08', startTime: '17:30', endTime: '18:15' }, responsibleIds: [ben.id] });
     expect(t.data).toMatchObject({ state: 'scheduled', allDay: false, startDay: '2027-03-08', endDay: '2027-03-08', startTime: '17:30', endTime: '18:15', startAt: '2027-03-08T16:30:00.000Z', responsibleIds: [ben.id] });
-    // über Nacht und in einer anderen Zone gemeint
+    // Overnight and in another zone meant
     const n = await create(ana, { title: 'Nachtaufbau', when: { allDay: false, startDay: '2027-03-08', startTime: '22:00', endDay: '2027-03-09', endTime: '06:00', timeZone: 'Europe/London' } });
     expect(n.data).toMatchObject({ startAt: '2027-03-08T22:00:00.000Z', endAt: '2027-03-09T06:00:00.000Z', timeZone: 'Europe/London' });
     expect((await create(ana, { title: 'x', when: { allDay: false, startDay: '2027-03-08', startTime: '10:00', endTime: '09:00' } })).status).toBe(422);
     expect((await create(ana, { title: 'x', responsibleIds: ['gibt-es-nicht'] })).status).toBe(422);
-    // Reihenfolge: nach Tag, Entwürfe zuletzt
+    // Order: by day, drafts last
     expect((await list(ana)).map((e) => e.state)).toEqual(['scheduled', 'scheduled', 'scheduled', 'draft']);
   });
 
-  it('Zeitumstellung: Frühjahr gibt es nicht, Herbst doppelt – erst mit Auswahl', async () => {
+  it('Time change: spring does not exist, autumn double – only with selection', async () => {
     const gap = await create(ana, { title: 'Frühschicht', when: { allDay: false, startDay: '2027-03-28', startTime: '02:30', endTime: '04:00' } });
     expect(gap.status).toBe(422);
     expect(gap.data.code).toBe('time_gap');
@@ -68,7 +68,7 @@ dbDescribe('Termine (W3)', () => {
     expect(ok.data).toMatchObject({ startAt: '2026-10-25T01:30:00.000Z', startTime: '02:30' });
   });
 
-  it('verschieben mit Version; absagen bleibt sichtbar; Entwürfe löschen, Geplantes nicht', async () => {
+  it('move with version; cancel remains visible; delete drafts, not planned', async () => {
     const e = (await list(ana)).find((x) => x.allDay && x.startDay === '2027-03-09')!;
     expect((await as(ana).patch(`/api/events/${e.id}`, { opId: op(), expectedVersion: e.version + 5, patch: { title: 'x' } })).status).toBe(409);
     const moved = await as(ana).patch(`/api/events/${e.id}`, { opId: op(), expectedVersion: e.version, patch: { when: { allDay: true, startDay: '2027-03-16', endDay: '2027-03-20' } } });
@@ -85,7 +85,7 @@ dbDescribe('Termine (W3)', () => {
     expect(act.map((x) => x.meta.action)).toEqual(expect.arrayContaining(['event-created', 'event-moved', 'event-cancelled', 'event-restored']));
   });
 
-  it('Vorbereitung: Aufgabe mit Frist vor dem Termin und Herkunft in beide Richtungen', async () => {
+  it('Preparation: task with deadline before the event and origin in both directions', async () => {
     const e = (await list(ana)).find((x) => x.allDay && x.startDay === '2027-03-16')!;
     const t = await as(ana).post(`/api/events/${e.id}/tasks`, { opId: op(), title: 'Standgrafik drucken lassen', daysBefore: 14 });
     expect(t.status).toBe(201);
@@ -96,27 +96,27 @@ dbDescribe('Termine (W3)', () => {
     expect(fromEvent).toEqual([expect.objectContaining({ kind: 'task', id: t.data.id, relation: 'prep' })]);
   });
 
-  it('Sicht nach Bereich; Gäste lesen nur; Kalender-Abo mit Terminen ohne Verborgenes', async () => {
+  it('View by area; guests read only; calendar subscription with dates without hidden', async () => {
     const secret = await create(ana, { title: 'Budgetrunde', areaId: intern, when: { allDay: false, startDay: '2027-03-01', startTime: '09:00', endTime: '10:00' } });
     expect(secret.status).toBe(201);
     expect((await list(ben)).map((e) => e.title)).not.toContain('Budgetrunde');
     expect((await as(ben).get(`/api/events/${secret.data.id}`)).status).toBe(404);
-    // 0.77.1: Termin-Ereignisse sind Inhaltsereignisse – Verlauf und Live-Abgleich nur für Sichtbares
+    // 0.77.1: Schedule events are content events – history and live matching only for visible events
     expect(JSON.stringify((await as(ben).get(`/api/projects/${pid}/activity`)).data)).not.toContain('Budgetrunde');
     expect(JSON.stringify((await as(ana).get(`/api/projects/${pid}/activity`)).data)).toContain('Budgetrunde');
     expect((await list(gast)).map((e) => e.title)).toEqual(expect.arrayContaining(['Messe Didacta', 'Standbesprechung']));
     expect((await create(gast, { title: 'Gast-Termin' })).status).toBe(403);
     const any = (await list(gast))[0]!;
     expect((await as(gast).patch(`/api/events/${any.id}`, { opId: op(), expectedVersion: any.version, patch: { title: 'x' } })).status).toBe(403);
-    expect((await create(ben, { title: 'Von Ben' })).status).toBe(201); // Mitglieder legen an
-    // Abo des Gastes: Termine ja (mit Uhrzeit als Zeitpunkt), Budgetrunde nein, Absage mit Status
+    expect((await create(ben, { title: 'Von Ben' })).status).toBe(201); // Members shall:
+    // Subscription of the guest: events yes (with time as time), budget round no, cancellation with status
     const e = (await list(ana)).find((x) => x.title === 'Standbesprechung')!;
     await as(ana).post(`/api/events/${e.id}/cancel`, { opId: op(), reason: null });
     const url = (await as(gast).post(`/api/projects/${pid}/calendar-feed`, { opId: op() })).data.url;
     const ics = await (await app.request(new URL(url).pathname)).text();
     expect(ics).toContain('SUMMARY:Messe Didacta');
     expect(ics).toContain('DTSTART;VALUE=DATE:20270316');
-    expect(ics).toContain('DTEND;VALUE=DATE:20270321'); // Ende einschließlich → exklusiv im Kalender
+    expect(ics).toContain('DTEND;VALUE=DATE:20270321'); // End Included Exclusively in the Calendar
     expect(ics).toContain('DTSTART:20270308T163000Z');
     expect(ics).toContain('STATUS:CANCELLED');
     expect(ics).toContain('LOCATION:Köln');
@@ -124,7 +124,7 @@ dbDescribe('Termine (W3)', () => {
     expect(ics).not.toContain('Hugo');
   });
 
-  it('Duplizieren mit neuem Starttermin: Termine wandern mit, Ortszeit bleibt über die Zeitumstellung', async () => {
+  it('Duplicate with new start date: dates migrate, local time remains over time change', async () => {
     const p2 = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Herbsttreffen' })).data.id;
     const tid = (await as(ana).post(`/api/projects/${p2}/tasks`, { opId: op(), title: 'Einladen', dueDate: '2027-03-15' })).data.id;
     expect(tid).toBeTruthy();
@@ -136,11 +136,11 @@ dbDescribe('Termine (W3)', () => {
     expect(copy.status).toBe(201);
     const evs = (await as(ana).get(`/api/projects/${copy.data.id}/events`)).data.items as (Ev & { title: string })[];
     expect(evs.map((x) => x.title)).toEqual(['Treffen']);
-    // +14 Tage über die Umstellung am 28.03.: weiterhin 10:00 Ortszeit (UTC eine Stunde früher)
+    // +14 days on the changeover on 28.03.: still 10:00 local time (UTC one hour earlier)
     expect(evs[0]).toMatchObject({ startDay: '2027-04-03', startTime: '10:00', startAt: '2027-04-03T08:00:00.000Z', state: 'scheduled' });
   });
 
-  it('Programmpunkte (ADR 0076): Ablauf speichern, Fassung prüfen, im Abo und in der Kopie', async () => {
+  it('Program points (ADR 0076): Save sequence, check version, subscribe and copy', async () => {
     const p3 = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Werkstatt' })).data.id;
     await as(ana).post(`/api/projects/${p3}/events`, { opId: op(), id: randomUUID(), title: 'Workshop', when: { allDay: false, startDay: '2027-05-10', startTime: '09:00', endTime: '16:00' } });
     const ev = (await as(ana).get(`/api/projects/${p3}/events`)).data.items[0] as Ev & { agenda: unknown[] };
@@ -153,54 +153,54 @@ dbDescribe('Termine (W3)', () => {
     const r = await as(ana).patch(`/api/events/${ev.id}`, { opId: op(), expectedVersion: ev.version, patch: { agenda } });
     expect(r.status).toBe(200);
     expect(r.data.agenda).toEqual(agenda);
-    // veraltete Fassung, doppelte Kennung, zu viele, falsche Uhrzeit
+    // obsolete version, duplicate identifier, too many, wrong time
     expect((await as(ana).patch(`/api/events/${ev.id}`, { opId: op(), expectedVersion: ev.version, patch: { agenda: [] } })).status).toBe(409);
     expect((await as(ana).patch(`/api/events/${ev.id}`, { opId: op(), expectedVersion: r.data.version, patch: { agenda: [agenda[0], agenda[0]] } })).status).toBe(422);
     expect((await as(ana).patch(`/api/events/${ev.id}`, { opId: op(), expectedVersion: r.data.version, patch: { agenda: Array.from({ length: 31 }, (_, i) => ({ id: `x${i}`, time: null, title: 'x' })) } })).status).toBe(400);
     expect((await as(ana).patch(`/api/events/${ev.id}`, { opId: op(), expectedVersion: r.data.version, patch: { agenda: [{ id: 'z', time: '25:00', title: 'x' }] } })).status).toBe(400);
-    // Abo: Ablauf in der Beschreibung
+    // Subscription: Execution in the description
     const url = (await as(ana).post(`/api/projects/${p3}/calendar-feed`, { opId: op() })).data.url;
     const ics = (await (await app.request(new URL(url).pathname)).text()).replace(/\r\n /g, '');
     expect(ics).toContain('DESCRIPTION:09:00 Einstieg\\n12:30 Mittagspause\\n– Feedbackrunde\\n\\nhttp');
-    // Kopie behält den Ablauf
+    // Copy retains the expiration
     const copy = await as(ana).post(`/api/projects/${p3}/duplicate`, { opId: op(), name: 'Werkstatt 2' });
     expect((await as(ana).get(`/api/projects/${copy.data.id}/events`)).data.items[0].agenda).toEqual(agenda);
   });
 
-  it('Serien (ADR 0079): wöchentlich bis zu einem Tag, Zeitumstellung, „dieser und folgende“ ändern und absagen, Kopie', async () => {
+  it('Series (ADR 0079): weekly up to one day, time change, “this and following” change and cancel, copy', async () => {
     const p4 = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Kurs' })).data.id;
     const ev = (u: User) => as(u).get(`/api/projects/${p4}/events`).then((r) => r.data.items as (Ev & { series: { id: string; index: number; count: number } | null; cancelReason: string | null })[]);
-    // Dienstags 18:00, über die Umstellung am 28.03.2027 hinweg – Ortszeit bleibt
+    // Tuesday 18:00, over the changeover on 28.03.2027 – local time remains
     const r = await as(ana).post(`/api/projects/${p4}/events`, { opId: op(), id: randomUUID(), title: 'Kursabend', when: { allDay: false, startDay: '2027-03-16', startTime: '18:00', endTime: '20:00' }, series: { unit: 'week', interval: 1, until: '2027-04-13' } });
     expect(r.status).toBe(201);
     expect(r.data).toMatchObject({ series: { index: 1, count: 5 }, skipped: [] });
     let all = await ev(ana);
     expect(all.map((e) => `${e.startDay} ${e.startTime}`)).toEqual(['2027-03-16 18:00', '2027-03-23 18:00', '2027-03-30 18:00', '2027-04-06 18:00', '2027-04-13 18:00']);
-    expect(all[2]!.startAt).toBe('2027-03-30T16:00:00.000Z'); // Sommerzeit
-    // Uhrzeit, die es an einem Tag nicht gibt: dieser Tag entfällt und wird genannt
+    expect(all[2]!.startAt).toBe('2027-03-30T16:00:00.000Z'); // Summer time
+    // Time that does not exist on a day: this day is omitted and is called
     const gap = await as(ana).post(`/api/projects/${p4}/events`, { opId: op(), id: randomUUID(), title: 'Nachtwache', when: { allDay: false, startDay: '2027-03-21', startTime: '02:30', endTime: '03:30' }, series: { unit: 'week', interval: 1, count: 3 } });
     expect(gap.data.skipped).toEqual(['2027-03-28']);
     expect(gap.data.series.count).toBe(2);
-    // Ohne Ende: abgelehnt
+    // Without End: Rejected
     expect((await as(ana).post(`/api/projects/${p4}/events`, { opId: op(), id: randomUUID(), title: 'x', when: { allDay: true, startDay: '2027-05-01' }, series: { unit: 'week', interval: 1 } })).status).toBe(400);
-    // dritter Termin und folgende: neuer Ort und eine Stunde später
+    // third event and following: new place and one hour later
     all = (await ev(ana)).filter((e) => e.title === 'Kursabend');
     const third = all[2]!;
     const u = await as(ana).patch(`/api/events/${third.id}`, { opId: op(), expectedVersion: third.version, scope: 'following', patch: { location: 'Raum 2', when: { allDay: false, startDay: '2027-03-31', startTime: '19:00', endTime: '21:00' } } });
     expect(u.status).toBe(200);
     all = (await ev(ana)).filter((e) => e.title === 'Kursabend');
     expect(all.map((e) => `${e.startDay} ${e.startTime}`)).toEqual(['2027-03-16 18:00', '2027-03-23 18:00', '2027-03-31 19:00', '2027-04-07 19:00', '2027-04-14 19:00']);
-    // nur diesen: der vierte bleibt, der fünfte unverändert
+    // only this: the fourth remains, the fifth unchanged
     const fourth = all[3]!;
     await as(ana).patch(`/api/events/${fourth.id}`, { opId: op(), expectedVersion: fourth.version, patch: { title: 'Kursabend mit Gast' } });
     all = await ev(ana);
     expect(all.filter((e) => e.title === 'Kursabend mit Gast')).toHaveLength(1);
-    // ab dem vierten absagen
+    // From the fourth cancellation
     const c = await as(ana).post(`/api/events/${fourth.id}/cancel`, { opId: op(), reason: 'Kurs endet früher', scope: 'following' });
     expect(c.data.state).toBe('cancelled');
     all = (await ev(ana)).filter((e) => e.series?.id === r.data.series.id);
     expect(all.map((e) => e.state)).toEqual(['scheduled', 'scheduled', 'scheduled', 'cancelled', 'cancelled']);
-    // Kopie: neue Serie ohne abgesagte, neu gezählt
+    // Copy: new series without cancelled, recounted
     const copy = await as(ana).post(`/api/projects/${p4}/duplicate`, { opId: op(), name: 'Kurs 2' });
     const evs = ((await as(ana).get(`/api/projects/${copy.data.id}/events`)).data.items as (Ev & { series: { id: string; index: number; count: number } | null })[]).filter((e) => e.title.startsWith('Kursabend'));
     expect(evs.map((e) => `${e.series!.index}/${e.series!.count}`)).toEqual(['1/3', '2/3', '3/3']);

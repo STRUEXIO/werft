@@ -14,10 +14,10 @@ import { touchActivity } from '../projects/repository.js';
 import { insertTask, type ProjectCtx } from '../tasks/service.js';
 
 /**
- * Entscheidungsanfragen (G11 Stufe 1, ADR 0077). Anfordern dürfen Leitung und Mitglieder, entscheiden nur die
- * verantwortliche Person (identifiziert, sieht den Bereich). Eine festgehaltene Entscheidung wird nie geändert: eine
- * neue ersetzt sie mit Bezug, die bisherige bleibt lesbar. Folgearbeit entsteht als Aufgabe mit Herkunft; die
- * Entscheidung bleibt abgeschlossen, auch wenn die Aufgabe offen ist. Kein Abstimmungssystem.
+ * Decision requests (G11 Level 1, ADR 0077). Requests are allowed to lead and members, decide only the
+ * responsible person (identified, sees the area). A recorded decision is never changed: a new one replaces it
+ * with reference, the previous one remains legible. Follow-up is created as a task with origin; the decision
+ * remains complete even if the task is open. No voting system.
  */
 type Q = Tx | typeof db;
 export type DecisionCtx = ProjectCtx & { role: string; access: Access };
@@ -67,7 +67,7 @@ async function recordsOf(q: Q, ids: string[]) {
   return m;
 }
 
-/** Sichtbar: Bereich wie andere Inhalte; Entwürfe nur für die Person, die sie angelegt hat */
+/** Visible: Area like other content; designs only for the person who created it */
 export const visibleTo = (r: Pick<Row, 'areaId' | 'state' | 'createdBy'>, access: Access | undefined, viewerId: string) => ctxSees({ access }, r.areaId) && (r.state !== 'draft' || r.createdBy === viewerId);
 
 async function dtoOf(q: Q, r: Row) {
@@ -102,7 +102,7 @@ async function checkArea(tx: Tx, ctx: DecisionCtx, areaId: string | null | undef
   return areaId;
 }
 
-/** Verantwortlich: Person im Projekt, identifiziert (kein Linkgast), sieht den Bereich der Frage */
+/** Responsible: Person in the project, identified (no link guest), sees the area of the question */
 async function checkResponsible(tx: Tx, projectId: string, userId: string, areaId: string | null) {
   const [m] = await tx.select({ role: projectMember.role }).from(projectMember).where(and(eq(projectMember.projectId, projectId), eq(projectMember.userId, userId)));
   if (!m) throw unprocessable('Diese Person ist nicht im Projekt.', { responsibleId: ['kein Mitglied'] });
@@ -118,7 +118,7 @@ function checkOptions(options: DecisionOption[] | undefined) {
 
 type Action = 'decision-drafted' | 'decision-requested' | 'decision-updated' | 'decision-recorded' | 'decision-superseded' | 'decision-withdrawn';
 
-/** Entwürfe: nur Kennung im Live-Abgleich, kein Verlaufseintrag (niemand außer der anlegenden Person sieht sie) */
+/** Drafts: only identifier in live matching, no history entry (no one except the person creating the file sees it) */
 async function emitChanged(tx: Tx, ctx: DecisionCtx, opId: string, row: Row, action?: Action) {
   const dto = await dtoOf(tx, row);
   const draft = row.state === 'draft';
@@ -154,7 +154,7 @@ export async function create(
     let areaId = await checkArea(tx, ctx, input.areaId);
     let topicId: string | null = null;
     if (input.topicId) {
-      // Ursprung Gespräch: das Thema muss sichtbar sein; ohne eigene Angabe gilt sein Bereich
+      // Origin of conversation: the topic must be visible; without any indication, its area applies
       const at = await areaOf(tx, 'topic', input.topicId);
       if (!at || at.projectId !== ctx.projectId || !ctxSees(ctx, at.areaId)) throw unprocessable('Dieses Gesprächsthema gibt es nicht (mehr).', { topicId: ['unbekannt'] });
       topicId = input.topicId;
@@ -184,7 +184,7 @@ export async function create(
   });
 }
 
-/** Frage, Möglichkeiten, Frist und Verantwortliche ändern – solange offen; Verantwortliche auch später (Leitung) */
+/** Change the question, possibilities, deadline and responsible person – as long as open; responsible person also later (direction) */
 export async function update(ctx: DecisionCtx, id: string, input: { opId: string; expectedVersion: number; patch: { question?: string; context?: string | null; options?: DecisionOption[]; responsibleId?: string; dueDate?: string | null } }) {
   const { opId, ...request } = input;
   return runOperation<DecisionRequestDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'decision.update', request: { id, ...request } }, 200, async (tx) => {
@@ -213,7 +213,7 @@ export async function update(ctx: DecisionCtx, id: string, input: { opId: string
   });
 }
 
-/** Entwurf öffnen: erst jetzt wird die verantwortliche Person gefragt */
+/** Open draft: only now the responsible person is asked */
 export async function open(ctx: DecisionCtx, id: string, input: { opId: string; expectedVersion: number }) {
   return runOperation<DecisionRequestDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId: input.opId, kind: 'decision.open', request: { id, expectedVersion: input.expectedVersion } }, 200, async (tx) => {
     const row = await lock(tx, ctx, id);
@@ -227,7 +227,7 @@ export async function open(ctx: DecisionCtx, id: string, input: { opId: string; 
   });
 }
 
-/** Zurückziehen (offen oder Entwurf) – wer gefragt hat oder die Projektleitung. Bleibt mit Grund sichtbar. */
+/** Withdraw (open or draft) – who asked or the project management. */
 export async function withdraw(ctx: DecisionCtx, id: string, input: { opId: string; reason?: string | null }) {
   return runOperation<DecisionRequestDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId: input.opId, kind: 'decision.withdraw', request: { id, reason: input.reason ?? null } }, 200, async (tx) => {
     const row = await lock(tx, ctx, id);
@@ -235,7 +235,7 @@ export async function withdraw(ctx: DecisionCtx, id: string, input: { opId: stri
     if (row.state === 'decided') throw unprocessable('Diese Frage ist schon entschieden.');
     if (row.state === 'withdrawn') return dtoOf(tx, row);
     if (row.state === 'draft') {
-      // Entwurf: einfach entfernen – niemand wurde gefragt
+      // Draft: simply remove – no one was asked
       await tx.delete(schema.contentLink).where(and(eq(schema.contentLink.projectId, ctx.projectId), sql`(${schema.contentLink.aKind} = 'decision' and ${schema.contentLink.aId} = ${id}) or (${schema.contentLink.bKind} = 'decision' and ${schema.contentLink.bId} = ${id})`));
       await tx.delete(decisionRequest).where(eq(decisionRequest.id, id));
       await emitEvent(tx, { scope: scopeOf(ctx.projectId), workspaceId: ctx.workspaceId, type: 'decision.changed', actorId: ctx.actor.id, opId: input.opId, entityId: id, payload: { id, state: 'draft', removed: true }, area: row.areaId });
@@ -247,8 +247,8 @@ export async function withdraw(ctx: DecisionCtx, id: string, input: { opId: stri
 }
 
 /**
- * Entscheiden – nur die verantwortliche Person, mit der Fassung der Anfrage (zweiter Klick oder parallele Entscheidung
- * → dieselbe Antwort bzw. verständlicher Konflikt). Ist schon entschieden, ersetzt die neue Entscheidung die bisherige.
+ * Decide – only the responsible person, with the version of the request (second click or parallel decision →
+ * same answer or understandable conflict).
  */
 export async function decide(ctx: DecisionCtx, id: string, input: { opId: string; expectedVersion: number; optionId?: string | null; text: string; rationale?: string | null }) {
   const { opId, ...request } = input;
@@ -268,7 +268,7 @@ export async function decide(ctx: DecisionCtx, id: string, input: { opId: string
   });
 }
 
-/** Folgearbeit: Aufgabe mit Herkunft „Entstanden aus“ der Entscheidung (die Entscheidung bleibt abgeschlossen) */
+/** Follow-up work: task with origin “Originated from” of the decision (the decision remains completed) */
 export async function toTask(ctx: DecisionCtx, id: string, input: { opId: string; title: string; listId?: string; safeList?: boolean }) {
   const { opId, ...request } = input;
   return runOperation<TaskDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'decision.task', request: { id, ...request } }, 201, async (tx) => {
@@ -281,7 +281,7 @@ export async function toTask(ctx: DecisionCtx, id: string, input: { opId: string
   });
 }
 
-/** Bereich aufgelöst: Anfragen eine Ebene nach oben (in der Operation des Bereichs) */
+/** Area resolved: requests one level up (in the area operation) */
 export async function reassignArea(tx: Tx, projectId: string, from: string, to: string | null) {
   await tx
     .update(decisionRequest)
@@ -289,7 +289,7 @@ export async function reassignArea(tx: Tx, projectId: string, from: string, to: 
     .where(and(eq(decisionRequest.projectId, projectId), eq(decisionRequest.areaId, from)));
 }
 
-/** Freigaben-Register (ADR 0071): Anfragen als Zeilen vom Typ „Entscheidung“ */
+/** Release Register (ADR 0071): Requests as lines of type “Decision” */
 export async function registerItems(projectId: string, viewerId: string, access: Access | undefined, scope: AreaScope | undefined): Promise<RegisterItemDto[]> {
   const inScope = (areaId: string | null) => scope === undefined || (scope === null ? areaId === null : !!areaId && scope.includes(areaId));
   const rows = (await db.select().from(decisionRequest).where(eq(decisionRequest.projectId, projectId)).orderBy(desc(decisionRequest.createdAt)).limit(500)).filter(
@@ -321,7 +321,7 @@ export async function registerItems(projectId: string, viewerId: string, access:
   });
 }
 
-/** „Jetzt wichtig“: offene Fragen, die ich entscheiden soll */
+/** “Important now”: open questions I should decide */
 export async function waitingFor(q: Q, projectId: string, viewerId: string, access: Access | undefined) {
   const rows = await q
     .select({ id: decisionRequest.id, question: decisionRequest.question, areaId: decisionRequest.areaId, dueDate: decisionRequest.dueDate, state: decisionRequest.state, createdBy: decisionRequest.createdBy })

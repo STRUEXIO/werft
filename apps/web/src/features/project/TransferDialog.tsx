@@ -13,8 +13,8 @@ import { selection } from './selection.js';
 import { listName } from './structureActions.js';
 
 /**
- * ADR 0123 (Nachprüfung 0.111 U02): ausgewählte Aufgaben in ein anderes Projekt verschieben. Erst Ziel (Projekt und
- * Liste), dann Vorschau – was mitgeht, was zugeordnet wird, was entfällt, was hier bleibt –, dann ausdrücklich bestätigen.
+ * ADR 0123 (check 0.111 U02): move selected tasks to another project. First goal (project and list), then
+ * preview – what goes along, what is assigned, what is omitted, what remains here –, then explicitly confirm.
  */
 const statusChanged = (x: TransferPreviewDto['tasks'][number]) => x.status.from !== x.status.to || x.status.fromCategory !== x.status.toCategory;
 
@@ -48,7 +48,7 @@ export function TransferDialog({ projectId, taskIds, onClose }: { projectId: str
       onClose();
     } catch (err) {
       toast(err instanceof ApiError ? err.message : t('error.generic'), { kind: 'error' });
-      // 0.131: hat sich der Plan geändert, die neue Vorschau zeigen und erneut bestätigen lassen
+      // 0.131: has the plan changed, the new preview shown and confirmed again
       if (err instanceof ApiError && err.code === 'plan_changed') (setWider(false), setLoss(false), void preview.refetch());
     } finally {
       setBusy(false);
@@ -126,10 +126,10 @@ export function TransferDialog({ projectId, taskIds, onClose }: { projectId: str
                 {p.dropped.links > 0 && line(t('transfer.linksDropped'), p.dropped.links)}
                 {p.dropped.fileLinks > 0 && line(t('transfer.filesDropped'), p.dropped.fileLinks)}
                 {p.dropped.guestGrants > 0 && line(t('transfer.grantsDropped'), p.dropped.guestGrants)}
-                {/* R05: Bedeutung immer mit anzeigen – gleicher Name heißt nicht gleiche Wirkung */}
+                {/* R05: Meaning always with ads – same name does not mean the same effect */}
                 {p.tasks.some(statusChanged) && line(t('transfer.status'), [...new Set(p.tasks.filter(statusChanged).map((x) => `${x.status.from} (${t(`column.cat.${x.status.fromCategory}`)}) → ${x.status.to} (${t(`column.cat.${x.status.toCategory}`)})`))].join(', '))}
               </ul>
-              {/* R06: jeder Wert, der nicht mitkommt, einzeln */}
+              {/* R06: any value that does not come along, individually */}
               {p.lostValues.length > 0 && (
                 <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-2 dark:border-amber-800 dark:bg-amber-950/40" data-transfer-lost="">
                   <p className="font-medium">{t('transfer.lostTitle', { n: p.lostValues.length })}</p>

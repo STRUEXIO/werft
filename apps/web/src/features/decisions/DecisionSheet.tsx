@@ -23,11 +23,11 @@ import { ViewSkeleton } from '../../ui/Skeleton.js';
 import { track } from '../../platform/saveStatus.js';
 
 /**
- * Entscheidungsanfragen (G11 Stufe 1, ADR 0077). Kontext und Frage zuerst, dann die Handlung (entscheiden), danach
- * Material und Folgearbeit; frühere Entscheidungen eingeklappt. Eine Entscheidung wird nicht geändert – neu entscheiden
- * ersetzt sie, die bisherige bleibt lesbar.
+ * Decision requests (G11 Level 1, ADR 0077).Context and question first, then the action (decide), then material
+ * and follow-up work; previous decisions folded in. A decision is not changed – new decisions replace it, the
+ * previous one remains legible.
  */
-/** = DECISION_OPTIONS_MAX (contracts) – kein Wert-Import (Startpaket) */
+/** = DECISION_OPTIONS_MAX (contracts) – no value import (starter package) */
 const OPTIONS_MAX = 6;
 const key = (pid: string, ...rest: unknown[]) => ['p', pid, 'decisions', ...rest];
 const reload = (pid: string) => {
@@ -38,7 +38,7 @@ const reload = (pid: string) => {
 const fail = (err: unknown) => toast(err instanceof ApiError ? err.message : t('error.generic'), { kind: 'error' });
 const stateText = (d: DecisionRequestDto) => t(`dreq.state.${d.state}` as never);
 
-/** Neue Anfrage (oder Entwurf bearbeiten) */
+/** New request (or process draft) */
 export function DecisionForm({ snapshot, areas, decision, topicId, defaultArea, onDone }: { snapshot: ProjectSnapshotDto; areas: AreaDto[]; decision?: DecisionRequestDto; topicId?: string; defaultArea?: string | null; onDone: (id?: string) => void }) {
   const pid = snapshot.project.id;
   const me = useMe().data?.user.id ?? '';
@@ -237,8 +237,10 @@ export function DecisionSheet({ snapshot, areas, decisionId, onClose, onOpen, on
         (() => {
           const mainEl = (
             <>
-          {/* ADR 0176 (S4): Fragestellung · Material · Zuständig · Entscheidung · Verlauf. Entwurf pflegen (Kopf/Fragestellung)
-              ist räumlich getrennt von der verbindlichen Entscheidung (eigener Abschnitt). */}
+          {/*
+           * ADR 0176 (S4): Questioning · Material · Responsible · Decision · Progression. Maintaining draft
+           * (head/question) is spatially separated from the binding decision (own section).
+           */}
           <DetailSection
             id={`decision-${d.id}-question`}
             title={t('dreq.sec.question')}
@@ -314,7 +316,7 @@ export function DecisionSheet({ snapshot, areas, decisionId, onClose, onOpen, on
               data-decision-task-form=""
               onSubmit={(e) => {
                 e.preventDefault();
-                // ADR 0112: ohne Liste im Bereich der Anfrage erst nachfragen (Hinweis „Liste dort anlegen“), sonst wie gewohnt
+                // ADR 0112: without asking for a list in the area of the request (note “create list there”), otherwise as usual
                 const send = async (safeList: boolean) => {
                   try {
                     await api.post(`/api/decisions/${d.id}/tasks`, { opId: newOpId(), title: taskTitle.trim(), ...(safeList ? { safeList } : {}) });
@@ -430,7 +432,7 @@ export function DecisionSheet({ snapshot, areas, decisionId, onClose, onOpen, on
             </DetailSection>
           ) : null}
 
-          {/* Verlauf: frühere, ersetzte Entscheidungen */}
+          {/* History: earlier, replaced decisions */}
           {d.history.length > 0 && (
             <DetailSection id={`decision-${d.id}-history`} title={t('dreq.sec.history')} icon={History} count={d.history.length} data-detail-section="verlauf">
               <Button variant="ghost" aria-expanded={showHistory} onClick={() => setShowHistory((x) => !x)} data-decision-history-toggle="">
@@ -451,8 +453,8 @@ export function DecisionSheet({ snapshot, areas, decisionId, onClose, onOpen, on
           )}
             </>
           );
-          // ADR 0360: im Vollbild steht die Vorlage groß (Fragestellung, Material), rechts Zuständigkeit, Entscheidung und
-          // Verlauf; jede Spalte scrollt für sich
+          // ADR 0360: in the full screen the template is large (question, material), legal jurisdiction, decision and
+          // Develop; each column scrolls for itself
           if (full)
             return (
               <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(22rem,30rem)] gap-4 p-4 lg:gap-6 lg:p-6" data-decision={d.id} data-decision-state={d.state} data-decision-full="">

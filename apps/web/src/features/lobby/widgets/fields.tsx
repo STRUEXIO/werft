@@ -6,15 +6,15 @@ import { t } from '../../../i18n/index.js';
 import { storage } from '../../../platform/storage.js';
 
 /**
- * ADR 0333 (0.335): Eingabefelder in Lobby-Widgets – durchsichtig mit Rahmen und Label im Feld, damit sie auf Bildern
- * nicht grell wirken. Umschaltbar auf helle Felder mit dunkler Schrift (besser lesbar, z. B. bei Sehbehinderung);
- * die Wahl gilt für alle Widgets und wird im Browser gemerkt.
+ * ADR 0333 (0.335): Input fields in lobby widgets – transparent with the frame and label in the field so that
+ * they do not appear bright on images. Switch to light fields with dark font (more readable, e.g. visual
+ * impairment); the choice applies to all widgets and is noted in the browser.
  */
 export const WidgetTone = createContext<'light' | 'dark'>('light');
 
 const KEY = 'werft.lobby.fieldContrast';
 const EVENT = 'werft:lw-contrast';
-/** 0.337.1: jedes Widget hat seinen eigenen Umschalter – Schlüssel je Widget (id), gemerkt im Browser */
+/** 0.337.1: each widget has its own switch – key per widget (id), noted in the browser */
 export const FieldScope = createContext('');
 export function useFieldContrast(): [boolean, () => void] {
   const scope = useContext(FieldScope);
@@ -47,7 +47,7 @@ function useFieldClass(): FieldClass {
 
 const ring = 'lw-field w-full rounded-lg border outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-accent)]';
 
-/** Textfeld mit Label im Feld (oben), Eingabe darunter */
+/** Text field with label in the field (above), input underneath */
 export function LwInput({ label, className = '', ...rest }: { label: string } & InputHTMLAttributes<HTMLInputElement>) {
   const id = useId();
   const c = useFieldClass();
@@ -63,9 +63,9 @@ type Opt = { value: string; label: ReactNode; text: string; disabled: boolean };
 const textOf = (n: ReactNode): string => (typeof n === 'string' || typeof n === 'number' ? String(n) : Array.isArray(n) ? n.map(textOf).join('') : isValidElement<{ children?: ReactNode }>(n) ? textOf(n.props.children) : '');
 
 /**
- * 0.337.1: Auswahl im Widget-Stil – eigene, gestaltete Liste statt der Systemliste (die sich nicht gestalten lässt).
- * Gleiche Schnittstelle wie ein <select> mit <option>-Kindern; Tastatur wie bei einer Listbox (Pfeile, Pos1/Ende,
- * Enter/Leertaste, Esc, Anfangsbuchstaben). Die Liste liegt über allem (Portal), damit der Widgetrand sie nicht abschneidet.
+ * 0.337.1: widget style selection – custom designed list instead of system list (which cannot be designed).
+ * Same interface as a <select> with <option> children; keyboard as in a listbox (arrow, pos1/end, enter/space,
+ * esc, beginning letters).
  */
 export function LwSelect({ label, className = '', children, value, onChange, disabled, ...rest }: { label: string } & SelectHTMLAttributes<HTMLSelectElement>) {
   const id = useId();
@@ -107,7 +107,7 @@ export function LwSelect({ label, className = '', children, value, onChange, dis
     };
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    // nur in der Liste scrollen – nie die Seite
+    // scroll only in the list – never the page
     const ul = list.current;
     const li = ul?.querySelector<HTMLElement>(`[data-i="${hi}"]`);
     if (!open || !ul || !li) return;
@@ -206,7 +206,7 @@ export function LwSelect({ label, className = '', children, value, onChange, dis
   );
 }
 
-/** Mehrzeilig: Label steht fest über dem Text (scrollt nicht darunter durch), Scrollbalken im Stil des Widgets */
+/** Multi-line: label stands firmly above the text (does not scroll underneath), scroll bars in the style of the widget */
 export function LwTextarea({ label, className = '', ...rest }: { label: string } & TextareaHTMLAttributes<HTMLTextAreaElement>) {
   const id = useId();
   const c = useFieldClass();
@@ -218,7 +218,7 @@ export function LwTextarea({ label, className = '', ...rest }: { label: string }
   );
 }
 
-/** Umschalter „helle Felder“ – klein, mit Zustand für Hilfstechnik */
+/** Switch "bright fields" - small, with condition for auxiliary technology */
 export function ContrastToggle() {
   const [on, toggle] = useFieldContrast();
   const tone = useContext(WidgetTone);

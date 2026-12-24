@@ -13,10 +13,10 @@ vi.hoisted(() => {
 type User = { cookie: string; id: string };
 
 /**
- * Betriebsansicht (ADR 0068): nur Instanz-Admins; Zähler, Zeiten, feste Gründe, Arbeitsgruppen und Absender-Domains –
- * nie Betreff, Adressen, Projekt- oder Regelnamen. Quarantäne verwerfen ist wiederholbar, Aufbewahrung begrenzt.
+ * Operational view (ADR 0068): only instance admins; counters, times, fixed reasons, workgroups and sender
+ * domains – never subject, addresses, project or rule names.
  */
-dbDescribe('Betriebsansicht', () => {
+dbDescribe('Operational view', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let admin: string;
   let ana: User;
@@ -32,13 +32,13 @@ dbDescribe('Betriebsansicht', () => {
     pid = (await as(ana.cookie).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Projekt Geheimname' })).data.id;
   });
 
-  it('nur Instanz-Admins', async () => {
+  it('Only instance admins', async () => {
     expect((await as(ana.cookie).get('/api/admin/operations')).status).toBe(403);
     expect((await as(ana.cookie).post('/api/admin/operations/mail/poll', { opId: op() })).status).toBe(403);
     expect((await client(app).get('/api/admin/operations')).status).toBe(401);
   });
 
-  it('zeigt Quarantäne, Regeln und Aufträge ohne Inhalte', async () => {
+  it('Shows quarantine, rules and orders without content', async () => {
     const { ingestMail } = await import('../src/modules/intake/mail.js');
     const raw = ['From: Vera Vertraulich <vera@firma.test>', 'To: jemand@anders.test', 'Subject: Streng geheimer Betreff', 'Message-ID: <b1@firma.test>', 'Content-Type: text/plain; charset=utf-8', '', 'Inhalt'].join('\r\n');
     expect(await ingestMail(raw)).toBe('unrouted');
@@ -71,7 +71,7 @@ dbDescribe('Betriebsansicht', () => {
     }
   });
 
-  it('Sofort abrufen: Fehler wird gemeldet und festgehalten, ohne Zugangsdaten', async () => {
+  it('Instantly retrieve: error is reported and recorded without access data', async () => {
     const r = await as(admin).post('/api/admin/operations/mail/poll', { opId: op() });
     expect(r.status).toBe(200);
     expect(r.data.ok).toBe(false);
@@ -82,7 +82,7 @@ dbDescribe('Betriebsansicht', () => {
     expect(d.mail.lastSuccessAt).toBeNull();
   });
 
-  it('Quarantäne verwerfen ist wiederholbar; Aufbewahrung löscht Altes', async () => {
+  it('Quarantine discard is repeatable; storage erases old', async () => {
     const d = (await as(admin).get('/api/admin/operations')).data;
     const id = d.quarantine.items[0].id;
     const o = op();

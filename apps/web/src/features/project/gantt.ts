@@ -2,7 +2,7 @@ import { addDays, daysBetween, weekday } from '@werft/domain';
 import type { TaskDto } from '@werft/contracts';
 
 /**
- * Zeitachse im Projekt (P26): reine Rechenwege – Fenster, Balken, Verschieben, Pfeile. Ohne React, damit testbar.
+ * Timeline in the project (P26): pure computation paths - windows, bars, shifts, arrows.
  */
 export interface GanttWindow {
   from: string;
@@ -10,7 +10,7 @@ export interface GanttWindow {
   days: number;
 }
 
-/** Fenster ab dem Montag der Vorwoche von `anchor` (+ Verschiebung in Wochen) über `weeks` Wochen */
+/** Window from Monday of the previous week from `anchor` (+ shift in weeks) over `weeks` weeks */
 export function ganttWindow(anchor: string, weeks: number, offsetWeeks = 0): GanttWindow {
   const monday = addDays(anchor, -((weekday(anchor) + 6) % 7));
   const from = addDays(monday, (offsetWeeks - 1) * 7);
@@ -18,7 +18,7 @@ export function ganttWindow(anchor: string, weeks: number, offsetWeeks = 0): Gan
   return { from, to: addDays(from, days - 1), days };
 }
 
-/** Zeitraum einer Aufgabe: Beginn bis Termin; fehlt eins, ist es ein Tag */
+/** Period of a task: start to deadline; if one is missing, it is a day */
 export function spanOf(t: Pick<TaskDto, 'startDate' | 'dueDate'>): { start: string; end: string } | null {
   const start = t.startDate ?? t.dueDate;
   const end = t.dueDate ?? t.startDate;
@@ -26,7 +26,7 @@ export function spanOf(t: Pick<TaskDto, 'startDate' | 'dueDate'>): { start: stri
   return start <= end ? { start, end } : { start: end, end: start };
 }
 
-/** Lage im Fenster (in Tagen, Anfang inklusive, Ende exklusive), abgeschnitten am Rand */
+/** Position in the window (in days, beginning included, end exclusive), cut off at the edge */
 export function barDays(w: GanttWindow, span: { start: string; end: string }): { left: number; width: number; clipStart: boolean; clipEnd: boolean } | null {
   const a = daysBetween(w.from, span.start);
   const b = daysBetween(w.from, span.end) + 1;
@@ -34,7 +34,7 @@ export function barDays(w: GanttWindow, span: { start: string; end: string }): {
   return { left: Math.max(0, a), width: Math.min(w.days, b) - Math.max(0, a), clipStart: a < 0, clipEnd: b > w.days };
 }
 
-/** Verschieben um n Tage (beide Tage) bzw. nur das Ende ziehen (nie vor den Beginn) */
+/** Move by n days (both days) or just pull the end (never before the beginning) */
 export function shifted(t: Pick<TaskDto, 'startDate' | 'dueDate'>, days: number, mode: 'move' | 'end' = 'move'): { startDate: string | null; dueDate: string | null } {
   if (mode === 'end') {
     const end = t.dueDate ?? t.startDate;
@@ -49,11 +49,11 @@ export function shifted(t: Pick<TaskDto, 'startDate' | 'dueDate'>, days: number,
 export interface Arrow {
   from: string;
   to: string;
-  /** Nachfolger beginnt, bevor der Vorgänger fertig ist */
+  /** Successor begins before the predecessor is finished */
   conflict: boolean;
 }
 
-/** Pfeile zwischen sichtbaren Aufgaben (Vorgänger-Ende → Nachfolger-Beginn) */
+/** Arrows between visible tasks (predecessor-end → successor-start) */
 export function arrowsOf(tasks: Pick<TaskDto, 'id' | 'dependsOn' | 'startDate' | 'dueDate'>[]): Arrow[] {
   const byId = new Map(tasks.map((t) => [t.id, t]));
   const out: Arrow[] = [];
@@ -70,8 +70,8 @@ export function arrowsOf(tasks: Pick<TaskDto, 'id' | 'dependsOn' | 'startDate' |
 }
 
 /**
- * Audit F05: Vorgänger, die nicht im sichtbaren Plan stehen (anderes Zeitfenster, ohne Termin, gefiltert) – je
- * sichtbarer Aufgabe, damit die Abhängigkeit ihren Zusammenhang behält (Hinweis statt stiller Lücke).
+ * Audit F05: predecessors that are not in the visible plan (other time window, no event, filtered) – per
+ * visible task, so that the dependency retains its connection (note instead of silent gap).
  */
 export function outsideDeps(tasks: Pick<TaskDto, 'id' | 'dependsOn'>[]): Map<string, string[]> {
   const visible = new Set(tasks.map((t) => t.id));
@@ -84,15 +84,15 @@ export function outsideDeps(tasks: Pick<TaskDto, 'id' | 'dependsOn'>[]): Map<str
 }
 
 export interface Conflicts {
-  /** Vorgänger, die noch nicht fertig sind, wenn diese Aufgabe beginnt */
+  /** Predecessors who are not yet finished when this task begins */
   before: { id: string; title: string }[];
-  /** Nachfolger, die beginnen, bevor diese Aufgabe fertig ist */
+  /** Successors who start before this task is finished */
   after: { id: string; title: string }[];
 }
 
 /**
- * Briefing AF20: Folgen eines (geplanten) Zeitraums – gegen alle bekannten Aufgaben mit Zeitraum. Nachfolger werden
- * nicht nachgezogen; die Konflikte werden nur benannt.
+ * Briefing AF20: Follow a (planned) period – against all known tasks with period. successors are not followed;
+ * the conflicts are only named.
  */
 export function conflictsOf(task: Pick<TaskDto, 'id' | 'dependsOn'>, span: { start: string; end: string }, all: Pick<TaskDto, 'id' | 'title' | 'dependsOn' | 'startDate' | 'dueDate'>[]): Conflicts {
   const before: Conflicts['before'] = [];
@@ -107,7 +107,7 @@ export function conflictsOf(task: Pick<TaskDto, 'id' | 'dependsOn'>, span: { sta
   return { before, after };
 }
 
-/** Vorgänger und Nachfolger einer Aufgabe (für die Hervorhebung beim Ziehen) */
+/** Predecessor and successor of a task (for emphasising when pulling) */
 export function relatedOf(id: string, all: Pick<TaskDto, 'id' | 'dependsOn'>[]): Set<string> {
   const me = all.find((x) => x.id === id);
   const out = new Set<string>(me?.dependsOn ?? []);

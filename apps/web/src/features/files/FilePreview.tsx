@@ -42,7 +42,7 @@ import { SvgPreview } from './SvgPreview.js';
 
 const TEXT = /^(text\/|application\/(json|xml|csv))/;
 
-/** ADR 0130: Office-Dateien bekommen eine PDF-Vorschau je Fassung (Server, begrenzter Lauf) */
+/** ADR 0130: Office files get a PDF preview per version (server, limited run) */
 const OFFICE = /\.(docx|xlsx|pptx|odt|ods|odp)$/i;
 export const isOffice = (f: FileDto) => OFFICE.test(f.name);
 export function useOfficePreview(file: FileDto, version: FileVersionDto | null | undefined, enabled = true) {
@@ -57,8 +57,8 @@ export function useOfficePreview(file: FileDto, version: FileVersionDto | null |
 const TEXT_MAX = 512 * 1024;
 
 /**
- * Download-/Vorschau-URL. Ohne `versionId` wird die aktuelle Fassung geladen – dann hängt `v` den Datensatzstand an,
- * damit der Browser nach einer neuen oder wiederhergestellten Fassung nie den alten Inhalt zeigt (Audit F01).
+ * Download/Preview URL. Without `versionId` The current version is loaded – then hangs `v` the record status so
+ * that the browser never shows the old content after a new or restored version (Audit F01).
  */
 export const downloadUrl = (f: FileDto, versionId?: string, inline = false) => {
   const q = new URLSearchParams();
@@ -69,8 +69,8 @@ export const downloadUrl = (f: FileDto, versionId?: string, inline = false) => {
 };
 
 /**
- * Vorschau und Fassungen einer Datei (Paket P11): Bilder direkt, PDFs über pdf.js, Text als Text; alles andere zum
- * Herunterladen. Darunter die Fassungen – jede abrufbar, jede wieder zur aktuellen zu machen.
+ * Preview and versions of a file (package P11): images directly, PDFs via pdf.js, text as text; everything else
+ * to download. Among them the versions – to make each one accessible, each one back to the current.
  */
 export function FilePreview({
   file,
@@ -84,25 +84,25 @@ export function FilePreview({
   areaId = null,
 }: {
   file: FileDto | null;
-  /** ADR 0232: Bereich der Datei (über ihren obersten Ordner) – voller Pfad im Kopf */
+  /** ADR 0232: File area (via its top folder) – full path in the head */
   areaId?: string | null;
   members: ProjectMemberDto[];
   onClose: () => void;
-  /** ADR 0226: zusätzliche Aktionen im Kopf (z. B. „In Ablage öffnen“ neben einer Notiz) */
+  /** ADR 0226: additional actions in the head (e.g. “Open in tray” next to a note) */
   actions?: ReactNode;
-  /** ADR 0226: neben einer Notiz über dem Inhalt liegen (ADR 0223), statt die Notiz zusammenzuschieben */
+  /** ADR 0226: lying next to a note above the contents (ADR 0223) instead of pushing the note together */
   float?: boolean;
-  /** AF21: die angezeigte Sammlung (gleiche Reihenfolge) für Weiter/Zurück */
+  /** AF21: the displayed collection (same order) for On/Back */
   siblings?: FileDto[];
   onNavigate?: (f: FileDto) => void;
   onOpenTask?: (id: string) => void;
 }) {
-  // F01: eine darüber geöffnete Aufgabe liegt oben – der Datei-Arbeitsplatz bleibt darunter offen
+  // F01: a task open above is at the top – the file workstation remains open below
   const taskOpen = !!(useSearch({ strict: false }) as { aufgabe?: string }).aufgabe;
   const index = file ? siblings.findIndex((x) => x.id === file.id) : -1;
   const prev = index > 0 ? siblings[index - 1] : undefined;
   const next = index >= 0 && index < siblings.length - 1 ? siblings[index + 1] : undefined;
-  // Pfeiltasten links/rechts blättern (nicht beim Tippen)
+  // Scroll left/right arrow keys (not when typing)
   useEffect(() => {
     if (!file || !onNavigate || taskOpen) return;
     const on = (e: KeyboardEvent) => {
@@ -156,32 +156,32 @@ type Tab = 'preview' | 'comments' | 'versions' | 'context';
 const wideScreen = () => typeof window !== 'undefined' && window.matchMedia?.('(min-width: 1024px)').matches;
 
 /**
- * Projektinsel W08: Datei als Arbeitsplatz. Oben der Arbeitsstand (Fassung, von wem, wann, offene Rückmeldungen,
- * Abnahme), am Desktop daneben Rückmeldungen / Fassungen / Zusammenhang, am Handy alles als Reiter. Ältere Fassungen
- * lassen sich ansehen; eine Rückmeldung bindet sich an die angesehene Fassung.
+ * Project Island W08: File as workstation. Up the work status (version, from whom, when, open feedback,
+ * approval), on the desktop next to feedback / versions / context, on the mobile phone everything as a tab.
+ * Older versions can be viewed; a feedback binds to the viewed version.
  */
 function PreviewBody({ file, members, onClose, onOpenTask, nav }: { file: FileDto; members: ProjectMemberDto[]; onClose: () => void; onOpenTask?: (id: string) => void; nav?: ReactNode }) {
-  // 0.206.2 (ADR 0213): angedockt und schmal (z. B. iPad quer, 1280–1620 px) – Rückmeldungen bleiben neben der
-  // Vorschau, in einer schmaleren Spalte (18rem), die beim Scrollen mehrseitiger PDFs stehen bleibt
+  // 0.206.2 (ADR 0213): docked and narrow (e.g. iPad transverse, 1280–1620 px) – feedback remains next to the
+  // Preview, in a narrower column (18rem) that stops when scrolling multipage PDFs
   const sheetMode = useSheetDocked();
   const docked = sheetMode.narrow;
   const full = sheetMode.full;
   const isWide = () => wideScreen();
-  // AF14: geöffnete Datei für „Weiterarbeiten“ merken
+  // AF14: Remember open file for “Continue”
   useEffect(() => touchRecent('file', file.id), [file.id]);
-  // W08: geöffnet = gelesen (auch wenn während des Ansehens Neues kommt)
+  // W08: open = read (even if new comes during viewing)
   useEffect(() => markFileSeen(file), [file.id, file.unread]); // eslint-disable-line react-hooks/exhaustive-deps
   const input = useRef<HTMLInputElement>(null);
   const [editingText, setEditingText] = useState(false);
   const [editingLink, setEditingLink] = useState(false);
   const rights = useRights();
   const versions = useFileVersions(file.projectId, file.id);
-  // F02: aus einer Aufgabe kommend gleich die betreffende Rückmeldung zeigen
+  // F02: from a task immediately show the relevant feedback
   const focusComment = (useSearch({ strict: false }) as { rueckmeldung?: string }).rueckmeldung;
   const [tab, setTab] = useState<Tab>(() => (focusComment || isWide() ? 'comments' : 'preview'));
   const [viewing, setViewing] = useState<FileVersionDto | null>(null);
   const office = useOfficePreview(file, viewing);
-  // 0.146: Medien zusätzlich groß öffnen (Zoom, Wiedergabe) – Office über die fertige PDF-Vorschau
+  // 0.146: Open additional media large (zoom, playback) – Office via the finished PDF preview
   const [large, setLarge] = useState(false);
   const vid = viewing && !viewing.current ? viewing.id : undefined;
   const big = (() => {
@@ -190,7 +190,7 @@ function PreviewBody({ file, members, onClose, onOpenTask, nav }: { file: FileDt
     if (isOffice(file) && office.data?.state === 'ready') return { kind: 'pdf' as const, src: `/api/files/${file.id}/preview.pdf${vid ? `?version=${vid}` : ''}` };
     return null;
   })();
-  // ADR 0094: Markierungen – je geöffneter Datei frisch; am Handy wechselt der Reiter zur Stelle bzw. zur Rückmeldung
+  // ADR 0094: Markings – fresh for each open file; on the mobile phone, the tab changes to the location or to the feedback
   useEffect(() => {
     marks.reset(file.id);
     return () => marks.reset(null);
@@ -205,10 +205,10 @@ function PreviewBody({ file, members, onClose, onOpenTask, nav }: { file: FileDt
     if (isWide() || !m.active) return;
     setTab(m.from === 'pin' ? 'comments' : 'preview');
   }, [m.active, m.from]);
-  // neue oder wiederhergestellte Fassung: wieder die aktuelle zeigen
+  // new or restored version: again show the current version
   useEffect(() => setViewing(null), [file.versionNumber]);
   const name = (id: string | null) => members.find((m) => m.userId === id)?.name ?? '?';
-  // offene Rückmeldungen aus der Liste selbst (samt eigener, noch nicht bestätigter) – nicht aus dem Ablagestand
+  // open feedback from the list itself (including own, not yet confirmed) – not from the storage status
   const comments = useFileCommentList(file.projectId, file.id);
   const openCount = comments.loading ? file.openComments : comments.items.filter((c) => !c.parentId && !c.deleted && c.state === 'open').length;
   const panel: Exclude<Tab, 'preview'> = tab === 'preview' ? 'comments' : tab;
@@ -263,7 +263,7 @@ function PreviewBody({ file, members, onClose, onOpenTask, nav }: { file: FileDt
   );
   const contextSection = (
     <DetailSection id={`file-${file.id}-context`} title={t('fileWork.context')} icon={Link2} data-detail-section="verwendung">
-                    {/* Audit F10: Verknüpfungen der Datei (auch Aufgaben aus der Ablage) */}
+                    {/* Audit F10: File shortcuts (also tasks from the storage) */}
                     <LinkedHere projectId={file.projectId} self={{ kind: 'file', id: file.id }} />
                   </DetailSection>
   );
@@ -397,7 +397,7 @@ function PreviewBody({ file, members, onClose, onOpenTask, nav }: { file: FileDt
     );
   return (
     <div className="space-y-4">
-      {/* Arbeitsstand: was ist das, wie weit, was ist offen */}
+      {/* Work status: what is it, how far, what is open */}
       {stateLine}
       {actionsBar}
       <div className={docked ? 'grid grid-cols-[minmax(0,1fr)_18rem] items-start gap-4' : 'lg:grid lg:grid-cols-[minmax(0,1fr)_24rem] lg:items-start lg:gap-6'}>
@@ -424,7 +424,7 @@ function PreviewBody({ file, members, onClose, onOpenTask, nav }: { file: FileDt
               </Button>
             </div>
           )}
-          {/* 0.152 (ADR 0154): Tags in der Vorschau sehen und bearbeiten; daneben „Groß öffnen“ */}
+          {/* 0.152 (ADR 0154): See and edit tags in preview; next to it “Open big” */}
           <div className="flex flex-wrap items-center gap-2" data-preview-tags="">
             <PreviewTags file={file} />
             {big && (
@@ -435,11 +435,11 @@ function PreviewBody({ file, members, onClose, onOpenTask, nav }: { file: FileDt
           </div>
           <Preview key={viewing?.id ?? 'current'} file={file} version={viewing} />
           {large && big && <MediaViewer file={file} kind={big.kind} src={big.src} downloadHref={downloadUrl(file, vid)} onClose={() => setLarge(false)} />}
-          {/* Etappe C: Abnahme einer Fassung – Teil des Arbeitsstands, deshalb direkt unter der Vorschau */}
+          {/* Stage C: approval of a version – part of the work status, therefore directly under the preview */}
           <div className="pt-3">
             <ApprovalPanel projectId={file.projectId} kind="file" targetId={file.id} title={file.name} currentVersion={file.versionNumber} />
           </div>
-          {/* ADR 0329: Dateien verstehen */}
+          {/* ADR 0329: Understanding files */}
           {!file.deletedAt && !viewing && <Suspense fallback={null}><AiFilePanel file={file} /></Suspense>}
         </div>
         <div className={docked ? 'sticky top-0 min-w-0' : 'mt-4 lg:sticky lg:top-0 lg:mt-0'}>
@@ -461,7 +461,7 @@ function PreviewBody({ file, members, onClose, onOpenTask, nav }: { file: FileDt
             })}
           </div>
           <div role="tabpanel" className={tab === 'preview' ? 'hidden lg:block' : ''}>
-            {/* am Handy erst aufbauen, wenn der Reiter gewählt ist – das Öffnen bleibt schnell */}
+            {/* Build on the mobile phone only when the rider is selected – the opening remains fast */}
             {(tab !== 'preview' || isWide()) && (
               <>
                 {panel === 'comments' && commentsEl}
@@ -477,9 +477,9 @@ function PreviewBody({ file, members, onClose, onOpenTask, nav }: { file: FileDt
 }
 
 /**
- * ADR 0359: Datei im Vollbild – die Vorschau bekommt die ganze Höhe und Mitte (auf dunklerem Grund), links steht die
- * Datei selbst (Stand, Aktionen, Tags, Abnahme, Fassungen, Zusammenhang), rechts die Rückmeldungen mit eigenem Scrollen.
- * Unter 1440 px teilen sich Datei und Rückmeldungen die rechte Spalte (Umschalter).
+ * ADR 0359: File in full screen - the preview gets the whole height and center (on a darker background), on the
+ * left is the file itself (status, actions, tags, approval, frames, context), on the right is the feedback with
+ * own scrolling.
  */
 function FileFull({ info, stage, tools, comments, openCount }: { info: ReactNode; stage: ReactNode; tools: ReactNode; comments: ReactNode; openCount: number }) {
   const three = useMedia('(min-width: 1440px)');
@@ -515,7 +515,7 @@ function FileFull({ info, stage, tools, comments, openCount }: { info: ReactNode
   );
 }
 
-/** Abnahmestand knapp, mit Fassungsbezug („für Fassung 2“, wenn es inzwischen eine neuere gibt) */
+/** Scarcely accepted, with version reference (“for version 2”, if there is now a newer one) */
 export function ApprovalBadge({ approval, current }: { approval: NonNullable<FileDto['approval']>; current: number }) {
   const tone =
     approval.state === 'approved'
@@ -532,29 +532,29 @@ export function ApprovalBadge({ approval, current }: { approval: NonNullable<Fil
   );
 }
 
-/** ADR 0094: markieren lässt sich in Bildern und PDFs – ADR 0341: und auf einem Videobild */
+/** ADR 0094: Marks in images and PDFs – ADR 0341: and on a video image */
 function markable(f: FileDto, v: FileVersionDto | null) {
   const mime = v && !v.current ? v.mime : f.mime;
   if ((v && !v.current ? v.link : f.link)) return false;
   return (INLINE_IMAGE_TYPES as readonly string[]).includes(mime) || mime === 'application/pdf' || mime.startsWith('video/') || (!v && f.name.toLowerCase().endsWith('.pdf'));
 }
 
-/** ADR 0341: Rückmeldungen an Zeitpunkten in Video und Audio */
+/** ADR 0341: Feedback at time points in video and audio */
 function timeable(f: FileDto, v: FileVersionDto | null) {
   const mime = v && !v.current ? v.mime : f.mime;
   if ((v && !v.current ? v.link : f.link)) return false;
   return mime.startsWith('video/') || mime.startsWith('audio/');
 }
 
-/** Lesbarer Dateityp: Endung, sonst Medientyp */
+/** Readable file type: extension, otherwise media type */
 function typeName(f: FileDto): string {
   const dot = f.name.lastIndexOf('.');
   return dot > 0 && dot < f.name.length - 1 ? f.name.slice(dot + 1).toUpperCase() : f.mime || '?';
 }
 
-/** Etappe E: eigene Änderungen (Rückmeldung senden) zeichnen die Vorschau nicht neu – sie hängt nur an Datei und Fassung */
+/** Stage E: own changes (send feedback) do not redraw the preview – it only attaches to the file and version */
 export const Preview = memo(function Preview({ file, version }: { file: FileDto; version?: FileVersionDto | null }) {
-  // ADR 0359: im Vollbild füllt die Vorschau die Höhe der Bühne
+  // ADR 0359: in full screen, the preview fills the height of the stage
   const full = useSheetDocked().full;
   const maxH = full ? 'max-h-[calc(100vh-8.5rem)]' : 'max-h-[70vh]';
   const vid = version && !version.current ? version.id : undefined;
@@ -579,12 +579,12 @@ export const Preview = memo(function Preview({ file, version }: { file: FileDto;
   }
   if (link) return <LinkPanel url={link} file={vid ? undefined : file} />;
   if (isSvg(mime, file.name)) return <SvgPreview url={downloadUrl(file, vid)}>{(image, onError) => <img src={image} alt={file.name} onError={onError} className={`mx-auto block ${maxH} max-w-full rounded-lg bg-white p-2`} data-svg-preview="" />}</SvgPreview>;
-  // AF21: Audio und Video mit Bedienelementen – nichts startet von selbst, geladen wird erst bei Bedarf
+  // AF21: Audio and video with controls – nothing starts by itself, loading only when required
   // ADR 0341: feedback at points in time (and spots on a video frame)
   if (mime.startsWith('video/')) return <MediaPreview file={file} src={src} kind="video" versionNumber={versionNumber} />;
   if (mime.startsWith('audio/')) return <MediaPreview file={file} src={src} kind="audio" versionNumber={versionNumber} />;
   if ((INLINE_IMAGE_TYPES as readonly string[]).includes(mime)) {
-    // ADR 0094: Rahmen = Bildfläche, damit Markierungen genau auf dem Bild liegen
+    // ADR 0094: Frame = image area so that markings are located exactly on the image
     return (
       <div className="relative mx-auto w-fit max-w-full" data-markable="">
         <img src={full ? src : imagePreviewUrl(src, 1280)} alt={file.name} decoding="async" className={`block ${maxH} max-w-full rounded-lg bg-zinc-100 shadow-sm dark:bg-zinc-900`} />
@@ -611,7 +611,7 @@ export const Preview = memo(function Preview({ file, version }: { file: FileDto;
   );
 });
 
-/** ADR 0130: Office-Vorschau – Seiten/Folien als PDF, Tabellenmappen mit Blattliste; Fehler klar benannt, Download bleibt */
+/** ADR 0130: Office preview – pages/slides as PDF, spreadsheets with sheet list; error clearly named, download remains */
 function OfficePreview({ file, version }: { file: FileDto; version?: FileVersionDto | null }) {
   const vid = version && !version.current ? version.id : undefined;
   const q = useOfficePreview(file, version);

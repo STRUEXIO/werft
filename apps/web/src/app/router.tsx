@@ -23,8 +23,8 @@ import { Shell } from './Shell.js';
 import { searchState } from '../features/search/searchState.js';
 const SearchPage = lazy(() => import('../features/search/SearchPage.js'));
 
-// Audit F13: Seiten, die beim Start nicht gebraucht werden (Verwaltung, Einrichtung, Einladung, Einstellungen, öffentliche
-// Freigabe), getrennt laden – das Startpaket bleibt klein.
+// Audit F13: Pages not needed at launch (administration, setup, invitation, settings, public)
+// Release), load separately – the start package remains small.
 const WorkspacesPage = lazy(() => import('../features/workspace/WorkspacesPage.js').then(m => ({ default: m.WorkspacesPage })));
 const ExternalAccessPage = lazy(() => import('../features/admin/ExternalAccess.js'));
 const TimesPage = lazy(() => import('../features/time/TimesPage.js'));
@@ -33,19 +33,19 @@ const AdminPage = lazy(() => import('../features/admin/AdminPage.js').then((m) =
 const InvitationPage = lazy(() => import('../features/auth/InvitationPage.js').then((m) => ({ default: m.InvitationPage })));
 const SetupPage = lazy(() => import('../features/auth/SetupPage.js').then((m) => ({ default: m.SetupPage })));
 const WorkspaceSettingsPage = lazy(() => import('../features/workspace/WorkspaceSettingsPage.js').then((m) => ({ default: m.WorkspaceSettingsPage })));
-// ADR 0124: Lobby getrennt geladen – das Startpaket bis zur ersten Aufgabe trägt sie nicht mit
+// ADR 0124: Lobby loaded separately – the start package up to the first task does not carry it
 const LobbyPage = lazy(() => import('../features/lobby/LobbyPage.js').then((m) => ({ default: m.LobbyPage })));
 const MyDayPage = lazy(() => import('../features/myday/MyDayPage.js').then((m) => ({ default: m.MyDayPage })));
 const SharedPage = lazy(() => import('../features/share/SharedPage.js').then((m) => ({ default: m.SharedPage })));
 const ProjectLinkJoin = lazy(() => import('../features/share/ProjectLinkJoin.js').then((m) => ({ default: m.ProjectLinkJoin })));
 
 /**
- * Teilbare, stabile URLs (Leitlinie, Seite 7). Projekte bekommen in Stufe 1 eigene Routen unter /p/$projectId,
- * in denen kein anderes Projekt sichtbar ist (Insel-Prinzip).
+ * Projects get their own routes at /p/$projectId in stage 1, where no other project is visible (island
+ * principle).
  */
 const rootRoute = createRootRoute({
   errorComponent: ({ error }) => isModuleLoadError(error) ? <ModuleLoadFailure /> : <Notice kind="error">{t('error.generic')}</Notice>,
-  // getrennt geladene Seiten (siehe oben) – kurzer Moment ohne Inhalt statt eines Ladehinweises
+  // separately loaded pages (see above) – short moment without content instead of a charging instructions
   component: function Root() {
     const config = useConfig();
     useEffect(() => {
@@ -56,13 +56,13 @@ const rootRoute = createRootRoute({
   },
 });
 
-/** ADR 0225: „Projekt wechseln“ außerhalb der Seiten – beim Laden getrennter Seitenteile bleibt das Fenster offen */
+/** ADR 0225: “Change project” outside the pages – when loading separate side parts, the window remains open */
 function SwitcherMount() {
   const me = useMe();
   return me.data?.workspaces.length ? <ProjectSwitcher /> : null;
 }
 
-/** Angemeldeter Bereich: prüft Einrichtung und Sitzung, startet den Live-Abgleich */
+/** Registered area: checks setup and session, starts live matching */
 function Authed({ children, bare }: { children: React.ReactNode; bare?: boolean }) {
   const config = useConfig();
   const me = useMe();
@@ -70,37 +70,37 @@ function Authed({ children, bare }: { children: React.ReactNode; bare?: boolean 
   useEffect(() => {
     if (me.data) realtime.start();
   }, [me.data]);
-  // Offene Änderungen und Entwürfe gehören genau dieser Person
-  // Entwürfe sofort (vor dem ersten Zeichnen der Kinder) – mit gespeichertem Stand zeichnen sie sofort (P10)
+  // Open changes and drafts belong to this person
+  // Drafts immediately (before the first drawing of the children) – with stored stand they draw immediately (P10)
   if (draftUser() !== userId) setDraftUser(userId);
   useEffect(() => {
     outbox.setUser(userId);
   }, [userId]);
-  // Abnahme 0.63: Linkgast-Zugang wieder aktiv (Teilen per Link wieder an, Sperre aufgehoben) – frisch laden, weil der
-  // Live-Abgleich die Projektdaten beim Ruhen entfernt hat
+  // Assumption 0.63: Link guest access active again (sharing via link again, block lifted) – load fresh because the
+  // Live matching has removed project data while resting
   const linkState = me.data?.linkAccess?.state ?? null;
   const prevLink = useRef(linkState);
   useEffect(() => {
     if (prevLink.current && prevLink.current !== 'active' && linkState === 'active') {
       const pid = me.data?.linkAccess?.projectId;
-      // beim Ruhen hat die Projektseite in die Lobby gewechselt – zurück ins Projekt
+      // When resting, the project page has switched to the lobby – back to the project
       if (pid && !location.pathname.startsWith(`/p/${pid}`)) location.assign(`/p/${pid}`);
       else location.reload();
     }
     prevLink.current = linkState;
   }, [linkState]); // eslint-disable-line react-hooks/exhaustive-deps
   if (config.isPending || me.isPending) return null;
-  // Ohne Netz bleibt der zuletzt geladene Stand gültig – ein Fehler zählt nur, wenn es gar keine Daten gibt
+  // Without a network, the last loaded state remains valid – an error only counts if there is no data at all
   if ((config.isError && !config.data) || (me.isError && me.data === undefined)) return <Notice kind="error">{t('error.generic')}</Notice>;
   if (config.data.needsSetup) return <Navigate to="/einrichtung" />;
-  // N01: Zugang über einen Projektlink beendet (Widerruf, Ablauf) – verständlich sagen statt zur Anmeldung zu schicken
+  // N01: Access via a project link terminated (revocation, expiration) – say intelligible instead of sending for registration
   if (!me.data && wasLinkGuest()) return <LinkAccessEnded />;
   if (!me.data) return <Navigate to="/anmelden" search={{ redirect: location.pathname + location.search }} />;
   rememberLinkGuest(isLinkGuestEmail(me.data.user.email));
-  // Abnahme 0.63: Linkgast-Zugang ruht (Teilen per Link aus, Notfallsperre, abgelaufen) – verständlich sagen, live
+  // Deduction 0.63: Link guest access is suspended (sharing by link, emergency block, expired) – understandably say, live
   const la = me.data.linkAccess;
   if (la && la.state !== 'active') return <LinkAccessPaused state={la.state} project={la.project} onRetry={() => void me.refetch()} />;
-  // Projekte bringen ihren eigenen, ruhigen Rahmen mit (Insel-Prinzip)
+  // Projects bring their own, quiet framework (island principle)
   return bare ? <>{children}</> : <Shell>{children}</Shell>;
 }
 
@@ -117,7 +117,7 @@ function rememberLinkGuest(on: boolean) {
     if (on) localStorage.setItem(LINK_KEY, '1');
     else localStorage.removeItem(LINK_KEY);
   } catch {
-    /* egal */
+    /* Any */
   }
 }
 function LinkAccessEnded() {
@@ -199,7 +199,7 @@ const projectRoute = createRoute({
   },
 });
 
-/** Projektübersicht (Paket P9) – ein Werkzeug des Projekts, zugeschaltet von der Projektleitung */
+/** Project overview (package P9) – a tool of the project, connected by the project management */
 const overviewRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/p/$projectId/uebersicht',
@@ -215,7 +215,7 @@ const overviewRoute = createRoute({
   },
 });
 
-/** Projektablage (Paket P11): Ordner, Papierkorb und „An Aufgaben“ über Suchparameter, Vorschau über `datei` */
+/** Project filing (package P11): Folder, Trash and “To Tasks” via search parameters, preview of `datei` */
 const filesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/p/$projectId/dateien',
@@ -223,9 +223,9 @@ const filesRoute = createRoute({
     ordner: z.string().optional(),
     ablage: z.enum(['ablage', 'papierkorb', 'aufgaben']).optional().catch(undefined),
     datei: z.string().optional(),
-    // Abnahme 0.58 F02: eine bestimmte Rückmeldung im Datei-Arbeitsplatz zeigen
+    // Approval 0.58 F02: Show a certain feedback in the file workstation
     rueckmeldung: z.string().optional(),
-    // 0.149 (ADR 0151): Suche und Filter der Ablage – nur Eingrenzung, nie Rechte
+    // 0.149 (ADR 0151): Search and filter of the storage – only limitation, never rights
     suche: z.string().max(200).optional().catch(undefined),
     umfang: z.literal('projekt').optional().catch(undefined),
     typ: z.string().max(200).optional().catch(undefined),
@@ -252,11 +252,11 @@ const filesRoute = createRoute({
   },
 });
 
-/** Notizen (Paket P12): offene Seite über `seite` */
+/** Notes (package P12): open page about `seite` */
 const docsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/p/$projectId/notizen',
-  // ADR 0226: `datei`/`termin` öffnen Datei bzw. Termin angedockt neben der Notiz
+  // ADR 0226: `datei`/`termin` Open file or event docked next to the note
   validateSearch: z.object({ seite: z.string().optional(), datei: z.string().optional(), termin: z.string().optional(), aufgabe: z.string().optional(), aufgabenbereich: z.enum(TASK_DETAIL_TABS).optional().catch(undefined), neu: z.literal('1').optional().catch(undefined) }),
   component: function Docs() {
     const { projectId } = docsRoute.useParams();
@@ -269,7 +269,7 @@ const docsRoute = createRoute({
   },
 });
 
-/** Gespräche (Paket P13): Themen (`thema`) oder Chat (`ansicht=chat`, `nachricht` springt hin) */
+/** Discussions (Package P13): Topics (P13)`thema` or chat (`ansicht=chat`, `nachricht` jumps over) */
 const journalRoute = createRoute({
   getParentRoute: () => rootRoute, path: '/p/$projectId/journal',
   validateSearch: z.object({ eintrag: z.string().optional(), neu: z.literal('1').optional().catch(undefined), quelle: z.string().optional(), aufgabe: z.string().optional(), aufgabenbereich: z.enum(TASK_DETAIL_TABS).optional().catch(undefined) }),
@@ -287,7 +287,7 @@ const talkRoute = createRoute({
     ansicht: z.enum(['chat']).optional().catch(undefined),
     nachricht: z.string().optional(),
     aufgabe: z.string().optional(), aufgabenbereich: z.enum(TASK_DETAIL_TABS).optional().catch(undefined),
-    /** Audit F07: „Erstellen → Thema“ von der Startseite */
+    /** Audit F07: “Create → Theme” from the homepage */
     neu: z.literal('1').optional().catch(undefined),
   }),
   component: function Talk() {
@@ -301,13 +301,13 @@ const talkRoute = createRoute({
   },
 });
 
-/** Projekteingang (ADR 0064): Vorgang (`vorgang`), Zustandsfilter (`zustand`) */
+/** Project input ADR 0064: Process ()`vorgang`, state filter (`zustand`) */
 const intakeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/p/$projectId/eingang',
   validateSearch: z.object({
     vorgang: z.string().optional(),
-    // Werte wie INTAKE_STATES (contracts) – hier ausgeschrieben, damit das Startpaket die Eingangs-Schemas nicht lädt
+    // Values such as INTAKE_STATES (contracts) – written out here so that the start package does not load the input schemes
     zustand: z.enum(['new', 'clarify', 'assigned', 'closed', 'spam']).optional().catch(undefined),
     formulare: z.literal('1').optional().catch(undefined),
     aufgabe: z.string().optional(), aufgabenbereich: z.enum(TASK_DETAIL_TABS).optional().catch(undefined),
@@ -323,7 +323,7 @@ const intakeRoute = createRoute({
   },
 });
 
-/** Termine (ADR 0072): offener Termin (`termin`) */
+/** Events (ADR 0072): open event (`termin`) */
 const eventsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/p/$projectId/termine',
@@ -339,7 +339,7 @@ const eventsRoute = createRoute({
   },
 });
 
-/** Personen & Teilnahme (ADR 0080): offener Kontakt (`kontakt`) */
+/** Persons & Participation ADR 0080: Open contact (`kontakt`) */
 const peopleRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/p/$projectId/personen',
@@ -355,7 +355,7 @@ const peopleRoute = createRoute({
   },
 });
 
-/** Zeit & Nachweise (ADR 0085) */
+/** Time & Evidence (ADR 0085) */
 const timeRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/p/$projectId/zeit',
@@ -371,7 +371,7 @@ const timeRoute = createRoute({
   },
 });
 
-/** Ziele & Risiken (ADR 0084): geöffnetes Ziel (`ziel`) oder Risiko (`risiko`) */
+/** Objectives & Risks ADR 0084: open target (`ziel`) or risk (`risiko`) */
 const goalsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/p/$projectId/ziele',
@@ -387,7 +387,7 @@ const goalsRoute = createRoute({
   },
 });
 
-/** Abstimmungen und Terminfindung (ADR 0307): geöffnete Abstimmung (`abstimmung`) */
+/** Votes and events (votes)ADR 0307: Open vote (`abstimmung`) */
 const pollsRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/p/$projectId/abstimmungen',
@@ -403,7 +403,7 @@ const pollsRoute = createRoute({
   },
 });
 
-/** ADR 0357: Pläne (Sitz-, Raum-, Lagepläne): geöffneter Plan (`plan`) */
+/** ADR 0357: Plans (seat, space, location plans): open plan (`plan`) */
 const plansRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/p/$projectId/plaene',
@@ -419,7 +419,7 @@ const plansRoute = createRoute({
   },
 });
 
-/** Ressourcen & Einsätze (ADR 0083): geöffneter Einsatz (`einsatz`) */
+/** Resources & Assignments (Resources & Assignments)ADR 0083: open insert (`einsatz`) */
 const resourcesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/p/$projectId/einsaetze',
@@ -435,7 +435,7 @@ const resourcesRoute = createRoute({
   },
 });
 
-/** Budget & Kosten (ADR 0082) */
+/** Budget & Costs (ADR 0082) */
 const budgetRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/p/$projectId/budget',
@@ -451,7 +451,7 @@ const budgetRoute = createRoute({
   },
 });
 
-/** Freigaben-Register (ADR 0071): Filter (`filter`); ADR 0077: Entscheidung (`entscheidung`), neue Anfrage (`neu`, `thema`) */
+/** Releases registry ADR 0071: Filter ()`filter`; ADR 0077: Decision ()`entscheidung`, new request (`neu`, `thema`) */
 const registerRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/p/$projectId/freigaben',
@@ -473,10 +473,10 @@ const registerRoute = createRoute({
   },
 });
 
-/** Öffentliches Formular (ADR 0064) – ohne Anmeldung, getrennt geladen */
+/** Public Form (ADR 0064) – without registration, loaded separately */
 const PublicForm = lazy(() => import('../features/intake/PublicForm.js'));
 const PublicPoll = lazy(() => import('../features/polls/PublicPoll.js'));
-/** ADR 0308: abstimmen ohne Konto */
+/** ADR 0308: Vote without account */
 const pollLinkRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/abstimmung/$token',
@@ -502,7 +502,7 @@ const formRoute = createRoute({
   },
 });
 
-/** ADR 0099: Statusseite und Bestätigung einer Einreichung – ohne Anmeldung, getrennt geladen */
+/** ADR 0099: Status page and confirmation of a submission – without registration, loaded separately */
 const PublicStatus = lazy(() => import('../features/intake/PublicStatus.js'));
 const ConfirmSubmission = lazy(() => import('../features/intake/PublicStatus.js').then((m) => ({ default: m.ConfirmSubmission })));
 const statusRoute = createRoute({
@@ -533,8 +533,8 @@ const confirmRoute = createRoute({
 const myDayRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/heute',
-  // 0.204.0 (ADR 0211): Aufgabe direkt in Mein Tag geöffnet
-  // 0.205.0 (ADR 0212): auch Entscheidung und Datei
+  // 0.204.0 (ADR 0211): Task directly open in My Day
+  // 0.205.0 (ADR 0212): also decision and file
   validateSearch: z.object({ projekt: z.string().optional(), aufgabe: z.string().optional(), aufgabenbereich: z.enum(TASK_DETAIL_TABS).optional().catch(undefined), entscheidung: z.string().optional(), datei: z.string().optional() }),
   component: function MyDay() {
     const { projekt, aufgabe, aufgabenbereich, entscheidung, datei } = myDayRoute.useSearch();
@@ -567,7 +567,7 @@ const adminRoute = createRoute({
   ),
 });
 
-/** F12 (ADR 0288): Meine Zeiten und Auswertung über Projekte */
+/** F12 (ADR 0288): My times and evaluation about projects */
 const timesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/zeiten',
@@ -582,11 +582,11 @@ const timesRoute = createRoute({
   },
 });
 
-/** ADR 0348: Dienstleisterverzeichnis der Arbeitsgruppe */
+/** ADR 0348: Service provider directory of the workspace */
 const providersRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/dienstleister',
-  // Arbeitsgruppe aus dem Projekt mitgeben (?w=…) – sonst die zuletzt gewählte
+  // Workspace from the project (?w=...) – otherwise the last selected
   validateSearch: z.object({ w: z.string().uuid().optional().catch(undefined) }),
   component: function Providers() {
     const { w } = providersRoute.useSearch();
@@ -594,7 +594,7 @@ const providersRoute = createRoute({
   },
 });
 
-/** W10: Externe Zugriffe – für alle Angemeldeten; der Server zeigt nur den zulässigen Ausschnitt */
+/** W10: External accesses – for all logged in; the server shows only the allowed section */
 const externalRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/externe-zugriffe',
@@ -642,7 +642,7 @@ const invitationRoute = createRoute({
   },
 });
 
-/** P25: Aufgaben-Schlüssel als Link („/a/KURS-42“) – löst auf und springt in die Aufgabe */
+/** P25: Task key as link ("/a/course-42") - resolves and jumps into the task */
 const keyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/a/$key',
@@ -671,7 +671,7 @@ function KeyRedirect({ taskKey }: { taskKey: string }) {
   return missing ? <Notice kind="error">{t('key.notFound', { key: taskKey.toUpperCase() })}</Notice> : <p className="text-sm text-zinc-500">{t('common.loading')}</p>;
 }
 
-/** P20: Freigabelink – öffentlich, ohne Anmeldung und ohne Rahmen */
+/** P20: Release link – public, without registration and without framework */
 const sharedRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/s/$token',
@@ -681,7 +681,7 @@ const sharedRoute = createRoute({
   },
 });
 
-/** N01: Projektlink – Name angeben und das ganze Projekt öffnen (ohne Rahmen) */
+/** N01: Project link – specify name and open the whole project (without frame) */
 const projectLinkRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/l/$token',

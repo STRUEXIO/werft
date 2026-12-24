@@ -5,7 +5,7 @@ function join(parts: string[]): string {
   return parts.length <= 1 ? (parts[0] ?? '') : `${parts.slice(0, -1).join(', ')} und ${parts.at(-1)}`;
 }
 
-/** Ein Verlaufseintrag als Satz */
+/** A history entry as a set */
 export function activityText(a: ActivityDto, names: Map<string, string>): string {
   const m = a.meta;
   const actor = a.actorName ?? t('activity.someone');
@@ -25,6 +25,6 @@ export function activityText(a: ActivityDto, names: Map<string, string>): string
     vars.detail = parts.length ? ` (${parts.join(', ')})` : '';
   }
   if (m.action === 'page-version' && m.excerpt) vars.detail = ` (${m.excerpt})`;
-  // 0.131: nie technische Ereignisschlüssel (z. B. „intake.changed“) zeigen
+  // 0.131: never show technical event keys (e.g. “intake.changed”)
   return m.action ? t(`activity.${m.action}` as MessageKey, vars) : t(a.type === 'intake.changed' ? 'activity.intakeChanged' : 'activity.generic', vars);
 }

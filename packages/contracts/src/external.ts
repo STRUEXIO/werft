@@ -3,9 +3,9 @@ import type { GuestAccess, ShareKind } from '@werft/domain';
 import { opIdSchema } from './common.js';
 
 /**
- * Projektinsel W10: „Externe Zugriffe“ – eine Übersicht über die bestehenden Berechtigungsquellen (Gastzugänge,
- * Gast-Einladungen, Freigabelinks, Kalender-Abos). Keine eigene Rechteverwaltung: jede Zeile verweist auf ihre Quelle,
- * jede Aktion nutzt deren Regeln. Nie Passwörter oder vollständige Zugangstoken.
+ * Project Island W10: "External Accesses" - an overview of the existing permission sources (Guest Access, Guest
+ * Invitations, Share Links, Calendar Subscriptions). No own rights management: each line refers to its source,
+ * each action uses its rules. Never passwords or full access tokens.
  */
 export const EXTERNAL_TYPES = ['guest', 'invitation', 'link', 'projectlink', 'feed', 'webhook'] as const;
 export type ExternalType = (typeof EXTERNAL_TYPES)[number];
@@ -16,26 +16,26 @@ export interface ExternalAccessDto {
   /** Present only when the viewer can read the target; never exposes a public token. */
   targetId?: string | null;
   targetTitle?: string | null;
-  /** stabile Kennung der Quelle (z. B. `guest:<projekt>:<person>`) */
+  /** Stable identifier of the source (e.g. `guest:<projekt>:<person>`) */
   id: string;
   type: ExternalType;
   state: ExternalState;
   workspace: { id: string; name: string };
   project: { id: string; name: string } | null;
-  /** Person bzw. Empfänger (Link: „Person mit diesem Link“) */
+  /** Person or recipient (link: “Person with this link”) */
   who: string;
   email: string | null;
-  /** Umfang in Worten: „Ganzes Projekt“, „2 Bereiche“, „Seite „Ablauf““ … */
+  /** Scope in words: “Whole project”, “2 areas”, “Page “Execution”... */
   scope: string;
-  /** Ansehen, Kommentieren, Bearbeiten; Link: view/edit */
+  /** View, comment, edit; link: view/edit */
   access: GuestAccess | null;
-  /** zusätzliche Einschränkungen („nur zugewiesene Aufgaben“, „Passwort“) */
+  /** Additional restrictions (“Assigned Tasks Only”, “Password”) */
   limits: string[];
-  /** Ende des Zugangs (Tag) bzw. der Einladung (Zeitpunkt); null = unbefristet */
+  /** End of access (day) or invitation (time); zero = perpetual */
   until: string | null;
   createdAt: string | null;
   createdBy: string | null;
-  /** nur mit belastbaren Daten; sonst null = „nicht erfasst“ */
+  /** only with reliable data; otherwise zero = “not recorded” */
   lastUsedAt: string | null;
   kind?: ShareKind;
 }
@@ -55,14 +55,14 @@ export interface ExternalProjectDto {
 
 export interface ExternalAccessListDto {
   items: ExternalAccessDto[];
-  /** Projekte, für die die anfragende Person sperren/verwalten darf */
+  /** Projects for which the requesting person may block/manage */
   projects: ExternalProjectDto[];
   workspaces: { id: string; name: string }[];
-  /** ausdrücklich nicht erfasste Wege mit ihrem Verwaltungsort */
+  /** expressly uncovered paths with their administrative location */
   excluded: string[];
 }
 
-/** Vorschau der Notfallsperre: was betroffen ist */
+/** Preview of the emergency block: what is affected */
 export interface ExternalLockPreviewDto {
   guests: number;
   invitations: number;
@@ -72,7 +72,7 @@ export interface ExternalLockPreviewDto {
 }
 
 export interface ExternalLockResultDto extends ExternalLockPreviewDto {
-  /** vollständig = alle Teile wirksam; sonst die Teile, die nicht geklappt haben */
+  /** Full = all parts effective; otherwise the parts that did not fold */
   complete: boolean;
   failed: string[];
 }

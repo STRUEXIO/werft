@@ -1,4 +1,4 @@
-// Erzeugt mit tools/generate-symbols.mjs aus lucide-react 0.545.0.
+// Created with tools/generate-symbols.mjs from lucide-react 0.545.0.
 import { Circle, CircleDot, CircleCheck, Clock, Hourglass, Play, Pause, Flag, Star, Heart, Zap, Target, Rocket, Inbox, Archive, Folder, Briefcase, Building, House, Users, User, MessageCircle, Mail, Phone, Calendar, Clipboard, ListChecks, FileText, BookOpen, GraduationCap, Lightbulb, Pencil, Palette, Image, Camera, Music, Video, Code, Bug, Wrench, Settings, ShieldCheck, Lock, Globe, MapPin, Truck, Package, ShoppingCart } from 'lucide-react';
 const symbols = {
   'circle': Circle,

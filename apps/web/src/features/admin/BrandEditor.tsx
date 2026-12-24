@@ -32,17 +32,16 @@ export function BrandEditor({ url, projectId }: { url: string; projectId?: strin
   return q.data ? <BrandForm key={url} data={q.data} url={url} teams={teams.data?.items} /> : <p>{t('common.loading')}</p>;
 }
 
-/** Briefing AF27: Herkunft in Worten – „Arbeitsgruppe „Beispiel““, „Team „Grafik““, „Instanz“, „Standard“ */
+/** Briefing AF27: Origin in words – “Workspace “Example”, “Team “Graphic”, “Instance”, “Standard” */
 export function originText(o: BrandOrigin | undefined): string {
   if (!o) return t('brand.level.parent');
   return o.name ? t(`brand.levelNamed.${o.level}` as 'brand.levelNamed.team', { name: o.name }) : t(`brand.level.${o.level}` as 'brand.level.team');
 }
 
 /**
- * Gestaltung bearbeiten (ADR 0032) mit Vorschau vor dem Speichern (Briefing AF27, ADR 0042): Änderungen wirken nur in
- * der eigenen Vorschau, bis „Speichern“ bestätigt ist; „Verwerfen“ stellt den Ausgangszustand wieder her. Übernommene
- * Werte nennen ihre Herkunft, eigene sind als Überschreibung erkennbar. Kontrastprobleme werden mit einer lesbaren
- * Alternative gezeigt. Bei paralleler Änderung: vergleichen, eigene erneut übernehmen oder den neuen Stand nehmen.
+ * Edit design (ADR 0032) preview before saving (Briefing AF27, ADR 0042): Changes only work in your own preview
+ * until “store” is confirmed; “discard” restores the initial state. Values taken indicate their origin, your
+ * own are recognizable as overwrite; contrast problems are shown with a readable alternative.
  */
 function BrandForm({ data: initial, url, teams }: { data: BrandingDto; url: string; teams?: DesignTeam[] }) {
   const [data, setData] = useState(initial);
@@ -63,7 +62,7 @@ function BrandForm({ data: initial, url, teams }: { data: BrandingDto; url: stri
   const logoDark = branding.logoDark ?? inherited.logoDark ?? null;
   const dirty = JSON.stringify(branding) !== JSON.stringify(data.branding);
   const lightOk = contrast(color, '#ffffff') >= 4.5;
-  // dunkle Darstellung: 3:1 (Hervorhebungen, Bedienelemente) – 4,5:1 auf Weiß und Schwarz zugleich ist nicht erreichbar
+  // Dark representation: 3:1 (emphasis, controls) – 4.5:1 on white and black at the same time is not reachable
   const darkOk = contrast(color, '#09090b') >= 3;
   const suggestion = !lightOk ? readableOn(color, '#ffffff') : null;
   const level = data.level ?? 'project';
@@ -114,7 +113,7 @@ function BrandForm({ data: initial, url, teams }: { data: BrandingDto; url: stri
           <p className="mt-1 text-sm text-zinc-500">{t('brand.levelIntro', { level: t(`brand.level.${level}` as 'brand.level.team') })}</p>
         </div>
         <div className="space-y-1">
-          {/* ADR 0134: gemeinsamer Farbwähler – Vorschläge, nativer Wähler und editierbares HEX; Vererbung bleibt über „Zurücksetzen“ */}
+          {/* ADR 0134: Common Color Selector – Proposals, Native Voter and Editable HEX; Inheritance Remains via “Reset” */}
           <p className="text-sm font-medium">{t('admin.color')}</p>
           <ColorPicker
             label={t('admin.color')}
@@ -145,7 +144,7 @@ function BrandForm({ data: initial, url, teams }: { data: BrandingDto; url: stri
         {level === 'workspace' && <div className="space-y-1" data-brand-workspace-icon="">
           <ImagePicker compact label={t('brand.workspaceIcon')} hint={t('brand.workspaceIconHint')} value={branding.workspaceIcon ?? null} onChange={workspaceIcon => setBranding({ ...branding, workspaceIcon })} />
         </div>}
-        {/* 0.151 (ADR 0153): eigene Fassung für dunklen Hintergrund – vererbt wie das Logo */}
+        {/* 0.151 (ADR 0153): own version for dark background – inherited like the logo */}
         <div className="space-y-1" data-brand-logo-dark="">
           <ImagePicker label={t('brand.logoDark')} hint={t('brand.logoDarkHint')} dark value={branding.logoDark ?? null} onChange={(l) => setBranding({ ...branding, logoDark: l })} />
         </div>

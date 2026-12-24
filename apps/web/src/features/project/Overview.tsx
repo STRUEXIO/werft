@@ -12,22 +12,21 @@ import { useDisplayPrefs } from '../../platform/display.js';
 import { TOOL_ICONS } from './toolIcons.js';
 
 /**
- * Projekt-Insel (Paket P9): Werkzeug-Leiste, Werkzeuge zuschalten und die Projektübersicht.
- *
- * Klein anfangen: Ein neues Projekt zeigt nur Aufgaben und die Ansichtsauswahl, keine zusätzlichen Reiter. Die Projektleitung schaltet die
- * Übersicht im Projektmenü („Werkzeuge …“) zu; erst dann erscheint die Leiste „Übersicht · Aufgaben · +“.
- * Ausblenden entfernt keine Daten (Angeheftetes bleibt angeheftet).
+ * Project Island (package P9): Tool bar, switch tools and project overview. * Start small: a new project shows
+ * only tasks and the view selection, no additional tabs. The project management switches on the overview in the
+ * project menu ("Tools..."); only then the bar "Overview · Tasks · +" appears. Hide no data (stacked remains
+ * tacked).
  */
 
 export type Tool = 'tasks' | ProjectTool;
-// 0.200.0: Sofort-Hinweis nur nachladen, wenn Reiter wirklich nur ein Symbol zeigen (Startpaket F13)
+// 0.200.0: Reload instant note only if riders really show only one icon (start package F13)
 const TipFor = lazy(() => import('../../ui/TipFor.js'));
 
 export const toolLabel = (x: Tool) => t(`tools.${x}` as MessageKey);
 
 /**
- * Feste Projektwerkzeuge: Ansichtswechsel und Fachaktionen gehören in den Kopf des jeweiligen Inhalts.
- * Am Handy scrollt die Projektleiste in sich, nie die Seite.
+ * Fixed project tools: Changes of view and technical actions belong in the head of the respective content. On
+ * the mobile phone, the project bar scrolls within itself, never the page.
  */
 export function ToolNav({ snapshot, current, onManage }: { snapshot: ProjectSnapshotDto; current: Tool; onManage: () => void }) {
   const { project } = snapshot;
@@ -46,20 +45,20 @@ export function ToolNav({ snapshot, current, onManage }: { snapshot: ProjectSnap
     observer.observe(strip);
     return () => observer.disconnect();
   }, [current, project.id, project.order.join(',')]);
-  // Gespräche: Ungelesenes am Reiter (nur wenn zugeschaltet)
+  // Conversations: Unread on the rider (only if switched on)
   const talk = useTalkState(project.id, project.tools.includes('talk'));
   const unread = (talk.data?.chatUnread ?? 0) + (talk.data?.topicsUnread ?? 0);
-  // ADR 0250: Eingang und Freigaben zählen, was auf mich wartet
+  // ADR 0250: Incoming and releases count what is waiting for me
   const withWaiting = project.role !== 'guest' && (project.tools.includes('intake') || project.tools.includes('approvals'));
   const waiting = useQuery({ queryKey: ['p', project.id, 'waiting'], queryFn: () => api.get<{ intake: number; approvals: number }>(`/api/projects/${project.id}/waiting`), enabled: withWaiting, staleTime: 30_000 });
   const countOf = (x: Tool) => (x === 'talk' ? unread : x === 'intake' ? (waiting.data?.intake ?? 0) : x === 'approvals' ? (waiting.data?.approvals ?? 0) : 0);
 
-  // W07: gemeinsame Reihenfolge der Projektleitung (Startseite wird nicht automatisch nach vorn gezogen)
+  // W07: common order of project management (home page is not automatically pulled forward)
   const order: Tool[] = project.order;
   const to = { journal: '/p/$projectId/journal', tasks: '/p/$projectId', overview: '/p/$projectId/uebersicht', files: '/p/$projectId/dateien', docs: '/p/$projectId/notizen', talk: '/p/$projectId/gespraeche', intake: '/p/$projectId/eingang', approvals: '/p/$projectId/freigaben', events: '/p/$projectId/termine', people: '/p/$projectId/personen', budget: '/p/$projectId/budget', resources: '/p/$projectId/einsaetze', goals: '/p/$projectId/ziele', time: '/p/$projectId/zeit', polls: '/p/$projectId/abstimmungen', plans: '/p/$projectId/plaene' } as const;
 
-  // 0.200.0: Symbol + Text; „auto“ wird kompakt (nur Symbole, aktives Werkzeug mit Namen), sobald nicht alles in eine
-  // Zeile passt. Gemessen an einer unsichtbaren Vollbreiten-Kopie – kein Hin- und Herspringen beim Umschalten.
+  // 0.200.0: Symbol + Text; “auto” becomes compact (symbols only, active tool with name) as soon as not everything is in a
+  // Measured on an invisible full-width copy, no jumping back and forth when switching.
   const pref = useDisplayPrefs().toolbar;
   const measure = useRef<HTMLDivElement>(null);
   const [tight, setTight] = useState(false);
@@ -79,8 +78,8 @@ export function ToolNav({ snapshot, current, onManage }: { snapshot: ProjectSnap
   return (
     <div className="project-tools relative mb-6 flex min-h-14 flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-zinc-200 bg-zinc-100/80 p-1 dark:border-zinc-700 dark:bg-zinc-900">
       {pref === 'auto' && shown.length > 0 && (
-        // Messkopie: alle Werkzeuge mit Symbol + Text in einer Zeile (unsichtbar, nicht bedienbar)
-        // Rahmen beschneidet: die breite Kopie darf die Seite am Handy nie verbreitern (Audit 27.10.2026)
+        // Copy of measurement: all tools with symbol + text in one line (invisible, unoperable)
+        // Frame trimmed: the wide copy must never widen the page on the mobile phone (audit 27.10.2026)
         <div aria-hidden className="pointer-events-none invisible absolute inset-0 overflow-hidden">
           <div ref={measure} className="flex w-max gap-x-1 whitespace-nowrap">
             {shown.map((x) => <ToolLabel key={x} x={x} mode="both" unread={countOf(x)} className={tabClass} />)}
@@ -111,14 +110,14 @@ export function ToolNav({ snapshot, current, onManage }: { snapshot: ProjectSnap
 
 type LabelMode = 'both' | 'icon' | 'text';
 
-/** Inhalt eines Reiters: Symbol und/oder Name, Ungelesen-Zähler (bei nur Symbol als Punkt) */
+/** Contents of a tab: symbol and/or name, unread counter (if only symbol as point) */
 function ToolLabel({ x, mode, unread, className }: { x: Tool; mode: LabelMode; unread: number; className?: string }) {
   const Icon = TOOL_ICONS[x];
   const label = x === 'talk' ? t('talk.unread', { n: unread }) : t('tools.waiting', { n: unread });
   const inner = (
     <>
       {mode !== 'text' && <Icon className="size-4 shrink-0" aria-hidden />}
-      {/* nur Symbol: Name bleibt als unsichtbarer Text (Screenreader, Suche, Tests) */}
+      {/* Symbol only: Name remains as invisible text (screen reader, search, tests) */}
       {mode === 'icon' ? <span className="sr-only">{toolLabel(x)}</span> : toolLabel(x)}
       {unread > 0 &&
         (mode === 'icon' ? (
@@ -144,13 +143,13 @@ function ToolLink({ x, projectId, to, current, mode, unread }: { x: Tool; projec
       aria-current={current === x ? 'page' : undefined}
       data-tool-tab={x}
       className={`${tabClass} relative ${mode === 'icon' ? 'px-4' : ''}`}
-      // 0.158 (ADR 0164): Absicht → Zielmodul und Erstabfrage vorbereiten (Zeigen, Tastatur, Touch; Hover ist keine Voraussetzung)
+      // 0.158 (ADR 0164): Prepare intention → target module and first question (show, keyboard, touch; hover is not a requirement)
       onPointerEnter={() => current !== x && prepare(x, projectId)}
       onFocus={() => current !== x && prepare(x, projectId)}
       onTouchStart={() => current !== x && prepare(x, projectId)}
     >
       <ToolLabel x={x} mode={mode} unread={unread} />
-      {/* nur Symbol: Name als Sofort-Hinweis (Maus/Tastatur) */}
+      {/* Symbol only: name as immediate indication (mouse/keyboard) */}
       {mode === 'icon' && (
         <Suspense fallback={null}>
           <TipFor text={toolLabel(x)} anchor={ref} />

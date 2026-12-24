@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { formatMinutes, parseDuration } from './timeShared.js';
 
-describe('Dauer-Eingabe (ADR 0085)', () => {
-  it('h:mm, Stunden mit Komma/Punkt, Minuten', () => {
+describe('Continuous input (ADR 0085)', () => {
+  it('h:mm, hours with comma/point, minutes', () => {
     expect(parseDuration('1:30')).toBe(90);
     expect(parseDuration('1,5')).toBe(90);
     expect(parseDuration('1.25 h')).toBe(75);

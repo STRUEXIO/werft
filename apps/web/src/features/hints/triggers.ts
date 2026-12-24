@@ -10,9 +10,9 @@ import { setCompleted } from '../project/taskActions.js';
 import { requests, suggest } from './hints.js';
 
 /**
- * AF09: die sechs situativen Vorschläge aus dem Briefing. Jeder Auslöser kommt aus der Antwort auf eine EIGENE
- * Änderung (Ausgangskorb dieses Tabs) und prüft vor Zeigen und Handeln erneut am Serverstand. Nichts geschieht
- * automatisch – die Aktion führt erst die Person aus. (Nachgeladen: kostet das Startpaket nichts.)
+ * AF09: the six situational suggestions from the briefing own Change (outgoing basket of this tab) and check
+ * again on the server status before showing and acting. Nothing happens automatically - the action only
+ * executes the person. (Reloaded: the start package costs nothing.)
  */
 
 const go = (to: string, params: Record<string, string>, search: Record<string, string> = {}) =>
@@ -23,11 +23,11 @@ const rights = (pid: string) => rightsOf(snapshot(pid)?.project);
 const openTasks = (pid: string) => queryClient.getQueryData<InfiniteData<TaskPageDto, string>>(keys.tasks(pid, 'open'))?.pages.flatMap((p) => p.items) ?? [];
 const fresh = (id: string) => api.get<TaskDto>(`/api/tasks/${id}`);
 
-/** Erledigt (eigene Änderung, bestätigt) */
+/** Completed (own change, confirmed) */
 export async function afterComplete(task: TaskDto): Promise<void> {
-  // 1 · Letzter offener Vorgänger erledigt → die wartende Aufgabe kann starten (nur mit Zugriff, nur wenn sie wartete)
-  // (Die Aufgabe war offen, als ich sie erledigt habe – wer auf sie wartete, war also wirklich blockiert. Der Zähler im
-  // Zwischenspeicher kann durch das Live-Ereignis schon 0 sein.)
+  // 1 · Last open predecessor does → the waiting task can start (only with access, only if it waited)
+  // (The task was open when I did it – so who was waiting for it was really blocked.)
+  // Clock memory can already be 0 due to the live event.
   const waiting = openTasks(task.projectId).filter((x) => x.dependsOn.includes(task.id));
   for (const w of waiting) {
     const now = await fresh(w.id).catch(() => null);
@@ -43,8 +43,8 @@ export async function afterComplete(task: TaskDto): Promise<void> {
     });
     return;
   }
-  // 2 · Alle Teilaufgaben fertig → Hauptaufgabe abschließen anbieten (niemals automatisch)
-  // (Steht der Abschluss schon im offenen Unteraufgaben-Fenster, nicht noch einmal vorschlagen – AF04)
+  // 2 · Complete all subtasks → Complete main task offer (never automatically)
+  // (If the conclusion is already in the open subtasks window, do not suggest again – AF04)
   if (task.parentId && rights(task.projectId).edit && !document.querySelector('[data-all-done]')) {
     const parent = await fresh(task.parentId).catch(() => null);
     if (!parent || parent.completedAt || parent.subtaskCount < 2 || parent.subtaskDone < parent.subtaskCount) return;
@@ -67,7 +67,7 @@ export async function afterComplete(task: TaskDto): Promise<void> {
   }
 }
 
-/** 6 · Liste wird umfangreicher: einmalige Strukturhilfe – nur wenn die Liste ohne Abschnitte über die Schwelle wächst */
+/** 6 · List becomes more extensive: one-time structural aid – only if the list without sections grows above the threshold */
 export const STRUCTURE_THRESHOLD = 25;
 export function afterCreate(projectId: string, listId: string): void {
   const snap = snapshot(projectId);
@@ -90,7 +90,7 @@ export function afterCreate(projectId: string, listId: string): void {
   });
 }
 
-/** 3 · Wichtige Notiz: beim bewussten „Stand sichern“ fragen, ob sie auf die Übersicht soll (nicht aus dem Text raten) */
+/** 3 · Important note: ask when consciously “secure stand” whether she should look at the overview (not guess from the text) */
 export function afterSaveVersion(projectId: string, pageId: string, title: string): void {
   const snap = snapshot(projectId);
   if (!snap?.project.tools.includes('overview') || rights(projectId).guest) return;
@@ -104,7 +104,7 @@ export function afterSaveVersion(projectId: string, pageId: string, title: strin
   });
 }
 
-/** 4 · Gesprächsthema geklärt → „Entsteht daraus eine Aufgabe?“; eine schon verknüpfte Aufgabe statt Duplikat */
+/** 4 · Discussion topic clarified → “Does this create a task?”; an already linked task instead of duplicate */
 export function afterResolve(projectId: string, topicId: string): void {
   if (!rights(projectId).edit) return;
   const topic = () => api.get<TopicDetailDto>(`/api/topics/${topicId}`).then((d) => d.topic);

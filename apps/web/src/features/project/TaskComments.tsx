@@ -50,7 +50,7 @@ export default function Comments({ projectId, taskId, taskTitle, members, isLead
   const me = useMe().data?.user.id ?? '';
   const [editing, setEditing] = useState<string | null>(null);
   const [taskFor, setTaskFor] = useState<{ c: CommentDto; quote?: string } | null>(null);
-  // Seiten: pages[0] = neueste; angezeigt alt → neu
+  // Pages[0] = newest; displayed old → new
   const server = useMemo(() => (q.data ? [...q.data.pages].reverse().flatMap((p) => p.items) : []), [q.data]);
   const comments = applyCommentOverlays(server, pending, taskId).filter(c => {
     if (focusId) return c.id === focusId;
@@ -239,7 +239,7 @@ function CommentItem(p: {
   );
 }
 
-/** Erst sichtbare Karten laden ihre Bezüge; lange Protokolle lösen keine Anfrage je älterem Eintrag aus. */
+/** Only visible cards load their references; long logs do not trigger a request for an older entry. */
 function CommentReferences({ projectId, id }: { projectId: string; id: string }) {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(false);

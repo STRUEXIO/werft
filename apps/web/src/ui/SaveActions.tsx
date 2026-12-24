@@ -5,10 +5,10 @@ import { Button } from './ui.js';
 import { copyText } from '../platform/clipboard.js';
 
 /**
- * Nachprüfung 0.167.2: Handlungen für ungesicherte Entwürfe – im Kopf (SaveStatus) und im globalen Hinweis (Shell).
- * Bewusst ohne `deLazy` (Startpaket): die Texte stehen in `de.ts`.
+ * Check 0.167.2: Actions for unsecured drafts – in the head (SaveStatus) and in the global note (Shell).
+ * consciously without `deLazy` (starting package): the texts are in `de.ts`.
  */
-/** Ungesicherten Entwurf bewusst verwerfen – mit Rückfrage, weil der Text danach weg ist */
+/** Deliberately reject unsecured draft – with questioning, because the text is gone afterwards */
 export function DiscardButton({ contentKey, op }: { contentKey: string; op: { id: string; label: string } }) {
   const [sure, setSure] = useState(false);
   return sure ? (
@@ -22,7 +22,7 @@ export function DiscardButton({ contentKey, op }: { contentKey: string; op: { id
   );
 }
 
-/** R04: Text, der nirgends dauerhaft liegt, wenigstens kopieren können */
+/** R04: Text that is nowhere permanent, at least can copy */
 export function CopyButton({ op }: { op: { label: string; copy?: () => string } }) {
   const [done, setDone] = useState(false);
   return (

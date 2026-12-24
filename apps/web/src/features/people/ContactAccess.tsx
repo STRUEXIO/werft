@@ -13,9 +13,9 @@ import { DetailSection } from '../../ui/DetailSection.js';
 import { Button, Field, Input, Select } from '../../ui/ui.js';
 
 /**
- * Gastzugang direkt am Kontakt (Dienstleister, Externe): die E-Mail des Kontakts ist vorbelegt, Vorgabe „nur was
- * zugewiesen ist“, Kommentieren, befristet. Verknüpft über die E-Mail – keine eigene Kontoart. Nur für die Leitung
- * (die Gästeliste des Projekts sieht nur sie). Klein starten: ohne Zugang nur ein leiser Knopf.
+ * Guest access directly at the contact (service provider, external): the contact’s email is pre-set, “only what
+ * is assigned”, commenting, limited in time. Linked via the email – no account type. Only for the line (only
+ * sees the guest list of the project).
  */
 const key = (pid: string) => ['p', pid, 'guests'] as const;
 const in30 = () => new Date(Date.now() + 30 * 86_400_000).toISOString().slice(0, 10);

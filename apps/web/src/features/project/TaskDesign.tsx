@@ -20,12 +20,12 @@ import { TaskImagePicker } from './TaskImagePicker.js';
 type Source = { kind: 'keep' } | { kind: 'none' } | { kind: 'file'; file: FileDto } | { kind: 'upload'; file: File; url: string };
 
 /**
- * Projektinsel W03: Gestaltung einer Aufgabe – Akzentfarbe aus einer kleinen, kontrastgeprüften Palette und ein
- * optionales Titelbild (aus den Projektbildern oder neu hochgeladen) mit Ausschnitt und Alternativtext. Alles zuerst
- * als Vorschau; „Übernehmen“ speichert, „Verwerfen“ stellt den vorigen Stand wieder her. Entfernen des Titelbilds
- * löscht nie die Bilddatei.
+ * Project Island W03: Designing a task - Accent color from a small contrast-checked palette and an optional
+ * title image (from the project images or re-uploaded) with clip and alternative text. Preview everything
+ * first; save "take over", "discard" restores the previous status. Removing the title image never deletes the
+ * image file.
  */
-export function TaskDesign({ task, canEdit, bare }: { task: TaskDto; canEdit: boolean; /** im eigenen Abschnitt (ADR 0175): ohne Linie und zweite Überschrift */ bare?: boolean }) {
+export function TaskDesign({ task, canEdit, bare }: { task: TaskDto; canEdit: boolean; /** in its own section (ADR 0175): without line and second heading */ bare?: boolean }) {
   const [accent, setAccent] = useState<ColorValue | null>(task.accent);
   const [source, setSource] = useState<Source>({ kind: 'keep' });
   const [y, setY] = useState(task.cover?.y ?? 50);
@@ -51,7 +51,7 @@ export function TaskDesign({ task, canEdit, bare }: { task: TaskDto; canEdit: bo
 
   async function apply() {
     setBusy(true);
-    // ADR 0175: Titelbild läuft nicht über den Ausgangskorb – Stand trotzdem im Kopf (erst die Serverantwort bestätigt)
+    // ADR 0175: Cover image does not run through the initial basket – still in the head (only the server response confirmed)
     const key = `task:${task.id}`;
     const label = t('design.cover');
     if (coverChanged) setOp(key, { id: 'cover', label, state: 'saving' }, task.projectId);
@@ -66,7 +66,7 @@ export function TaskDesign({ task, canEdit, bare }: { task: TaskDto; canEdit: bo
           fileId = source.file.id;
           thumb = await makeThumb(await (await fetch(imagePreviewUrl(`/api/files/${fileId}/download?v=${source.file.version}`, 1280), { credentials: 'same-origin' })).blob());
         } else if (source.kind === 'upload') {
-          // Neues Bild liegt danach in den Projektdateien (Quelle); das Titelbild verweist darauf
+          // New image is then in the project files (source); the title image refers to it
           const res = await fetch(`/api/projects/${task.projectId}/files?opId=${newOpId()}&same=new`, {
             method: 'POST',
             headers: { 'x-werft-upload': '1', 'content-type': source.file.type || 'application/octet-stream', 'x-file-name': encodeURIComponent(source.file.name) },
@@ -93,7 +93,7 @@ export function TaskDesign({ task, canEdit, bare }: { task: TaskDto; canEdit: bo
       setSource({ kind: 'keep' });
       setChoosing(false);
     } catch (err) {
-      // Entwurf bleibt stehen – erneut versuchen oder verwerfen; der Kopf nennt den Fehler, bis er behoben ist
+      // Draft stops – try again or discard; the head calls the error until it is corrected
       if (coverChanged) setOp(key, { id: 'cover', label, state: 'failed', reason: err instanceof Error ? err.message : t('design.failed'), retry: () => void apply() });
       toast(err instanceof Error ? err.message : t('design.failed'), { kind: 'error' });
     } finally {
@@ -104,7 +104,7 @@ export function TaskDesign({ task, canEdit, bare }: { task: TaskDto; canEdit: bo
   return (
     <section aria-label={t('design.title')} className={bare ? 'space-y-3' : 'space-y-3 border-t border-zinc-200 pt-4 dark:border-zinc-800'} data-task-design="">
       {!bare && <h3 className="text-sm font-semibold">{t('design.title')}</h3>}
-      {/* Vorschau: so erscheint die Karte – vor dem Speichern */}
+      {/* Preview: this is how the card appears – before saving */}
       <div className="relative max-w-72 overflow-hidden rounded-xl border border-zinc-200 bg-white p-2 text-sm shadow-sm dark:border-zinc-800 dark:bg-zinc-950" data-design-preview="" aria-label={t('design.preview')}>
         <AccentBar accent={accent} className="inset-x-0 top-0 h-1" />
         {previewUrl ? (
@@ -116,7 +116,7 @@ export function TaskDesign({ task, canEdit, bare }: { task: TaskDto; canEdit: bo
       </div>
       {canEdit && (
         <>
-          {/* ADR 0134: Palette und eigene Farbe; die Karte oben ist die Vorschau, gespeichert wird mit „Übernehmen“ */}
+          {/* ADR 0134: palette and own color; the card above is the preview, saved with "Take over" */}
           <div className="space-y-1">
             <p className="text-sm text-zinc-600 dark:text-zinc-400">{t('design.accent')}</p>
             <ColorPicker label={t('design.accent')} value={accent} onChange={(v) => setAccent(v ? normalizeColor(v) : null)} palette={labelSwatches()} none={t('design.noAccent')} data-design-accent="" />

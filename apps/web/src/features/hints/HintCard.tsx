@@ -4,9 +4,9 @@ import { t } from '../../i18n/index.js';
 import { answer, holdHint, type ActiveHint } from './hints.js';
 
 /**
- * AF08: ruhige Hinweiszone unten rechts (am Handy über der Hinweisleiste). Kein Fokus-Diebstahl: wird vorgelesen
- * (status), bleibt stehen, solange Zeiger oder Fokus darauf sind. Drei Antworten: tun, „Nicht jetzt“, „Solche Hinweise
- * ausschalten“.
+ * AF08: quiet warning zone at the bottom right (on the phone above the warning bar). No focus theft: reads out
+ * (status), stops as long as pointers or focus are on it. Three answers: do, "Not now", "Turn off such
+ * warnings".
  */
 export default function HintCard({ hint }: { hint: ActiveHint }) {
   return (
@@ -18,7 +18,7 @@ export default function HintCard({ hint }: { hint: ActiveHint }) {
       onPointerLeave={() => holdHint(false)}
       onFocus={() => holdHint(true)}
       onBlur={() => holdHint(false)}
-      // R156-08: über fixierten Aktionsleisten
+      // R156-08: via fixed action bars
       style={{ marginBottom: 'var(--werft-bottom-bar, 0px)' }}
       className="hint-in fixed inset-x-2 bottom-20 z-30 mx-auto max-w-sm rounded-xl border border-zinc-200 bg-white p-3 text-sm shadow-lg sm:inset-x-auto sm:right-4 sm:bottom-4 sm:mx-0 dark:border-zinc-700 dark:bg-zinc-900"
     >

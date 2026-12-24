@@ -18,32 +18,32 @@ type Ref = { kind: LinkKind; id: string };
 const { contentLink, fileLink, task, docPage, file, folder, talkTopic, intakeItem, projectEvent, decisionRequest, projectGoal, projectRisk } = schema;
 const keyOf = (r: Ref) => `${r.kind}:${r.id}`;
 
-/** Ein Paar in fester Reihenfolge – jede Verknüpfung gibt es nur einmal */
+/** A pair in a fixed order – each link is only available once */
 export function ordered(x: Ref, y: Ref): [Ref, Ref] {
   return keyOf(x) < keyOf(y) ? [x, y] : [y, x];
 }
 
-/** Gibt es den Inhalt in diesem Projekt und sieht die Person ihn? (sonst 404 – wie unbekannt) */
+/** Is there the content in this project and does the person see it? (otherwise 404 – how unknown) */
 async function check(tx: Tx, ctx: ProjectCtx & { role?: string }, r: Ref) {
   const at = await areaOf(tx, r.kind, r.id);
   if (!at || at.projectId !== ctx.projectId) throw notFound();
-  // ADR 0235: Inhalte verborgener Werkzeuge
+  // ADR 0235: Contents of hidden tools
   if (!seesTool(ctx.access, toolOfKind(r.kind) ?? '')) throw notFound();
-  // ADR 0064: Vorgänge im Eingang nur für Leitung und Mitglieder mit „Bearbeiten“
+  // ADR 0064: Operations in the entrance only for management and members with "Edit"
   if (r.kind === 'intake' && !seesData(ctx.access, 'intake')) throw notFound();
-  // ADR 0116: Budgetpositionen wie das Budget – Leitung und „Bearbeiten“
+  // ADR 0116: Budget items such as the budget – management and “editing”
   if (r.kind === 'budget' && !seesData(ctx.access, 'budget')) throw notFound();
-  // ADR 0117: Kontakte nur mit Personendaten-Recht, Einsätze nur für Planende
+  // ADR 0117: Contacts with personal data rights only, assignments only for planners
   if (r.kind === 'contact' && !(await seesPeople(tx, { ...ctx, role: ctx.role ?? 'guest' }))) throw notFound();
   if (r.kind === 'shift' && !seesData(ctx.access, 'resources')) throw notFound();
-  // ADR 0113: „nur zugewiesene Vorgänge“
+  // ADR 0113: ‘Only assigned operations’
   if (r.kind === 'intake' && ctx.access?.intakeOwner) {
     const [it] = await tx.select({ assigneeId: intakeItem.assigneeId }).from(intakeItem).where(eq(intakeItem.id, r.id));
     if (it?.assigneeId !== ctx.access.intakeOwner) throw notFound();
   }
-  // ADR 0084: Ziele und Risiken nie für Gäste
+  // ADR 0084: Goals and Risks Never for Guests
   if ((r.kind === 'goal' || r.kind === 'risk') && ctx.access?.guest) throw notFound();
-  // ADR 0077: Entwürfe von Entscheidungsanfragen kennt nur, wer sie angelegt hat
+  // ADR 0077: Draft decision requests only know who created them
   if (r.kind === 'decision') {
     const [d] = await tx.select({ state: decisionRequest.state, createdBy: decisionRequest.createdBy }).from(decisionRequest).where(eq(decisionRequest.id, r.id));
     if (!d || (d.state === 'draft' && d.createdBy !== ctx.actor.id)) throw notFound();
@@ -62,12 +62,12 @@ async function check(tx: Tx, ctx: ProjectCtx & { role?: string }, r: Ref) {
   return at;
 }
 
-/** ADR 0135: dieselbe Sicht- und Projektprüfung für Kontextrollen */
+/** ADR 0135: same visual and project check for context roles */
 export const checkRef = check;
 
 /**
- * Audit F10: zwei Inhalte verknüpfen oder lösen. Datei ↔ Aufgabe bleibt in der Ablage (`PUT /files/:id/links`).
- * Je Ende ein Ereignis mit dessen Bereich – wer eines der beiden nicht sieht, erfährt von dieser Seite nichts.
+ * Audit F10: link or solve two contents. File ↔ Task remains in the shelf (`PUT /files/:id/links`). An event
+ * with its area at the end – anyone who does not see one of the two will not learn from this page.
  */
 export async function setLink(ctx: ProjectCtx & { role?: string }, input: { opId: string; from: Ref; to: Ref; on: boolean }) {
   const { opId, ...request } = input;
@@ -85,7 +85,7 @@ export async function setLink(ctx: ProjectCtx & { role?: string }, input: { opId
         .onConflictDoNothing();
     } else {
       await tx.delete(contentLink).where(where);
-      // ADR 0135: Beziehung Kontakt ↔ Anlass gelöst – ihre Rollen gehen mit
+      // ADR 0135: Relationship contact ↔ Reasons resolved – their roles go with
       if (input.from.kind === 'contact' || input.to.kind === 'contact') {
         const [c, o] = input.from.kind === 'contact' ? [input.from, input.to] : [input.to, input.from];
         await dropPairRoles(tx, ctx.projectId, c.id, o.id);
@@ -111,8 +111,8 @@ export async function setLink(ctx: ProjectCtx & { role?: string }, input: { opId
 }
 
 /**
- * Verknüpfung innerhalb einer anderen Operation anlegen (Audit 0.36 F09: Entscheidung ↔ Notiz/Datei). Sicht und
- * Projekt prüft die aufrufende Stelle; `areas` sind die Bereiche der beiden Enden (für die Ereignisse).
+ * Create link within another operation (audit 0.36 F09: decision ↔ note/file). view and project checks the
+ * calling point; `areas` are the areas of the two ends (for the events).
  */
 export async function addLinkTx(tx: Tx, ctx: ProjectCtx, opId: string, from: Ref, to: Ref, areas: [string | null, string | null], fromIsOrigin = false, meaning: LinkMeaning | null = null) {
   const [a, b] = ordered(from, to);
@@ -134,8 +134,8 @@ type Rel = { relation: 'origin' | 'derived' | 'feedback' | 'handles' | 'next' | 
 type Other = Ref & Rel;
 
 /**
- * Andere Enden der Verknüpfungen eines Inhalts – ausdrücklich (`content_link`, mit Anlass), Datei ↔ Aufgabe aus der
- * Ablage (Anlass: Rückmeldung) und Aufgaben aus Gesprächen (Thema oder Antwort, `task_id`).
+ * Other ends of the shortcuts of a content – explicit (`content_link`, with occasion), file ↔ task from the
+ * tray (occasion: feedback) and tasks from conversations (topic or response, `task_id`).
  */
 async function others(q: Q, projectId: string, r: Ref): Promise<Other[]> {
   const rows = await q
@@ -146,18 +146,18 @@ async function others(q: Q, projectId: string, r: Ref): Promise<Other[]> {
     const selfIsA = x.aKind === r.kind && x.aId === r.id;
     const other = selfIsA ? { kind: x.bKind, id: x.bId } : { kind: x.aKind, id: x.aId };
     const selfIsOrigin = !!x.origin && (x.origin === 'a') === selfIsA;
-    // ADR 0116: Kosten – an der Aufgabe „Budgetposition“, an der Position „Kosten zu“
+    // ADR 0116: Costs – at the task “Budget Position”, at the position “Cost to”
     if (other.kind === 'budget') return { ...other, relation: 'cost' as const };
     if (r.kind === 'budget') return { ...other, relation: 'costOf' as const };
-    // ADR 0117: Ansprechperson und Einsatz
+    // ADR 0117: Contact person and deployment
     if (other.kind === 'contact') return { ...other, relation: 'contact' as const };
     if (r.kind === 'contact') return { ...other, relation: 'contactFor' as const };
     if (other.kind === 'shift') return { ...other, relation: 'shift' as const };
     if (r.kind === 'shift') return { ...other, relation: 'shiftFor' as const };
-    // ADR 0121: Ordner als Material einer Aufgabe (direkt öffnend statt Texthinweis)
+    // ADR 0121: Folder as material of a task (directly opening instead of text reference)
     if (other.kind === 'folder') return { ...other, relation: 'material' as const };
     if (r.kind === 'folder') return { ...other, relation: 'materialFor' as const };
-    // ADR 0115: fachliche Beschriftung statt nur „Entstanden aus“ – vom Anlass aus „Nächster Schritt“/„Vorbereitung“
+    // ADR 0115: technical labeling instead of just “Originated from” – from the occasion of “Next step” / “Preparation”
     const relation: Rel['relation'] = !x.origin
       ? null
       : x.meaning === 'next'
@@ -178,7 +178,7 @@ async function others(q: Q, projectId: string, r: Ref): Promise<Other[]> {
       .select({
         id: fileLink.fileId,
         via: sql<number | null>`(select min(c.version_number) from ${schema.fileComment} c where c.file_id = "file_link"."file_id" and c.task_id = ${r.id})`,
-        // Gesamtabnahme: nur „Entstanden aus“, wenn die Aufgabe aus einer Rückmeldung angelegt wurde – sonst „Zugeordnet“
+        // Total approval: only “Originated from” if the task was created from a feedback – otherwise “Assigned”
         created: sql<boolean>`exists (select 1 from ${schema.fileComment} c where c.file_id = "file_link"."file_id" and c.task_id = ${r.id} and not c.task_assigned)`,
       })
       .from(fileLink)
@@ -190,8 +190,8 @@ async function others(q: Q, projectId: string, r: Ref): Promise<Other[]> {
       .where(and(eq(talkTopic.projectId, projectId), sql`(${talkTopic.taskId} = ${r.id} or exists (select 1 from ${schema.talkPost} p where p.topic_id = "talk_topic"."id" and p.task_id = ${r.id}) or exists (select 1 from ${schema.talkDecision} d where d.topic_id = "talk_topic"."id" and d.task_id = ${r.id}))`));
     out.push(...topics.map((x) => ({ kind: 'topic' as const, id: x.id, relation: 'origin' as const, fixed: true })));
   }
-  // W1 (ADR 0167): echte Abhängigkeiten und Fristbindung aus ihren eigenen Tabellen – nur gelesen, hier nicht lösbar
-  // (Pflege bleibt im Abhängigkeits-Editor bzw. an der Frist)
+  // W1 (ADR 0167): real dependencies and deadlines from their own tables – only read, not solvable here
+  // (Care remains in the dependency editor or at the deadline)
   if (r.kind === 'task') {
     const deps = await q
       .select({ taskId: schema.taskDependency.taskId, on: schema.taskDependency.dependsOnId })
@@ -208,8 +208,8 @@ async function others(q: Q, projectId: string, r: Ref): Promise<Other[]> {
       .where(and(eq(task.projectId, projectId), sql`${task.eventBinding}->>'eventId' = ${r.id}`));
     out.push(...bound.map((x) => ({ kind: 'task' as const, id: x.id, relation: 'bound' as const, fixed: true })));
   }
-  // ADR 0241: Terminfelder (ADR 0239) als Bezug – am Termin „<Feld> von“ die Aufgaben, an der Aufgabe der Termin;
-  // gepflegt wird der Wert im Feld, hier nicht lösbar
+  // ADR 0241: event fields (ADR 0239) as reference – on event “<field> of” the tasks, on the task of the event;
+  // The value is maintained in the field, here not solvable
   if (r.kind === 'event' || r.kind === 'task') {
     const evFields = await q.select({ id: schema.customField.id, name: schema.customField.name }).from(schema.customField).where(and(eq(schema.customField.projectId, projectId), eq(schema.customField.kind, 'event')));
     if (evFields.length && r.kind === 'event') {
@@ -245,29 +245,29 @@ async function others(q: Q, projectId: string, r: Ref): Promise<Other[]> {
       .where(and(eq(task.projectId, projectId), sql`(${task.id} = (select t.task_id from ${talkTopic} t where t.id = ${r.id}) or ${task.id} in (select p.task_id from ${schema.talkPost} p where p.topic_id = ${r.id} and p.task_id is not null) or ${task.id} in (select d.task_id from ${schema.talkDecision} d where d.topic_id = ${r.id} and d.task_id is not null))`));
     out.push(...tasks.map((x) => ({ kind: 'task' as const, id: x.id, relation: 'derived' as const, fixed: true })));
   }
-  // Doppelte Wege (z. B. ausdrücklich verknüpft und aus dem Gespräch entstanden): der genauere Anlass gewinnt
+  // Double ways (e.g. explicitly linked and resulting from the conversation): the more precise occasion wins
   const best = new Map<string, Other>();
   for (const o of out) {
     const k = keyOf(o);
     const cur = best.get(k);
     if (!cur) best.set(k, o);
-    // ausdrücklich verknüpft bleibt lösbar; der genauere Anlass wird übernommen
+    // expressly linked remains resolvable; the more precise reason is taken over
     else if (!cur.relation && o.relation) best.set(k, { ...o, fixed: cur.fixed && o.fixed, explicit: cur.explicit || o.explicit });
   }
   return [...best.values()];
 }
 
 /**
- * Verknüpfte Inhalte – nur, was es noch gibt (nicht gelöscht, nicht im Papierkorb), was die Person sieht und was aus
- * einem zugeschalteten Werkzeug kommt. Sortiert nach Art, dann Titel.
+ * Linked content -- just what's left (not deleted, not in the trash), what the person sees, and what comes out
+ * of a connected tool.
  */
-/** `people`: darf Personendaten sehen (`seesPeople`) – ohne werden Kontakte nie genannt */
+/** `people`: may see personal data (`seesPeople`) – without contacts are never mentioned */
 export async function linkedItems(q: Q, projectId: string, r: Ref, access?: Access, people = false, refsOverride?: Other[]): Promise<LinkedItemDto[]> {
   const refs = refsOverride ?? await others(q, projectId, r);
   if (!refs.length) return [];
   const rel = new Map(refs.map((x) => [keyOf(x), x]));
   const [p] = await q.select({ settings: schema.project.settings }).from(schema.project).where(eq(schema.project.id, projectId));
-  // ADR 0235: nur Werkzeuge, die die Person sieht
+  // ADR 0235: only tools that the person sees
   const tools = (p?.settings?.tools ?? []).filter((x) => seesTool(access, x));
   const ids = (k: LinkKind) => [...new Set(refs.filter((x) => x.kind === k).map((x) => x.id))];
   const out: LinkedItemDto[] = [];
@@ -330,7 +330,7 @@ export async function linkedItems(q: Q, projectId: string, r: Ref, access?: Acce
     );
     out.push(...rows.map((x) => ({ kind: 'topic' as const, id: x.id, title: x.title, number: null, folderId: null, done: !!x.done, decision: decided.get(x.id) ?? null })));
   }
-  // ADR 0064: Vorgänge im Eingang (auch bei ausgeblendetem Werkzeug – Daten bleiben), nur für Berechtigte
+  // ADR 0064: Operations in the input (even with hidden tool – data remains), only for authorized persons
   const iIds = ids('intake');
   if (iIds.length && access && seesData(access, 'intake')) {
     const rows = await q
@@ -339,7 +339,7 @@ export async function linkedItems(q: Q, projectId: string, r: Ref, access?: Acce
       .where(and(eq(intakeItem.projectId, projectId), inArray(intakeItem.id, iIds), intakeCondition(access, intakeItem.areaId, intakeItem.assigneeId)));
     out.push(...rows.map((x) => ({ kind: 'intake' as const, id: x.id, title: x.title, number: null, folderId: null, done: x.state === 'closed' })));
   }
-  // ADR 0072: Termine (auch bei ausgeblendetem Werkzeug – Daten bleiben); abgesagt = erledigt dargestellt
+  // ADR 0072: Events (even with hidden tool – data remains); cancelled = completed displayed
   const eIds = ids('event');
   if (eIds.length) {
     const rows = await q
@@ -348,7 +348,7 @@ export async function linkedItems(q: Q, projectId: string, r: Ref, access?: Acce
       .where(and(eq(projectEvent.projectId, projectId), inArray(projectEvent.id, eIds), access ? areaCondition(toolAccess(access, 'events'), projectEvent.areaId) : undefined));
     out.push(...rows.map((x) => ({ kind: 'event' as const, id: x.id, title: x.title, number: null, folderId: null, done: !!x.cancelled, day: x.day })));
   }
-  // ADR 0077: Entscheidungsanfragen (Entwürfe nie – die sieht nur, wer sie angelegt hat); entschieden = erledigt
+  // ADR 0077: Decision requests (designs never – only see who created them); decided = done
   const dIds = ids('decision');
   if (dIds.length) {
     const rows = await q
@@ -357,7 +357,7 @@ export async function linkedItems(q: Q, projectId: string, r: Ref, access?: Acce
       .where(and(eq(decisionRequest.projectId, projectId), inArray(decisionRequest.id, dIds), sql`${decisionRequest.state} <> 'draft'`, access ? areaCondition(access, decisionRequest.areaId) : undefined));
     out.push(...rows.map((x) => ({ kind: 'decision' as const, id: x.id, title: x.title, number: null, folderId: null, done: x.state === 'decided' || x.state === 'withdrawn' })));
   }
-  // ADR 0084: Ziele und Risiken (nie für Gäste); erreicht/geschlossen = erledigt dargestellt
+  // ADR 0084: Objectives and risks (never for guests); achieved/closed = completed
   const goalIds = ids('goal');
   if (goalIds.length && !access?.guest) {
     const rows = await q
@@ -366,7 +366,7 @@ export async function linkedItems(q: Q, projectId: string, r: Ref, access?: Acce
       .where(and(eq(projectGoal.projectId, projectId), inArray(projectGoal.id, goalIds), access ? areaCondition(toolAccess(access, 'goals'), projectGoal.areaId) : undefined));
     out.push(...rows.map((x) => ({ kind: 'goal' as const, id: x.id, title: x.title, number: null, folderId: null, done: x.state !== 'open' })));
   }
-  // ADR 0116: Budgetpositionen nur für Budget-Berechtigte (wie das Budget selbst) und im sichtbaren Bereich
+  // ADR 0116: Budget positions only for budget-eligible persons (such as the budget itself) and in the visible range
   const bIds = ids('budget');
   if (bIds.length && seesData(access, 'budget')) {
     const rows = await q
@@ -375,7 +375,7 @@ export async function linkedItems(q: Q, projectId: string, r: Ref, access?: Acce
       .where(and(eq(schema.budgetLine.projectId, projectId), inArray(schema.budgetLine.id, bIds), access ? areaCondition(access, schema.budgetLine.areaId) : undefined));
     out.push(...rows.map((x) => ({ kind: 'budget' as const, id: x.id, title: x.title, number: null, folderId: null, done: false })));
   }
-  // ADR 0117: Kontakte nur mit Personendaten-Recht (Name, keine Adressen), Einsätze nur für Planende
+  // ADR 0117: Contacts with personal data rights only (name, no addresses), assignments only for planners
   const cIds = ids('contact');
   if (cIds.length && people && tools.includes('people')) {
     const rows = await q
@@ -384,7 +384,7 @@ export async function linkedItems(q: Q, projectId: string, r: Ref, access?: Acce
       .where(and(eq(schema.projectContact.projectId, projectId), inArray(schema.projectContact.id, cIds), access ? areaCondition(access, schema.projectContact.areaId) : undefined));
     out.push(...rows.map((x) => ({ kind: 'contact' as const, id: x.id, title: x.name, number: null, folderId: null, done: false })));
   }
-  // ADR 0121: Ordner (Material) – nur mit Werkzeug „Ablage“ und im sichtbaren Bereich
+  // ADR 0121: Folder (material) – only with tool “storage” and in the visible area
   const folderIds = ids('folder');
   if (folderIds.length && tools.includes('files')) {
     const rows = await q
@@ -409,7 +409,7 @@ export async function linkedItems(q: Q, projectId: string, r: Ref, access?: Acce
       .where(and(eq(projectRisk.projectId, projectId), inArray(projectRisk.id, rIds), access ? areaCondition(toolAccess(access, 'goals'), projectRisk.areaId) : undefined));
     out.push(...rows.map((x) => ({ kind: 'risk' as const, id: x.id, title: x.title, number: null, folderId: null, done: x.state === 'closed' })));
   }
-  // ADR 0135: Kontextrollen nur mit Personendaten-Recht – an den sichtbaren Enden
+  // ADR 0135: Context roles only with personal data rights – at the visible ends
   if (people && !refsOverride) {
     const ends = r.kind === 'contact' ? out.map((x) => x.id) : out.filter((x) => x.kind === 'contact').map((x) => x.id);
     const roles = await rolesFor(q, projectId, r, ends);
@@ -418,28 +418,30 @@ export async function linkedItems(q: Q, projectId: string, r: Ref, access?: Acce
       if (rs && rs.length) x.roles = rs;
     }
   }
-  // W11: Beziehung benennen; eine Datei mit offener Abnahme ist „Zur Prüfung“, wenn kein genauerer Anlass besteht
+  // W11: Name relationship; an open-receipt file is “For review” if there is no more specific reason
   for (const x of out) {
     const o = rel.get(keyOf(x));
     x.relation = o?.relation ?? (x.approval?.state === 'pending' ? 'review' : null);
     if (o?.viaFeedback) x.viaFeedback = o.viaFeedback;
     if (o?.fixed) x.fixed = true;
     if (o?.fieldName) x.fieldName = o.fieldName;
-    // ADR 0243: Bezug aus einem Terminfeld – lösen leert das Feld (und eine zusätzliche ausdrückliche Verknüpfung)
+    // ADR 0243: Receiving from a term field – solves the field (and an additional explicit link)
     if (o?.fieldId) {
       x.fieldId = o.fieldId;
       x.fixed = true;
       if (o.explicit) x.linked = true;
     }
   }
-  // ADR 0241: am Termin zu jeder Aufgabe aus einem Terminfeld die Personen ihrer Personenfelder (z. B. „Host“)
+  // ADR 0241: on the event for each task from a deadline field, the people of their people fields (e.g. "Host")
   if (r.kind === 'event') await addPersonFields(q, projectId, out.filter((x) => x.kind === 'task' && x.relation === 'fieldOf'), access);
   const order: LinkKind[] = ['intake', 'goal', 'risk', 'decision', 'event', 'task', 'page', 'file', 'topic'];
   return out.sort((x, y) => order.indexOf(x.kind) - order.indexOf(y.kind) || x.title.localeCompare(y.title, 'de'));
 }
 
-/** Kompakte Journalverweise gesammelt auflösen; aufrufende Stelle hat alle Journal-IDs bereits sichtgeprüft.
- * Dieselben Zielfilter wie bei einzelnen Verweisen, keine Abfrage je Journalkarte. */
+/**
+ * Resolve compact journal references collected; the calling entity has already checked all journal IDs; the
+ * same target filter as for individual references; no query per journal card.
+ */
 export async function journalLinks(q: Q, ctx: ProjectCtx, journalIds: string[], people: boolean) {
   const result = new Map<string, LinkedItemDto[]>();
   if (!journalIds.length) return result;
@@ -448,7 +450,7 @@ export async function journalLinks(q: Q, ctx: ProjectCtx, journalIds: string[], 
   const ends = new Map<string, Other[]>();
   for (const row of rows) {
     for (const [kind, id, otherKind, otherId, otherSide] of [[row.aKind, row.aId, row.bKind, row.bId, 'b'], [row.bKind, row.bId, row.aKind, row.aId, 'a']] as const) {
-      // ADR 0216: Herkunft je Eintrag – das andere Ende war der Anlass („Entstanden aus“) bzw. entstand aus dem Eintrag
+      // ADR 0216: Origin per entry – the other end was the occasion (“Originated from”) or originated from the entry
       const relation = !row.origin ? null : row.origin === otherSide ? 'origin' as const : 'derived' as const;
       if (kind === 'journal' && journalIds.includes(id)) ends.set(id, [...ends.get(id) ?? [], { kind: otherKind, id: otherId, relation }]);
     }
@@ -460,8 +462,8 @@ export async function journalLinks(q: Q, ctx: ProjectCtx, journalIds: string[], 
 }
 
 /**
- * ADR 0241: Personenfelder der Aufgaben als „Name: Personen“ – Mitglieder mit Namen, Personen ohne Konto nur mit
- * freigegebenem Werkzeug Personen (ADR 0237/0238), sonst neutral.
+ * ADR 0241: Person fields of tasks as “Name: Persons” – members with names, persons without account only with
+ * shared tool Persons (ADR 0237/0238), otherwise neutral.
  */
 async function addPersonFields(q: Q, projectId: string, items: LinkedItemDto[], access?: Access) {
   if (!items.length) return;

@@ -1,7 +1,9 @@
 import type { ComponentType, ReactNode } from 'react';
 
-/** Gemeinsame Untergruppe für Dateien und Beziehungen: grauer Rahmen, weiße Inhaltszeilen.
- * Innerhalb einer DetailSection h4, sonst h3; leere Gruppen werden vom Aufrufer ausgeblendet. */
+/**
+ * Common subgroup for files and relationships: grey border, white lines of content. Within a detail section h4,
+ * otherwise h3; empty groups are hidden by the caller.
+ */
 export const contentItemClass = 'rounded-lg border border-zinc-200 bg-white px-3 py-2 dark:border-zinc-700 dark:bg-zinc-950';
 export function ContentGroup({ title, icon: Icon, count, actions, level = 4, children, ...data }: {
   title: string; icon: ComponentType<{ className?: string; 'aria-hidden'?: boolean }>; count?: number;

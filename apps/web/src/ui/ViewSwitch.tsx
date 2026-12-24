@@ -6,9 +6,8 @@ import { useMe } from '../platform/queries.js';
 import { storage } from '../platform/storage.js';
 
 /**
- * ADR 0250: gemeinsamer Umschalter Zeilen/Karten für Werkzeuge mit Sammlungen (Personen, Termine, Notizen, Gespräche,
- * Mitglieder). Gemerkt wird je Person und Werkzeug auf diesem Gerät – nicht je Projekt, damit die Wahl überall gilt.
- * Die Ablage behält ihren eigenen Umschalter (Teil gespeicherter Ansichten), sieht aber gleich aus.
+ * ADR 0250: common switch lines/cards for tools with collections (people, events, notes, conversations,
+ * members). is noted per person and tool on this device – not per project, so the choice is valid everywhere.
  */
 export type ViewMode = 'liste' | 'karten';
 
@@ -50,13 +49,13 @@ export function CardSwitch({ mode, onChange, cardsLabel }: { mode: ViewMode; onC
   );
 }
 
-/** Farbige Initialen als Ersatz für ein Profilbild – Farbe stabil aus dem Namen. */
+/** Color initials as a replacement for a profile picture – color stable out of the name. */
 export function initialsOf(name: string) {
   const parts = name.trim().split(/\s+/).filter(Boolean);
   return ((parts[0]?.[0] ?? '?') + (parts.length > 1 ? parts[parts.length - 1]![0] : '')).toUpperCase();
 }
 
-/** gleiche Formel wie die Mitglieder-Avatare (ADR 0248): dieselbe Person, überall dieselbe Farbe */
+/** same formula as the member avatars (ADR 0248): same person, the same color everywhere */
 export function hueOf(s: string) {
   let h = 0;
   for (const ch of s) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
@@ -72,7 +71,7 @@ export function Avatar({ name, src, size = 'md', className = '' }: { name: strin
   );
 }
 
-/** Überlappender Stapel kleiner Avatare mit „+n“. */
+/** Overlapping stack of small avatars with “+n”. */
 export function AvatarStack({ people, max = 4 }: { people: { id: string; name: string; src?: string | null }[]; max?: number }) {
   if (!people.length) return null;
   const shown = people.slice(0, max);

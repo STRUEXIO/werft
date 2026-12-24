@@ -4,9 +4,8 @@ import { getProject } from '../projects/repository.js';
 import { brandingDto } from './service.js';
 
 /**
- * Gestaltung für Gastseiten (Freigabelink, Projektlink, Formular, Statusseite): wirksame Farbe und Logos des
- * Projekts – mit derselben Vererbung wie in der App (Projekt → Team → Arbeitsgruppe → Instanz → Werft). Keine Namen,
- * keine IDs, keine Herkunftsangaben.
+ * Design for guest pages (release link, project link, form, status page): effective color and logos of the
+ * project – with the same inheritance as in the app (project → team → workspace → instance → Werft).
  */
 export async function publicBrand(projectId: string): Promise<PublicBrandDto> {
   const p = await getProject(db, projectId);
@@ -16,8 +15,8 @@ export async function publicBrand(projectId: string): Promise<PublicBrandDto> {
 }
 
 /**
- * ADR 0217: Gestaltung einer E-Mail – Projekt (mit Vererbung Projekt → Team → Arbeitsgruppe → Instanz), sonst
- * Arbeitsgruppe (→ Instanz), sonst Instanz. Fehlt alles, gilt der Werft-Standard.
+ * ADR 0217: Design of an email project (with inheritance project → team → workspace → instance), otherwise
+ * workspace (→ instance), otherwise instance. If everything is missing, the Werft standard applies.
  */
 export async function mailBrand(scope: { projectId?: string | null; workspaceId?: string | null }): Promise<PublicBrandDto> {
   if (scope.projectId) return publicBrand(scope.projectId);

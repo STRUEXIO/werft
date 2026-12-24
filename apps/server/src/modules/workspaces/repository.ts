@@ -7,8 +7,8 @@ import type { WorkspaceRole } from '@werft/domain';
 import { db, schema, type Tx } from '../../platform/db/index.js';
 
 /**
- * Datenzugriff des Moduls. Jede Abfrage auf Workspace-Daten nimmt die Workspace-ID ausdrücklich entgegen und
- * filtert danach – nie ungefilterte Mandantendaten zurückgeben (Leitlinie, Seite 3).
+ * Each request for workspace data explicitly receives the workspace ID and filters it afterwards – never return
+ * unfiltered tenant data (guideline, page 3).
  */
 type Q = Tx | typeof db;
 const { workspace, workspaceMember, invitation, user } = schema;
@@ -129,7 +129,7 @@ export async function userByEmail(q: Q, email: string) {
   return row ?? null;
 }
 
-/** Ausschließlich Instanzverwaltung: Mitgliedschafts-Metadaten, keine Projektinhalte. */
+/** Only instance management: membership metadata, no project content. */
 export async function adminUser(q: Q, userId: string) {
   const [row] = await q.select().from(user).where(eq(user.id, userId));
   return row ?? null;

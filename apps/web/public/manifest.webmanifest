@@ -1,8 +1,8 @@
 {
   "name": "Werft",
   "short_name": "Werft",
-  "description": "Selbst gehostetes Projektmanagement",
-  "lang": "de",
+  "description": "Self-hosted project management",
+  "lang": "en",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#f5f6f8",

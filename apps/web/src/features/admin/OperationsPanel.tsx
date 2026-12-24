@@ -18,7 +18,7 @@ const jobName = (k: string) => {
 };
 const reasonText = (r: QuarantineReason) => t(`ops.reason.${r}` as MessageKey);
 
-/** Tatsächlich laufende Serverversion; beim Öffnen und nach einem Redeploy neu abrufbar. */
+/** Actually running server version; retrieved when opened and after a Redeploy. */
 export function RuntimeVersionCard() {
   const config = useQuery({ queryKey: keys.config, queryFn: () => api.get<PublicConfigDto>('/api/config'), refetchOnMount: 'always', refetchInterval: 60_000 });
   return <Card>
@@ -34,9 +34,8 @@ export function RuntimeVersionCard() {
 }
 
 /**
- * Betriebsansicht (ADR 0068): Zustand von Mail-Abruf, Quarantäne, Regeln und Aufträgen. Zeigt bewusst keine
- * Projektinhalte – nur Zähler, Zeiten, Arbeitsgruppen und Absender-Domains. Wer Einzelheiten braucht, geht als Mitglied
- * ins Projekt.
+ * Operation view (ADR 0068): Status of mail retrieval, quarantine, rules and orders. Deliberately shows no
+ * project content – only counters, times, workgroups and sender domains.
  */
 export function OperationsPanel() {
   const data = useQuery({ queryKey: KEY, queryFn: () => api.get<OperationsDto>('/api/admin/operations'), refetchInterval: 60_000 });

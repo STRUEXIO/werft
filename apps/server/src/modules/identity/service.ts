@@ -65,9 +65,9 @@ export async function saveProvider(user: SessionUser, input: z.infer<typeof iden
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext('werft.identity'))`);
     const old = await provider(input.id, tx);
     if ((old?.version ?? 0) !== input.expectedVersion) throw versionConflict(old ? providerDto(old) : null);
-    // Der Issuer ist ein exakter Identifikator; ein abschließender Slash kann dazugehören.
+    // The issuer is an exact identifier; a final slash can belong to it.
     const issuer = input.issuer;
-    // Ein alter subject darf nach Wechsel von Issuer/Client niemals ein anderes Konto bezeichnen.
+    // An old subject may never designate another account after switching from Issuer/Client.
     if (old && (old.issuer !== issuer || old.clientId !== input.clientId || old.workspaceId !== input.workspaceId || old.protocol !== input.protocol))
       throw unprocessable('Issuer, Client-ID und Arbeitsgruppe sind nach dem Anlegen fest. Lege dafür einen neuen Anbieter an und deaktiviere den bisherigen.');
     const saml = input.protocol === 'saml';
@@ -81,7 +81,7 @@ export async function saveProvider(user: SessionUser, input: z.infer<typeof iden
       ssoUrl: saml ? input.ssoUrl : null, certificate: saml ? normalizeCertificates(input.certificate ?? '') : null,
       secret: saml ? '' : input.clientSecret ? seal({ owner: input.id, value: input.clientSecret }) : old!.secret };
     await tx.insert(identityProvider).values(row).onConflictDoUpdate({ target: identityProvider.id, set: row });
-    // Persönlicher Strom, ohne Anbieter- oder Zugangsdaten.
+    // Personal stream, without provider or access data.
     await notifyMeChanged(tx, user.id);
     return providerDto(row);
   });

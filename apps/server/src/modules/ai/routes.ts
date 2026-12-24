@@ -119,7 +119,7 @@ aiRoutes.post('/workspaces/:wid/ai/plan', async (c) => {
   await requireWorkspace(user, c.req.param('wid'));
   return c.json(await draftPlan(user, c.req.param('wid'), await parseJson(c, aiPlanInput), requestLanguage(c)));
 });
-/** ADR 0336: attach a file to „Mit KI planen“ – raw upload, read once, only the text is kept (one day) */
+/** ADR 0336: attach a file to “Plan with AI” – raw upload, read once, only the text is kept (one day) */
 aiRoutes.post('/workspaces/:wid/ai/plan/material', async (c) => {
   const user = requireUser(c);
   await requireWorkspace(user, c.req.param('wid'));

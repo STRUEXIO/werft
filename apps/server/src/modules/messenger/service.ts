@@ -15,7 +15,7 @@ import { afterSend } from '../ai/chatMention.js';
 export async function wake(tx: Tx, wid: string, cid: string, extra: string[] = []) {
   for (const uid of new Set([...await memberIds(tx, wid, cid), ...extra])) await notifyInbox(tx, uid);
 }
-// Arbeitsgruppen-Sperre serialisiert Kontaktfreigabe, Gruppenaufnahme und Senden gegeneinander.
+// Workgroup lock serializes contact release, group recording and sending against each other.
 async function lock(tx: Tx, wid: string) { await tx.select({ id: s.workspace.id }).from(s.workspace).where(eq(s.workspace.id, wid)).for('update'); }
 export async function accessOptions(actor: SessionUser, wid: string, uid: string) {
   await requireChatAdmin(actor, wid);
@@ -34,7 +34,7 @@ export async function setAccess(actor: SessionUser, wid: string, uid: string, in
     const teams = await tx.select().from(s.team).where(and(eq(s.team.workspaceId, wid), eq(s.team.archived, false)));
     if (next.userIds.some(id => id === uid || !people.some(p => p.userId === id)) || next.teamIds.some(id => !teams.some(t => t.id === id))) throw badRequest('Bitte nur Personen und Teams dieser Arbeitsgruppe auswählen.');
     await tx.insert(s.chatAccess).values(next).onConflictDoUpdate({ target: [s.chatAccess.workspaceId, s.chatAccess.userId], set: next });
-    // Ausschließlich ein persönliches Invalidierungssignal, niemals Freigaben oder Chatdaten im Workspace-Strom.
+    // Only a personal disability signal, never sharing or chat data in the workspace stream.
     for (const p of people) await notifyInbox(tx, p.userId);
     return next;
   });
@@ -49,7 +49,7 @@ export async function setStatus(actor: SessionUser, input: z.infer<typeof chatSt
     await notifyInbox(tx, actor.id); return value;
   });
 }
-/** ADR 0364: Lesebestätigungen und „schreibt …“ teilen – betrifft alle Chats; die anderen sehen den Wechsel sofort */
+/** ADR 0364: Share read confirmations and “writes...” – affects all chats; the others see the change immediately */
 export async function setReceipts(actor: SessionUser, input: z.infer<typeof chatReceiptsInput>) {
   return runOperation({ scope: 'instance', actorId: actor.id, opId: input.opId, kind: 'messenger.receipts', request: input }, 200, async tx => {
     await tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.id, actor.id)).for('update');
@@ -63,7 +63,7 @@ export async function setReceipts(actor: SessionUser, input: z.infer<typeof chat
     return value;
   });
 }
-/** ADR 0364: teilt diese Person Lesebestätigungen? (Voreinstellung ja) */
+/** ADR 0364: Does this person share read confirmations? (default yes) */
 export async function sharesReceipts(q: Tx | typeof db, userId: string) {
   const [p] = await q.select({ r: s.chatProfile.receipts }).from(s.chatProfile).where(eq(s.chatProfile.userId, userId));
   return p?.r ?? true;
@@ -121,7 +121,7 @@ export async function read(actor: SessionUser, id: string, input: { opId: string
     const fresh = await conversationAccess(actor, id, tx), seq = Math.min(input.seq, fresh.c.lastSeq);
     await tx.update(s.conversationMember).set({ readSeq: sql`greatest(${s.conversationMember.readSeq}, ${seq})` }).where(and(memberWhere(c.workspaceId, id), eq(s.conversationMember.userId, actor.id)));
     await tx.update(s.notification).set({ readAt: new Date() }).where(and(eq(s.notification.workspaceId, c.workspaceId), eq(s.notification.conversationId, id), eq(s.notification.userId, actor.id), sql`exists(select 1 from messenger_message m where m.id = ${s.notification.messageId} and m.seq <= ${seq})`));
-    // ADR 0364: wer Lesebestätigungen teilt, weckt die anderen (Gelesen-Status), sonst nur sich selbst
+    // ADR 0364: who shares read confirmations, awakens the others (read status), otherwise only himself
     if (await sharesReceipts(tx, actor.id)) await wake(tx, c.workspaceId, id); else await notifyInbox(tx, actor.id);
     return { ok: true };
   });

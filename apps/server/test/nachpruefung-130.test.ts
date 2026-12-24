@@ -5,15 +5,15 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * 0.131 (Nachprüfung 0.130.2, R01–R06): Export, Ableitung und projektübergreifendes Verschieben halten den
- * tatsächlichen Schutzumfang ein; keine verlorene Zeit, keine stillen Status- oder Feldänderungen.
+ * 0.131 (Review 0.130.2, R01–R06): Export, derivation and cross-project shifting comply with the actual scope
+ * of protection; no lost time, no silent status or field changes.
  */
-dbDescribe('Nachprüfung 0.130.2 – Restfälle', () => {
+dbDescribe('Check 0.130.2 – Residual cases', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
-  let ana: User; // Leitung
-  let ben: User; // Mitglied ohne Teambereich
-  let cem: User; // Auswahl „nur zugewiesene Vorgänge“
+  let ana: User; // Manager
+  let ben: User; // Member without team area
+  let cem: User; // Selection ‘Only assigned operations’
   let pid: string;
   let dst: string;
   let area: string;
@@ -38,7 +38,7 @@ dbDescribe('Nachprüfung 0.130.2 – Restfälle', () => {
     area = a.id;
   });
 
-  it('R01: Export einer allgemeinen Notiz verrät keine Datei aus dem vertraulichen Bereich', async () => {
+  it('R01: Export of a general note does not reveal a file from the confidential area', async () => {
     const folder = (await as(ana).post(`/api/projects/${pid}/folders`, { opId: op(), name: 'Personal', areaId: area })).data.id;
     const up = await app.request(`/api/projects/${pid}/files?opId=${op()}&folder=${folder}`, {
       method: 'POST',
@@ -64,7 +64,7 @@ dbDescribe('Nachprüfung 0.130.2 – Restfälle', () => {
     expect(lead).toContain('Vertrauliche-Personalplanung.txt');
   });
 
-  it('R02: Verschiebevorschau einer verborgenen Aufgabe = unbekannte Kennung (404, kein Titel)', async () => {
+  it('R02: Move Preview of a Hidden Task = Unknown Identifier (404, No Title)', async () => {
     const list = (await as(ana).post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Personalliste', areaId: area })).data.id;
     const secret = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Kündigung Kim vorbereiten', listId: list })).data.id;
     const dstList = (await snap(dst)).lists[0].id;
@@ -77,7 +77,7 @@ dbDescribe('Nachprüfung 0.130.2 – Restfälle', () => {
     expect(hidden.data.message).toBe(unknown.data.message);
   });
 
-  it('R03: Aufgabe aus einem fallweise geschützten Vorgang wird nicht still für Ausgeschlossene sichtbar', async () => {
+  it('R03: Task from a case-by-case protected operation does not become silently visible to excluded persons', async () => {
     const m = ((await snap(pid)).members as { userId: string; version: number }[]).find((x) => x.userId === cem.id)!;
     await as(ana).patch(`/api/projects/${pid}/members/${cem.id}`, { opId: op(), expectedVersion: m.version, patch: { profile: { access: 'edit', onlyAssigned: false, ownCreated: false, material: true, intake: 'assigned' } } });
     const item = randomUUID();
@@ -89,16 +89,16 @@ dbDescribe('Nachprüfung 0.130.2 – Restfälle', () => {
     expect(r.data.current.people).toHaveLength(1);
     const titles = async (u: User) => ((await as(u).get(`/api/projects/${pid}/tasks?state=open`)).data.items as { title: string }[]).map((x) => x.title);
     expect(await titles(cem)).not.toContain('Bewerbung Testperson vertraulich prüfen');
-    // Liste im vertraulichen Bereich: kein zusätzlicher Personenkreis
+    // List in the confidential area: no additional group of persons
     const listInArea = (await snap(pid)).lists.find((l: { areaId: string | null }) => l.areaId === area).id;
     expect((await as(ana).post(`/api/intake/${item}/tasks`, { opId: op(), title: 'Bewerbung Testperson vertraulich prüfen', listId: listInArea })).status).toBe(201);
     expect(await titles(cem)).not.toContain('Bewerbung Testperson vertraulich prüfen');
-    // bewusste Freigabe ist eine eigene Handlung
+    // Conscious release is an action of its own
     expect((await as(ana).post(`/api/intake/${item}/tasks`, { opId: op(), title: 'Termin organisieren', again: true, allowWider: true })).status).toBe(201);
     expect(await titles(cem)).toContain('Termin organisieren');
   });
 
-  it('R04: laufender Timer endet beim Verschieben als Entwurf mit Aufgabennamen; Vorschau nennt ihn', async () => {
+  it('R04: running timer ends up moving as a draft with task name; preview calls it', async () => {
     const t = (await as(ben).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Ordner sichten' })).data;
     expect((await as(ben).post(`/api/projects/${pid}/timer/start`, { opId: op(), taskId: t.id })).status).toBeLessThan(300);
     const { db, schema } = await import('../src/platform/db/index.js');
@@ -117,7 +117,7 @@ dbDescribe('Nachprüfung 0.130.2 – Restfälle', () => {
     expect(time.entries[0].minutes).toBeGreaterThanOrEqual(59);
   });
 
-  it('R05: gleicher Spaltenname, andere Bedeutung – kein stiller Abschluss; Vorschau zeigt die Bedeutung', async () => {
+  it('R05: same column name, different meaning – no silent closure; preview shows the meaning', async () => {
     await as(ana).post(`/api/projects/${pid}/statuses`, { opId: op(), name: 'Prüfung', category: 'active' });
     await as(ana).post(`/api/projects/${dst}/statuses`, { opId: op(), name: 'Prüfung', category: 'done' });
     const st = (await snap(pid)).statuses.find((s: { name: string }) => s.name === 'Prüfung').id;
@@ -128,7 +128,7 @@ dbDescribe('Nachprüfung 0.130.2 – Restfälle', () => {
     expect(pv.tasks[0].status.toCategory).not.toBe('done');
     await as(ana).post(`/api/projects/${pid}/tasks/transfer`, { opId: op(), taskIds: [t.id], targetProjectId: dst, targetListId: dstList, expectedPlan: pv.planKey });
     expect((await as(ana).get(`/api/tasks/${t.id}`)).data.completedAt).toBeNull();
-    // umgekehrt: erledigt bleibt erledigt
+    // Conversely, it is done.
     const done = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Erledigtes' })).data;
     await as(ana).patch(`/api/tasks/${done.id}`, { opId: op(), expectedVersion: done.version, patch: { completed: true } });
     const pv2 = (await as(ana).post(`/api/projects/${pid}/tasks/transfer`, { opId: op(), taskIds: [done.id], targetProjectId: dst, targetListId: dstList, dryRun: true })).data;
@@ -136,7 +136,7 @@ dbDescribe('Nachprüfung 0.130.2 – Restfälle', () => {
     expect((await as(ana).get(`/api/tasks/${done.id}`)).data.completedAt).not.toBeNull();
   });
 
-  it('R06: Feldwert ohne Zieloption steht in der Vorschau und geht nur mit Bestätigung verloren; Planänderung erkannt', async () => {
+  it('R06: Field value without target option is previewed and lost only with confirmation; plan change detected', async () => {
     const mk = async (p: string, names: string[]) => (await as(ana).post(`/api/projects/${p}/fields`, { opId: op(), name: 'Prioritätsklasse', kind: 'select', options: names.map((name) => ({ id: name.toLowerCase(), name, color: 'gray' })) })).data;
     const src = await mk(pid, ['Dringend', 'Normal']);
     await mk(dst, ['Normal']);
@@ -149,7 +149,7 @@ dbDescribe('Nachprüfung 0.130.2 – Restfälle', () => {
     expect(pv.lostValues).toEqual([{ task: 'Antrag stellen', field: 'Prioritätsklasse', value: 'Dringend', reason: 'option' }]);
     const without = await as(ana).post(`/api/projects/${pid}/tasks/transfer`, { opId: op(), taskIds: [t.id], targetProjectId: dst, targetListId: dstList, expectedPlan: pv.planKey });
     expect(without.data.fieldErrors).toEqual({ allowLoss: ['bestätigen'] });
-    // zwischen Vorschau und Ausführung ändert sich etwas → neue Vorschau nötig
+    // Between preview and execution, something changes → new preview needed
     await as(ana).post(`/api/tasks/${t.id}/comments`, { opId: op(), body: 'Noch ein Hinweis' });
     const changed = await as(ana).post(`/api/projects/${pid}/tasks/transfer`, { opId: op(), taskIds: [t.id], targetProjectId: dst, targetListId: dstList, expectedPlan: pv.planKey, allowLoss: true });
     expect(changed.status).toBe(409);

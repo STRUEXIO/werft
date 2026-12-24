@@ -41,7 +41,7 @@ function fakeS3() {
   });
 }
 
-dbDescribe('Dateispeicher in der Verwaltung (ADR 0280)', () => {
+dbDescribe('File memory in administration (ADR 0280)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let admin: string;
   const s3 = (o: Record<string, unknown> = {}) => ({ kind: 's3', endpoint, region: 'eu-central-1', bucket: 'werft-test', prefix: 'inst', pathStyle: true, accessKeyId: 'AKTEST', secretAccessKey: 'geheim-123', allowHttp: true, ...o });
@@ -65,7 +65,7 @@ dbDescribe('Dateispeicher in der Verwaltung (ADR 0280)', () => {
     await new Promise((r) => server.close(r));
   });
 
-  it('prüft Ziele, bevor sie gelten; http nur ausdrücklich', async () => {
+  it('Checks targets before they apply; http only explicitly', async () => {
     expect((await get()).origin).toBe('default');
     const bad = await client(app, admin).post('/api/admin/storage-backend/check', { target: s3({ accessKeyId: 'FALSCH' }) });
     expect(bad.data.ok).toBe(false);
@@ -76,7 +76,7 @@ dbDescribe('Dateispeicher in der Verwaltung (ADR 0280)', () => {
     expect(files.storageKind()).toBe('volume');
   });
 
-  it('wechselt ohne Verlust: alte Dateien werden übertragen, Schlüssel nie gezeigt', async () => {
+  it('changes without loss: old files are transferred, keys never shown', async () => {
     const old = key();
     await files.storeBuffer(Buffer.from('vom Volume'), old);
     const r = await put(s3());
@@ -99,14 +99,14 @@ dbDescribe('Dateispeicher in der Verwaltung (ADR 0280)', () => {
     expect(JSON.stringify(ops)).not.toContain('geheim-123');
   });
 
-  it('neuer Schlüssel ohne Geheimnis nicht möglich; gleiche Key-ID behält es', async () => {
+  it('new key without secret not possible; same key ID keeps it', async () => {
     expect((await put(s3({ secretAccessKey: undefined, accessKeyId: 'AKTEST-NEU' }))).status).toBe(422);
     const same = await put(s3({ secretAccessKey: undefined }));
     expect(same.status).toBe(200);
     expect(same.data.move.state).toBe('done');
   });
 
-  it('zurück aufs Volume überträgt wieder', async () => {
+  it('Return to Volume Transfer again', async () => {
     const inS3 = key();
     await files.storeBuffer(Buffer.from('aus S3'), inS3);
     expect((await put({ kind: 'volume' })).status).toBe(200);
@@ -118,7 +118,7 @@ dbDescribe('Dateispeicher in der Verwaltung (ADR 0280)', () => {
     expect((await files.readAll(inS3)).toString()).toBe('aus S3');
   });
 
-  it('die Serverkonfiguration hat Vorrang', async () => {
+  it('Server configuration takes precedence', async () => {
     (config as { s3: unknown }).s3 = { endpoint, region: 'eu-central-1', bucket: 'fest', accessKeyId: 'AKTEST', secretAccessKey: 'x', prefix: '', pathStyle: true };
     files.resetStorageDriver();
     expect((await get()).origin).toBe('server');
@@ -127,7 +127,7 @@ dbDescribe('Dateispeicher in der Verwaltung (ADR 0280)', () => {
     files.resetStorageDriver();
   });
 
-  it('nur Instanz-Admins', async () => {
+  it('Only instance admins', async () => {
     expect((await client(app).get('/api/admin/storage-backend')).status).toBe(401);
   });
 });

@@ -5,10 +5,10 @@ import { ts } from '../../platform/db/types.js';
 import { project } from '../projects/schema.js';
 
 /**
- * Termine & Ablauf, Stufe 1 (W3, ADR 0072): echte Ereignisse (Besprechung, Workshop, Messetag) – keine Aufgaben.
- * Ohne Zeit ist ein Termin ein Entwurf (im Kalender kein Platzhalter). Ganztägig: Kalendertage `start_day`/`end_day`
- * (einschließlich, nie in 24-h-Dauern umgerechnet). Mit Uhrzeit: Zeitpunkte `start_at`/`end_at` plus IANA-Zone, in der
- * die Uhrzeit gemeint ist. Absagen hält den Termin nachvollziehbar fest (`cancelled_at`), Löschen gibt es nur für Entwürfe.
+ * Dates & Expiration, Level 1 (W3), ADR 0072: real events (meeting, workshop, day of the fair) – no tasks.
+ * Without time, an event is a draft (no placeholder in the calendar) `start_day`/`end_day` (including, never
+ * converted into 24h periods) `start_at`/`end_at` plus IANA-Zone in which the time is meant. cancellations
+ * record the event in a comprehensible manner (`cancelled_at`), Deletion is only for drafts.
  */
 export const projectEvent = pgTable(
   'project_event',
@@ -16,7 +16,7 @@ export const projectEvent = pgTable(
     id: uuid('id').primaryKey(),
     workspaceId: uuid('workspace_id').notNull(),
     projectId: uuid('project_id').notNull(),
-    /** Bereich (null = „Allgemein“) – Sichtbarkeit wie andere Inhalte */
+    /** Area (zero = “general”) – visibility like other content */
     areaId: uuid('area_id'),
     title: text('title').notNull(),
     allDay: boolean('all_day').notNull().default(true),
@@ -26,24 +26,24 @@ export const projectEvent = pgTable(
     endAt: ts('end_at'),
     timeZone: text('time_zone').notNull(),
     location: text('location'),
-    /** ADR 0231: Link zur Online-Teilnahme (getrennt vom Ort; beides = hybrid) */
+    /** ADR 0231: Link to online participation (separate from location; both = hybrid) */
     onlineUrl: text('online_url'),
     notes: text('notes'),
     responsibleIds: text('responsible_ids').array().notNull().default([]),
-    /** ADR 0076: Programmpunkte (Ablauf) – nur innerhalb des Termins, keine eigenen Rechte */
+    /** ADR 0076: Program points (expiration) – only within the deadline, no own rights */
     agenda: jsonb('agenda').$type<EventAgendaItem[]>().notNull().default([]),
-    /** ADR 0074: Termin aus einer Vorlage – Tage relativ zu Stichtagen (wandert mit, solange nicht von Hand verschoben) */
+    /** ADR 0074: Date from a template – days relative to deadlines (walks along as long as not moved by hand) */
     anchorRule: jsonb('anchor_rule').$type<EventAnchorRule>(),
-    /** ADR 0079: Serie – jeder Termin ist ein eigener Datensatz; gemeinsam sind Kennung, Regel und Anzahl */
+    /** ADR 0079: Series – each event is its own record; the common identifier, rule and number are */
     seriesId: uuid('series_id'),
     seriesIndex: integer('series_index'),
     seriesCount: integer('series_count'),
     seriesRule: jsonb('series_rule').$type<EventSeries>(),
-    /** ADR 0080: Plätze (null = unbegrenzt) */
+    /** ADR 0080: Places (zero = unlimited) */
     capacity: integer('capacity'),
     cancelledAt: ts('cancelled_at'),
     cancelReason: text('cancel_reason'),
-    /** ADR 0101: als durchgeführt festgehalten (wer, wann) – nur vergangene, nicht abgesagte Termine */
+    /** ADR 0101: Detained as executed (who, when) – only past, uncancelled events */
     completedAt: ts('completed_at'),
     completedBy: text('completed_by').references(() => user.id, { onDelete: 'set null' }),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
@@ -60,8 +60,8 @@ export const projectEvent = pgTable(
 );
 
 /**
- * ADR 0101: Beteiligung an einem Termin – Projektmitglieder (nie Gäste) mit Funktion und eigenem Antwortstatus.
- * Teilnahme macht niemanden zum Projektmitglied; externe Teilnehmende führt „Personen & Teilnahme“ (ADR 0080).
+ * ADR 0101: Participation in an event – project members (never guests) with function and own response status.
+ * Participation makes no one a project member; external participants lead “Persons & Participation” (ADR 0080).
  */
 export const eventAttendee = pgTable(
   'event_attendee',
@@ -73,7 +73,7 @@ export const eventAttendee = pgTable(
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
-    /** Funktion beim Termin (z. B. „Moderation“, „Protokoll“) – getrennt von der Antwort */
+    /** Function at the event (e.g. "Moderation", "Protocol") - separate from the answer */
     role: text('role'),
     response: text('response').$type<'open' | 'yes' | 'maybe' | 'no'>().notNull().default('open'),
     respondedAt: ts('responded_at'),

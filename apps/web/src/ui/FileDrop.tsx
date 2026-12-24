@@ -3,7 +3,7 @@ import { useId, useRef, useState, type InputHTMLAttributes } from 'react';
 import { Upload } from 'lucide-react';
 import { t } from '../i18n/index.js';
 
-/** Gemeinsame Dateiauswahl; Maus, Tastatur, Touch und native Dateien per Ziehen nutzen denselben Weg. */
+/** Shared file selection; mouse, keyboard, touch and native drag files use the same path. */
 export function FileDrop({ label, hint, accept, multiple, disabled, compact, onFiles, inputProps }: {
   label: string; hint?: string; accept?: string; multiple?: boolean; disabled?: boolean; compact?: boolean;
   onFiles: (files: File[]) => void;

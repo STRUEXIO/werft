@@ -9,7 +9,7 @@ import { Button } from '../../ui/ui.js';
 import { LinkedHere, useOpen } from '../project/Linked.js';
 import { ApprovalItem } from './ApprovalPanel.js';
 
-/** Eine konkrete Abnahmerunde – auch wenn inzwischen weitere Runden angefragt wurden. */
+/** A concrete approval round – even if further rounds have been requested in the meantime. */
 export function ApprovalReferenceSheet({ projectId, id, onClose }: { projectId: string; id: string; onClose: () => void }) {
   const q = useQuery({ queryKey: ['p', projectId, 'approvals', 'reference', id], queryFn: () => api.get<ApprovalDto>('/api/approvals/' + id) });
   const snapshot = useProjectSnapshot(projectId).data;

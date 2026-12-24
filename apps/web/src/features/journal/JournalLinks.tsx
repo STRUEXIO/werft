@@ -4,13 +4,13 @@ import { ICON, useOpen } from '../project/Linked.js';
 import { useProjectSnapshot } from '../../platform/queries.js';
 import { t, type MessageKey } from '../../i18n/index.js';
 
-/** ADR 0216: Aufgaben mit Schlüssel, Kommentare über ihre Aufgabe – so bleibt erkennbar, worum es geht */
+/** ADR 0216: tasks with keys, comments about their task – so it remains recognizable what it is about */
 function label(x: LinkedItemDto, key: string | undefined) {
   if (x.kind === 'comment') return t('jorigin.commentOf', { title: x.taskTitle ?? x.title });
   return x.kind === 'task' && x.number && key ? `${key}-${x.number} · ${x.title}` : x.title;
 }
 
-/** Herkunft eines Eintrags („Aus Aufgabe …“) – deutlich unter dem Kopf, öffnet die Quelle */
+/** Origin of an entry (“From task...”) – clearly under the head, the source opens */
 export function JournalOrigin({ projectId, items = [] }: { projectId: string; items?: LinkedItemDto[] }) {
   const open = useOpen(projectId, 'journal');
   const key = useProjectSnapshot(projectId).data?.project.key;
@@ -28,7 +28,7 @@ export function JournalOrigin({ projectId, items = [] }: { projectId: string; it
   );
 }
 
-/** Weitere Verknüpfungen mit Art (Symbol), bei Aufgaben mit Schlüssel; `withOrigin` zeigt die Herkunft zuerst */
+/** Further links with type (symbol), for tasks with key; `withOrigin` shows the origin first */
 export function JournalLinks({ projectId, items = [], onMore, withOrigin = false }: { projectId: string; items?: LinkedItemDto[]; onMore?: () => void; withOrigin?: boolean }) {
   const open = useOpen(projectId, 'journal');
   const key = useProjectSnapshot(projectId).data?.project.key;

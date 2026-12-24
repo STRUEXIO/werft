@@ -5,8 +5,8 @@ import { Avatar } from './Pickers.js';
 import { useProjectSnapshot } from '../../platform/queries.js';
 
 /**
- * Präsenz (Paket P9, Konzept „Wer ist da“): Avatare im Projektkopf und ein Hinweis, wer dieselbe Aufgabe offen hat.
- * Erscheint nur, wenn jemand anderes da ist (Regel R2).
+ * Presence (package P9, concept “who is there”): Avatars in the project header and an indication of who has the
+ * same task open.
  */
 export function PresenceAvatars({ projectId }: { projectId: string }) {
   const others = useOthersInProject(projectId);
@@ -23,7 +23,7 @@ export function PresenceAvatars({ projectId }: { projectId: string }) {
   );
 }
 
-/** Kleines Auge an Zeile/Karte: jemand anderes hat diese Aufgabe gerade offen */
+/** Small eye on line/card: someone else has this task open right now */
 export function ViewersMark({ projectId, taskId }: { projectId: string; taskId: string }) {
   const names = useViewers(projectId, taskId);
   if (!names) return null;
@@ -35,7 +35,7 @@ export function ViewersMark({ projectId, taskId }: { projectId: string; taskId: 
   );
 }
 
-/** In den Details: „Mia hat diese Aufgabe auch offen“ */
+/** In the details: “Mia has this task also open” */
 export function ViewersNotice({ projectId, taskId }: { projectId: string; taskId: string }) {
   const names = useViewers(projectId, taskId);
   if (!names) return null;

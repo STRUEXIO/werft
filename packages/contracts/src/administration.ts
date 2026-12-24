@@ -2,7 +2,7 @@ import { z } from 'zod';
 import { isProjectPhotoUrl } from './projectPhotos.js';
 import { emailSchema, nameSchema, opIdSchema, patchOf, uuidSchema } from './common.js';
 
-/** Nur kleine Rasterbilder; weder SVG noch fremde Bild-URLs. */
+/** Only small raster images; neither SVG nor foreign image URLs. */
 export const brandImage = z
   .string()
   .max(180_000)
@@ -15,11 +15,11 @@ export const brandingSchema = z
       .regex(/^#[0-9a-fA-F]{6}$/)
       .nullable(),
     logo: brandImage,
-    /** Kompaktes Erkennungszeichen der Arbeitsgruppe; wird nicht an Projekte vererbt. */
+    /** Compact identification mark of the workspace; is not inherited to projects. */
     workspaceIcon: brandImage.optional(),
-    /** 0.151 (ADR 0153): Logo für dunklen Hintergrund (fehlt: helles Logo auf heller Plakette) */
+    /** 0.151 (ADR 0153): Logo for dark background (missing: bright logo on bright badge) */
     logoDark: brandImage.optional(),
-    /** 0.151: eigenes Favicon (nur Instanz; fehlt: Werft-Symbol) */
+    /** 0.151: own Favicon (only instance; missing: Werft symbol) */
     favicon: brandImage.optional(),
     teamId: uuidSchema.nullable(),
     /** ADR 0248: wide picture for project head and lobby card (inherited like the logo) */
@@ -38,18 +38,18 @@ export const brandingSchema = z
 export const INSIGHT_STYLES = ['dark', 'plain', 'accent'] as const;
 export type InsightStyle = (typeof INSIGHT_STYLES)[number];
 export type Branding = z.infer<typeof brandingSchema>;
-/** Briefing AF27: Ebene einer Gestaltung bzw. Herkunft eines übernommenen Werts */
+/** Briefing AF27: Level of a design or origin of an adopted value */
 export type BrandLevel = 'standard' | 'instance' | 'workspace' | 'team' | 'project';
 export interface BrandOrigin {
   level: BrandLevel;
-  /** Name der Arbeitsgruppe bzw. des Teams (sonst null) */
+  /** Name of the workspace or team (other than zero) */
   name: string | null;
 }
-/** Gestaltung für Gastseiten ohne Konto (Freigabelinks, Projektlinks, Formulare): wirksame Projektwerte */
+/** Design for guest sites without an account (release links, project links, forms): effective project values */
 export interface PublicBrandDto {
   color: string | null;
   logo: string | null;
-  /** Logo für dunklen Hintergrund (fehlt: helles Logo auf heller Plakette) */
+  /** Logo for dark background (missing: bright logo on bright badge) */
   logoDark: string | null;
 }
 export interface BrandingDto {
@@ -58,9 +58,9 @@ export interface BrandingDto {
   defaults: Branding;
   inherited: Branding;
   effective: Branding;
-  /** Briefing AF27: Ebene dieser Gestaltung */
+  /** Briefing AF27: Level of this design */
   level?: BrandLevel;
-  /** Briefing AF27: woher `inherited` bzw. `defaults` stammen – je Wert */
+  /** Briefing AF27: where `inherited` or `defaults` come from – per value */
   origin?: { color: BrandOrigin; logo: BrandOrigin; insights?: BrandOrigin };
   defaultsOrigin?: { color: BrandOrigin; logo: BrandOrigin; insights?: BrandOrigin };
   /** ADR 0248: effective cover picture – loaded by URL (never inlined in this DTO except the own value in `branding`) */
@@ -79,7 +79,7 @@ export const smtpSchema = z
   })
   .strict()
   .refine((v) => !v.enabled || (!!v.host && z.email().safeParse(v.from).success), 'SMTP-Server und Absender fehlen.');
-/** ADR 0221: Mail-Eingang (IMAP) in der Verwaltung – Projekteingang und Antworten per Mail */
+/** ADR 0221: Mail input (IMAP) in administration – project input and answers by mail */
 export const imapSchema = z
   .object({
     enabled: z.boolean(),
@@ -88,9 +88,9 @@ export const imapSchema = z
     security: z.enum(['tls', 'starttls']),
     user: z.string().trim().max(254),
     mailbox: z.string().trim().min(1).max(200),
-    /** Adresse des Postfachs – Projekte und Antworten bekommen Plus-Adressen davon */
+    /** Mailbox address – Projects and answers get plus addresses */
     address: z.string().trim().max(254),
-    /** ADR 0222: eigenes (selbst signiertes) Zertifikat des Mailservers zulassen – nur für eigene Server */
+    /** ADR 0222: Allow own (self-signed) certificate of the mail server – only for own servers */
     allowSelfSigned: z.boolean().default(false),
     password: z.string().max(2000).optional(),
   })
@@ -107,18 +107,18 @@ export const instanceInput = z.object({
   expectedVersion: z.number().int().min(0),
   patch: patchOf({ name: nameSchema.max(80), smtp: smtpSchema, imap: imapSchema }),
 });
-/* ---------- 0.154 (ADR 0156): Grenzen, Fristen, Speicher ---------- */
+/* ---------- 0.154 (ADR 0156): Limits, deadlines, memory ---------- */
 const posInt = (max: number) => z.number().int().min(1).max(max).nullable();
 export const instanceLimitsSchema = z
   .object({
-    /** instanzweite Upload-Obergrenze in MB (nur senken – die Servervorgabe bleibt Obergrenze) */
+    /** Instance-wide upload upper limit in MB (only lower – the server default remains upper limit) */
     maxUploadMb: posInt(100_000).optional(),
-    /** Aufbewahrung im Papierkorb in Tagen */
+    /** Storage in the trash in days */
     trashDays: posInt(3650).optional(),
-    /** Vorgaben für neue Freigabelinks: Standardlaufzeit und längste erlaubte Laufzeit in Tagen */
+    /** Requirements for new release links: Standard runtime and longest allowed runtime in days */
     shareDefaultDays: posInt(3650).optional(),
     shareMaxDays: posInt(3650).optional(),
-    /** ADR 0215: Vorgabe „Im Verlauf antworten“ bei Aufgaben aus Kommentaren (null = Werft-Standard: aus) */
+    /** ADR 0215: Defined “Respond in the course” for tasks from comments (zero = Werft standard: off) */
     commentTaskReply: z.boolean().nullable().optional(),
     /** ADR 0281: retention of the audit log in days (30–3650; null = server default) */
     auditDays: z.number().int().min(30, 'Mindestens 30 Tage.').max(3650).nullable().optional(),
@@ -129,11 +129,12 @@ export const instanceLimitsSchema = z
   .strict();
 export type InstanceLimits = z.infer<typeof instanceLimitsSchema> & {
   /**
-   * 0.156.1 (R156-02): zugesagte Schutzfristen beim Verkürzen – je Änderung „`days` gelten bis `until`“. Wirksam ist das
-   * Maximum aus Zielwert und allen noch laufenden Zusagen; eine spätere Änderung beendet keine Zusage vorzeitig.
+   * 0.156.1 (R156-02): promised term of protection when shortening – per change “`days` Applicable until
+   * `until`Effective is the maximum of target value and all pledges still ongoing; a later change does not
+   * terminate a pledge prematurely.
    */
   trashGuards?: { days: number; until: string }[];
-  /** Altform (0.154–0.156): eine Zusage – beim Lesen in `trashGuards` übernommen */
+  /** Old form (0.154–0.156): a promise – taken over when reading in `trashGuards` */
   trashPrevDays?: number | null;
   trashChangedAt?: string | null;
 };
@@ -143,7 +144,7 @@ export interface StorageDto {
   version: number;
   timeZone: { value: string; origin: 'server' };
   upload: { effectiveMb: number; serverMb: number; instanceMb: number | null; origin: Origin; proxyKnown: false };
-  /** weitere Uploadwege mit eigenen festen Grenzen */
+  /** Further upload paths with their own fixed limits */
   paths: { key: 'files' | 'attachments' | 'versions' | 'forms' | 'cover' | 'docsImport' | 'mail'; maxMb: number; note?: string }[];
   forms: { perFileMb: number; perField: number; types: string[] };
   preview: { enabled: boolean; maxMb: number; maxPages: number; timeoutS: number; origin: 'server' };
@@ -151,7 +152,7 @@ export interface StorageDto {
   disk: { freeBytes: number; totalBytes: number } | null;
   /** ADR 0276: where files are stored – the local volume or an S3-compatible service (endpoint and bucket, no keys) */
   backend: { kind: 'volume' } | { kind: 's3'; endpoint: string; bucket: string };
-  retention: { serverDays: number; instanceDays: number | null; effectiveDays: number; origin: Origin; /** längste noch laufende Zusage beim Verkürzen (null = keine) */ protectedDays: number | null; protectedUntil: string | null; inTrash: { files: number; attachments: number; pages: number; projects: number } };
+  retention: { serverDays: number; instanceDays: number | null; effectiveDays: number; origin: Origin; /** Longest still running promise when shortening (zero = none) */ protectedDays: number | null; protectedUntil: string | null; inTrash: { files: number; attachments: number; pages: number; projects: number } };
   shares: { defaultDays: number | null; maxDays: number | null };
   /** ADR 0281: audit log retention (server default from WERFT_AUDIT_DAYS, instance may change it) */
   audit: { serverDays: number; instanceDays: number | null; effectiveDays: number; entries: number };
@@ -205,7 +206,7 @@ export const assignUserWorkspaceInput = /* @__PURE__ */ (() => z.object({ opId: 
 export const adminUserInput = z.object({ opId: opIdSchema, expectedVersion: z.string().datetime(), isInstanceAdmin: z.boolean(), /** F7, ADR 0282: delegated parts of the administration */ adminScopes: z.array(z.enum(['users', 'audit', 'workspaces'])).max(3).optional() });
 export const profileInput = z.object({ opId: opIdSchema, expectedVersion: z.string().datetime(), name: nameSchema, image: brandImage });
 
-/* ---------- Betriebsansicht (ADR 0068) – nur Betriebsdaten, keine Projektinhalte ---------- */
+/* ---------- Operational view (E)ADR 0068 – only operational data, no project content ---------- */
 
 export type QuarantineReason = 'unrouted' | 'paused' | 'archived' | 'reply' | 'error';
 
@@ -213,11 +214,11 @@ export interface OperationsDto {
   checkedAt: string;
   mail: {
     configured: boolean;
-    /** Server und Postfach ohne Zugangsdaten */
+    /** Server and mailbox without access data */
     server: string | null;
     address: string | null;
     pollSeconds: number;
-    /** Letzter Abruf dieses Serverprozesses (bei mehreren Instanzen: der antwortenden) */
+    /** Last retrieval of this server process (for several instances: the responding one) */
     lastPoll: { at: string; ok: boolean; seen: number; results: Record<string, number>; error: string | null } | null;
     lastSuccessAt: string | null;
   };
@@ -225,22 +226,22 @@ export interface OperationsDto {
     retentionDays: number;
     total: number;
     byReason: Record<QuarantineReason, number>;
-    /** Neueste Einträge: nur Zeit, Grund und Absender-Domain – kein Betreff, keine Adresse, kein Inhalt */
+    /** Latest entries: only time, reason and sender domain – no subject, no address, no content */
     items: { id: string; at: string; reason: QuarantineReason; senderDomain: string | null; detail: string | null }[];
   };
   automations: {
     rules: { active: number; paused: number; error: number };
-    /** Läufe der letzten sieben Tage */
+    /** Runs of the last seven days */
     runs: { done: number; skipped: number; failed: number };
-    /** Gestörte Regeln: Arbeitsgruppe, Rezept, festgelegter Grund – kein Regel- oder Projektname */
+    /** Disrupted rules: Workspace, recipe, fixed reason – no rule or project name */
     errorRules: { id: string; workspace: string; recipe: string; problem: string | null; since: string }[];
-    /** Fehlgeschlagene Läufe je Arbeitsgruppe und Rezept (ohne Grundtext – der kann Projektinhalt enthalten) */
+    /** Failed runs per workspace and recipe (without basic text – this can contain project content) */
     failedRuns: { workspace: string; recipe: string; count: number; lastAt: string }[];
   };
   jobs: {
     pending: number;
     running: number;
-    /** Endgültig fehlgeschlagene Aufträge der letzten 14 Tage je Art */
+    /** Final failed orders of the last 14 days per type */
     failed: { kind: string; count: number; lastAt: string; lastError: string | null }[];
   };
 }
@@ -254,7 +255,7 @@ export interface MailPollResultDto {
   error: string | null;
 }
 
-/** ADR 0222: IMAP-Verbindung prüfen – mit den Angaben aus dem Formular (ohne Passwort: das gespeicherte) */
+/** ADR 0222: Check IMAP connection – with the information from the form (without password: the saved one) */
 export const imapVerifyInput = z.object({ imap: imapSchema.optional() }).strict();
 export interface ImapVerifyDto { ok: boolean; messages?: number; unseen?: number; step?: 'dns' | 'connect' | 'tls' | 'login' | 'mailbox'; message?: string; code?: string | null }
 
@@ -278,9 +279,9 @@ const s3Fields = {
   prefix: z.string().trim().max(200).regex(/^[A-Za-z0-9._\-/]*$/, 'Nur Buchstaben, Ziffern und . _ - /').default(''),
   pathStyle: z.boolean().default(true),
   accessKeyId: z.string().trim().min(1).max(200),
-  /** leer = gespeicherten Schlüssel behalten (gleiche Access-Key-ID) */
+  /** empty = retain the stored key (same access key ID) */
   secretAccessKey: z.string().max(500).optional(),
-  /** http nur ausdrücklich (internes Netz) */
+  /** http Explicit only (internal network) */
   allowHttp: z.boolean().default(false),
 };
 export const storageTargetSchema = z.discriminatedUnion('kind', [z.object({ kind: z.literal('volume') }).strict(), z.object({ kind: z.literal('s3'), ...s3Fields }).strict()]);

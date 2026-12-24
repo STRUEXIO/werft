@@ -6,9 +6,9 @@ import { mapArea } from '../areas/copy.js';
 import type { CopyRun } from '../templates/types.js';
 
 /**
- * ADR 0072: Termine kommen beim Duplizieren/als Vorlage mit – abgesagte nicht, Verantwortliche nur, wenn sie mitkommen.
- * Mit neuem ersten Termin wandern sie um dieselben Kalendertage; Uhrzeiten bleiben Ortszeit (auch über eine
- * Zeitumstellung hinweg).
+ * ADR 0072: Dates come with the duplicate/create as template – not cancelled, only responsible persons when
+ * they come with them. With a new first date they wander around the same calendar days; times remain local time
+ * (even over a time change).
  */
 export async function copyEvents(run: CopyRun) {
   const rows = (await run.tx.select().from(schema.projectEvent).where(eq(schema.projectEvent.projectId, run.from))).filter((e) => !e.cancelledAt && run.access.sees(e.areaId));
@@ -19,7 +19,7 @@ export async function copyEvents(run: CopyRun) {
     const r = zonedToUtc(addDays(l.day, run.shiftDays), l.time, zone);
     return r.kind === 'ok' ? r.at : r.kind === 'ambiguous' ? r.earlier : new Date(at.getTime() + run.shiftDays * 86_400_000);
   };
-  // ADR 0079: Serien bleiben Serien (neue gemeinsame Kennung)
+  // ADR 0079: Series remain series (new common identifier)
   const series = new Map<string, string>();
   const values = rows.map((e) => {
     const id = randomUUID();
@@ -42,7 +42,7 @@ export async function copyEvents(run: CopyRun) {
       notes: e.notes,
       responsibleIds: e.responsibleIds.filter((u) => run.members.has(u)),
       agenda: e.agenda,
-      // ADR 0074: die Stichtag-Regel kommt mit (die Kopie behält die Stichtage)
+      // ADR 0074: the cut-off date rule comes with (the copy keeps the cut-off dates)
       anchorRule: e.anchorRule,
       seriesId: e.seriesId ? series.get(e.seriesId)! : null,
       seriesIndex: e.seriesIndex,
@@ -51,7 +51,7 @@ export async function copyEvents(run: CopyRun) {
       createdBy: run.actorId,
     };
   });
-  // abgesagte Termine kommen nicht mit – Platz und Anzahl in der Serie neu zählen
+  // Cancelled dates do not come with – recounting the number and space in the series
   const bySeries = new Map<string, typeof values>();
   for (const v of values) if (v.seriesId) bySeries.set(v.seriesId, [...(bySeries.get(v.seriesId) ?? []), v]);
   for (const list of bySeries.values()) {
@@ -62,8 +62,8 @@ export async function copyEvents(run: CopyRun) {
 }
 
 /**
- * ADR 0114: Terminbindungen kopierter Aufgaben auf die kopierten Termine umstellen; ohne mitkopierten Termin wird die
- * Fälligkeit fest (Bindung entfällt). Läuft nach `copyTasks` und `copyEvents`.
+ * ADR 0114: Modify date bindings of copied tasks to the copied dates; without co-copied date, the due date is
+ * fixed (binding is omitted) `copyTasks` and `copyEvents`.
  */
 export async function remapBindings(run: CopyRun) {
   const bound = await run.tx

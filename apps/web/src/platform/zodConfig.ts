@@ -1,7 +1,7 @@
 import { config } from 'zod/v4/core';
 
 /**
- * Zod ohne `new Function` (Prüfstufe F14): Die CSP der App verbietet eval; Zod prüft sonst beim Start, ob es Code
- * erzeugen darf, und Firefox meldet jeden Versuch als CSP-Fehler. Muss vor allen Schemas geladen werden (main.tsx).
+ * Zod without `new Function` (Test Level F14): The app's CSP bans eval; otherwise, Zod checks if it is allowed
+ * to generate code at startup, and Firefox reports each attempt as a CSP error.
  */
 config({ jitless: true });

@@ -5,9 +5,9 @@ import { outbox } from './sync.js';
 import { toast } from './toast.js';
 
 /**
- * ADR 0112: Abgeleitete Arbeit (Aufgabe aus Termin, Vorgang, Thema, Notiz, Datei, Entscheidung, Ziel) entsteht nur im
- * Bereich ihres Anlasses. Fehlt dort eine Liste (`no_safe_list`), bieten wir das Anlegen an – nie still „Allgemein“.
- * `unsafe_target`: die gewählte Liste ist offener als der Anlass. Gibt `true` zurück, wenn der Fehler behandelt ist.
+ * ADR 0112: Derivative work (task from event, task, topic, note, file, decision, goal) arises only in the area
+ * of its occasion`no_safe_list`, we offer the creation – never silently “general”. `unsafe_target`: the
+ * selected list is more open than the occasion `true` back when the error is handled.
  */
 export function safeListHandled(err: unknown, retry: () => void): boolean {
   if (!(err instanceof ApiError)) return false;
@@ -22,7 +22,7 @@ export function safeListHandled(err: unknown, retry: () => void): boolean {
   return false;
 }
 
-/** Ausgangskorb-Eintrag erneut senden – mit neuer opId und „Liste im Bereich anlegen“ (bzw. am Folgeauftrag) */
+/** Resend the initial basket entry – with new opId and “Create list in the area” (or on the following order) */
 export function resendWithSafeList(e: OutboxEntry, place: 'body' | 'followUp' = 'body') {
   const opId = newOpId();
   const body = e.body as Record<string, unknown>;

@@ -14,11 +14,11 @@ import { fillBoard } from './service.js';
 import { statusesForList } from './repository.js';
 
 /**
- * ADR 0123 (Nachprüfung 0.111 U02): Aufgaben samt Unteraufgaben in ein anderes Projekt derselben Arbeitsgruppe
- * verschieben. Identität bleibt (gleiche ID, Kommentare, Anhänge, Checklisten wandern über ON UPDATE CASCADE mit), der
- * Schlüssel wechselt (Trigger), der alte bleibt über `task_moved` auflösbar. Was im Ziel nicht passt (Labels, Felder,
- * Zuständige), steht in der Vorschau und entfällt – nie still. Geschäftsdaten (Zeiten, Budget) bleiben im Quellprojekt,
- * nur ohne Aufgabenbezug. Ganz oder gar nicht, höchstens 200 Aufgaben je Operation.
+ * ADR 0123 (check 0.111 U02): Move tasks and subtasks to another project in the same workspace. Identity
+ * remains (same ID, comments, attachments, checklists move with ON UPDATE CASCADE), the key changes (trigger),
+ * the old one remains resolvable via `task_moved`. What does not fit in the target (labels, fields,
+ * responsible), is in the preview and is not necessary – never silent. Business data (times, budget) remains in
+ * the source project, only without task reference. Whole or not at all, maximum 200 tasks per operation.
  */
 const { task, taskStatus, taskList, label, taskLabel, taskAssignee, taskGrant, taskDependency, customField, projectMember, area, comment, attachment, checklistItem, fileLink, contentLink, approval, timeEntry, timeTimer, budgetCommitment, budgetExpense, taskFollower, reminder, notification, myDay, fileComment, talkTopic, talkPost, talkMessage, talkDecision, projectPin, project } = schema;
 
@@ -45,7 +45,7 @@ const lc = (s: string) => s.trim().toLocaleLowerCase('de');
 async function plan(q: Q, ctx: TransferCtx, t: Target, rootIds: string[]) {
   const roots = await q.select().from(task).where(and(eq(task.projectId, ctx.projectId), inArray(task.id, rootIds)));
   const blocked: TransferPreviewDto['blocked'] = [];
-  // 0.131 (R02): unbekannt, unsichtbar und archiviert sehen gleich aus – 404 ohne Titel, bevor irgendetwas gezählt wird
+  // 0.131 (R02): Unknown, Invisible and Archived Look the Same – 404 Without Titles Before Anything Is Counted
   for (const id of rootIds) {
     const r = roots.find((x) => x.id === id);
     if (!r || !seesTask(ctx.access, r) || r.archivedAt) throw notFound('Diese Aufgabe gibt es hier nicht (mehr).');
@@ -63,14 +63,14 @@ async function plan(q: Q, ctx: TransferCtx, t: Target, rootIds: string[]) {
       if (!blocked.some((b) => b.id === root.id)) blocked.push({ id: root.id, title: root.title, reason: 'approval' });
     }
   }
-  // Status (0.131, R05): Bedeutung vor Namen – gleiche Art mit gleichem Namen, sonst erste gleiche Art; „in Arbeit“ ohne
-  // Gegenstück wird „offen“. Ein Name gleicht nie eine andere Bedeutung aus: kein stilles Abschließen oder Wiederöffnen.
+  // Status (0.131, R05): Meaning before name – same species with same name, otherwise first same species; “in work” without
+  // A name never balances another meaning: no silent closing or reopening.
   const srcStatuses = await q.select().from(taskStatus).where(eq(taskStatus.projectId, ctx.projectId));
   const dstStatuses = await statusesForList(q, t.projectId, t.listId);
   const statusMap = new Map<string, (typeof dstStatuses)[number]>();
   const same = (c: string) => dstStatuses.filter((d) => d.category === c);
   for (const s of srcStatuses) statusMap.set(s.id, same(s.category).find((d) => lc(d.name) === lc(s.name)) ?? same(s.category)[0] ?? dstStatuses.find(d => d.category !== 'done') ?? dstStatuses[0]!);
-  // Labels und Felder nach Namen
+  // Labels and fields by name
   const srcLabels = await q.select().from(label).where(eq(label.projectId, ctx.projectId));
   const dstLabels = await q.select().from(label).where(eq(label.projectId, t.projectId));
   const used = ids.length ? await q.select().from(taskLabel).where(inArray(taskLabel.taskId, ids)) : [];
@@ -82,9 +82,9 @@ async function plan(q: Q, ctx: TransferCtx, t: Target, rootIds: string[]) {
   const fieldMap = new Map<string, (typeof dstFields)[number] | null>();
   for (const f of srcFields) fieldMap.set(f.id, dstFields.find((d) => (!d.listIds || d.listIds.includes(t.listId)) && lc(d.name) === lc(f.name) && d.kind === f.kind) ?? null);
   const usedFields = srcFields.filter((f) => all.some((r) => r.fields && f.id in r.fields));
-  // Zuständige: nur Mitglieder des Ziels (keine Gäste)
+  // Responsible: only members of the destination (no guests)
   const members = new Set((await q.select({ u: projectMember.userId, role: projectMember.role }).from(projectMember).where(eq(projectMember.projectId, t.projectId))).filter((m) => m.role !== 'guest').map((m) => m.u));
-  // R06: Werte einzeln prüfen – Vorschau und Ausführung rechnen mit denselben Zuordnungen
+  // R06: Check values individually – Preview and execution count with the same assignments
   const lostValues: TransferPreviewDto['lostValues'] = [];
   const mapped = new Map<string, Record<string, FV>>();
   const keptFields = new Set<string>();
@@ -106,11 +106,11 @@ async function plan(q: Q, ctx: TransferCtx, t: Target, rootIds: string[]) {
   const assignees = ids.length ? await q.select().from(taskAssignee).where(inArray(taskAssignee.taskId, ids)) : [];
   const droppedPeople = [...new Set(assignees.filter((a) => !members.has(a.userId)).map((a) => a.userId))];
   const droppedNames = droppedPeople.length ? (await q.select({ name: schema.user.name }).from(schema.user).where(inArray(schema.user.id, droppedPeople))).map((x) => x.name) : [];
-  // Weiter sichtbar? Vertraulicher Bereich (Team) → Bereich, den mehr sehen
+  // Further visible? Confidential area (team) → area that more see
   const areaIds = [...new Set([...all.map((r) => r.areaId), t.listAreaId].filter((x): x is string => !!x))];
   const areas = areaIds.length ? await q.select({ id: area.id, visibility: area.visibility }).from(area).where(inArray(area.id, areaIds)) : [];
-  const isTeam = (id: string | null) => !!id && areas.find((a) => a.id === id)?.visibility !== 'project'; // Team oder privat (ADR 0210)
-  // N01 (Nachprüfung 0.139.1): auch allgemeine Inhalte – wer sieht die Aufgaben im Ziel, der sie vorher nicht sah?
+  const isTeam = (id: string | null) => !!id && areas.find((a) => a.id === id)?.visibility !== 'project'; // Team or private (ADR 0210)
+  // N01 (review 0.139.1): also general content – who sees the tasks in the target who did not see them before?
   const before = new Map<string, Access>();
   for (const m of await q.select({ u: projectMember.userId, role: projectMember.role }).from(projectMember).where(eq(projectMember.projectId, ctx.projectId))) before.set(m.u, await accessFor(q, ctx.projectId, m.u, m.role));
   const newReaderIds: string[] = [];
@@ -156,7 +156,7 @@ async function plan(q: Q, ctx: TransferCtx, t: Target, rootIds: string[]) {
   return { preview, all, top, subs, statusMap, labelMap, used, fieldMap, srcFields, dstFields, members, assignees, deps, idSet, mapped };
 }
 
-/** Feldwert im Ziel: Auswahl über den Namen der Option (eindeutig), Person nur als Mitglied, sonst unverändert */
+/** Target field value: Selection via the option name (unique), person only as a member, otherwise unchanged */
 function mapValue(src: typeof schema.customField.$inferSelect, dst: typeof schema.customField.$inferSelect, v: FV, members: Set<string>): { value: FV } | { lost: 'option' | 'ambiguous' | 'person' } {
   if (src.kind === 'select') {
     const name = src.options.find((o) => o.id === v)?.name;
@@ -164,12 +164,12 @@ function mapValue(src: typeof schema.customField.$inferSelect, dst: typeof schem
     return hits.length === 1 ? { value: hits[0]!.id } : { lost: hits.length > 1 ? 'ambiguous' : 'option' };
   }
   if (src.kind === 'person') {
-    // ADR 0239: mehrere Personen – nur Mitglieder des Ziels kommen mit
+    // ADR 0239: several people – only members of the target come with
     const keep = idsOf(v).filter((x) => members.has(x));
     if (!keep.length) return { lost: 'person' };
     return { value: dst.multiple ? keep : keep[0]! };
   }
-  // ADR 0239: Termine gehören zum Projekt
+  // ADR 0239: Dates are part of the project
   if (src.kind === 'event') return { lost: 'option' };
   return { value: v };
 }
@@ -201,17 +201,17 @@ export async function transferTasks(ctx: TransferCtx, input: { opId: string; tas
   const { opId, ...request } = input;
   return runOperation<TransferResultDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'task.transfer', request: { projectId: ctx.projectId, ...request } }, 200, async (tx) => {
     const t = await target(ctx, input, tx);
-    // Sperrreihenfolge: Aufgaben der Quelle, dann Ziel-Liste (Reihenfolge der Positionen)
+    // Lock order: tasks of the source, then destination list (order of positions)
     await tx.select({ id: task.id }).from(task).where(and(eq(task.projectId, ctx.projectId), or(inArray(task.id, input.taskIds), inArray(task.parentId, input.taskIds)))).for('update');
     const p = await plan(tx, ctx, t, input.taskIds);
-    // Vorschau und Ausführung rechnen gleich; hat sich seitdem etwas geändert, erst die neue Vorschau zeigen
+    // Preview and execution count equally; has changed since then, only the new preview show
     if (input.expectedPlan && input.expectedPlan !== p.preview.planKey) throw new AppError(409, 'plan_changed', 'Seit der Vorschau hat sich etwas geändert – bitte die neue Vorschau prüfen.', { current: p.preview });
     if (p.preview.lostValues.length && !input.allowLoss) throw unprocessable('Einige Feldwerte gibt es im Ziel nicht – sie gingen verloren. Bitte ausdrücklich bestätigen.', { allowLoss: ['bestätigen'] });
     if (p.preview.blocked.length) throw unprocessable('Nicht alle Aufgaben lassen sich verschieben – siehe Vorschau.', { taskIds: p.preview.blocked.map((b) => `${b.title}: ${b.reason}`) });
     if (p.preview.wider && !input.allowWider) throw unprocessable('Das Ziel ist für mehr Personen sichtbar als die Quelle. Bitte ausdrücklich bestätigen.', { allowWider: ['bestätigen'] });
     const ids = p.all.map((r) => r.id);
     const topIds = p.top.map((r) => r.id);
-    // 1. Was im Ziel nicht gilt, vorher lösen (Zeilen mit Bezug auf Quell-Inhalte oder -Personen)
+    // What does not apply in the target, solve before (lines relating to source content or people)
     await tx.delete(taskLabel).where(inArray(taskLabel.taskId, ids));
     await tx.delete(taskAssignee).where(inArray(taskAssignee.taskId, ids));
     await tx.delete(taskGrant).where(inArray(taskGrant.taskId, ids));
@@ -223,18 +223,18 @@ export async function transferTasks(ctx: TransferCtx, input: { opId: string; tas
     await tx.delete(reminder).where(and(inArray(reminder.taskId, ids), p.members.size ? sql`${reminder.userId} not in (${sql.join([...p.members].map((m) => sql`${m}`), sql`, `)})` : sql`true`));
     await tx.delete(myDay).where(and(inArray(myDay.taskId, ids), p.members.size ? sql`${myDay.userId} not in (${sql.join([...p.members].map((m) => sql`${m}`), sql`, `)})` : sql`true`));
     await tx.delete(projectPin).where(and(eq(projectPin.projectId, ctx.projectId), inArray(projectPin.targetId, ids)));
-    // R04: laufende Timer enden mit Entwurf, Zeiten behalten den Namen der Aufgabe (Geschäftsdaten bleiben im Quellprojekt)
+    // R04: running timers end with draft, times keep the name of the task (business data remains in the source project)
     const [src] = await tx.select({ key: project.key }).from(project).where(eq(project.id, ctx.projectId));
     await releaseTasks(tx, ctx.workspaceId, ctx.projectId, p.all.map((r) => ({ id: r.id, label: `${src!.key}-${r.number} ${r.title}`.slice(0, 300) })), ctx.actor.id, opId);
     await tx.update(budgetCommitment).set({ taskId: null }).where(inArray(budgetCommitment.taskId, ids));
     await tx.update(budgetExpense).set({ taskId: null }).where(inArray(budgetExpense.taskId, ids));
-    // ADR 0139: Anteile an Positionen des Quellprojekts bleiben dort nicht hängen
+    // ADR 0139: Shares in positions of the source project do not get stuck there
     await tx.delete(schema.budgetAllocation).where(inArray(schema.budgetAllocation.taskId, ids));
     await tx.update(fileComment).set({ taskId: null }).where(inArray(fileComment.taskId, ids));
     for (const tbl of [talkTopic, talkPost, talkMessage, talkDecision]) await tx.update(tbl).set({ taskId: null }).where(inArray(tbl.taskId, ids));
-    // 2. Alte Schlüssel merken (bleiben auflösbar)
+    // Remember old keys (remain resolvable)
     await tx.insert(schema.taskMoved).values(p.all.map((r) => ({ fromProjectId: ctx.projectId, fromNumber: r.number, taskId: r.id, movedBy: ctx.actor.id }))).onConflictDoNothing();
-    // 3. Verschieben – eine Anweisung für Aufgaben und Unteraufgaben (Projekt-Selbstbezug), Positionen ans Ende der Liste
+    // Move – an instruction for tasks and subtasks (project self-reference), positions to the end of the list
     const [last] = await tx.select({ position: task.position }).from(task).where(eq(task.listId, t.listId)).orderBy(desc(task.position)).limit(1);
     const pos = keysBetween(last?.position ?? null, null, p.top.length);
     const fields = p.mapped;
@@ -247,15 +247,15 @@ export async function transferTasks(ctx: TransferCtx, input: { opId: string; tas
       role_key = null, anchor_rule = null, event_binding = null, cover = null, pinned_at = null, board_position = null,
       version = version + 1, updated_at = now()
       where id in (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})`);
-    // ADR 0172: übernommene Karten ans Ende ihrer Spalte im Zielprojekt
+    // ADR 0172: Cards taken over at the end of their column in the target project
     await fillBoard(tx, t.projectId);
-    // Abschlussdaten bleiben beim Projektwechsel erhalten.
-    // 5. Labels und Zuständige im Ziel
+    // Final data are retained during the project change.
+    // Labels and responsible persons in the target
     const labels = p.used.flatMap((u) => (p.labelMap.get(u.labelId) ? [{ projectId: t.projectId, taskId: u.taskId, labelId: p.labelMap.get(u.labelId)! }] : []));
     if (labels.length) await tx.insert(taskLabel).values(labels).onConflictDoNothing();
     const people = p.assignees.filter((a) => p.members.has(a.userId)).map((a) => ({ projectId: t.projectId, taskId: a.taskId, userId: a.userId }));
     if (people.length) await tx.insert(taskAssignee).values(people).onConflictDoNothing();
-    // 6. Beide Projekte laden gezielt neu; Verlauf nennt nur Anzahl (Insel: kein fremder Projektname)
+    // Both projects reload in a targeted manner; history only indicates number (island: no another project name)
     const moved = await tx.select({ id: task.id, number: task.number }).from(task).where(inArray(task.id, topIds));
     await emitEvent(tx, { scope: { type: 'project', id: ctx.projectId }, workspaceId: ctx.workspaceId, type: 'list.merged', actorId: ctx.actor.id, opId, area: null, payload: { projectId: ctx.projectId }, meta: { action: 'tasks-moved-out', name: String(p.top.length) } });
     await emitEvent(tx, { scope: { type: 'project', id: t.projectId }, workspaceId: t.workspaceId, type: 'list.merged', actorId: ctx.actor.id, opId, area: t.listAreaId, payload: { projectId: t.projectId }, meta: { action: 'tasks-moved-in', name: String(p.top.length) } });

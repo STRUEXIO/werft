@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-dbDescribe('Ablaufplan und Materialliste am Termin (ADR 0352)', () => {
+dbDescribe('Schedule and list of materials on the date (ADR 0352)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, pid: string, eventId: string;
   let ana: { cookie: string; id: string };
   const c = () => client(app, ana.cookie);
@@ -27,7 +27,7 @@ dbDescribe('Ablaufplan und Materialliste am Termin (ADR 0352)', () => {
     }
   });
 
-  it('Ablaufplan am Termin zeigt die Gästezahlen – auch im Link und im PDF', async () => {
+  it('Schedule on the event shows the number of guests – also in the link and in the PDF', async () => {
     const r = await c().post(`/api/projects/${pid}/runsheets`, { opId: op(), title: 'Galaabend', day: '2027-03-06', start: '18:00', eventId, rows: [{ id: 'a', title: 'Menü', minutes: 90, who: 'Catering' }] });
     expect(r.status, JSON.stringify(r.data)).toBe(201);
     expect(r.data.eventId).toBe(eventId);
@@ -39,17 +39,17 @@ dbDescribe('Ablaufplan und Materialliste am Termin (ADR 0352)', () => {
     const pdf = await app.request(`/api/runsheets/${r.data.id}/pdf`, { headers: { cookie: ana.cookie } });
     expect(pdf.status).toBe(200);
 
-    // lösen und wieder setzen; fremder Termin wird abgelehnt
+    // Resolve and reset; foreign event is rejected
     const u = await c().patch(`/api/runsheets/${r.data.id}`, { opId: op(), expectedVersion: r.data.version, patch: { eventId: null } });
     expect(u.data.guests).toBeNull();
     expect((await c().patch(`/api/runsheets/${r.data.id}`, { opId: op(), expectedVersion: u.data.version, patch: { eventId: randomUUID() } })).status).toBe(422);
   });
 
-  it('Materialliste am Termin; Termin gelöscht = Verbindung leer', async () => {
+  it('List of materials on event; date deleted = connection empty', async () => {
     const m = await c().post(`/api/projects/${pid}/materials`, { opId: op(), title: 'Geschirr', eventId, outDay: '2027-03-05' });
     expect(m.status, JSON.stringify(m.data)).toBe(201);
     expect(m.data.eventId).toBe(eventId);
-    // Entwurf ohne Datum lässt sich löschen – die Liste bleibt, die Verbindung wird leer
+    // Draft without date can be deleted – the list remains, the connection becomes empty
     const draft = (await c().post(`/api/projects/${pid}/events`, { opId: op(), id: randomUUID(), title: 'Probe', when: null })).data;
     const m2 = await c().post(`/api/projects/${pid}/materials`, { opId: op(), title: 'Probe-Deko', eventId: draft.id });
     expect(m2.data.eventId).toBe(draft.id);

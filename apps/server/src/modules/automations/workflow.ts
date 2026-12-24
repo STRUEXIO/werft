@@ -3,7 +3,7 @@ import { schema, type Tx } from '../../platform/db/index.js';
 import { emitEvent } from '../../platform/events.js';
 import type { ProjectCtx } from '../tasks/service.js';
 
-/** Listenbezogene Regeln folgen kopierten Spalten; beim Rückweg ersetzen wir alle Verweise auf die entfernten IDs. */
+/** List-related rules follow copied columns; when we return, we replace all references to the removed IDs. */
 export async function remapWorkflowRules(tx: Tx, ctx: ProjectCtx, opId: string, listId: string, own: boolean, mapping: Map<string, string>) {
   const rows = await tx.select().from(schema.automationRule).where(eq(schema.automationRule.projectId, ctx.projectId)).for('update');
   const remap = (value: unknown, key = ''): unknown => {

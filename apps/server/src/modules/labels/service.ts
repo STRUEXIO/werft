@@ -20,7 +20,7 @@ async function lock(tx: Tx, ctx: ProjectCtx, id: string) {
   return row;
 }
 
-/** Labels je Projekt (Paket P8): entstehen beim Zuweisen („Label ‚X‘ anlegen“), Farben aus fester Auswahl */
+/** Labels per project (package P8): created when assigning (“create label ‘X’”), colors from a fixed selection */
 export async function create(ctx: ProjectCtx, input: { opId: string; name: string; color: string }) {
   const { opId, ...request } = input;
   return runOperation<LabelDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'label.create', request: { projectId: ctx.projectId, ...request } }, 201, (tx) =>
@@ -28,7 +28,7 @@ export async function create(ctx: ProjectCtx, input: { opId: string; name: strin
   );
 }
 
-/** Label innerhalb einer laufenden Operation anlegen (auch für den Aufgaben-Import, 0.63) */
+/** Create a label within an ongoing operation (also for task import, 0.63) */
 export async function insertLabel(tx: Tx, ctx: ProjectCtx, opId: string, input: { name: string; color: string }): Promise<LabelDto> {
   const [row] = await tx.insert(label).values({ workspaceId: ctx.workspaceId, projectId: ctx.projectId, name: input.name, color: input.color }).returning();
   const dto = repo.toLabelDto(row!);
@@ -52,7 +52,7 @@ export async function update(ctx: ProjectCtx, id: string, input: { opId: string;
   });
 }
 
-/** Label löschen: verschwindet von allen Aufgaben (die Aufgaben selbst bleiben unverändert) */
+/** Delete label: disappears from all tasks (the tasks themselves remain unchanged) */
 export async function remove(ctx: ProjectCtx, id: string, opId: string) {
   return runOperation<{ removed: true }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'label.remove', request: { id } }, 200, async (tx) => {
     await lock(tx, ctx, id);

@@ -4,13 +4,13 @@ export type PageDrop = { targetId: string | null; place: 'before' | 'inside' | '
 export type PageMove = { parentId: string | null; beforeId: string | null };
 const ordered = (pages: PageDto[], parentId: string | null) => pages.filter(p => p.parentId === parentId).sort((a, b) => a.position < b.position ? -1 : a.position > b.position ? 1 : a.id.localeCompare(b.id));
 
-/** Berechnet ausschließlich gültige, wirksame Baumänderungen. Vor jedem Ablegen mit dem aktuellen Stand prüfen. */
+/** Calculates only valid, effective tree changes. Check with the current status before each drop. */
 export function pageDrop(pages: PageDto[], sourceId: string, drop: PageDrop): PageMove | null {
   const source = pages.find(p => p.id === sourceId);
   const target = drop.targetId ? pages.find(p => p.id === drop.targetId) : null;
   if (!source || source.version === 0 || source.archivedAt || (drop.targetId && (!target || target.version === 0 || target.archivedAt))) return null;
   if (target?.id === sourceId || (target && target.projectId !== source.projectId)) return null;
-  // Ziel selbst und seine Vorfahren dürfen nicht im gezogenen Zweig liegen.
+  // Target itself and its ancestors must not lie in the drawn branch.
   const seen = new Set<string>();
   let ancestor = target;
   while (ancestor) {

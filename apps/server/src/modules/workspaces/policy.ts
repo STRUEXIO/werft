@@ -7,10 +7,10 @@ import { db, type Tx } from '../../platform/db/index.js';
 import { getWorkspace, membership } from './repository.js';
 
 /**
- * Zugriffsregeln des Moduls (Konzept, Abschnitt „Rollen, Rechte und Teilen“):
- * - Inhalte eines Workspaces sehen nur aktive Mitglieder. Instanz-Admins legen Workspaces an, sehen aber
- *   keine Inhalte (Entscheidung „Admin-Sicht“ / „Mandanten“).
- * - Wer kein aktives Mitglied ist, bekommt 404 – die Existenz eines fremden Workspaces wird nicht verraten.
+ * Access rules of the module (concept, section “Roles, rights and parts”): - Content of a workspace sees only
+ * active members. instance admins create workspaces but do not see any content (decision “Admin view” /
+ * “tenants”). - Who is not an active member, gets 404 - the existence of a another workspace will not be
+ * revealed.
  */
 export async function requireWorkspace(user: SessionUser, workspaceId: string, needed: WorkspaceRole = 'member', q: Tx | typeof db = db) {
   if (!/^[0-9a-f-]{36}$/.test(workspaceId)) throw notFound();
@@ -18,7 +18,7 @@ export async function requireWorkspace(user: SessionUser, workspaceId: string, n
   if (!ws) throw notFound();
   const m = await membership(q, workspaceId, user.id);
   if (!m || m.suspended) throw notFound();
-  // Gäste (P15) sehen vom Workspace nur ihn selbst und ihre Projekte – alles andere gibt es für sie nicht
+  // Guests (P15) see only himself and their projects from the workspace – everything else is not available for them
   if (m.role === 'guest' && needed !== 'guest') throw notFound();
   // ADR 0282: API access (also MCP) can be switched off per workspace or instance
   const via = currentRequest()?.via;
@@ -41,9 +41,9 @@ export function requireAdminScope(user: SessionUser, scope: 'users' | 'audit' | 
   if (!user.isInstanceAdmin && !user.adminScopes?.includes(scope)) throw forbidden('Das darf nur die Instanz-Administration oder wer diesen Teil der Verwaltung übertragen bekommen hat.');
 }
 
-/** Für den Live-Abgleich: darf diese Person den Strom des Workspaces lesen? */
+/** For live matching: is this person allowed to read the stream of the workspace? */
 export async function canReadWorkspace(userId: string, workspaceId: string): Promise<boolean> {
   const m = await membership(db, workspaceId, userId);
-  // Der Workspace-Strom trägt Mitglieder und Einladungen – nichts für Gäste
+  // The workspace stream carries members and invitations – nothing for guests
   return !!m && !m.suspended && m.role !== 'guest' && !!(await getWorkspace(db, workspaceId));
 }

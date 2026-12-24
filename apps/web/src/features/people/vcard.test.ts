@@ -3,11 +3,11 @@ import type { ContactDto } from '@werft/contracts';
 import { vcardOf } from './PeopleCards.js';
 import { relDay } from '../schedule/EventCards.js';
 
-/** ADR 0250: vCard-Export der Personen und Abstand zu heute auf Terminkarten */
+/** ADR 0250: vCard export of people and distance to today on event cards */
 const base: ContactDto = { id: 'c1', projectId: 'p1', areaId: null, name: 'Kim Anna Berger', email: 'kim@werft.test', phone: '+49 30 123', organization: 'Werft; Nord', functionLabel: 'Referentin', note: 'Zeile 1\nZeile 2', mobile: '0170 1', website: 'https://kim.test', address: 'Hafenweg 1\n20457 Hamburg', extraLabel: 'Signal', extraValue: '@kim', photoUrl: null, registrations: 0, sourceIntakeId: null, createdAt: '', updatedAt: '', version: 1 } as unknown as ContactDto;
 
 describe('vCard', () => {
-  it('enthält Name, Wege und maskiert Sonderzeichen', () => {
+  it('contains name, paths and masks special characters', () => {
     const v = vcardOf(base);
     expect(v.startsWith('BEGIN:VCARD\r\nVERSION:4.0\r\n')).toBe(true);
     expect(v).toContain('N:Berger;Kim Anna;;;');
@@ -18,7 +18,7 @@ describe('vCard', () => {
     expect(v.endsWith('END:VCARD')).toBe(true);
     expect(v.split('\r\n').every((l) => l.length <= 75)).toBe(true);
   });
-  it('faltet lange Zeilen (Foto) nach RFC 6350', () => {
+  it('folds long lines (photo) after RFC 6350', () => {
     const v = vcardOf(base, `data:image/webp;base64,${'A'.repeat(300)}`);
     const lines = v.split('\r\n');
     expect(lines.some((l) => l.startsWith('PHOTO:data:image/webp;base64,'))).toBe(true);
@@ -27,7 +27,7 @@ describe('vCard', () => {
 });
 
 describe('relDay', () => {
-  it('heute, morgen, in n Tagen, vor n Tagen, läuft', () => {
+  it('Today, tomorrow, in n days, before n days,', () => {
     expect(relDay('2026-11-30', '2026-11-30')).toMatch(/heute|today/);
     expect(relDay('2026-12-01', '2026-11-30')).toMatch(/morgen|tomorrow/);
     expect(relDay('2026-12-05', '2026-11-30')).toMatch(/5/);

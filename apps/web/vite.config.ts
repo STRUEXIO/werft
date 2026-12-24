@@ -7,8 +7,8 @@ import zlib from 'node:zlib';
 import { localeAssets } from './localeAssets.js';
 
 /**
- * Liste aller Assets dieses Builds für den Service Worker (Audit F13): getrennt geladene Teile (Notizen, Tabelle,
- * Ablage …) stehen nicht in der index.html, sollen aber offline verfügbar bleiben und nicht als „alt“ gelöscht werden.
+ * List of all assets of this build for the service worker (Audit F13): separately loaded parts (notes, table,
+ * storage...) are not in the index.html, but should remain available offline and not be deleted as "old".
  */
 function assetList(): Plugin {
   return {
@@ -25,8 +25,9 @@ function assetList(): Plugin {
 }
 
 /**
- * Vorkomprimierte Fassungen (.br, .gz) für Text-Assets – der Server liefert sie je nach Accept-Encoding aus
- * (`precompressed`). Spart beim ersten Laden rund zwei Drittel der Daten, ohne Rechenzeit pro Anfrage; wichtig am Handy.
+ * Precompressed versions (.br,.gz) for text assets – the server delivers them depending on the accept encoding
+ * (`precompressed`). Saves about two thirds of the data on the first load, without computing time per request;
+ * important on the mobile phone.
  */
 function precompress(): Plugin {
   let outDir = 'dist';
@@ -54,7 +55,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss(), localeAssets(), assetList(), precompress()],
   resolve: {
     alias: {
-      // Im Browser direkt den TypeScript-Quelltext der gemeinsamen Pakete nutzen (wie KaBa)
+      // Use the TypeScript source text of the common packages directly in the browser (such as KaBa)
       '@werft/contracts': path.resolve(__dirname, '../../packages/contracts/src/index.ts'),
       '@werft/domain': path.resolve(__dirname, '../../packages/domain/src/index.ts'),
     },
@@ -69,7 +70,7 @@ export default defineConfig({
     sourcemap: true,
     rollupOptions: {
       output: {
-        // Grundbibliotheken in eigene, lange cachebare Pakete
+        // Basic libraries in their own, long cacheable packages
         manualChunks: { react: ['react', 'react-dom'], tanstack: ['@tanstack/react-query', '@tanstack/react-router'] },
       },
     },

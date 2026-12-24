@@ -89,7 +89,7 @@ function emptyOccurrence(key: string, zone: string): PlanOccurrence {
 const xmlEscape = (v: string) =>
   v.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!);
 
-/** RFC-Parser mit begrenzter Expansion. Lokale IANA-Zeiten nie in der Serverzone interpretieren. */
+/** RFC parser with limited expansion. Local IANA times never interpret in the server zone. */
 export function parseCalendar(body: string, zone: string, from: string, to: string, account = ''): PlanOccurrence[] {
   if (body.length > 10 * 1024 * 1024 || !/^\s*BEGIN:VCALENDAR/i.test(body))
     return planningFail('invalid_calendar', 'Die Antwort ist kein gültiges Kalender-Abonnement.', 502);
@@ -118,8 +118,8 @@ export function parseCalendar(body: string, zone: string, from: string, to: stri
     return planningFail('unknown_timezone', 'Eine Zeitzone dieses Kalenders ist unbekannt.', 502);
   };
   const emit = (event: ICAL.Event, start: ICAL.Time, end: ICAL.Time, recurrence: string | null) => {
-    // Der Schlüssel wird im jsonb-Snapshot gespeichert: PostgreSQL verbietet NUL.
-    // Ein JSON-Tupel erhält UID und Wiederholung eindeutig, auch mit Sonderzeichen.
+    // The key is stored in the jsonb snapshot: PostgreSQL prohibits NUL.
+    // A JSON tuple receives UID and repetition uniquely, even with special characters.
     const key = JSON.stringify([event.uid, recurrence]);
     if (!event.uid) return planningFail('invalid_calendar', 'Ein Kalendertermin hat keine stabile Kennung.', 502);
     const o = emptyOccurrence(key, zone);
@@ -143,11 +143,11 @@ export function parseCalendar(body: string, zone: string, from: string, to: stri
       if (o.startDay >= to || o.endDay <= from) return;
     } else {
       o.start = instant(start, event);
-      // RFC 5545 §3.6.1: Ohne DTEND/DURATION ist ein DATE-TIME-Termin ein Zeitpunkt.
-      // Kein unbekannter Zeitraum und keine erfundene Belegung oder Pufferzeit.
+      // RFC 5545 §3.6.1: Without DTEND/DURATION, a DATE-TIME-date is a time.
+      // No unknown period of time and no invented occupancy or buffer time.
       const point = !event.component.hasProperty('dtend') && !event.component.hasProperty('duration');
       o.end = point ? o.start : instant(end, event, 'dtend');
-      // iCloud exportiert auch DTEND = DTSTART: eindeutig null Minuten, als Zeitpunkt behandeln.
+      // iCloud also exports DTEND = DTSTART: clearly zero minutes, treat as time.
       o.incomplete = Date.parse(o.end) < Date.parse(o.start);
       if (o.end === o.start) o.busy = false;
       if (o.start.slice(0, 10) > planAddDays(to, 1) || o.end.slice(0, 10) < planAddDays(from, -1)) return;
@@ -181,7 +181,7 @@ export function parseCalendar(body: string, zone: string, from: string, to: stri
         emit(detail.item, detail.startDate, detail.endDate, next.toString());
       }
     }
-    // Verschobene Ausnahmen können aus einem außerhalb liegenden Ursprung ins Fenster wandern.
+    // Delayed exceptions may migrate into the window from an outside origin.
     for (const component of components) {
       const e = new ICAL.Event(component);
       if (e.isRecurrenceException() && component.getFirstProperty('dtstart'))
@@ -449,7 +449,7 @@ export async function fetchCalendar(
 ): Promise<SourceFetch> {
   if (provider === 'ics') {
     const headers: Record<string, string> = {};
-    // Alte Snapshots einmal neu normalisieren, auch wenn der Anbieter unverändert meldet.
+    // Restore old snapshots once, even if the provider reports unchanged.
     const cacheCurrent = sync.parser === '2';
     if (cacheCurrent && sync.etag) headers['if-none-match'] = sync.etag;
     if (cacheCurrent && sync.modified) headers['if-modified-since'] = sync.modified;

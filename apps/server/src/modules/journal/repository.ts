@@ -34,7 +34,7 @@ export async function list(ctx: JournalCtx, archived: boolean, opts: JournalFilt
   }
   const scope = await areaScope(db, ctx.projectId, opts.area);
   const pattern = `%${(opts.q ?? '').trim().slice(0, 100).replace(/[\\%_]/g, '\\$&')}%`;
-  // JS-Dates tragen Millisekunden: dieselbe Genauigkeit beim Sortieren und im Cursor, damit kein Eintrag entfällt.
+  // JS dates carry milliseconds: the same accuracy when sorting and in the cursor, so that no entry is omitted.
   const at = sql`date_trunc('milliseconds', ${j.createdAt})`;
   const rows = await db.select().from(j).where(and(where(ctx), areaCondition(ctx.access, j.areaId), scopeCondition(scope, j.areaId), archived ? isNotNull(j.archivedAt) : isNull(j.archivedAt), opts.kind ? eq(j.kind, opts.kind as Row['kind']) : undefined, opts.from ? sql`${j.occurredOn} >= ${opts.from}::date` : undefined, opts.until ? sql`${j.occurredOn} <= ${opts.until}::date` : undefined, opts.author ? eq(j.authorId, opts.author) : undefined, opts.internal === '1' ? eq(j.internal, true) : opts.internal === '0' ? eq(j.internal, false) : undefined, originCondition(opts.origin), opts.q ? or(ilike(j.title, pattern), ilike(j.body, pattern)) : undefined, cursor ? sql`(${j.occurredOn}, ${at}, ${j.id}) < (${cursor.day}::date, ${cursor.at}::timestamptz, ${cursor.id}::uuid)` : undefined)).orderBy(desc(j.occurredOn), desc(at), desc(j.id)).limit(51);
   const more = rows.length > 50, page = rows.slice(0, 50), last = page.at(-1);

@@ -6,10 +6,10 @@ import { setCompleted } from './taskActions.js';
 import { latestDone, trackDone } from './linger.js';
 
 /**
- * Auftrag „Projektinsel“ W02: ein Erledigt-Zustand, in Liste, Board und Tabelle gleich bedient. Bedienbar nur mit
- * Bearbeitungsrecht – sonst eine reine Anzeige (Häkchen bzw. nichts), keine gesperrte Checkbox, die bedienbar aussieht.
- * Abschluss und Wiederöffnen laufen über dieselbe Fachlogik (setCompleted); Wiederöffnen gegen den bestätigten Stand.
- * Klicks erreichen weder Öffnen noch Ziehen der Zeile/Karte.
+ * Order “Project Island” W02: a completed state, operated in the same list, board and table. Operable only with
+ * processing right – otherwise a pure display (check mark or nothing), no locked checkbox that looks
+ * operablesetCompleted; Reopen against the confirmed status. Clicks do not reach opening or dragging the
+ * row/card.
  */
 export function toggleDone(task: TaskDto, before?: () => void) {
   if (!task.completedAt) {
@@ -31,7 +31,7 @@ export function DoneMark({ task, className = 'size-11' }: { task: TaskDto; class
   );
 }
 
-/** Tabelle: rundes Erledigt-Feld, optisch und im Namen klar von der eckigen Mehrfachauswahl getrennt. */
+/** Table: round Completed field, visually and clearly separated in the name from the square multiple selection. */
 export function DoneToggle({ task }: { task: TaskDto }) {
   const rights = useRights();
   const done = !!task.completedAt;

@@ -1,18 +1,18 @@
 /*
- * ADR 0331: kleine Übersicht bekannter Modelle – Klasse, Listenpreis und wofür sie in Werft taugen. Nur ein Hinweis
- * für die Auswahl in der Verwaltung, keine Abrechnung. Preise: Standard-API, USD je 1 Mio. Tokens, Stand 11.12.2026.
- * Unbekannte Namen (z. B. lokale Modelle) werden nur grob nach dem Namen eingeordnet.
+ * ADR 0331: small overview of known models – class, list price and what they are good for in Werfts. Just a
+ * note for selection in administration, no billing. Prices: standard API, USD per 1 million tokens, as of
+ * 11.12.2026. Unknown names (e.g. local models) are only roughly classified by name.
  */
 import type { AiUse } from './ai.js';
 
 export type AiTier = 'small' | 'medium' | 'strong' | 'top';
 export interface AiModelInfo {
   tier: AiTier | null;
-  /** USD je 1 Mio. Tokens Eingabe/Ausgabe, nur bei bekannten Modellen */
+  /** USD per 1 million tokens input/output, only for well-known models */
   price: { input: number; output: number } | null;
-  /** aus dem Katalog (true) oder nur nach dem Namen geschätzt (false) */
+  /** from the catalogue (true) or estimated only by name (false) */
   known: boolean;
-  /** Funktionsgruppen, für die das Modell gut passt */
+  /** Function groups for which the model fits well */
   uses: AiUse[];
 }
 
@@ -22,7 +22,7 @@ interface Entry {
   price: { input: number; output: number };
 }
 
-/** Reihenfolge zählt: genauere Namen zuerst */
+/** Order Counts: More Accurate Names First */
 export const AI_CATALOG: readonly (Entry & { example: string })[] = [
   { example: 'gpt-6-astra', match: /^gpt-6(\.\d+)?-astra/, tier: 'top', price: { input: 10, output: 50 } },
   { example: 'gpt-6.1-sol', match: /^gpt-6(\.\d+)?-sol/, tier: 'strong', price: { input: 2, output: 10 } },
@@ -34,7 +34,7 @@ export const AI_CATALOG: readonly (Entry & { example: string })[] = [
   { example: 'claude-haiku-5-5', match: /^claude-haiku-5/, tier: 'small', price: { input: 0.1, output: 0.5 } },
 ];
 
-/** Welche Klasse für welche Funktionsgruppe reicht – Empfehlung, keine Regel */
+/** Which class is sufficient for which function group – recommendation, no rule */
 export const AI_USE_TIER: Record<AiUse, AiTier> = { assistant: 'medium', reading: 'medium', writing: 'medium', planning: 'strong', routine: 'small' };
 
 const USES_BY_TIER: Record<AiTier, AiUse[]> = {
@@ -60,10 +60,10 @@ export function modelInfo(id: string): AiModelInfo {
   return { tier, price: null, known: false, uses: tier ? USES_BY_TIER[tier] : [] };
 }
 
-/** Nur Modelle, die Text erzeugen (die Liste der Dienste enthält auch Einbettungen, Bild, Ton …) */
+/** Only models that generate text (the list of services also includes embeds, image, sound...) */
 export const isChatModel = (id: string) => !/embed|whisper|tts|dall-e|image|moderation|transcribe|realtime|audio|search|sora|davinci|babbage|rerank|speech/i.test(id);
 
-/** Sortierung für die Auswahl: bekannte zuerst (Spitze → klein), dann der Rest nach Name */
+/** Sorting for selection: known first (top → small), then the rest by name */
 export function sortModels(ids: string[]): string[] {
   const order: Record<AiTier, number> = { top: 0, strong: 1, medium: 2, small: 3 };
   return [...new Set(ids)].sort((a, b) => {

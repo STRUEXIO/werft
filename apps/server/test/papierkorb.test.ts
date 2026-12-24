@@ -4,11 +4,11 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * ADR 0125 (Nachprüfung 0.111 U03 Stufe 3): Papierkorb für Projekte – nur die Leitung, für alle anderen unsichtbar,
- * archiviert zugleich, Vorschau der Folgen, Export, Wiederherstellen (früherer Archivstand bleibt) und gesondertes
- * endgültiges Löschen (Namen eintippen; Speicher, Ereignisse, Linkgäste weg). Aufbewahrung über den stündlichen Lauf.
+ * ADR 0125 (review 0.111 U03 Level 3): Trash for projects – only the line, invisible to all others, archived
+ * simultaneously, preview of the episodes, export, restore (former archive remains) and separate final deletion
+ * (type in names; memory, events, link guests away).
  */
-dbDescribe('Projekt-Papierkorb', () => {
+dbDescribe('Project paper basket', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -42,7 +42,7 @@ dbDescribe('Projekt-Papierkorb', () => {
     expect((await upload('Plan.txt', 'Lageplan')).status).toBe(201);
   });
 
-  it('In den Papierkorb: nur Leitung; danach für alle anderen unsichtbar, auch nicht im Archiv', async () => {
+  it('In the waste bin: only line; then invisible to everyone else, not even in the archive', async () => {
     expect((await as(ben).post(`/api/projects/${pid}/trash`, { opId: op(), expectedVersion: await version() })).status).toBe(403);
     const r = await as(ana).post(`/api/projects/${pid}/trash`, { opId: op(), expectedVersion: await version() });
     expect(r.status).toBe(200);
@@ -60,11 +60,11 @@ dbDescribe('Projekt-Papierkorb', () => {
     expect(t.retentionDays).toBe(30);
     expect(t.items).toEqual([expect.objectContaining({ id: pid, name: 'Sommerfest 2025', trashedBy: expect.any(String) })]);
     expect((await as(ben).get(`/api/workspaces/${ws}/trash`)).data.items).toEqual([]);
-    // Schreiben geht nicht, auch nicht für die Leitung
+    // Writing is not possible, not even for the line
     expect((await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'x' })).status).toBe(404);
   });
 
-  it('Vorschau der Folgen und Export – nur Leitung', async () => {
+  it('Preview of the consequences and export – only management', async () => {
     const p = (await as(ana).get(`/api/projects/${pid}/delete-preview`)).data;
     expect(p).toMatchObject({ name: 'Sommerfest 2025', trashed: true, content: { tasks: 1, files: 1, bytes: 8 }, people: { members: 2, guests: 0, linkGuests: 0 } });
     expect((await as(ben).get(`/api/projects/${pid}/delete-preview`)).status).toBe(404);
@@ -77,7 +77,7 @@ dbDescribe('Projekt-Papierkorb', () => {
     expect(json.files[0]).toMatchObject({ name: 'Plan.txt', versions: 1 });
   });
 
-  it('Wiederherstellen: wieder da und schreibbar; war es vorher archiviert, bleibt es archiviert', async () => {
+  it('Restore: back and writable; if it was previously archived, it remains archived', async () => {
     expect((await as(ana).post(`/api/projects/${pid}/untrash`, { opId: op() })).data).toEqual({ restored: true, archived: false });
     expect(await cards(ben)).toContain(pid);
     expect((await as(ben).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Strom' })).status).toBe(201);
@@ -87,7 +87,7 @@ dbDescribe('Projekt-Papierkorb', () => {
     expect(await cards(ben, true)).toContain(pid);
   });
 
-  it('Endgültig löschen: nur aus dem Papierkorb, mit Namen; Inhalte, Ereignisse und Speicher weg', async () => {
+  it('Final Delete: Only from Recycle Bin, with Name; Content, Events and Memory Away', async () => {
     const { db } = await import('../src/platform/db/index.js');
     const { sql } = await import('drizzle-orm');
     expect((await as(ana).post(`/api/workspaces/${ws}/trash/${pid}/purge`, { opId: op(), confirmName: 'Sommerfest 2025' })).status).toBe(422);
@@ -107,7 +107,7 @@ dbDescribe('Projekt-Papierkorb', () => {
     await expect(files.open(keys[0]!)).rejects.toThrow();
   });
 
-  it('Aufbewahrung: der stündliche Lauf löscht nach Ablauf', async () => {
+  it('Storage: the hourly run extinguishes after expiration', async () => {
     const { purgeExpiredProjects } = await import('../src/modules/projects/trash.js');
     const p2 = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Alt' })).data;
     await as(ana).post(`/api/projects/${p2.id}/trash`, { opId: op(), expectedVersion: p2.version });

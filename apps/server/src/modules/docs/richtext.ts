@@ -2,11 +2,10 @@ import { TextColorMark, TEXT_COLORS, textColor } from './textColorSchema.js';
 import { TextHighlightMark, TEXT_HIGHLIGHTS, textHighlightColor } from './textHighlightSchema.js';
 import { CalloutNode, CALLOUTS, calloutKind } from './calloutSchema.js';
 /*
- * Schema der Dokumente für den Server (Paket P12). MUSS zu `apps/web/src/features/docs/extensions.ts` passen
- * (gleiche Knoten, Marken und Attribute) – sonst gehen beim Speichern Inhalte verloren. Der Test
- * `docs.test.ts` „Schema“ prüft jeden Knotentyp einmal.
- *
- * Daraus entstehen beim Speichern HTML (Versionen, Export), reiner Text (Suche, Vergleich), Markdown und Word.
+ * Schema of documents for the server (package P12). must to `apps/web/src/features/docs/extensions.ts` fit
+ * (same nodes, brands and attributes) – otherwise content will be lost when stored `docs.test.ts` “Schema”
+ * checks each node type once. * This results when saving HTML (versions, export), pure text (search,
+ * comparison), markdown and word.
  */
 import { getSchema, Mark, mergeAttributes, Node, type Extensions, type JSONContent } from '@tiptap/core';
 import StarterKit from '@tiptap/starter-kit';
@@ -38,8 +37,8 @@ import {
 } from 'docx';
 
 /**
- * 0.292 (ADR 0298): Sprungmarke an einer Textstelle – unsichtbar, `id="m-…"`, damit Links (`…#m-…`) dorthin springen.
- * Ein eigenes Merkmal (nicht der Link), damit Marke und Text beim gemeinsamen Schreiben zusammenbleiben.
+ * 0.292 (ADR 0298): Jump mark at a text passage – invisible, `id="m-…"`so that the left ()`…#m-…` Jump there. A
+ * distinct feature (not the link) to keep the brand and text together when writing together.
  */
 export const AnchorMark = Mark.create({
   name: 'anchor',
@@ -56,7 +55,7 @@ export const AnchorMark = Mark.create({
   },
 });
 
-/** Kommentar-Markierung: die Textstelle trägt die Thread-ID (Kommentare selbst liegen in `doc_comment`) */
+/** Comment marking: the text section bears the thread ID (comments themselves are in `doc_comment`) */
 export const CommentMark = Mark.create({
   name: 'comment',
   inclusive: false,
@@ -73,8 +72,8 @@ export const CommentMark = Mark.create({
 });
 
 /**
- * ADR 0128 (Nachprüfung 0.111 U05): ruhige Hervorhebung einer Zelle – ein Merkmal, keine freie Farbe. Ausrichtung
- * (`align`) und Spaltenbreiten (`colwidth`) bringt die Tabellen-Erweiterung selbst mit.
+ * ADR 0128 (check 0.111 U05): quiet highlighting of a cell – a feature, not a free color. alignment (`align`)
+ * and column widths (`colwidth`) brings the table extension itself.
  */
 const highlight = {
   highlight: {
@@ -87,8 +86,8 @@ const WerftCell = PmTableCell.extend({ addAttributes() { return { ...this.parent
 const WerftHeader = PmTableHeader.extend({ addAttributes() { return { ...this.parent?.(), ...highlight }; } });
 
 /**
- * ADR 0129 (Nachprüfung 0.111 U05): lebende Einbettung (Aufgabenliste, Termin, Budget, Datei). Die Seite speichert nur
- * Art, Verweis und Filter – nie Titel oder Summen. Ohne Werft-Ansicht (Export, Freigabe, Fassung) steht nur ein Hinweis.
+ * ADR 0129 (check 0.111 U05): Living embedding (task list, date, budget, file) The page only stores type,
+ * reference and filters – never titles or sums.
  */
 export const EMBED_LABEL: Record<string, string> = { tasks: 'Aufgabenliste', event: 'Termin', budget: 'Budget', file: 'Datei' };
 export const embedPlaceholder = (kind: string) => `Eingebetteter Inhalt (${EMBED_LABEL[kind] ?? 'Werft'}) – nur in Werft für Berechtigte sichtbar`;
@@ -103,7 +102,7 @@ export const EmbedNode = Node.create({
       kind: { default: 'tasks', parseHTML: (el) => el.getAttribute('data-kind'), renderHTML: (a) => ({ 'data-kind': a.kind }) },
       ref: { default: null, parseHTML: (el) => el.getAttribute('data-ref'), renderHTML: (a) => (a.ref ? { 'data-ref': a.ref } : {}) },
       filter: { default: 'open', parseHTML: (el) => el.getAttribute('data-filter') ?? 'open', renderHTML: (a) => ({ 'data-filter': a.filter }) },
-      // ADR 0229: Aufgabenliste nur mit einer Spalte (Status), z. B. „Nächste Sitzung“
+      // ADR 0229: Task list with only one column (status), e.g. “Next session”
       status: { default: null, parseHTML: (el) => el.getAttribute('data-status'), renderHTML: (a) => (a.status ? { 'data-status': a.status } : {}) },
     };
   },
@@ -116,9 +115,8 @@ export const EmbedNode = Node.create({
 });
 
 /**
- * ADR 0136: Verweis auf eine andere Notiz über ihre stabile ID (nicht über eine kopierte Adresse). Gespeichert wird nur
- * die ID – nie der Titel (der könnte aus einem vertraulichen Bereich stammen). Titel und Zustand (verschoben, im
- * Papierkorb, nicht verfügbar) zeigt jede Ansicht mit den Rechten der betrachtenden Person.
+ * ADR 0136: reference to another note about its stable ID (not a copied address). Only the ID is saved – never
+ * the title (which could come from a confidential area).
  */
 export const PAGE_LINK_FALLBACK = 'Verweis auf eine Notiz';
 export const PAGE_LINK_GONE = 'nicht verfügbare Notiz';
@@ -147,7 +145,7 @@ export const docExtensions: Extensions = [
   }),
   TaskList,
   TaskItem.configure({ nested: true }),
-  // ADR 0128: gespeichertes HTML trägt den scrollenden Rahmen wie der Editor
+  // ADR 0128: saved HTML carries the scrolling frame as the editor
   TableKit.configure({ table: { resizable: false, renderWrapper: true, cellMinWidth: 90 }, tableCell: false, tableHeader: false }),
   WerftCell,
   WerftHeader,
@@ -163,14 +161,14 @@ export const docExtensions: Extensions = [
 ];
 export const docSchema = getSchema(docExtensions);
 
-/** Feld im Y.Doc (Standard der Tiptap-Erweiterung „Collaboration“) */
+/** Field in the Y.Doc (standard of the Tiptap extension "Collaboration") */
 export const FRAGMENT = 'default';
 
-/** Erlaubte Ziele: Web, Mail, Telefon und Werft-interne Pfade; Bilder nur aus den Dokument-Bildern (keine fremden Server) */
+/** Allowed destinations: web, mail, telephone and Werft-internal paths; images only from the document images (no foreign servers) */
 const safeHref = (h: unknown) => typeof h === 'string' && /^(https?:\/\/|mailto:|tel:|\/(?!\/))/i.test(h.trim());
 const safeSrc = (s: unknown) => typeof s === 'string' && /^\/api\/doc-assets\/[0-9a-f-]{36}$/.test(s);
 
-/** Unsichere Links und Bildquellen entfernen (ein Browser kann beliebige Yjs-Änderungen schicken) */
+/** Remove insecure links and image sources (a browser can send any Yjs changes) */
 export function sanitize(node: JSONContent): JSONContent {
   const out: JSONContent = { ...node };
   if (node.type === 'werftCallout') out.attrs = { kind: calloutKind(node.attrs?.kind) };
@@ -179,14 +177,14 @@ export function sanitize(node: JSONContent): JSONContent {
     out.attrs = { src: node.attrs!.src, alt: typeof node.attrs?.alt === 'string' ? node.attrs.alt : null,
       title: typeof node.attrs?.title === 'string' ? node.attrs.title : null, display: mediaDisplay(node.attrs?.display) };
   }
-  // ADR 0129: Einbettungen nur mit bekannter Art und UUID-Verweis (Budget ohne Verweis)
+  // ADR 0129: Embeddings of a known type only and UUID reference (budget without reference)
   if (node.type === 'werftEmbed') {
     const a = node.attrs ?? {};
     const ok = typeof a.kind === 'string' && a.kind in EMBED_LABEL && (a.kind === 'budget' ? !a.ref : typeof a.ref === 'string' && /^[0-9a-f-]{36}$/.test(a.ref)) && (a.filter === 'open' || a.filter === 'all');
     const status = a.kind === 'tasks' && typeof a.status === 'string' && /^[0-9a-f-]{36}$/.test(a.status) ? a.status : null;
     return ok ? { type: 'werftEmbed', attrs: { kind: a.kind, ref: a.kind === 'budget' ? null : a.ref, filter: a.filter, status } } : { type: 'paragraph' };
   }
-  // ADR 0136: Seitenverweis nur mit UUID
+  // ADR 0136: Page reference only with UUID
   if (node.type === 'werftPageLink') {
     const id = node.attrs?.pageId;
     return typeof id === 'string' && /^[0-9a-f-]{36}$/.test(id) ? { type: 'werftPageLink', attrs: { pageId: id } } : { type: 'text', text: PAGE_LINK_FALLBACK };
@@ -199,8 +197,8 @@ export function sanitize(node: JSONContent): JSONContent {
 const EMPTY: JSONContent = { type: 'doc', content: [{ type: 'paragraph' }] };
 
 /**
- * Y.Doc → PM-JSON nach dem Schema. Leere oder (von einem fremden Browser) kaputte Strukturen führen nie zum
- * Fehler: leer wird ein leerer Absatz, Ungültiges wird auf seinen Text zurückgeführt.
+ * Y.Doc → PM-JSON according to the scheme. Empty or structures broken (by a foreign browser) never lead to an
+ * error: empty becomes an empty paragraph, invalid is returned to its text.
  */
 export function docToJson(doc: Y.Doc): JSONContent {
   const frag = doc.getXmlFragment(FRAGMENT);
@@ -215,7 +213,7 @@ export function docToJson(doc: Y.Doc): JSONContent {
 
 export const jsonToHtml = (json: JSONContent) => renderToHTMLString({ extensions: docExtensions, content: json });
 
-/** ADR 0129: Einbettungen durch Inhalt ersetzen – eingefroren mit Stand (Export) oder als Hinweis (ohne Auflöser) */
+/** ADR 0129: Replace embeddings with contents – frozen with status (export) or as an indication (without dissolver) */
 export async function freezeEmbeds(json: JSONContent, resolve?: (a: { kind: string; ref: string | null; filter: 'open' | 'all'; status?: string | null }) => Promise<JSONContent[] | null>): Promise<JSONContent> {
   const walk = async (n: JSONContent): Promise<JSONContent[]> => {
     if (n.type === 'werftEmbed') {
@@ -237,7 +235,7 @@ const withoutEmbeds = (json: JSONContent): JSONContent =>
       ? { ...json, content: json.content.map(withoutEmbeds) }
       : json;
 
-/** ADR 0136: alle Seitenverweise eines Inhalts (für Rückverweise) */
+/** ADR 0136: all page references of a content (for back-references) */
 export function pageRefsOf(json: JSONContent): string[] {
   const out = new Set<string>();
   const walk = (n: JSONContent) => {
@@ -249,8 +247,8 @@ export function pageRefsOf(json: JSONContent): string[] {
 }
 
 /**
- * ADR 0136: Seitenverweise für Ausgaben (Markdown, Word, HTML, Paket) auflösen – mit den Rechten der ausführenden
- * Person: sichtbar → Titel als Link (`href`), sonst ein neutraler Hinweis ohne Titel.
+ * ADR 0136: Resolve page references for outputs (markdown, word, HTML, package) – with the rights of the
+ * executing person: visible → title as link (`href`), otherwise a neutral note without title.
  */
 export function resolvePageLinks(json: JSONContent, resolve: (pageId: string) => { title: string; href: string | null } | null): JSONContent {
   const walk = (n: JSONContent): JSONContent => {
@@ -264,7 +262,7 @@ export function resolvePageLinks(json: JSONContent, resolve: (pageId: string) =>
   return walk(json);
 }
 
-/** Reiner Text: Absätze und Listenpunkte je Zeile (Suche, Vergleich von Versionen) */
+/** Pure text: paragraphs and list points per line (search, comparison of versions) */
 export function jsonToText(json: JSONContent): string {
   const lines: string[] = [];
   const inline = (n: JSONContent): string => (n.type === 'text' ? (n.text ?? '') : n.type === 'hardBreak' ? '\n' : (n.content ?? []).map(inline).join(''));
@@ -277,7 +275,7 @@ export function jsonToText(json: JSONContent): string {
   return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
 }
 
-/** Gespeicherter Yjs-Zustand → PM-JSON (Export) */
+/** Stored Yjs state → PM-JSON (Export) */
 export function stateToJson(state: Uint8Array | null): JSONContent {
   const doc = new Y.Doc();
   if (state) Y.applyUpdate(doc, state);
@@ -288,12 +286,12 @@ export function stateToJson(state: Uint8Array | null): JSONContent {
   }
 }
 
-/** Leeres Dokument als Yjs-Zustand */
+/** Empty document as Yjs state */
 export function emptyState(): Uint8Array {
   return Y.encodeStateAsUpdate(new Y.Doc());
 }
 
-/** PM-JSON → Yjs-Zustand (z. B. für Tests oder Vorlagen) */
+/** PM-JSON → Yjs state (e.g. for tests or templates) */
 export function jsonToState(json: JSONContent): Uint8Array {
   return Y.encodeStateAsUpdate(prosemirrorJSONToYDoc(docSchema, json, FRAGMENT));
 }
@@ -306,7 +304,7 @@ function mdInline(nodes: JSONContent[] = []): string {
       if (n.type === 'hardBreak') return '  \n';
       if (n.type !== 'text') return mdInline(n.content);
       let t = (n.text ?? '').replace(/([\\`*_[\]#])/g, '\\$1');
-      // ProseMirror ordnet äußere Marken zuerst; beim Umhüllen von innen nach außen arbeiten.
+      // ProseMirror ranks outer marks first; while wrapping, work from the inside out.
       for (const m of [...(n.marks ?? [])].reverse()) {
         if (m.type === 'bold') t = `**${t}**`;
         else if (m.type === 'italic') t = `*${t}*`;
@@ -419,7 +417,7 @@ function runs(nodes: JSONContent[] = [], base: { bold?: boolean; italics?: boole
   return out;
 }
 
-/** Bildmaße aus dem Kopf von PNG, GIF und JPEG (für Word – sonst würden Bilder verzerrt) */
+/** Image measurements from the head of PNG, GIF and JPEG (for Word – otherwise images would be distorted) */
 export function imageSize(b: Buffer): { width: number; height: number } | null {
   if (b.length > 24 && b.readUInt32BE(0) === 0x89504e47) return { width: b.readUInt32BE(16), height: b.readUInt32BE(20) };
   if (b.length > 10 && b.toString('ascii', 0, 3) === 'GIF') return { width: b.readUInt16LE(6), height: b.readUInt16LE(8) };

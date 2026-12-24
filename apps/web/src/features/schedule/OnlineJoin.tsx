@@ -5,8 +5,8 @@ import { toast } from '../../platform/toast.js';
 import { copyText } from '../../platform/clipboard.js';
 
 /**
- * ADR 0231: Online-Teilnahme lesbar statt langer Adresse – „Microsoft Teams beitreten“, sonst „Online teilnehmen
- * (Seite)“. Öffnet in einem neuen Fenster; Kopieren für Einladungen. Nur http(s) (sonst nichts).
+ * ADR 0231: Online participation readable instead of long address – “Join Microsoft Teams”, otherwise
+ * “Participate online (page)”. Opens in a new window; copy for invitations. http(s) only (nothing else).
  */
 export function OnlineJoin({ url }: { url: string | null | undefined }) {
   const m = meetingLink(url);
@@ -39,11 +39,11 @@ export function OnlineJoin({ url }: { url: string | null | undefined }) {
   );
 }
 
-/** Kurzform für Listen: „Microsoft Teams“ bzw. „online (Seite)“ – ohne Link, die Zeile bleibt ruhig */
+/** Short for lists: “Microsoft Teams” or “online (page)” – without link, the line remains calm */
 export function onlineShort(url: string | null | undefined): string | null {
   const m = meetingLink(url);
   return m ? (m.known ? m.provider : t('online.short', { host: m.host })) : null;
 }
 
-/** Ort und Online zusammen in einer Zeile („Geschäftsstelle · Microsoft Teams“) */
+/** Place and Online together in one line (“Office · Microsoft Teams”) */
 export const placeText = (e: { location: string | null; onlineUrl?: string | null }) => [e.location, onlineShort(e.onlineUrl)].filter(Boolean).join(' · ');

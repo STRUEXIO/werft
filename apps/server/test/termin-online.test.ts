@@ -7,10 +7,11 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * ADR 0231: Ort und Online-Teilnahme getrennt (hybrid möglich). Nur http(s)-Links; Kalender-Abo mit Teilnahmelink;
- * Einbettung und Mein Tag tragen ihn; Übernahme alter Termine, deren Ort nur ein Link war.
+ * ADR 0231: Place and online participation separately (hybrid possible). http(s) links only; calendar
+ * subscription with participation link; embedding and My day carry it; taking over old dates whose place was
+ * only a link.
  */
-dbDescribe('Termine: Ort und Online-Teilnahme', () => {
+dbDescribe('Dates: Place and online participation', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: User;
   let pid: string;
@@ -27,7 +28,7 @@ dbDescribe('Termine: Ort und Online-Teilnahme', () => {
     await as(ana).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['events', 'docs'] } });
   });
 
-  it('hybrid: Ort und Link getrennt gespeichert; ungültiger Link abgelehnt; Link entfernen', async () => {
+  it('hybrid: location and link stored separately; invalid link rejected; link removed', async () => {
     const id = randomUUID();
     const r = await as(ana).post(`/api/projects/${pid}/events`, { opId: op(), id, title: 'Vorstandssitzung', when: { allDay: true, startDay: '2027-02-10' }, location: 'Geschäftsstelle, Raum 2', onlineUrl: teams });
     expect(r.status).toBe(201);
@@ -39,7 +40,7 @@ dbDescribe('Termine: Ort und Online-Teilnahme', () => {
     await as(ana).patch(`/api/events/${id}`, { opId: op(), expectedVersion: off.data.version, patch: { onlineUrl: teams } });
   });
 
-  it('Kalender-Abo: Teilnahmelink in Beschreibung und CONFERENCE; nur online → Link auch als Ort', async () => {
+  it('Calendar subscription: Participation link in description and CONFERENCE; only online → Link also as a location', async () => {
     await as(ana).post(`/api/projects/${pid}/events`, { opId: op(), id: randomUUID(), title: 'Nur online', when: { allDay: true, startDay: '2027-02-11' }, onlineUrl: 'https://meet.jit.si/vorstand' });
     const url = (await as(ana).post(`/api/projects/${pid}/calendar-feed`, { opId: op() })).data.url;
     const ics = (await (await app.request(new URL(url).pathname)).text()).replace(/\r\n /g, '');
@@ -49,13 +50,13 @@ dbDescribe('Termine: Ort und Online-Teilnahme', () => {
     expect(ics).toContain('LOCATION:https://meet.jit.si/vorstand');
   });
 
-  it('Einbettung in Notizen nennt den Link', async () => {
+  it('Embedding in Notes Calls the Link', async () => {
     const ev = (await as(ana).get(`/api/projects/${pid}/events`)).data.items.find((e: { title: string }) => e.title === 'Vorstandssitzung');
     const embed = (await as(ana).get(`/api/projects/${pid}/embeds/event/${ev.id}`)).data;
     expect(embed).toMatchObject({ kind: 'event', location: 'Geschäftsstelle, Raum 2', onlineUrl: teams });
   });
 
-  it('Übernahme: Ort, der nur ein Link ist, wird Online-Teilnahme; Text-Orte bleiben', async () => {
+  it('Acceptance: Place that is just a link will remain online participation; Text locations', async () => {
     const { db } = await import('../src/platform/db/index.js');
     const a = randomUUID();
     const b = randomUUID();

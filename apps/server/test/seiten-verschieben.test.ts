@@ -6,11 +6,11 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * ADR 0141 (Briefing Paket F, Teil 3): Seiten mit Unterseiten in ein anderes Projekt verschieben. Vorschau = Plan,
- * nichts geht still verloren (Verweise über die Grenze, Freigabelinks, Startseite, Wissenspflege), Abnahmen blockieren,
- * Identität bleibt (IDs, Kommentare, Versionen), Rechte in Quelle und Ziel.
+ * ADR 0141 (Briefing Package F, Part 3): Move pages with subpages to another project. Preview = Plan, nothing
+ * is quietly lost (references across the border, sharing links, homepage, knowledge maintenance), block
+ * approvals, identity remains (IDs, comments, versions), rights in source and destination.
  */
-dbDescribe('Seiten verschieben', () => {
+dbDescribe('Move the page', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -53,7 +53,7 @@ dbDescribe('Seiten verschieben', () => {
     await as(ana).post(`/api/projects/${src}/members`, { opId: op(), userId: ben.id });
   });
 
-  it('Vorschau nennt, was mitgeht und was verloren geht; ohne Bestätigung nichts, veralteter Plan → neue Vorschau', async () => {
+  it('Preview calls what goes along and what is lost; without confirmation nothing, outdated plan → new preview', async () => {
     const hand = await page(src, 'Handbuch');
     const anreise = await page(src, 'Anreise', { parentId: hand.id });
     const bleibt = await page(src, 'Kontakte');
@@ -73,14 +73,14 @@ dbDescribe('Seiten verschieben', () => {
     expect(pv.home).toBe(true);
     expect(pv.blocked).toEqual([]);
 
-    // ohne Bestätigung: 422; Plan geändert: 409 mit neuer Vorschau
+    // without confirmation: 422; plan modified: 409 with new preview
     expect((await as(ana).post(`/api/pages/${hand.id}/transfer`, { opId: op(), targetProjectId: dst, expectedPlan: pv.planKey })).status).toBe(422);
     await page(src, 'Ankunft', { parentId: hand.id });
     const stale = await as(ana).post(`/api/pages/${hand.id}/transfer`, { opId: op(), targetProjectId: dst, expectedPlan: pv.planKey, allowLoss: true });
     expect(stale.status).toBe(409);
     expect(stale.data.current.pages.length).toBe(3);
 
-    // Ausführen (Wiederholung liefert dasselbe)
+    // Execution (repetition delivers the same)
     const opId = op();
     const ok = await as(ana).post(`/api/pages/${hand.id}/transfer`, { opId, targetProjectId: dst, expectedPlan: stale.data.current.planKey, allowLoss: true });
     expect(ok.status).toBe(200);
@@ -89,19 +89,19 @@ dbDescribe('Seiten verschieben', () => {
 
     expect(await titles(ana, src)).toEqual(['Kontakte']);
     expect(await titles(ana, dst)).toEqual(['Ankunft', 'Anreise', 'Handbuch']);
-    // Identität bleibt: gleiche ID, Kommentar wandert mit, Verweis innerhalb des Teilbaums bleibt (Rückverweis)
+    // Identity remains: same ID, comment migrates with, reference remains within the subtree (reference)
     expect((await as(ana).get(`/api/pages/${anreise.id}/comments`)).data.items.length).toBe(1);
     expect(((await as(ana).get(`/api/pages/${anreise.id}/backlinks`)).data.items as { title: string }[]).map((x) => x.title)).toEqual(['Handbuch']);
     expect((await as(ana).get(`/api/pages/${bleibt.id}/backlinks`)).data.items).toEqual([]);
-    // Ben ist nur in der Quelle Mitglied – die Seite ist für ihn weg
+    // Ben is only in the source member – the site is gone for him
     expect((await as(ben).get(`/api/pages/${hand.id}`)).status).toBe(404);
-    // Freigabelink beendet, Startseite der Quelle leer, Anheftung entfernt
+    // Sharing link terminated, home page of the source blank, attachment removed
     expect((await app.request(`/api/s/${token}`)).status).toBe(404);
     expect((await as(ana).get(`/api/projects/${src}/pages`)).data.home).toBeNull();
     expect(JSON.stringify((await as(ana).get(`/api/projects/${src}/pins`)).data)).not.toContain(hand.id);
   });
 
-  it('unter eine Ziel-Seite; Abnahmen blockieren; Ziel ohne Notizen, dasselbe Projekt und fremde Ziele werden abgelehnt', async () => {
+  it('Under a target page; block approvals; target without notes, same project and foreign targets are rejected', async () => {
     const ziel = await page(dst, 'Archiv');
     const a = await page(src, 'Protokolle');
     const b = await page(src, 'Abnahme-Seite', { parentId: a.id });
@@ -118,11 +118,11 @@ dbDescribe('Seiten verschieben', () => {
     expect((await as(ana).post(`/api/pages/${a.id}/transfer`, { opId: op(), targetProjectId: src, dryRun: true })).status).toBe(422);
     const ohne = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Ohne Notizen' })).data.id;
     expect((await as(ana).post(`/api/pages/${a.id}/transfer`, { opId: op(), targetProjectId: ohne, dryRun: true })).status).toBe(422);
-    // Ben ist im Ziel kein Mitglied
+    // Ben is not a member of the target
     expect((await as(ben).post(`/api/pages/${a.id}/transfer`, { opId: op(), targetProjectId: dst, dryRun: true })).status).toBe(404);
   });
 
-  it('N01: neuer Leserkreis auch bei allgemeinen Seiten – bestätigen; gleicher/engerer Kreis nicht; Mitgliedschaft nach Vorschau → neuer Plan', async () => {
+  it('N01: new readership even for general pages – confirm; not the same / narrower circle; membership after preview → new plan', async () => {
     const a2 = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Quelle N01' })).data.id;
     const b2 = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Ziel N01' })).data.id;
     await tools(a2, ['docs']);
@@ -137,19 +137,19 @@ dbDescribe('Seiten verschieben', () => {
     expect((await as(ana).post(`/api/pages/${p1.id}/transfer`, { opId: op(), targetProjectId: b2, expectedPlan: pv.planKey, allowWider: true })).status).toBe(200);
     expect((await as(ben).get(`/api/pages/${p1.id}`)).status).toBe(200);
 
-    // engeres Ziel: Team-Bereich ohne Ben
+    // Closer goal: Team area without Ben
     const area = (await as(ana).post(`/api/projects/${b2}/areas`, { opId: op(), name: 'Leitung' })).data;
     await as(ana).patch(`/api/areas/${area.id}`, { opId: op(), expectedVersion: area.version, patch: { visibility: 'team' } });
     const under = await page(b2, 'Intern', { areaId: area.id });
     const p2 = await page(a2, 'Vertraulich');
     expect((await as(ana).post(`/api/pages/${p2.id}/transfer`, { opId: op(), targetProjectId: b2, targetParentId: under.id, dryRun: true })).data).toMatchObject({ wider: false, newReaders: 0 });
 
-    // gleicher Kreis: Ben ist in beiden Projekten
+    // The same circle: Ben is in both projects
     await as(ana).post(`/api/projects/${a2}/members`, { opId: op(), userId: ben.id });
     const p3 = await page(a2, 'Gemeinsam');
     expect((await as(ana).post(`/api/pages/${p3.id}/transfer`, { opId: op(), targetProjectId: b2, dryRun: true })).data).toMatchObject({ wider: false, newReaders: 0 });
 
-    // Mitgliedschaft ändert sich zwischen Vorschau und Ausführung → 409 mit neuer Vorschau
+    // Membership changes between preview and execution → 409 with new preview
     const kim = await inviteNewUser(app, (await setupAdmin()), ws, 'kim@werft.test');
     const p4 = await page(a2, 'Später');
     const old = (await as(ana).post(`/api/pages/${p4.id}/transfer`, { opId: op(), targetProjectId: b2, dryRun: true })).data;
@@ -160,7 +160,7 @@ dbDescribe('Seiten verschieben', () => {
     expect(stale.data.current).toMatchObject({ wider: true, newReaders: 1 });
   });
 
-  it('N02: jeder Verlusttyp einzeln verlangt die Bestätigung; ohne Zustimmung bleibt alles; Seite↔Seite im Teilbaum bleibt', async () => {
+  it('N02: each loss type individually requires confirmation; without consent, everything remains; page‭page remains in the subtree', async () => {
     const a3 = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Quelle N02' })).data.id;
     const b3 = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Ziel N02' })).data.id;
     await tools(a3, ['docs']);
@@ -168,7 +168,7 @@ dbDescribe('Seiten verschieben', () => {
     const linkOn = (pid: string, a: { kind: string; id: string }, b: { kind: string; id: string }, on = true) => as(ana).put(`/api/projects/${pid}/links`, { opId: op(), from: a, to: b, on });
     const linked = async (pid: string, pageId: string) => JSON.stringify((await as(ana).get(`/api/projects/${pid}/links?kind=page&id=${pageId}`)).data);
 
-    // nur eine Verknüpfung mit einer Aufgabe
+    // Only one link with a task
     const anl = await page(a3, 'Anleitung');
     const task = (await as(ana).post(`/api/projects/${a3}/tasks`, { opId: op(), title: 'Aufbau' })).data;
     expect((await linkOn(a3, { kind: 'page', id: anl.id }, { kind: 'task', id: task.id })).status).toBe(200);
@@ -178,19 +178,19 @@ dbDescribe('Seiten verschieben', () => {
     expect((await as(ana).post(`/api/pages/${anl.id}/transfer`, { opId: op(), targetProjectId: b3, expectedPlan: pv.planKey })).status).toBe(422);
     expect(await linked(a3, anl.id)).toContain(task.id);
 
-    // nur eine Anheftung
+    // Only one attachment
     const pin = await page(a3, 'Angeheftet');
     await as(ana).put(`/api/projects/${a3}/pins`, { opId: op(), kind: 'page', targetId: pin.id, on: true });
     pv = (await as(ana).post(`/api/pages/${pin.id}/transfer`, { opId: op(), targetProjectId: b3, dryRun: true })).data;
     expect(pv).toMatchObject({ confirmLoss: true, lost: { pins: 1, relations: 0 } });
     expect((await as(ana).post(`/api/pages/${pin.id}/transfer`, { opId: op(), targetProjectId: b3, expectedPlan: pv.planKey })).status).toBe(422);
 
-    // ohne jeden Verlust: keine Bestätigung nötig
+    // without any loss: no confirmation needed
     const frei = await page(a3, 'Frei');
     pv = (await as(ana).post(`/api/pages/${frei.id}/transfer`, { opId: op(), targetProjectId: b3, dryRun: true })).data;
     expect(pv.confirmLoss).toBe(false);
 
-    // Seite ↔ Seite innerhalb des Teilbaums: kein Verlust, Verknüpfung bleibt im Ziel
+    // Page ↔ Page within the subtree: no loss, link remains in the target
     const kap = await page(a3, 'Kapitel');
     const sub = await page(a3, 'Abschnitt', { parentId: kap.id });
     expect((await linkOn(a3, { kind: 'page', id: kap.id }, { kind: 'page', id: sub.id })).status).toBe(200);
@@ -200,7 +200,7 @@ dbDescribe('Seiten verschieben', () => {
     expect(await linked(b3, kap.id)).toContain(sub.id);
   });
 
-  it('N01 auch für Aufgaben: allgemeine Aufgabe in ein Projekt mit weiteren Personen verlangt die Bestätigung', async () => {
+  it('N01 also for tasks: general task in a project with other people requires confirmation', async () => {
     const a4 = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Quelle Aufgaben' })).data.id;
     const b4 = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Ziel Aufgaben' })).data.id;
     await as(ana).post(`/api/projects/${b4}/members`, { opId: op(), userId: ben.id });

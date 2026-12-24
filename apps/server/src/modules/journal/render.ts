@@ -1,22 +1,22 @@
 import { descriptionImageId, descriptionLink, type DescriptionNode } from '@werft/domain';
 
-/** Maskiert Text für HTML/XML; Steuerzeichen entfallen. */
+/** Masks text for HTML/XML; control characters are omitted. */
 export const xml = (s: unknown) => String(s ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/g, '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&apos;' })[c]!);
 
 export interface RichOptions {
-  /** Anzeigename einer Erwähnung */
+  /** Display name of a mention */
   name: (id: string) => string;
-  /** Bild (Anhang-ID) → fertiges HTML oder '' */
+  /** Image (attachment ID) → finished HTML or '' */
   image: (attachmentId: string | null) => string;
-  /** geprüfte Adresse → Ziel des Links; null = nur Text */
+  /** Checked address → destination of the link; zero = text only */
   href: (href: string) => string | null;
-  /** zusätzliche Attribute an Links */
+  /** Additional attributes to links */
   linkAttrs?: string;
 }
 
 /**
- * Journaltext (Aufgabenformat) als HTML – gemeinsam für Export und öffentlichen Journal-Link (ADR 0214). Nur das
- * bekannte, kleine Dokumentformat; jeder Text wird maskiert, unbekannte Knoten werden zu neutralen Blöcken.
+ * Journal text (task format) as HTML – common for export and public journal link (ADR 0214).Only the known,
+ * small document format; each text is masked, unknown nodes become neutral blocks.
  */
 export function richHtml(n: DescriptionNode, o: RichOptions): string {
   let inner = (n.content ?? []).map(x => richHtml(x, o)).join('');

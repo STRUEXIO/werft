@@ -4,7 +4,7 @@ import { chunked, type CopyRun } from '../templates/types.js';
 
 const { contentLink, linkRole } = schema;
 
-/** Verknüpfungen kommen mit, wenn beide Enden mitkommen (Themen werden nicht kopiert) – nie ein Verweis ins Original */
+/** Linking comes with both endings (topics are not copied) – never a reference to the original */
 export async function copyLinks(run: CopyRun) {
   const rows = await run.tx.select().from(contentLink).where(eq(contentLink.projectId, run.from));
   const map = { approval: new Map<string, string>(), comment: new Map<string, string>(), journal: new Map<string, string>(), task: run.maps.task, page: run.maps.page, file: run.maps.file, topic: new Map<string, string>(), intake: new Map<string, string>(), event: run.maps.event, decision: new Map<string, string>(), goal: run.maps.goal, risk: run.maps.risk, budget: run.maps.budget, contact: new Map<string, string>(), shift: new Map<string, string>(), folder: run.maps.folder } as const;
@@ -15,7 +15,7 @@ export async function copyLinks(run: CopyRun) {
       const b = { kind: r.bKind, id: map[r.bKind].get(r.bId)! };
       const swap = !(`${a.kind}:${a.id}` < `${b.kind}:${b.id}`);
       const [x, y] = swap ? [b, a] : [a, b];
-      // W11: Anlass bleibt Anlass, auch wenn die neue Reihenfolge die Enden tauscht
+      // W11: Cause remains occasion, even if the new order changes endings
       const origin = r.origin ? (swap ? (r.origin === 'a' ? 'b' : 'a') : r.origin) : null;
       return { workspaceId: run.workspaceId, projectId: run.to, aKind: x.kind, aId: x.id, bKind: y.kind, bId: y.id, origin, meaning: origin ? r.meaning : null, createdBy: run.actorId };
     });
@@ -23,8 +23,8 @@ export async function copyLinks(run: CopyRun) {
 }
 
 /**
- * ADR 0135: Rollen kommen als offene Rollen mit (Kontakte werden nie kopiert) – „liefert: Beamer“ bleibt als Platzhalter
- * am neuen Anlass, bis jemand eine Person zuordnet. Keine Einladung, kein Konto, keine Personendaten.
+ * ADR 0135: Roles come with open roles (contacts are never copied) – “delivered: Beamer” remains as a
+ * placeholder at the new occasion until someone assigns a person.
  */
 export async function copyLinkRoles(run: CopyRun) {
   const rows = await run.tx.select().from(linkRole).where(eq(linkRole.projectId, run.from));

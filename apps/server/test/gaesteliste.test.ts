@@ -3,8 +3,8 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { guestFromForm } from '../src/modules/people/guestForm.js';
 import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-describe('Gästeangaben aus dem Zusage-Formular (ADR 0343)', () => {
-  it('Personenzahl, Menü und Essenshinweise', () => {
+describe('Guest information from the commitment form (ADR 0343)', () => {
+  it('Number of persons, menu and food instructions', () => {
     const fields = [
       { key: 'kommen', label: 'Kommst du?', kind: 'choice' },
       { key: 'personen', label: 'Mit wie vielen Personen insgesamt?', kind: 'text' },
@@ -22,7 +22,7 @@ describe('Gästeangaben aus dem Zusage-Formular (ADR 0343)', () => {
 });
 
 /** ADR 0343: guest list (menu, notes, group, companions) and seating plan at the event – people data rights */
-dbDescribe('Gästeliste und Sitzplan', () => {
+dbDescribe('Guest list and seating plan', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: { cookie: string; id: string }, gast: { cookie: string; id: string };
   let pid: string, eventId: string;
@@ -47,7 +47,7 @@ dbDescribe('Gästeliste und Sitzplan', () => {
     }
   });
 
-  it('Gästeangaben an der Anmeldung', async () => {
+  it('Guest information at the registration', async () => {
     const r = await as(ana).patch(`/api/projects/${pid}/registrations/${regs['Max Muster']!.id}`, {
       opId: op(),
       expectedVersion: regs['Max Muster']!.version,
@@ -61,7 +61,7 @@ dbDescribe('Gästeliste und Sitzplan', () => {
     expect(list.find((x: { id: string }) => x.id === regs['Max Muster']!.id).companions).toHaveLength(1);
   });
 
-  it('Sitzplan: Tische, Plätze nur für Bestätigte, Versionsprüfung, Abgesagte verlieren den Platz', async () => {
+  it('Seat plan: Tables, seats only for confirmed, version check, cancelled lose the seat', async () => {
     const s0 = (await as(ana).get(`/api/events/${eventId}/seating`)).data;
     expect(s0).toMatchObject({ tables: [], places: {}, version: 0 });
     const max = regs['Max Muster']!.id;
@@ -80,13 +80,13 @@ dbDescribe('Gästeliste und Sitzplan', () => {
     expect((await as(ana).get(`/api/events/${eventId}/seating`)).data.places).toEqual({});
   });
 
-  it('PDF und Rechte: Gäste sehen keinen Sitzplan', async () => {
+  it('PDF and rights: Guests do not see a seating plan', async () => {
     const r = await app.request(`/api/events/${eventId}/guests.pdf`, { headers: { cookie: ana.cookie } });
     expect(r.status).toBe(200);
     expect(Buffer.from(await r.arrayBuffer()).subarray(0, 5).toString()).toBe('%PDF-');
     expect((await as(gast).get(`/api/events/${eventId}/seating`)).status).toBe(403);
     expect((await app.request(`/api/events/${eventId}/guests.pdf`, { headers: { cookie: gast.cookie } })).status).toBe(403);
-    // ADR 0355: Namenskarten – je Person eine Karte, gleiche Rechte wie die Gästeliste
+    // ADR 0355: Name cards – one card per person, same rights as the guest list
     const cards = await app.request(`/api/events/${eventId}/cards.pdf`, { headers: { cookie: ana.cookie } });
     expect(cards.status).toBe(200);
     const ctext = Buffer.from(await cards.arrayBuffer()).toString('latin1');
@@ -97,7 +97,7 @@ dbDescribe('Gästeliste und Sitzplan', () => {
 });
 
 /** ADR 0349: general seating – own choice label, guest fields, table note */
-dbDescribe('Sitzplan ohne Essen', () => {
+dbDescribe('Seat plan without food', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: { cookie: string; id: string };
   let pid: string, eventId: string, reg: { id: string; version: number };
@@ -115,7 +115,7 @@ dbDescribe('Sitzplan ohne Essen', () => {
     reg = (await as(ana).post(`/api/events/${eventId}/registrations`, { opId: op(), id: randomUUID(), contactId: c.id, state: 'confirmed' })).data;
   });
 
-  it('Auswahl „Workshop“, Angaben Strom/Dolmetschung, Tischhinweis; PDF', async () => {
+  it('Selection “Workshop”, Power/Interpretation details, table information; PDF', async () => {
     const s = await as(ana).patch(`/api/events/${eventId}/seating`, { opId: op(), expectedVersion: 0, patch: { choiceLabel: 'Workshop', menus: ['KI in der Schule', 'Robotik'], fields: [{ id: 'f1', name: 'Strom am Platz', kind: 'check' }, { id: 'f2', name: 'Dolmetschung', kind: 'text' }], tables: [{ id: 't1', name: 'Reihe 1', seats: 12, note: 'Presse, Strom' }] } });
     expect(s.status, JSON.stringify(s.data)).toBe(200);
     expect(s.data).toMatchObject({ choiceLabel: 'Workshop', fields: [{ name: 'Strom am Platz' }, { name: 'Dolmetschung' }] });

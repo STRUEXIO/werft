@@ -1,7 +1,7 @@
 import { beforeAll, expect, it } from 'vitest';
 import { client, cookieFrom, dbDescribe, makeApp, op, resetDatabase, setupInstance, signIn } from './helpers.js';
 
-dbDescribe('Einrichtung, Anmeldung und Einladungen', () => {
+dbDescribe('Establishment, registration and invitations', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let admin: string;
   let ws: string;
@@ -11,13 +11,13 @@ dbDescribe('Einrichtung, Anmeldung und Einladungen', () => {
     app = await makeApp();
   });
 
-  it('vor der Einrichtung meldet /config needsSetup und blockiert freie Registrierung', async () => {
+  it('before setting up, report /config needsSetup and block free registration', async () => {
     expect((await client(app).get('/api/config')).data.needsSetup).toBe(true);
     const r = await client(app).post('/api/auth/sign-up/email', { name: 'X', email: 'x@werft.test', password: 'geheim-1234' });
     expect(r.status).toBeGreaterThanOrEqual(400);
   });
 
-  it('Einrichtung nur mit richtigem Schlüssel und nur einmal', async () => {
+  it('Setting up only with the right key and only once', async () => {
     const { setSetupKeyForTests } = await import('../src/platform/setup.js');
     setSetupKeyForTests('richtig');
     const wrong = await client(app).post('/api/setup', { key: 'falsch', name: 'A', email: 'a@werft.test', password: 'geheim-1234', workspaceName: 'W' });
@@ -31,19 +31,19 @@ dbDescribe('Einrichtung, Anmeldung und Einladungen', () => {
     expect((await client(app).get('/api/config')).data.needsSetup).toBe(false);
   });
 
-  it('ohne Einladung entsteht kein Konto', async () => {
+  it('Without an invitation, no account is created', async () => {
     const r = await client(app).post('/api/auth/sign-up/email', { name: 'X', email: 'x@werft.test', password: 'geheim-1234' });
     expect(r.status).toBeGreaterThanOrEqual(400);
   });
 
-  it('Einladung: Mail wird eingereiht, Vorschau, Annehmen mit neuem Konto, danach ungültig', async () => {
+  it('Invitation: Mail is placed, previewed, accepted with new account, then invalid', async () => {
     const inv = await client(app, admin).post(`/api/workspaces/${ws}/invitations`, { opId: op(), email: 'Neu@Werft.test' });
     expect(inv.status).toBe(201);
     expect(inv.data.invitation.email).toBe('neu@werft.test');
     const { runOneJob } = await import('../src/platform/jobs.js');
     const { sentMails } = await import('../src/platform/mail.js');
     while (await runOneJob()) {
-      /* Aufträge abarbeiten */
+      /* Orders processed */
     }
     const mail = sentMails.find((m) => m.to === 'neu@werft.test');
     expect(mail?.button?.url).toBe(inv.data.acceptUrl);
@@ -62,7 +62,7 @@ dbDescribe('Einrichtung, Anmeldung und Einladungen', () => {
     expect((await client(app).post(`/api/invitations/${token}/accept`, { name: 'Neu', password: 'geheim-1234' })).status).toBe(404);
   });
 
-  it('bestehendes Konto muss sich anmelden; falsche Adresse wird abgelehnt', async () => {
+  it('existing account must log in; wrong address is rejected', async () => {
     const created = await client(app, admin).post('/api/workspaces', { opId: op(), name: 'Zweiter' });
     const ws2 = created.data.workspace.id;
     const inv = await client(app, admin).post(`/api/workspaces/${ws2}/invitations`, { opId: op(), email: 'neu@werft.test', role: 'admin' });
@@ -79,7 +79,7 @@ dbDescribe('Einrichtung, Anmeldung und Einladungen', () => {
     expect(me.data.workspaces.find((w: { id: string }) => w.id === ws2).role).toBe('admin');
   });
 
-  it('widerrufene und ersetzte Einladungen gelten nicht mehr', async () => {
+  it('Revoked and replaced invitations no longer apply', async () => {
     const a = await client(app, admin).post(`/api/workspaces/${ws}/invitations`, { opId: op(), email: 'zwei@werft.test' });
     const b = await client(app, admin).post(`/api/workspaces/${ws}/invitations`, { opId: op(), email: 'zwei@werft.test' });
     expect((await client(app).get(`/api/invitations/${a.data.acceptUrl.split('/').pop()}`)).status).toBe(404);
@@ -89,20 +89,20 @@ dbDescribe('Einrichtung, Anmeldung und Einladungen', () => {
     expect((await client(app).get(`/api/invitations/${b.data.acceptUrl.split('/').pop()}`)).status).toBe(404);
   });
 
-  it('Magic Link: nur für bestehende Konten, Mail wird eingereiht', async () => {
+  it('Magic Link: only for existing accounts, mail is included', async () => {
     const { runOneJob } = await import('../src/platform/jobs.js');
     const { sentMails } = await import('../src/platform/mail.js');
     sentMails.length = 0;
     const r = await client(app).post('/api/auth/sign-in/magic-link', { email: 'neu@werft.test', callbackURL: '/' });
     expect(r.status).toBe(200);
     while (await runOneJob()) {
-      /* Aufträge abarbeiten */
+      /* Orders processed */
     }
     expect(sentMails.find((m) => m.to === 'neu@werft.test' && m.subject.includes('Anmeldelink'))?.button?.url).toContain('/api/auth/magic-link/verify');
-    // Für unbekannte Adressen entsteht kein Konto
+    // No account for unknown addresses
     await client(app).post('/api/auth/sign-in/magic-link', { email: 'fremd@werft.test', callbackURL: '/' });
     while (await runOneJob()) {
-      /* Aufträge abarbeiten */
+      /* Orders processed */
     }
     expect(sentMails.some((m) => m.to === 'fremd@werft.test')).toBe(false);
   });

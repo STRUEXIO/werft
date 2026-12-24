@@ -12,7 +12,7 @@ export function areaSiblings(areas: AreaDto[], parentId: string | null, generalP
   return items;
 }
 
-/** Unterbereiche folgen immer ihrem Elternbereich; Allgemein bleibt auf der Wurzelebene. */
+/** Sub-areas always follow their parental area; generally, they remain at the root level. */
 export function sidebarTree(areas: AreaDto[], generalPosition?: string | null): (AreaEntry & { depth: number })[] {
   const walk = (parentId: string | null, depth: number): (AreaEntry & { depth: number })[] =>
     areaSiblings(areas, parentId, generalPosition).flatMap(entry => [{ ...entry, depth }, ...(entry.area ? walk(entry.id, depth + 1) : [])]);

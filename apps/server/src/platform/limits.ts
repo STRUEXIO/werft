@@ -2,8 +2,8 @@ import type { InstanceLimits } from '@werft/contracts';
 import { config } from '../app/config.js';
 
 /**
- * 0.154 (ADR 0156): wirksame Grenzen und Fristen aus EINER Quelle. Servervorgaben (Umgebung) sind harte Obergrenzen;
- * die Instanz kann nur senken. Geladen beim Start und nach jeder Änderung (pg_notify 'werft_settings').
+ * 0.154 ADR 0156: effective limits and deadlines from one Source. Server defaults (environment) are hard caps;
+ * the instance can only lower. Loaded at startup and after each change (pg_notify 'shipyard_settings').
  */
 let current: InstanceLimits = {};
 export const setInstanceLimits = (l: InstanceLimits | null | undefined) => {
@@ -18,18 +18,18 @@ export const serverUploadMb = () => {
 export const effectiveUploadMb = () => (current.maxUploadMb ? Math.min(current.maxUploadMb, serverUploadMb()) : serverUploadMb());
 
 /**
- * Papierkorbfrist (0.156.1, R156-02). Zielwert = eingestellte Frist (oder Servervorgabe). Beim Verkürzen entsteht eine
- * Zusage „bisher wirksame Frist gilt bis Änderung + neue Frist“; wirksam ist das Maximum aus Zielwert und allen noch
- * laufenden Zusagen. Weitere Änderungen (auch Verlängern, Zurücksetzen, andere Einstellungen, Neustart) beenden keine
- * Zusage vorzeitig – sie können höchstens eine neue hinzufügen.
+ * Recycle bin period (0.156.1, R156-02). Target value = set deadline (or server default). Shortening creates a
+ * promise "previous deadline applies until change + new deadline"; effective is the maximum of target value and
+ * all remaining promises. Further changes (including extending, resetting, other settings, restart) do not
+ * terminate any promise prematurely - you can only add a new one.
  */
 const DAY = 86_400_000;
 export const trashTarget = (l: InstanceLimits = current) => l.trashDays ?? config.trashDays;
 
-/** laufende Zusagen (inkl. Altform), nach Ablauf sortiert */
+/** current commitments (including old form), sorted by expiration */
 export function trashGuards(l: InstanceLimits = current, now = Date.now()): { days: number; until: string }[] {
   const all = [...(l.trashGuards ?? [])];
-  // Altform aus 0.154: vorige Frist bis Änderung + damaliger Zielwert
+  // Old form from 0.154: previous deadline until change + then target value
   if (l.trashPrevDays && l.trashChangedAt) all.push({ days: l.trashPrevDays, until: new Date(Date.parse(l.trashChangedAt) + trashTarget(l) * DAY).toISOString() });
   return all.filter((g) => Number.isFinite(Date.parse(g.until)) && now < Date.parse(g.until)).sort((a, b) => a.until.localeCompare(b.until));
 }
@@ -39,8 +39,9 @@ export function effectiveTrashDays(now = Date.now(), l: InstanceLimits = current
 }
 
 /**
- * Neue Zusagen nach einer Änderung von `before` zu `after`: Ist der neue Zielwert kleiner als die bisher wirksame Frist,
- * gilt diese bis „jetzt + neuer Zielwert“. Bestehende Zusagen bleiben (abgelaufene fallen weg); die Altform wird übernommen.
+ * New commitments following a modification of `before` to `after`: If the new target value is less than the
+ * previous effective deadline, this applies until “now + new target value”. Existing promises remain (expired
+ * ones are removed); the old form is adopted.
  */
 export function nextTrashGuards(before: InstanceLimits, after: InstanceLimits, now = Date.now()): { days: number; until: string }[] {
   const guards = trashGuards(before, now);

@@ -1,15 +1,15 @@
 # Werft • local build
-# Pflicht-Variablen:  WERFT_URL, WERFT_SECRET, DB_PASSWORD
+# Required variables: WERFT_URL, WERFT_SECRET and DB_PASSWORD
 services:
   app:
     build: .
     restart: unless-stopped
     environment:
-      # Öffentliche Adresse (für Anmelde-Cookies, Passkeys und Links in E-Mails)
-      WERFT_URL: ${WERFT_URL:?WERFT_URL muss gesetzt sein, z. B. https://werft.example.de}
-      # Langer Zufallswert, z. B.: openssl rand -base64 48
-      WERFT_SECRET: ${WERFT_SECRET:?WERFT_SECRET muss gesetzt sein}
-      # Persönliche Kalender: unabhängig vom Anmeldeschlüssel, 32 Zufallsbytes als Hex.
+      # Public URL used for sign-in cookies, passkeys and links in email.
+      WERFT_URL: ${WERFT_URL:?WERFT_URL is required, e.g. https://werft.example.com}
+      # Generate a long random secret with openssl rand -base64 48
+      WERFT_SECRET: ${WERFT_SECRET:?WERFT_SECRET is required}
+      # Personal calendars use a separate key of 32 random bytes encoded as hexadecimal.
       WERFT_PLAN_KEY: ${WERFT_PLAN_KEY:-}
       WERFT_PLAN_GOOGLE_CLIENT_ID: ${WERFT_PLAN_GOOGLE_CLIENT_ID:-}
       WERFT_PLAN_GOOGLE_CLIENT_SECRET: ${WERFT_PLAN_GOOGLE_CLIENT_SECRET:-}
@@ -19,13 +19,13 @@ services:
       WERFT_SETUP_KEY: ${WERFT_SETUP_KEY:-}
       WERFT_ADMIN_EMAIL: ${WERFT_ADMIN_EMAIL:-}
       WERFT_INSTANCE_NAME: ${WERFT_INSTANCE_NAME:-Werft}
-      # Language for emails and for people without a personal choice: de or en
-      WERFT_LANGUAGE: ${WERFT_LANGUAGE:-de}
-      # Größte Datei für Anhänge in MB (Reverse-Proxy-Grenze passend setzen)
+      # Default language for email and users without a personal preference (en or de).
+      WERFT_LANGUAGE: ${WERFT_LANGUAGE:-en}
+      # Maximum attachment size in MB. Set the reverse proxy limit accordingly.
       WERFT_MAX_UPLOAD_MB: ${WERFT_MAX_UPLOAD_MB:-50}
-      # Tage, die gelöschte Anhänge wiederherstellbar bleiben, bevor die Datei endgültig entfernt wird
+      # Number of days to keep deleted attachments available for recovery.
       WERFT_TRASH_DAYS: ${WERFT_TRASH_DAYS:-30}
-      # ADR 0276: Dateien in S3-kompatiblem Speicher statt im Volume (leer = Volume)
+      # Optional S3-compatible storage. Leave blank to use the local volume.
       WERFT_S3_BUCKET: ${WERFT_S3_BUCKET:-}
       WERFT_S3_ENDPOINT: ${WERFT_S3_ENDPOINT:-}
       WERFT_S3_REGION: ${WERFT_S3_REGION:-}
@@ -39,7 +39,7 @@ services:
       SMTP_PASSWORD: ${SMTP_PASSWORD:-}
       SMTP_FROM: ${SMTP_FROM:-}
       TZ: ${TZ:-Europe/Berlin}
-      # Weitere Betriebseinstellungen: vollständig beschrieben in .env.example
+      # See .env.example for the full list of operational settings.
       WERFT_TRUSTED_ORIGINS: ${WERFT_TRUSTED_ORIGINS:-}
       WERFT_QUARANTINE_DAYS: ${WERFT_QUARANTINE_DAYS:-30}
       SMTP_SECURE: ${SMTP_SECURE:-}
@@ -57,25 +57,25 @@ services:
       WERFT_PREVIEW_MAX_PAGES: ${WERFT_PREVIEW_MAX_PAGES:-300}
       WERFT_PREVIEW_TIMEOUT_S: ${WERFT_PREVIEW_TIMEOUT_S:-60}
       WERFT_BACKUP_STATUS_FILE: ${WERFT_BACKUP_STATUS_FILE:-}
-      # ADR 0283: Monitoring-Zugang fest vorgeben (sonst in der Verwaltung anlegen) und Übergabezeit beim Update
+      # Optional fixed monitoring token and shutdown drain time during upgrades.
       WERFT_METRICS_TOKEN: ${WERFT_METRICS_TOKEN:-}
       WERFT_SHUTDOWN_DRAIN_SECONDS: ${WERFT_SHUTDOWN_DRAIN_SECONDS:-0}
-      # ADR 0285: vertrauenswürdige Proxys für die Client-Adresse (leer = Verwaltung, Vorgabe „private“)
+      # Trusted proxies for client IP detection. If blank, use the admin setting (default private).
       WERFT_TRUSTED_PROXIES: ${WERFT_TRUSTED_PROXIES:-}
       WERFT_CLIENT_IP_HEADER: ${WERFT_CLIENT_IP_HEADER:-}
       WERFT_DB_POOL: ${WERFT_DB_POOL:-10}
-      # ADR 0281: Aufbewahrung des Audit-Protokolls in Tagen (in der Verwaltung änderbar)
+      # Audit log retention in days. Administrators can change this setting.
       WERFT_AUDIT_DAYS: ${WERFT_AUDIT_DAYS:-365}
       WERFT_WEBHOOK_ALLOW_PRIVATE: ${WERFT_WEBHOOK_ALLOW_PRIVATE:-0}
       DB_HOST: postgres
       DB_PORT: 5432
       DB_DATABASE: ${DB_DATABASE:-werft}
       DB_USERNAME: ${DB_USERNAME:-werft}
-      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD muss gesetzt sein}
-    # Hinter einem Reverse-Proxy (Traefik/Caddy) kann das Mapping entfallen – dann auf Port 3000 routen.
-    # WebSockets (/api/ws und /api/s/<token>/collab für Mitschreiben per Link) müssen durchgereicht werden.
-    # Push (ab 0.25.0): ausgehend https zu den Push-Diensten der Browser; Schlüssel kommen aus WERFT_SECRET.
-    # ADR 0283: Zeit zum geordneten Herunterfahren (Übergabe + laufende Anfragen + offene Seiten sichern)
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
+    # A reverse proxy on the same Docker network can route directly to port 3000 without a host mapping.
+    # Forward WebSocket traffic for /api/ws and /api/s/<token>/collab for shared editing.
+    # Browser push requires outbound HTTPS. Werft derives the keys from WERFT_SECRET.
+    # Allow time to drain traffic, finish requests and save open pages during shutdown.
     stop_grace_period: 45s
     ports:
       - "127.0.0.1:${WERFT_PORT:-8080}:3000"
@@ -91,7 +91,7 @@ services:
     environment:
       POSTGRES_DB: ${DB_DATABASE:-werft}
       POSTGRES_USER: ${DB_USERNAME:-werft}
-      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD muss gesetzt sein}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
     volumes:
       - postgres-data:/var/lib/postgresql/data
     healthcheck:
@@ -101,9 +101,9 @@ services:
       retries: 10
       start_period: 30s
 
-  # Tägliche Sicherung (Muster aus KaBa): Datenbank (pg_dump -Fc) + Dateien (tar.gz) ins Volume werft-backups.
-  # Einmal beim Start, danach täglich um BACKUP_TIME; ältere als BACKUP_KEEP_DAYS werden gelöscht.
-  # Wiederherstellen: docs/operations/backup.md
+  # Back up PostgreSQL (pg_dump -Fc) and files (tar.gz) to the werft-backups volume.
+  # Run on startup and daily at BACKUP_TIME. Delete backups older than BACKUP_KEEP_DAYS.
+  # Copy backups off the host and regularly test database and file recovery.
   backup:
     image: postgres:16-bookworm
     restart: unless-stopped
@@ -112,7 +112,7 @@ services:
       PGHOST: postgres
       PGDATABASE: ${DB_DATABASE:-werft}
       PGUSER: ${DB_USERNAME:-werft}
-      PGPASSWORD: ${DB_PASSWORD:?DB_PASSWORD muss gesetzt sein}
+      PGPASSWORD: ${DB_PASSWORD:?DB_PASSWORD is required}
       BACKUP_TIME: ${BACKUP_TIME:-02:30}
       BACKUP_KEEP_DAYS: ${BACKUP_KEEP_DAYS:-14}
     volumes:

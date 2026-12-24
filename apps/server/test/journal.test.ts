@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { beforeAll, expect, it } from 'vitest';
 import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-dbDescribe('Projektjournal und Aufgabenstatistik', () => {
+dbDescribe('Project journal and task statistics', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, ws: string, pid: string;
   let owner: { cookie: string; id: string }, member: { cookie: string; id: string };
   const as = (u = owner) => client(app, u.cookie);
@@ -19,7 +19,7 @@ dbDescribe('Projektjournal und Aufgabenstatistik', () => {
     const p = (await as().get(`/api/projects/${pid}`)).data;
     expect((await as().patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['overview', 'journal'], overviewBlocks: ['journal', 'statistics', 'state'] } })).status).toBe(200);
   });
-  it('Formatierung, mehrere Bilder, Erwähnungen, Herkunft und idempotentes Speichern', async () => {
+  it('Formatting, multiple images, mentions, origin and idempotent storage', async () => {
     const [a,b] = await Promise.all([upload(), upload()]);
     const task = (await as().post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Logo freigeben' })).data;
     const bodyDoc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Freigabe ', marks: [{ type: 'bold' }] }, { type: 'mention', attrs: { id: member.id } }] }, ...[a,b].map(id => ({ type: 'image', attrs: { src: `/api/talk-attachments/${id}?inline=1` } }))] };
@@ -32,7 +32,7 @@ dbDescribe('Projektjournal und Aufgabenstatistik', () => {
     expect((await as(member).get('/api/notifications')).data.items).toEqual(expect.arrayContaining([expect.objectContaining({ kind: 'mention', journalId: r.data.id })]));
     expect((await app.request(`/api/talk-attachments/${a}?inline=1`, { headers: { cookie: member.cookie } })).status).toBe(200);
   });
-  it('Test, Erkenntnis und Zitat bleiben eigenständige filterbare und exportierbare Journalarten', async () => {
+  it('Testing, insight and citation remain independent filterable and exportable journal types', async () => {
     for (const kind of ['test', 'insight', 'quote'] as const) {
       const r = await as().post(`/api/projects/${pid}/journal`, input({ kind, title: 'Eigene Art ' + kind }));
       expect(r.status).toBe(201); expect(r.data.kind).toBe(kind);
@@ -42,7 +42,7 @@ dbDescribe('Projektjournal und Aufgabenstatistik', () => {
       expect(exported.status).toBe(200); expect(exported.data.html).toContain({ test: 'Test', insight: 'Erkenntnis', quote: 'Zitat' }[kind]!);
     }
   });
-  it('Autorenschutz, Versionskonflikt, Archiv und Wiederherstellung ohne Inhaltsverlust', async () => {
+  it('Author protection, version conflict, archive and recovery without content loss', async () => {
     const r = await as().post(`/api/projects/${pid}/journal`, input()); const id = r.data.id;
     expect((await as(member).patch(`/api/journal/${id}`, { opId: op(), expectedVersion: 1, title: 'Fremd geändert' })).status).toBe(403);
     expect((await as().patch(`/api/journal/${id}`, { opId: op(), expectedVersion: 1, title: 'Neue Fassung' })).status).toBe(200);
@@ -53,7 +53,7 @@ dbDescribe('Projektjournal und Aufgabenstatistik', () => {
     const restore = await as().patch(`/api/journal/${id}`, { opId: op(), expectedVersion: 3, archived: false });
     expect(restore.status).toBe(200); expect(restore.data.body).toBe('Freigabe eingegangen'); expect(restore.data.title).toBe('Neue Fassung');
   });
-  it('verborgene Bereiche schützen Journal, Suche, Verweise, Medien und Benachrichtigungen', async () => {
+  it('Protect hidden areas Journal, Search, Referrals, Media and Notifications', async () => {
     const area = (await as().post(`/api/projects/${pid}/areas`, { opId: op(), id: randomUUID(), name: 'Kernteam' })).data;
     expect((await as().patch(`/api/areas/${area.id}`, { opId: op(), expectedVersion: area.version, patch: { visibility: 'team' } })).status).toBe(200);
     const a = await upload();
@@ -68,7 +68,7 @@ dbDescribe('Projektjournal und Aufgabenstatistik', () => {
     expect((await as().del(`/api/areas/${area.id}`, { opId: op() })).status).toBe(200);
     expect((await as(member).get(`/api/journal/${secret.data.id}`)).data.areaId).toBe(null);
   });
-  it('fremde Uploadentwürfe und projektfremde Quellen werden nicht übernommen', async () => {
+  it('foreign upload drafts and sources outside the project are not adopted', async () => {
     const a = await upload();
     expect((await as(member).post(`/api/projects/${pid}/journal`, input({ attachmentIds: [a] }))).status).toBe(404);
     const other = (await as().post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Anderes Projekt' })).data.id;
@@ -77,7 +77,7 @@ dbDescribe('Projektjournal und Aufgabenstatistik', () => {
     const bad = input({ bodyDoc: { type: 'doc', content: [{ type: 'image', attrs: { src: 'https://example.org/tracker.png' } }] } });
     expect((await as().post(`/api/projects/${pid}/journal`, bad)).status).toBe(400);
   });
-  it('Statistik zählt sichtbare Hauptaufgaben, Mehrfachzuständigkeiten und leere Tage korrekt', async () => {
+  it('Statistics count visible main tasks, multiple responsibilities and empty days correctly', async () => {
     const other = (await as().post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Statistik' })).data.id;
     await as().post(`/api/projects/${other}/members`, { opId: op(), userId: member.id });
     const task = (await as().post(`/api/projects/${other}/tasks`, { opId: op(), title: 'Offen', dueDate: '2026-01-01' })).data;
@@ -98,7 +98,7 @@ dbDescribe('Projektjournal und Aufgabenstatistik', () => {
     expect(r.data.trend.find((x: any) => x.day === '2026-11-12').completed).toBe(1);
     expect((await as().get(`/api/projects/${other}/statistics?today=2026-02-31`)).status).toBe(400);
   });
-  it('Sortierung folgt Ereignisdatum; Filter und Projekteinstellung bleiben erhalten', async () => {
+  it('Sorting follows event date; filter and project settings are preserved', async () => {
     const old = (await as().post(`/api/projects/${pid}/journal`, input({ title: 'Alter Anruf', kind: 'call', occurredOn: '2026-01-01' }))).data;
     const fresh = (await as().post(`/api/projects/${pid}/journal`, input({ title: 'Neuer Anruf', kind: 'call', occurredOn: '2026-11-15' }))).data;
     const list = (await as().get(`/api/projects/${pid}/journal?kind=call`)).data.items;
@@ -110,7 +110,7 @@ dbDescribe('Projektjournal und Aufgabenstatistik', () => {
     expect((await as().put(`/api/journal/${fresh.id}/area`, { opId: op(), expectedVersion: 1, areaId: area.id })).data.areaId).toBe(area.id);
     expect((await as().put(`/api/journal/${fresh.id}/area`, { opId: op(), expectedVersion: 1, areaId: null })).status).toBe(409);
   });
-  it('Cursor lädt auch gleichzeitige Einträge vollständig und ohne Duplikate', async () => {
+  it('Cursor also loads simultaneous entries completely and without duplicates', async () => {
     const { db, schema } = await import('../src/platform/db/index.js');
     await db.insert(schema.journalEntry).values(Array.from({ length: 55 }, (_, i) => ({ id: randomUUID(), workspaceId: ws, projectId: pid, title: `Seitentest ${i}`, kind: 'update' as const, occurredOn: '2026-11-15', authorId: owner.id })));
     const first = (await as().get(`/api/projects/${pid}/journal?q=Seitentest`)).data;
@@ -119,7 +119,7 @@ dbDescribe('Projektjournal und Aufgabenstatistik', () => {
     expect(last.items).toHaveLength(5); expect(last.next).toBeNull();
     expect(new Set([...first.items, ...last.items].map(x => x.id)).size).toBe(55);
   });
-  it('Aufgaben-genauer Gast sieht nur seine Statistik und kein Projektmaterial', async () => {
+  it('Task-accurate guest only sees his statistics and no project material', async () => {
     const task = (await as().post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Einzeln freigegeben' })).data;
     const inv = await as().post(`/api/projects/${pid}/guests`, { opId: op(), email: 'gast@extern.test', access: 'edit', wholeProject: false, taskIds: [task.id] });
     expect(inv.status, JSON.stringify(inv.data)).toBe(201);
@@ -131,7 +131,7 @@ dbDescribe('Projektjournal und Aufgabenstatistik', () => {
     expect(stats.status).toBe(200); expect(stats.data.total).toBe(1);
     expect((await guest.post(`/api/projects/${pid}/journal`, input())).status).toBe(403);
   });
-  it('Kontextquelle erbt den Aufgabenbereich und schützt verborgene Quellen', async () => {
+  it('Context source inherits the task area and protects hidden sources', async () => {
     const area = (await as().post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Quellbereich' })).data;
     const list = (await as().post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Quellliste', areaId: area.id })).data;
     const task = (await as().post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Quelle', listId: list.id })).data;
@@ -140,7 +140,7 @@ dbDescribe('Projektjournal und Aufgabenstatistik', () => {
     expect((await as(member).get(`/api/projects/${pid}/journal/source?kind=task&id=${task.id}`)).status).toBe(404);
     expect((await as().get(`/api/projects/${pid}/journal/source?kind=bad&id=${task.id}`)).status).toBe(400);
   });
-  it('Export enthält alle Seiten, Datumsfilter, sichere Formatierung und echte Excel-Strings', async () => {
+  it('Export contains all pages, date filters, secure formatting and real Excel strings', async () => {
     const other = (await as().post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Exportprüfung' })).data.id;
     const { db, schema } = await import('../src/platform/db/index.js');
     await db.insert(schema.journalEntry).values(Array.from({ length: 55 }, (_, i) => ({ id: randomUUID(), projectId: other, workspaceId: ws, title: i === 0 ? '=HYPERLINK("https://invalid")' : `Protokoll ${i}`, kind: 'update' as const, occurredOn: '2026-11-16', authorId: owner.id, body: '<script>alert(1)</script> & Text' })));
@@ -163,7 +163,7 @@ dbDescribe('Projektjournal und Aufgabenstatistik', () => {
     expect((await as().get(`/api/projects/${other}/journal/export?from=2026-12-01&until=2026-01-01`)).status).toBe(400);
     expect((await as().get(`/api/projects/${other}/journal?from=2026-02-31`)).status).toBe(400);
   });
-  it('Export und Karten verbergen fremde Bereiche und verborgene Verknüpfungsziele', async () => {
+  it('Export and cards hide another areas and hidden linking destinations', async () => {
     const area = (await as().post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Exportgeheimnis' })).data;
     await as().patch(`/api/areas/${area.id}`, { opId: op(), expectedVersion: area.version, patch: { visibility: 'team' } });
     const list = (await as().post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Geheimliste', areaId: area.id })).data;

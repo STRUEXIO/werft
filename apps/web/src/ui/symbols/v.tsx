@@ -1,4 +1,4 @@
-// Erzeugt mit tools/generate-symbols.mjs aus lucide-react 0.545.0.
+// Created with tools/generate-symbols.mjs from lucide-react 0.545.0.
 import { Variable, Vault, VectorSquare, Vegan, VenetianMask, VenusAndMars, Venus, VibrateOff, Vibrate, VideoOff, Videotape, View, Voicemail, Volleyball, Volume1, Volume2, VolumeOff, VolumeX, Volume, Vote } from 'lucide-react';
 const symbols = {
   'variable': Variable,

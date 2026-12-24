@@ -18,7 +18,7 @@ import * as material from './material.js';
 import { imageResponse } from '../../platform/imagePreview.js';
 import { INLINE_IMAGE_TYPES, SHARE_KINDS, type ShareKind } from '@werft/domain';
 
-/** Freigabelinks verwalten (P20, ADR 0023) – Mitglieder; Gäste sehen und erzeugen keine Links */
+/** Manage sharing links (P20, ADR 0023) – members; guests do not see or generate links */
 export const shareRoutes = new Hono<AppEnv>();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const opBody = z.object({ opId: opIdSchema });
@@ -47,7 +47,7 @@ shareRoutes.get('/projects/:pid/shares', async (c) => {
   return c.json({ items: await service.list(ctx, target, kind) });
 });
 
-/** Briefing AF26: Empfängervorschau – wer sieht diesen Inhalt mit welcher Stufe (nur lesen, erteilt keine Rechte) */
+/** Briefing AF26: Recipient Preview – who sees this content with what level (read only, does not grant rights) */
 shareRoutes.get('/projects/:pid/audience', async (c) => {
   const ctx = await memberCtx(c, c.req.param('pid'));
   const kind = c.req.query('kind') as ShareKind;
@@ -69,7 +69,7 @@ shareRoutes.post('/projects/:pid/shares/task-preview', async (c) => {
   return c.json(await service.previewTask(ctx, input.targetId, input.taskScope));
 });
 
-/** ADR 0214: So sieht der Journal-Link aus – erste Seite mit den Filtern der Vorschau, ohne Link und Abruf */
+/** ADR 0214: This is what the journal link looks like – first page with the filters of the preview, without link and retrieval */
 shareRoutes.post('/projects/:pid/shares/journal-preview', async (c) => {
   const ctx = await memberCtx(c, c.req.param('pid'));
   const input = await parseJson(c, journalSharePreviewInput);
@@ -94,7 +94,7 @@ shareRoutes.delete('/shares/:id', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/* ---------- Öffentlich: der Link ist der Zugang ---------- */
+/* ---------- Public: the link is the access ---------- */
 
 export const sharePublic = new Hono<AppEnv>();
 const passOf = (c: Context<AppEnv>) => c.req.header('x-share-pass') ?? c.req.query('p') ?? undefined;
@@ -186,7 +186,7 @@ sharePublic.get('/s/:token/task-files/:kind/:fid/preview.pdf', async c => {
   return new Response(new Uint8Array(pdf), { headers: { ...quiet, 'content-type': 'application/octet-stream', 'content-length': String(pdf.byteLength), 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(name)}`, 'x-content-type-options': 'nosniff', 'content-security-policy': "sandbox; default-src 'none'" } });
 });
 
-/* ADR 0214: Projektjournal – Einträge seitenweise, Suche und Filter innerhalb des Umfangs */
+/* ADR 0214: Project Journal – Entries Page by Page, Search and Filter within the Scope */
 /** ADR 0342: shared run sheet – live data (polled by the page) and PDF (`?who=` highlights one trade) */
 sharePublic.get('/s/:token/runsheet', async (c) => {
   await hit(`share:${clientIp(c)}`, 300, 60_000);
@@ -238,7 +238,7 @@ sharePublic.get('/s/:token', async (c) => {
   await hit(`share:${clientIp(c)}`, 300, 60_000);
   const dto = await service.view(c.req.param('token'), passOf(c));
   if (!dto) throw notFound('Dieser Link gilt nicht (mehr).');
-  // P22: Mitschreiben – Bilder der Seite lädt der Editor über /api/doc-assets (Cookie nur dafür, 12 Stunden)
+  // P22: Co-writing – Images of the page are loaded by the editor via /api/doc-assets (cookie for this only, 12 hours)
   if (dto.page?.edit) {
     setCookie(c, service.SHARE_COOKIE, service.cookieOf(c.req.param('token'), passOf(c)), {
       path: '/api/doc-assets',
@@ -252,7 +252,7 @@ sharePublic.get('/s/:token', async (c) => {
 });
 
 sharePublic.post('/s/:token/unlock', async (c) => {
-  // Passwort-Raten bremsen: je Adresse und Link
+  // Brake password rates: per address and link
   await hit(`share-pw:${clientIp(c)}:${c.req.param('token').slice(0, 12)}`, 10, 15 * 60_000);
   const { password } = await parseJson(c, unlockShareInput);
   const r = await service.unlock(c.req.param('token'), password);

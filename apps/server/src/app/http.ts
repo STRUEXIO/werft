@@ -1,7 +1,7 @@
 /**
- * JSON-Antwort, die die Sitzungs-Cookies einer Better-Auth-Antwort übernimmt. Nicht `c.json(...)` und danach
- * `headers.append('set-cookie', …)`: `@hono/node-server` ersetzt im Serverbetrieb die globale `Response`, und
- * nachträglich angehängte Set-Cookie-Header gehen dabei verloren (Realtime-Test deckt das ab).
+ * JSON-Response that takes over the session cookies of a Better-Auth-response `c.json(...)` and afterwards
+ * `headers.append('set-cookie', …)`: `@hono/node-server` replaces the global server operation `Response`, and
+ * subsequently attached set cookie headers are lost (real-time test covers this).
  */
 export function jsonWithCookies(body: unknown, status: number, from: Response): Response {
   const headers = new Headers({ 'content-type': 'application/json; charset=UTF-8' });
@@ -13,6 +13,6 @@ export function setCookiesOf(res: Response): string[] {
   const list = typeof res.headers.getSetCookie === 'function' ? res.headers.getSetCookie() : [];
   if (list.length) return list;
   const joined = res.headers.get('set-cookie');
-  // Fallback: zusammengefasster Header; an Kommas trennen, die einen neuen Cookie beginnen (nicht in Datumsangaben)
+  // Fallback: aggregated header; disconnect commas that start a new cookie (not in dates)
   return joined ? joined.split(/,(?=\s*[A-Za-z0-9_.-]+=)/).map((s) => s.trim()) : [];
 }

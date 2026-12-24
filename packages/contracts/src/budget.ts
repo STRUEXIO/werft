@@ -2,16 +2,16 @@ import { z } from 'zod';
 import { opIdSchema, patchOf, uuidSchema } from './common.js';
 import { daySchema } from './projects.js';
 
-/* ---------- Budget & Kosten (W6/G08 Stufe 1, ADR 0082) ---------- */
+/* ---------- Budget & Costs (W6/G08 Level 1, ADR 0082) ---------- */
 
 /**
- * Drei Fragen: Was ist geplant (Position)? Was wurde zugesagt (Kostenzusage, noch keine Zahlung)? Was ist angefallen
- * (Ist-Kosten mit Beleg)? Beträge in Cent (ganzzahlig), EINE Projektwährung, Brutto oder Netto ausdrücklich gewählt.
- * Keine Zahlung, keine Rechnungsstellung, keine Buchhaltungszusage.
+ * Three questions: What is planned (position)? What has been promised (cost commitment, no payment yet)? What
+ * has been incurred (actual costs with document)? Amounts in cents (integer), one Project currency, gross or
+ * net explicitly chosen. No payment, no invoicing, no bookkeeping commitment.
  */
 export const BUDGET_BASES = ['gross', 'net'] as const;
 export type BudgetBasis = (typeof BUDGET_BASES)[number];
-/** höchstens 10 Mrd. € in Cent – genug, und sicher im JS-Zahlenbereich */
+/** at most € 10 billion in cents – enough, and certainly in the JS number range */
 const cents = z.number().int().min(0).max(1_000_000_000_000);
 
 const lineFields = {
@@ -42,7 +42,7 @@ const commitmentFields = {
   vendor: z.string().trim().max(200).nullable(),
   amountCents: cents,
   date: daySchema,
-  /** Angebot/Auftrag als vorhandene Datei der Ablage */
+  /** Offer/order as an existing file */
   fileId: uuidSchema.nullable(),
 };
 export const createCommitmentInput = z.object({
@@ -53,7 +53,7 @@ export const createCommitmentInput = z.object({
   amountCents: commitmentFields.amountCents,
   date: commitmentFields.date,
   fileId: commitmentFields.fileId.optional(),
-  /** ADR 0116: für diese Aufgabe */
+  /** ADR 0116: for this task */
   taskId: uuidSchema.nullable().optional(),
 });
 export const updateCommitmentInput = z.object({ opId: opIdSchema, expectedVersion: z.number().int().nonnegative(), patch: patchOf({ ...commitmentFields, cancelled: z.boolean() }), reason: z.string().trim().max(500).optional() });
@@ -62,9 +62,9 @@ const expenseFields = {
   title: z.string().trim().min(1, 'Bitte die Ausgabe benennen').max(200),
   amountCents: cents,
   date: daySchema,
-  /** Beleg als vorhandene Datei der Ablage – kein zweiter Belegspeicher */
+  /** Document as an existing file of the storage – no second document storage */
   receiptFileId: uuidSchema.nullable(),
-  /** realisiert (teilweise) diese Zusage */
+  /** (partially) fulfilling this commitment */
   commitmentId: uuidSchema.nullable(),
 };
 export const createExpenseInput = z.object({
@@ -75,21 +75,21 @@ export const createExpenseInput = z.object({
   date: expenseFields.date,
   receiptFileId: expenseFields.receiptFileId.optional(),
   commitmentId: expenseFields.commitmentId.optional(),
-  /** ADR 0116: für diese Aufgabe */
+  /** ADR 0116: for this task */
   taskId: uuidSchema.nullable().optional(),
 });
-/** Korrektur: immer mit Grund – der Verlauf hält alt → neu fest */
+/** Correction: always with reason – the course keeps old → new */
 export const updateExpenseInput = z.object({ opId: opIdSchema, expectedVersion: z.number().int().nonnegative(), patch: patchOf(expenseFields), reason: z.string().trim().min(1, 'Bitte den Grund der Korrektur angeben').max(500) });
 export const budgetSettingsInput = z.object({ opId: opIdSchema, basis: z.enum(BUDGET_BASES) });
 
 export interface BudgetSumsDto {
   planCents: number;
-  /** aktive Zusagen gesamt */
+  /** Total active commitments */
   committedCents: number;
-  /** davon noch nicht durch Ist-Kosten realisiert */
+  /** of which not yet realized by actual costs */
   openCommittedCents: number;
   actualCents: number;
-  /** verfügbar = Plan − Ist − offene Zusagen */
+  /** Available = Plan – Is – Open commitments */
   availableCents: number;
 }
 
@@ -99,13 +99,13 @@ export interface CommitmentDto {
   title: string;
   vendor: string | null;
   amountCents: number;
-  /** davon schon als Ist gebucht */
+  /** And it was booked as if it were */
   realizedCents: number;
   openCents: number;
   date: string;
   fileId: string | null;
   fileName: string | null;
-  /** ADR 0116: Aufgabe, für die beauftragt wurde (Titel nur, wenn sichtbar) */
+  /** ADR 0116: Task for which task was assigned (title only if visible) */
   taskId: string | null;
   taskTitle: string | null;
   cancelled: boolean;
@@ -123,7 +123,7 @@ export interface ExpenseDto {
   receiptName: string | null;
   taskId: string | null;
   taskTitle: string | null;
-  /** 0.141 (N05): aus Zeitkosten übernommen – Betrag nur über die Zeit korrigierbar */
+  /** 0.141 (N05): Accepted from time costs – amount can only be corrected over time */
   origin: 'time' | null;
   version: number;
 }
@@ -143,23 +143,23 @@ export interface BudgetLineDto {
   sums: BudgetSumsDto;
   commitments: CommitmentDto[];
   expenses: ExpenseDto[];
-  /** ADR 0116: verknüpfte Aufgaben (nur sichtbare) – eine Referenz zählt nichts doppelt */
-  /** ADR 0139: `shareCents` = der Aufgabe zugeordneter Anteil (null = nur verknüpft, kein Anteil) */
+  /** ADR 0116: linked tasks (only visible) – a reference does not count anything twice */
+  /** ADR 0139: `shareCents` = share assigned to the task (zero = only linked, no share) */
   tasks: { id: string; title: string; shareCents: number | null; shareNote: string | null }[];
-  /** ADR 0139: Summe der zugeordneten Anteile (sichtbare wie verborgene Aufgaben) – nur Aufteilung, keine Kosten */
+  /** ADR 0139: Sum of allocated shares (visible and hidden tasks) – only division, no costs */
   allocatedCents: number;
 }
 
-/** ADR 0116: Kosten an einer Aufgabe – Positionen, die mit ihr verknüpft sind oder für sie Zusagen/Ausgaben haben */
+/** ADR 0116: Costs at a task – items that are linked to it or have commitments/expenses for it */
 export interface TaskCostsDto {
   currency: string;
   basis: BudgetBasis;
   lines: (BudgetLineDto & { linked: boolean })[];
-  /** 0.144: als Kosten übernommene Arbeitszeit dieser Aufgabe (Summe aller Übernahmen inkl. Korrekturen) – getrennt von Anteil und Positionssumme */
+  /** 0.144: Working time of this task taken over as costs (sum of all takeovers including corrections) – separate from share and position total */
   time: { cents: number; minutes: number } | null;
 }
 
-/** 0.144: Herkunft einer Ausgabe aus Zeitkosten je Aufgabe – Summe = Betrag der Ausgabe */
+/** 0.144: Origin of an expense from time costs per task – sum = amount of expense */
 export interface ExpenseTimeBreakdownDto {
   expenseId: string;
   amountCents: number;
@@ -175,9 +175,9 @@ export interface BudgetDto {
 
 export interface ExpenseCreatedDto {
   expense: ExpenseDto;
-  /** gleicher Betrag am gleichen Tag in derselben Position – nur ein Hinweis */
+  /** same amount on the same day in the same position – only an indication */
   similar: { id: string; title: string }[];
 }
 
-/** ADR 0139: Anteil einer Budgetposition für eine Aufgabe (null = Anteil entfernen; Verknüpfung bleibt) */
+/** ADR 0139: Proportion of a budget item for a task (zero = remove share; link remains) */
 export const setAllocationInput = z.object({ opId: opIdSchema, cents: z.number().int().min(0).max(100_000_000_000).nullable(), note: z.string().trim().max(200).nullable().optional() });

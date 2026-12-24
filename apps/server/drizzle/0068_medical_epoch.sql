@@ -45,7 +45,7 @@ ALTER TABLE "my_day" ADD CONSTRAINT "my_day_project_id_task_id_task_project_id_i
 ALTER TABLE "task_label" ADD CONSTRAINT "task_label_project_id_task_id_task_project_id_id_fk" FOREIGN KEY ("project_id","task_id") REFERENCES "public"."task"("project_id","id") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
 ALTER TABLE "checklist_item" ADD CONSTRAINT "checklist_item_project_id_task_id_task_project_id_id_fk" FOREIGN KEY ("project_id","task_id") REFERENCES "public"."task"("project_id","id") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
 ALTER TABLE "file_link" ADD CONSTRAINT "file_link_project_id_task_id_task_project_id_id_fk" FOREIGN KEY ("project_id","task_id") REFERENCES "public"."task"("project_id","id") ON DELETE cascade ON UPDATE cascade;--> statement-breakpoint
--- ADR 0123: Aufgabe wechselt das Projekt → neue Nummer im Zielprojekt (Trigger bleibt einzige Quelle der Nummern)
+-- ADR 0123: Moving a task assigns a new number in the destination project. Only the trigger assigns numbers.
 CREATE OR REPLACE FUNCTION werft_task_number() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   IF TG_OP = 'UPDATE' AND NEW.project_id = OLD.project_id THEN

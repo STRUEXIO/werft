@@ -10,9 +10,9 @@ import { barFor, lateReasons, pos, shortDay, windowFor, type Window } from './po
 import { homeRoute } from '../project/home.js';
 
 /**
- * Zeitachse der Lobby (P24): je Projekt ein Balken (geplanter Zeitraum oder Spanne der Termine), Meilensteine als
- * Rauten, heute als Linie. Am Handy drei Monate, sonst sechs – nie waagerecht verschieben, stattdessen blättern.
- * Jede Raute ist ein Link auf ihre Aufgabe (Tastatur, Screenreader).
+ * Lobby timeline (P24): one bar per project (planned time or time span), milestones as a rhombus, today as a
+ * line. On the mobile phone three months, otherwise six - never move horizontally, browse instead. Each rhombus
+ * is a link to their task (keyboard, screen reader).
  */
 /** Short month names of the active locale (German without trailing dot, as before) */
 const MONTHS = language === 'de' ? ['Jan', 'Feb', 'Mär', 'Apr', 'Mai', 'Jun', 'Jul', 'Aug', 'Sep', 'Okt', 'Nov', 'Dez'] : Array.from({ length: 12 }, (_, i) => new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' }).format(new Date(Date.UTC(2024, i, 15))).replace(/\.$/, ''));
@@ -36,7 +36,7 @@ export function Timeline({ workspaceId, projects }: { workspaceId: string; proje
   const [offset, setOffset] = useState(0);
   const today = q.data?.today ?? todayLocal();
   const months = narrow ? 3 : 6;
-  // Am Handy ab dem laufenden Monat (drei Monate), sonst ab dem Vormonat
+  // On mobile from the current month (three months), otherwise from the previous month
   const w = useMemo(() => windowFor(today, months, offset + (narrow ? 1 : 0)), [today, months, offset, narrow]);
   const rows = useMemo(() => new Map((q.data?.items ?? []).map((r) => [r.projectId, r])), [q.data]);
   const todayPos = pos(w, today);
@@ -57,7 +57,7 @@ export function Timeline({ workspaceId, projects }: { workspaceId: string; proje
         <span className="text-sm text-zinc-500">{t('portfolio.span', { from: shortDay(w.from, true), to: shortDay(w.to, true) })}</span>
       </div>
       <div className="rounded-2xl border border-zinc-200 dark:border-zinc-800">
-        {/* Monatskopf */}
+        {/* Monthly head */}
         <div className="flex border-b border-zinc-200 text-xs text-zinc-500 dark:border-zinc-800">
           <div className="w-28 shrink-0 sm:w-44" />
           <div className="relative h-8 min-w-0 flex-1">

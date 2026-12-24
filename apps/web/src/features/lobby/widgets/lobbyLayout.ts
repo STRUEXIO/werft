@@ -3,7 +3,7 @@ import type { LobbyGreetingDto, LobbyLayout, LobbyLayoutDto, LobbyWidget } from 
 import { api } from '../../../platform/api.js';
 import { queryClient } from '../../../platform/queries.js';
 
-/** ADR 0332: Anordnung der Lobby (eigene, sonst Vorgabe der Arbeitsgruppe) – unter ['ws', id], damit Lobby-Aktionen sie mit auffrischen */
+/** ADR 0332: Arrangement of the lobby (own, otherwise specified by the workspace) – under ['ws', id], so that lobby actions refresh them with */
 export const lobbyKey = (workspaceId: string) => ['ws', workspaceId, 'lobby'] as const;
 export const useLobbyLayout = (workspaceId: string) => useQuery({ queryKey: lobbyKey(workspaceId), queryFn: () => api.get<LobbyLayoutDto>(`/api/workspaces/${workspaceId}/lobby`), staleTime: 60_000 });
 export const useLobbyGreeting = (workspaceId: string, on: boolean) =>

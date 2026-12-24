@@ -1,5 +1,5 @@
 import type { CSSProperties } from 'react';
-/** Lesbarer Text auch auf sehr hellen eigenen Farben (WCAG-Kontrast schwarz/weiß). */
+/** Readable text also on very bright own colors (WCAG contrast black/white). */
 export function accentStyle(color?: string | null): CSSProperties {
   if (!color || !/^#[0-9a-f]{6}$/i.test(color)) return {};
   const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16));
@@ -18,14 +18,14 @@ export function accentStyle(color?: string | null): CSSProperties {
   } as CSSProperties;
 }
 
-/** Relative Leuchtdichte nach WCAG */
+/** Relative luminance according to WCAG */
 export function luminance(color: string): number {
   const rgb = [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
   const [r, g, b] = rgb.map((s) => (s <= 0.04045 ? s / 12.92 : ((s + 0.055) / 1.055) ** 2.4));
   return r! * 0.2126 + g! * 0.7152 + b! * 0.0722;
 }
 
-/** Kontrastverhältnis zweier Farben (1 … 21) */
+/** Contrast ratio of two colours (1... 21) */
 export function contrast(a: string, b: string): number {
   const [x, y] = [luminance(a), luminance(b)].sort((p, q) => q - p);
   return (x! + 0.05) / (y! + 0.05);
@@ -34,8 +34,8 @@ export function contrast(a: string, b: string): number {
 const hex = (rgb: number[]) => '#' + rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
 
 /**
- * Briefing AF27: nächstgelegene lesbare Variante – die Farbe wird schrittweise zu Schwarz (bzw. Weiß) gemischt, bis
- * sie auf `background` mindestens `min` erreicht. Gibt die Farbe selbst zurück, wenn sie schon reicht.
+ * Briefing AF27: the nearest readable variant – the color is gradually mixed to black (or white) until it
+ * reaches `background` at least `min` Returns the color itself, if it's enough.
  */
 export function readableOn(color: string, background: string, min = 4.5): string {
   if (!/^#[0-9a-f]{6}$/i.test(color)) return color;

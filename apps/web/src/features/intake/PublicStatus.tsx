@@ -8,12 +8,13 @@ import { Button, Notice } from '../../ui/ui.js';
 import { copyText } from '../../platform/clipboard.js';
 
 /**
- * Statusseite und Bestätigung einer Formular-Einreichung (ADR 0099) – ohne Anmeldung, eigener enger Zugang (nie der
- * Projektlink). Zeigt nur den Stand, die eigenen Angaben und Antworten des Teams; Ergänzen hängt am selben Vorgang.
+ * Status page and confirmation of form submission (ADR 0099) – without registration, own close access (never
+ * the project link). Shows only the status, the own details and answers of the team; supplement depends on the
+ * same process.
  */
 const statusUrl = (token: string) => `${location.origin}/stand/${token}`;
 
-/** Nach dem Absenden: Quittung und Statuslink – oder Hinweis auf die Bestätigungsmail */
+/** After sending: receipt and status link – or reference to the confirmation mail */
 export function ReceiptPanel({ done }: { done: FormReceiptDto }) {
   const [copied, setCopied] = useState(false);
   if (done.pending)
@@ -55,7 +56,7 @@ export function ReceiptPanel({ done }: { done: FormReceiptDto }) {
   );
 }
 
-/** Bestätigungslink aus der Mail: erst ein Klick bestätigt (Mail-Scanner öffnen Links, klicken aber nicht) */
+/** confirmation link from the mail: first one click confirmed (mail scanner open links, but do not click) */
 export function ConfirmSubmission({ token }: { token: string }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);

@@ -5,11 +5,11 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * Projektinsel Etappe E – Szenarien S6 (ganze Insel für Gäste: drei Stufen, neue Inhalte, geschützte Bereiche,
- * Direktlinks, Suche, Aktivität, nächste Schritte) und S7 (Zugriff beenden: Link, Gastzugang mit offener Sitzung und
- * Download, Einladung zurückziehen, Notfallsperre; Auditdaten ohne Tokens).
+ * Stage E – Scenarios S6 (whole island for guests: three levels, new content, protected areas, direct links,
+ * search, activity, next steps) and S7 (end access: link, guest access with open session and download, retract
+ * invitation, emergency block; audit data without tokens).
  */
-dbDescribe('Szenarien S6/S7 der Projektinsel', () => {
+dbDescribe('Scenarios S6/S7 of the project island', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -57,7 +57,7 @@ dbDescribe('Szenarien S6/S7 der Projektinsel', () => {
     }
   });
 
-  it('S6: neue projektweite Inhalte erscheinen für alle drei Stufen; Team-Bereich bleibt verborgen (Direktlink, Suche, Aktivität, Schritte)', async () => {
+  it('S6: new project-wide content appears for all three levels; team area remains hidden (direct link, search, activity, steps)', async () => {
     const page = (await as(ana).post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Standkonzept neu' })).data.id;
     const task = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Standaufbau planen', listId })).data.id;
     for (const level of ['view', 'comment', 'edit'] as const) {
@@ -77,7 +77,7 @@ dbDescribe('Szenarien S6/S7 der Projektinsel', () => {
     }
   });
 
-  it('S6: Stufen – Ansehen kommentiert nicht; Kommentieren legt keine Aufgaben an; Bearbeiten legt an, löscht/verknüpft/verwaltet aber nicht', async () => {
+  it('S6: Levels – Viewing does not comment; Commenting does not create tasks; Editing creates, deletes/links/manages but does not', async () => {
     const comment = (u: User) => as(u).post(`/api/files/${fid}/comments`, { opId: op(), id: randomUUID(), body: 'Passt so.' });
     const createTask = (u: User) => as(u).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Vom Gast', listId });
     expect((await comment(g.view)).status).toBe(403);
@@ -89,7 +89,7 @@ dbDescribe('Szenarien S6/S7 der Projektinsel', () => {
     expect((await createTask(g.edit)).status).toBe(201);
     const fromComment = await as(g.edit).post(`/api/files/${fid}/comments/${c.data.id}/task`, { opId: op(), title: 'Aus Rückmeldung' });
     expect(fromComment.status).toBe(201);
-    // nie: löschen, verknüpfen, Personen verwalten, Sperren
+    // never: delete, link, manage people, lock
     expect((await as(g.edit).del(`/api/files/${fid}/comments/${c.data.id}`, { opId: op() })).status).toBe(403);
     expect((await as(g.edit).put(`/api/projects/${pid}/links`, { opId: op(), from: { kind: 'task', id: fromComment.data.task.id }, to: { kind: 'file', id: fid }, on: true })).status).toBe(403);
     expect([403, 404]).toContain((await as(g.edit).get(`/api/projects/${pid}/guests`)).status);
@@ -97,7 +97,7 @@ dbDescribe('Szenarien S6/S7 der Projektinsel', () => {
     expect((await as(g.edit).get('/api/external-access')).data.items).toHaveLength(0);
   });
 
-  it('S7: Link widerrufen; Einladung zurückziehen; Gastzugang beenden – offene Sitzung und Download enden; Audit ohne Tokens', async () => {
+  it('S7: Link revoked; invitation withdrawn; guest access terminated – open session and download ended; audit without tokens', async () => {
     const share = (await as(ana).post(`/api/projects/${pid}/shares`, { opId: op(), kind: 'file', targetId: fid })).data;
     const token = String(share.url ?? share.token).split('/').pop()!;
     expect((await client(app).get(`/api/s/${token}`)).status).toBe(200);
@@ -114,7 +114,7 @@ dbDescribe('Szenarien S6/S7 der Projektinsel', () => {
     expect((await as(ana).post('/api/external-access/revoke', { opId: op(), id: invItem.id })).status).toBe(200);
     const late = await client(app).post(`/api/invitations/${String(pending.acceptUrl).split('/').pop()}/accept`, { name: 'Spät', password: 'geheim-1234' });
     expect(late.status).toBeGreaterThanOrEqual(400);
-    // offene Sitzung des Gastes „Kommentieren“: vorher Zugriff, nach dem Beenden nichts mehr – auch kein Download
+    // Open session of the guest “Comment”: before access, after quitting nothing more – also no download
     expect((await app.request(`/api/files/${fid}/download`, { headers: { cookie: g.comment.cookie } })).status).toBe(200);
     expect((await as(ana).post('/api/external-access/revoke', { opId: op(), id: guestItem.id })).status).toBe(200);
     expect((await as(g.comment).get(`/api/projects/${pid}`)).status).toBe(404);
@@ -123,18 +123,18 @@ dbDescribe('Szenarien S6/S7 der Projektinsel', () => {
     expect((await as(g.comment).post(`/api/files/${fid}/comments`, { opId: op(), id: randomUUID(), body: 'noch da?' })).status).toBe(404);
   });
 
-  it('S7: Notfallsperre wirkt auf offene Sitzungen aller Gäste und auf Downloads; Entsperren stellt nur Ruhendes wieder her', async () => {
+  it('S7: Emergency Lock affects open sessions of all guests and downloads; unlock only restores resting', async () => {
     expect((await as(g.edit).get(`/api/projects/${pid}`)).status).toBe(200);
     expect((await as(ana).post(`/api/projects/${pid}/external-lock`, { opId: op(), reason: 'Verdacht auf Weitergabe' })).status).toBe(200);
     for (const u of [g.view, g.edit]) {
       expect((await as(u).get(`/api/projects/${pid}`)).status).toBe(404);
       expect((await app.request(`/api/files/${fid}/download`, { headers: { cookie: u.cookie } })).status).toBe(404);
     }
-    // Team arbeitet weiter
+    // The team continues
     expect((await as(ana).get(`/api/projects/${pid}/next-steps?today=${today}`)).status).toBe(200);
     expect((await as(ana).del(`/api/projects/${pid}/external-lock`, { opId: op() })).status).toBe(200);
     expect((await as(g.edit).get(`/api/projects/${pid}`)).status).toBe(200);
-    // ausdrücklich beendeter Zugang bleibt beendet
+    // expressly terminated access remains terminated
     expect((await as(g.comment).get(`/api/projects/${pid}`)).status).toBe(404);
   });
 });

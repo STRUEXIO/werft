@@ -15,12 +15,11 @@ import { tr, trs, type Language } from '../../platform/i18n/index.js';
 const { pushSubscription, notification, project, user } = schema;
 
 /**
- * Web Push (P23, ADR 0026). Die VAPID-Schlüssel werden aus `WERFT_SECRET` abgeleitet: nichts zu speichern, nichts
- * einzurichten, und sie bleiben über Neustarts gleich (sonst wären alle Abos ungültig). Wer das Geheimnis wechselt,
- * muss Push auf den Geräten neu einschalten – wie bei den Sitzungen.
- *
- * Inhalt einer Push-Nachricht: nur Titel der Aufgabe/Seite, Art und Projektname – kein Kommentartext. Die Nachricht
- * läuft verschlüsselt über den Push-Dienst des Browsers (Google, Mozilla, Apple), der den Inhalt nicht lesen kann.
+ * Web Push (P23), ADR 0026. The VAPID-Keys are made of `WERFT_SECRET` Derived: nothing to save, nothing to set
+ * up, and they remain the same over restarts (otherwise all subscriptions would be invalid). If you change the
+ * secret, you have to turn on Push on the devices – as in the sessions. * Content of a push message: only title
+ * of the task/page, type and project name – no comment text. The message is encrypted via the push service of
+ * the browser (Google, Mozilla, Apple), which cannot read the content.
  */
 function vapid() {
   const ecdh = createECDH('prime256v1');
@@ -42,10 +41,10 @@ export interface PushMessage {
   url: string;
   tag: string;
 }
-/** Für Tests: zugestellte Push-Nachrichten mitschneiden statt zu senden */
+/** For tests: Cut delivered push messages instead of sending */
 export const sentPushes: { endpoint: string; message: PushMessage }[] = [];
 
-/** Nach `notify()`: Push für die neuen Hinweise einreihen – nur, wenn überhaupt jemand ein Gerät angemeldet hat */
+/** After `notify()`: row push for the new information – only if someone has logged in a device at all */
 export async function queuePush(tx: Tx, ids: string[], userIds: string[]) {
   if (!ids.length) return;
   if (mailEnabled() || process.env.WERFT_MAIL_CAPTURE === '1') await enqueueJob(tx, 'notification.mail', { ids }, { maxAttempts: 3 });
@@ -88,7 +87,7 @@ const KIND_TEXT: Record<NotificationKind, string> = {
 export const kindText = (kind: string, actor: string | null, lang: Language = config.defaultLanguage) =>
   tr(lang, KIND_TEXT[kind as NotificationKind] ?? KIND_TEXT.comment, { actor: actor ?? tr(lang, 'Jemand') });
 
-/** ADR 0217: Art des Inhalts für die Mail („Aufgabe „…““) */
+/** ADR 0217: Type of content for the mail (“task”...) */
 export function whereText(n: { taskId: string | null; pageId: string | null; topicId: string | null; messageId: string | null; fileId?: string | null; intakeId?: string | null; decisionId?: string | null; shiftId?: string | null; eventId?: string | null; journalId?: string | null; conversationId?: string | null; pollId?: string | null }, lang: Language = config.defaultLanguage) {
   if (n.conversationId) return tr(lang, 'Chat');
   if (n.pollId) return tr(lang, 'Abstimmung');
@@ -105,7 +104,7 @@ export function whereText(n: { taskId: string | null; pageId: string | null; top
   return '';
 }
 
-/** Ziel im Browser (wie der Eingang es öffnet) */
+/** Destination in the browser (as the input opens it) */
 export function targetUrl(n: { projectId: string | null; targetPath?: string | null; taskId: string | null; pageId: string | null; topicId: string | null; messageId: string | null; fileId?: string | null; intakeId?: string | null; decisionId?: string | null; shiftId?: string | null; eventId?: string | null; journalId?: string | null; pollId?: string | null }) {
   if (n.targetPath) return n.targetPath;
   if (n.pollId) return `/p/${n.projectId}/abstimmungen?abstimmung=${n.pollId}`;
@@ -137,7 +136,7 @@ async function send(sub: { id: string; endpoint: string; p256dh: string; auth: s
     await db.update(pushSubscription).set({ lastUsedAt: new Date() }).where(eq(pushSubscription.id, sub.id));
   } catch (e) {
     const status = (e as { statusCode?: number }).statusCode;
-    // Abo abgelaufen oder abgemeldet: Gerät vergessen, kein erneuter Versuch
+    // Subscription expired or logged out: Forgot device, no re-try
     if (status === 404 || status === 410) {
       await db.delete(pushSubscription).where(eq(pushSubscription.id, sub.id));
       return;
@@ -147,8 +146,8 @@ async function send(sub: { id: string; endpoint: string; p256dh: string; auth: s
 }
 
 /**
- * Auftrag „push“: Hinweise laden, die noch ungelesen sind; je Person Stufe prüfen und an alle Geräte senden.
- * Aktuelle Quellenrechte und persönliche Kanalwahl werden unmittelbar vor dem Senden erneut geprüft.
+ * Task "push": loading notes that are still unread; checking the level per person and sending them to all
+ * devices; current source rights and personal channel selection are checked again immediately before sending.
  */
 registerJob('push', async (payload) => {
   const { ids } = payload as { ids: string[] };
@@ -176,13 +175,13 @@ registerJob('push', async (payload) => {
       url: targetUrl(r.n),
       tag: r.n.id,
     };
-    // Fehler einzelner Geräte nicht die anderen blockieren lassen
+    // Mistakes of individual devices do not allow others to block
     const failed = (await Promise.allSettled(subs.map((s) => send(s, message)))).filter((x) => x.status === 'rejected');
     if (failed.length === subs.length && failed.length) throw (failed[0] as PromiseRejectedResult).reason;
   }
 });
 
-/** Erneute Quellen-/Bereichsprüfung unmittelbar vor einem externen Versand. */
+/** Re-source/area verification immediately prior to external shipment. */
 async function canDeliver(id: string, userId: string) {
   const [row] = await db.select({ id: notification.id }).from(notification).where(and(eq(notification.id, id), await visible(db, userId, false)));
   return !!row;
@@ -203,12 +202,12 @@ registerJob('notification.mail', async payload => {
     const [actor] = n.actorId ? await tx.select({ name: user.name }).from(user).where(eq(user.id, n.actorId)) : [];
     const [source] = n.projectId ? await tx.select({ name: project.name }).from(project).where(eq(project.id, n.projectId)) : await tx.select({ name: schema.workspace.name }).from(schema.workspace).where(eq(schema.workspace.id, n.workspaceId));
     if (!me || !source || isLinkGuestEmail(me.email)) return;
-    // ADR 0217: alles Wichtige steht in der Mail – voller Inhalt, Angaben, Dateinamen; Gestaltung des Projekts
+    // ADR 0217: everything important is in the mail – full content, details, file names; design of the project
     const lang = me.language ?? config.defaultLanguage;
     const what = kindText(n.kind, actor?.name ?? null, lang);
     const where = whereText(n, lang);
     const quote = n.detail?.text || n.excerpt || undefined;
-    // ADR 0218: direkt antworten – als Kommentar, Antwort im Thema oder Chatnachricht
+    // ADR 0218: reply directly – as a comment, reply in the topic or chat message
     const replyTo = await replyAddressFor(tx, n);
     await enqueueMail(tx, {
       notificationId: id, to: me.email, lang,

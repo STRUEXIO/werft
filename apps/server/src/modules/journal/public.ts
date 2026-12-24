@@ -15,14 +15,14 @@ import { journalEntry as j } from './schema.js';
 import { originCondition } from './origin.js';
 
 /**
- * ADR 0214: Projektjournal über einen Freigabelink. Gezeigt wird ausschließlich, was der Umfang erlaubt: nicht
- * archiviert, nicht intern, in einem Bereich ohne Team-/Privatschutz (`publicAccess`), Arten und Zeitraum des Links.
- * Suche und Filter der Ansicht wirken nur innerhalb dieses Umfangs. Keine Personen-IDs, keine internen Adressen.
+ * ADR 0214: Project journal via a release link. Shown is only what the scope allows: not archived, not
+ * internal, in an area without team/private protection (`publicAccess`), types and time period of the link,
+ * search and filter of the view only work within this scope, no person IDs, no internal addresses.
  */
 export interface JournalSource {
   workspaceId: string;
   projectId: string;
-  /** Bereich des Links; null = ganzes Projekt */
+  /** Area of the link; zero = whole project */
   root: string | null;
   scope: JournalShareScope;
   access: Access;
@@ -30,11 +30,11 @@ export interface JournalSource {
 export type PublicFilters = { q?: string; kind?: string; from?: string; until?: string; area?: string; after?: string; origin?: string };
 export type FileUrls = (attachmentId: string, image: boolean) => Pick<PublicJournalFile, 'downloadUrl' | 'previewUrl'>;
 
-/** Verknüpfungen, deren Titel öffentlich erscheinen dürfen – keine Kontakte, Kommentare, Eingänge, Budgets o. Ä. */
+/** Links whose titles may appear publicly – no contacts, comments, inputs, budgets or the like. */
 const PUBLIC_LINK_KINDS = new Set(['task', 'page', 'file', 'folder', 'event', 'decision', 'goal', 'risk', 'topic']);
 const day = z.iso.date();
 
-/** Grenzen des Links – gelten für Liste, Zähler und jeden Dateiabruf. */
+/** Limits of the link – apply to the list, counter and any file retrieval. */
 export function scopeWhere(src: JournalSource): SQL {
   const { scope } = src;
   return and(
@@ -54,7 +54,7 @@ export async function info(src: JournalSource): Promise<PublicJournalInfo> {
     kinds: scope.kinds.length ? scope.kinds : [...JOURNAL_KINDS],
     from: scope.from, until: scope.until,
     people: scope.people, attachments: scope.attachments, links: scope.links,
-    // Ältere Links (vor 0.208) haben keine Angabe: grafisch
+    // Older links (before 0.208) have no indication: graphic
     view: scope.view ?? 'visual',
     areas: scope.areas ? [...src.access.areas].map(id => ({ id, name: names.get(id) ?? '' })).filter(a => a.name).sort((a, b) => a.name.localeCompare(b.name, 'de')) : null,
   };
@@ -71,14 +71,14 @@ async function filters(src: JournalSource, f: PublicFilters): Promise<SQL | unde
   if (f.kind && !(JOURNAL_KINDS as readonly string[]).includes(f.kind)) throw badRequest('Unbekannte Art des Eintrags.');
   const q = (f.q ?? '').trim().slice(0, 100);
   const pattern = `%${q.replace(/[\\%_]/g, '\\$&')}%`;
-  // Bereichsfilter nur, wenn der Link Bereichsnamen zeigt; außerhalb des Umfangs bleibt die Liste leer.
+  // Area filter only if the link shows area names; outside the scope, the list remains empty.
   const area = src.scope.areas && f.area ? scopeCondition(await areaScope(db, src.projectId, f.area), j.areaId) : undefined;
   return and(
     f.kind ? eq(j.kind, f.kind as (typeof JOURNAL_KINDS)[number]) : undefined,
     f.from ? sql`${j.occurredOn} >= ${f.from}::date` : undefined,
     f.until ? sql`${j.occurredOn} <= ${f.until}::date` : undefined,
     area,
-    // ADR 0216: Herkunft filtern nur, wenn der Link Verknüpfungen zeigt
+    // ADR 0216: Filter origin only if the link shows links
     src.scope.links ? originCondition(f.origin) : undefined,
     q ? or(ilike(j.title, pattern), ilike(j.body, pattern)) : undefined,
   );
@@ -132,7 +132,7 @@ async function entries(src: JournalSource, rows: (typeof j.$inferSelect)[], urls
         const file = id ? byId.get(id) : undefined;
         return file?.image && file.previewUrl ? `<figure><img src="${xml(file.previewUrl)}" alt="${xml(file.name)}" loading="lazy" /></figure>` : '';
       },
-      // Interne Werft-Adressen (/a/…) bleiben Text; externe Links öffnen getrennt und ohne Referrer.
+      // Internal Werft addresses (/a/...) remain text; external links open separately and without referrers.
       href: h => /^(https?:|mailto:)/i.test(h) ? h : null,
       linkAttrs: ' target="_blank" rel="noopener noreferrer nofollow"',
     });
@@ -155,15 +155,15 @@ async function entries(src: JournalSource, rows: (typeof j.$inferSelect)[], urls
 }
 
 /**
- * ADR 0216: Verknüpfung für Gäste – Art, Titel, Erledigt, bei Aufgaben der Schlüssel. Ein Kommentar erscheint nur als
- * „Kommentar zur Aufgabe …“ (Titel der Aufgabe), nie mit seinem Text.
+ * ADR 0216: Guest Link – Type, Title, Done, Key for Tasks. A comment appears only as “Comment on the Task...”
+ * (title of the task), never with its text.
  */
 function publicLink(l: LinkedItemDto, key: string): PublicJournalLink {
   if (l.kind === 'comment') return { kind: 'comment', title: l.taskTitle ?? '', taskTitle: l.taskTitle ?? null, done: false };
   return { kind: l.kind, title: l.title, done: l.done, ...(l.kind === 'task' && l.number ? { key: `${key}-${l.number}` } : {}) };
 }
 
-/** Anhang eines Eintrags im Umfang – jeder Abruf prüft Link-Umfang, Eintrag und Anhang neu. */
+/** Attachment of an entry in scope – each retrieval checks link scope, entry and attachment. */
 export async function file(src: JournalSource, attachmentId: string) {
   if (!src.scope.attachments) return null;
   const a = schema.talkAttachment;

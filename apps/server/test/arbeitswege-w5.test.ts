@@ -8,11 +8,11 @@ type Task = { id: string; title: string; dueDate: string | null; version: number
 type Linked = { kind: string; id: string; title: string; relation: string | null; roles?: { role: string; contribution: string | null }[] };
 
 /**
- * ADR 0171 (Briefing „Zusammenhänge“ W5): drei Piloten als durchgängige Arbeitswege mit echten Rollen – Leitung (Ana),
- * Mitglied (Ben) und eingeschränkter Gast. Je Pilot mindestens eine Übergabe, eine verspätete Änderung, ein fehlender
- * Zugriff und ein Rückweg. Ergänzt `pilotvorlagen.test.ts` (W0) um die neuen Teile; Testkonten, keine echten Gäste.
+ * ADR 0171 (Briefing “Contexts” W5): three pilots as continuous commutes with real roles – management (Ana),
+ * member (Ben) and limited guest `pilotvorlagen.test.ts` (W0) around the new parts; test accounts, no real
+ * guests.
  */
-dbDescribe('W5: Arbeitswege der Pilotvorlagen', () => {
+dbDescribe('W5: Work paths of the pilot templates', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -45,7 +45,7 @@ dbDescribe('W5: Arbeitswege der Pilotvorlagen', () => {
     ben = await inviteNewUser(app, admin, ws, 'ben@werft.test');
   });
 
-  it('Arbeitsweg steht in jeder Pilotfassung – mit Werkzeug, Ergebnis und Grenze', async () => {
+  it('Work path is in every pilot version – with tools, results and limits', async () => {
     for (const [key, n] of [['T13', 7], ['T31', 6], ['T19', 6]] as const) {
       const pid = await install(key, { name: `Weg ${key}` });
       const plan = (await as(ana).get(`/api/projects/${pid}/plan`)).data;
@@ -54,25 +54,25 @@ dbDescribe('W5: Arbeitswege der Pilotvorlagen', () => {
     }
   });
 
-  it('Workshop (T13): Termin + Vorbereitung, Kontakt mit Beitrag, verspätete Änderung ohne Duplikat, Übergabe, Rückweg', async () => {
+  it('Workshop (T13): Date + preparation, contact with contribution, late change without duplicate, handover, return', async () => {
     const day = addDays(today, 30);
     const pid = await install('T13', { name: 'Workshop Sensorik', anchors: { workshop: day }, roles: { dozentin: ben.id } });
     const helfer = await guest(pid, 'helfer@extern.test', 'Hugo Helfer', { access: 'execute', wholeProject: false, areaIds: [await areaId(pid, 'Helfer')], onlyAssigned: true });
     const ev = (await as(ana).get(`/api/projects/${pid}/events`)).data.items.find((e: { title: string }) => e.title === 'Workshop');
     expect(ev.startDay).toBe(day);
-    // Vorbereitung hängt am Termin (Beziehung + gebundene Frist)
+    // Preparation depends on the date (relationship + bound deadline)
     const lernziel = await byTitle(pid, 'Lernziel abstimmen');
     expect((await links(ana, pid, 'task', lernziel.id)).find((l) => l.kind === 'event')).toMatchObject({ id: ev.id });
-    // Kontakt mit Rolle und Beitrag am Termin – Personendaten nur mit Recht (Leitung)
+    // Contact with role and contribution at the event – personal data only with law (direction)
     const contact = randomUUID();
     expect((await as(ana).post(`/api/projects/${pid}/people`, { opId: op(), id: contact, name: 'Dr. Rita Robotik' })).status).toBe(201);
     expect((await as(ana).post(`/api/projects/${pid}/link-roles`, { opId: op(), id: randomUUID(), contactId: contact, target: { kind: 'event', id: ev.id }, role: 'Referentin', contribution: 'Einführung Sensorik' })).status).toBe(201);
     const fromEvent = (await links(ana, pid, 'event', ev.id)).find((l) => l.kind === 'contact');
     expect(fromEvent).toMatchObject({ title: 'Dr. Rita Robotik', roles: [expect.objectContaining({ role: 'Referentin', contribution: 'Einführung Sensorik' })] });
-    // fehlender Zugriff: Mitglied ohne Personendaten-Recht sieht keinen Kontakt, der Helfer nicht einmal den Termin
+    // missing access: member without personal data right sees no contact, the helper does not even the event
     expect((await links(ben, pid, 'event', ev.id)).some((l) => l.kind === 'contact')).toBe(false);
     expect((await as(helfer).get(`/api/projects/${pid}/links?kind=event&id=${ev.id}`)).status).toBe(404);
-    // verspätete Änderung: Workshop eine Woche später – Vorbereitungen wandern mit, keine doppelte Arbeit
+    // Late change: workshop one week later – preparations wander along, not a double work
     const before = (await tasks(ana, pid)).length;
     const plan = (await as(ana).get(`/api/projects/${pid}/plan`)).data;
     const later = addDays(day, 7);
@@ -81,44 +81,44 @@ dbDescribe('W5: Arbeitswege der Pilotvorlagen', () => {
     expect((await as(ana).put(`/api/projects/${pid}/anchors/workshop`, { opId: op(), expectedVersion: plan.version, date: later })).status).toBe(200);
     expect((await byTitle(pid, 'Lernziel abstimmen')).dueDate).toBe(addDays(lernziel.dueDate!, 7));
     expect((await tasks(ana, pid)).length).toBe(before);
-    // Übergabe: Dozentin führt durch → Auswertung ist der beschriftete nächste Schritt; Rückweg in beide Richtungen
+    // Handover: lecturer leads through → Evaluation is the labeled next step; return in both directions
     const durch = await byTitle(pid, 'Workshop durchführen');
     expect((await as(ben).patch(`/api/tasks/${durch.id}`, { opId: op(), expectedVersion: durch.version, patch: { completed: true } })).status).toBe(200);
     const auswerten = await byTitle(pid, 'Rückmeldungen auswerten');
     expect((await links(ana, pid, 'task', durch.id)).find((l) => l.id === auswerten.id)?.relation).toBe('next');
     expect((await links(ana, pid, 'task', auswerten.id)).find((l) => l.id === durch.id)?.relation).toBe('nextOf');
-    // Die Auswertung liegt im internen Bereich: die Dozentin sieht von dort weder Titel noch Verweis
+    // The evaluation is in the internal area: the lecturer sees neither title nor reference from there
     expect(JSON.stringify(await links(ben, pid, 'task', durch.id))).not.toContain('Rückmeldungen auswerten');
     expect((await as(ben).get(`/api/projects/${pid}/links?kind=task&id=${auswerten.id}`)).status).toBe(404);
   });
 
-  it('Gefördertes Vorhaben (T19): Plananteil → Zeit → Nachweis → bestätigte Kostenübernahme einmalig; Partner ohne Finanzen', async () => {
+  it('Funded project (T19): Plan share → time → proof → confirmed assumption of costs one time; partners without finance', async () => {
     const pid = await install('T19', { name: 'Förderung Werkstatt', anchors: { abgabe: addDays(today, 60), bericht: addDays(today, 400) }, roles: { finanzen: ben.id } });
     const partner = await guest(pid, 'partner@extern.test', 'Paula Partner', { access: 'comment', wholeProject: false, areaIds: [await areaId(pid, 'Partner')] });
     const line = (await as(ana).post(`/api/projects/${pid}/budget/lines`, { opId: op(), id: randomUUID(), title: 'Personal', planCents: 500_000 })).data.id;
     const t = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Werkstatt durchführen' })).data;
-    // Plananteil: Summe der Position bleibt gleich
+    // Plan share: sum of the position remains the same
     expect((await as(ana).put(`/api/projects/${pid}/budget/lines/${line}/allocations/${t.id}`, { opId: op(), cents: 200_000 })).status).toBe(200);
     const plan = async () => ((await as(ana).get(`/api/projects/${pid}/budget`)).data.lines as { id: string; planCents: number; sums: { actualCents: number } }[]).find((l) => l.id === line)!;
     expect((await plan()).planCents).toBe(500_000);
-    // Zeit (Mitglied) → Nachweis (Leitung)
+    // Time (Member) → Proof (Guide)
     await as(ana).post(`/api/projects/${pid}/time-rates`, { opId: op(), id: randomUUID(), userId: null, cents: 5000, validFrom: '2026-01-01', validTo: null });
     expect((await as(ben).post(`/api/projects/${pid}/time`, { opId: op(), id: randomUUID(), day: today, minutes: 120, state: 'submitted', taskId: t.id })).status).toBe(201);
     const from = `${today.slice(0, 7)}-01`;
     const report = (await as(ana).post(`/api/projects/${pid}/time-reports`, { opId: op(), id: randomUUID(), from, to: addDays(today, 0) })).data;
-    expect((await plan()).sums.actualCents).toBe(0); // Freigeben bucht noch nichts
-    // Übersicht bietet die Übernahme an – ohne zu buchen
+    expect((await plan()).sums.actualCents).toBe(0); // Release booking nothing yet
+    // Overview offers the takeover – without booking
     const sig = ((await as(ana).get(`/api/projects/${pid}/signals?today=${today}`)).data.signals as { card: string; items: { id: string; action?: string }[] }[]).find((c) => c.card === 'time');
     expect(sig?.items).toContainEqual(expect.objectContaining({ id: report.id, action: 'costs' }));
-    // bestätigte Kostenübernahme – einmal
+    // Confirmed cost assumption – once
     const p = (await as(ana).get(`/api/projects/${pid}/time-reports/${report.id}/costs`)).data;
     expect((await as(ana).post(`/api/projects/${pid}/time-reports/${report.id}/costs`, { opId: op(), lineId: line, expectedPlan: p.planKey })).status).toBe(201);
     expect((await as(ana).post(`/api/projects/${pid}/time-reports/${report.id}/costs`, { opId: op(), lineId: line, expectedPlan: p.planKey })).status).not.toBe(201);
     expect((await plan()).sums.actualCents).toBe(10_000);
-    // Herkunft: Ist-Kosten an der Aufgabe aus dem Nachweis
+    // Origin: Actual costs at the task from the proof
     const costs = (await as(ana).get(`/api/tasks/${t.id}/costs`)).data;
     expect(JSON.stringify(costs)).toContain('10000');
-    // fehlender Zugriff: Partner sieht weder Budget noch Zeiten
+    // Lack of access: Partner sees neither budget nor times
     expect([403, 404]).toContain((await as(partner).get(`/api/projects/${pid}/budget`)).status);
     expect([403, 404]).toContain((await as(partner).get(`/api/projects/${pid}/time-reports/${report.id}/costs`)).status);
   });

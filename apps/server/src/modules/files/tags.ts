@@ -12,11 +12,11 @@ import { fileDtos, tagIdsOf } from './repository.js';
 const conflict = (message: string, details?: Record<string, unknown>) => new AppError(422, 'unprocessable', message, details);
 
 /**
- * 0.152 (ADR 0154): Tags an Dateien und gespeicherte Datei-Ansichten.
- * - Zuweisen/Entfernen: wer Dateien bearbeiten darf (auch Gäste mit „Bearbeiten“), nur an sichtbaren Dateien.
- * - Anlegen: Mitglieder und Leitung (keine Gäste). Umbenennen, Farbe, Pflegen, Zusammenführen, Löschen: Projektleitung.
- * - Sichtbar ist ein Begriff, wenn er gepflegt (`curated`) ist, von mir stammt, noch nirgends hängt oder an einer für
- *   mich sichtbaren Datei hängt. Zähler zählen nur Sichtbares – kein Begriff aus ausschließlich verborgenen Inhalten wird verraten.
+ * 0.152 ADR 0154: Tags on files and stored file views. - Assign/Remove: who is allowed to edit files (including
+ * guests with "Edit"), only on visible files. - Create: Members and management (no guests). Renaming, color,
+ * maintenance, merging, deleting: Project management. - Visible is a term when it is maintained (`curated`) is,
+ * by me, still nowhere hangs or hangs on a file visible to me. Counters only count visible things – no term
+ * from exclusively hidden content is revealed.
  */
 type ProjectCtx = BaseCtx & { role: string; access: Access };
 type Q = Tx | typeof db;
@@ -25,13 +25,14 @@ const fileArea = sql`(select ${folder.areaId} from ${folder} where ${folder.id} 
 const scopeOf = (projectId: string) => ({ type: 'project' as const, id: projectId });
 
 async function emitTags(tx: Tx, ctx: ProjectCtx, opId: string) {
-  // Nur Invalidierung (keine Namen im Strom – Sichtbarkeit je Person entscheidet die Abfrage)
+  // Only disability (no names in the stream – visibility per person decides the query)
   await emitEvent(tx, { scope: scopeOf(ctx.projectId), workspaceId: ctx.workspaceId, type: 'tags.changed', actorId: ctx.actor.id, opId, entityId: ctx.projectId, payload: {} });
 }
 
 /**
- * 0.156.1 (R156-01): EINE Sichtregel für alle Tag-Wege (Liste, Anlagekonflikt, Zuweisung, Transfer). Sichtbar ist ein
- * Begriff, wenn er gepflegt ist, von mir stammt, noch nirgends hängt oder an einer für mich sichtbaren Datei hängt.
+ * 0.156.1 (R156-01): one Visibility rule for all day paths (list, investment conflict, allocation, transfer).
+ * Visible is a term when it is maintained, originates from me, does not hang anywhere yet or hangs on a file
+ * visible to me.
  */
 type Viewer = { projectId: string; actor: { id: string }; access: Access };
 async function tagView(q: Q, v: Viewer) {
@@ -43,14 +44,14 @@ async function tagView(q: Q, v: Viewer) {
     .where(and(eq(fileTagLink.projectId, v.projectId), visible))
     .groupBy(fileTagLink.tagId);
   const byTag = new Map(counts.map((c) => [c.tagId, c.n]));
-  // überhaupt benutzt? Ein unbenutzter Begriff verrät nichts und bleibt für alle wählbar
+  // An unused term betrays nothing and remains selectable for everyone
   const used = new Set((await q.selectDistinct({ tagId: fileTagLink.tagId }).from(fileTagLink).where(eq(fileTagLink.projectId, v.projectId))).map((r) => r.tagId));
   const rows = await q.select().from(fileTag).where(eq(fileTag.projectId, v.projectId)).orderBy(sql`${fileTag.name} collate "werft_natural"`, asc(fileTag.id));
   const seen = rows.filter((r) => r.curated || r.createdBy === v.actor.id || byTag.has(r.id) || !used.has(r.id));
   return { rows: seen, byTag, ids: new Set(seen.map((r) => r.id)) };
 }
 
-/** IDs der Tags, die die Person sieht (auch für den Transfer ins Zielprojekt) */
+/** IDs of the tags that the person sees (also for the transfer to the target project) */
 export async function visibleTagIds(q: Q, v: Viewer): Promise<Set<string>> {
   return (await tagView(q, v)).ids;
 }
@@ -76,8 +77,8 @@ export async function createTag(ctx: ProjectCtx, input: { opId: string; id: stri
   return runOperation<FileTagDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'filetag.create', request: { projectId: ctx.projectId, ...request } }, 201, async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'filetags:' + ctx.projectId}))`);
     const dup = await sameName(tx, ctx.projectId, input.name);
-    // R156-01: den vorhandenen Tag nur mitliefern, wenn ich ihn sehe – sonst neutral, ohne Datensatz. Der Name bleibt je
-    // Projekt eindeutig; der neutrale Fehler bestätigt höchstens, dass der Name vergeben ist (keine Metadaten, keine ID).
+    // R156-01: Provide the existing tag only when I see it – otherwise neutral, without data set.
+    // Project unique; the neutral error confirms at most that the name is assigned (no metadata, no ID).
     if (dup) {
       if ((await visibleTagIds(tx, ctx)).has(dup.id)) throw conflict('Diesen Tag gibt es schon.', { tag: dto(dup) });
       throw conflict('Diesen Namen kannst du nicht verwenden – bitte einen anderen wählen.');
@@ -120,7 +121,7 @@ export async function updateTag(ctx: ProjectCtx, id: string, input: { opId: stri
   });
 }
 
-/** Zusammenführen: Dateien von `id` bekommen `into`, dann verschwindet `id` (Leitung) */
+/** Merge: Files from `id` get `into`, then disappear `id` (line) */
 export async function mergeTag(ctx: ProjectCtx, id: string, input: { opId: string; into: string }) {
   if (ctx.role !== 'lead') throw forbidden('Tags zusammenführen darf die Projektleitung.');
   if (id === input.into) throw unprocessable('Ein Tag lässt sich nicht mit sich selbst zusammenführen.');
@@ -147,15 +148,15 @@ export async function deleteTag(ctx: ProjectCtx, id: string, opId: string) {
 }
 
 /**
- * Tags hinzufügen/entfernen an einer oder vielen Dateien – nie „alle ersetzen“. Jede Datei wird einzeln geprüft
- * (sichtbar, nicht im Papierkorb); Ergebnis zählt geändert/unverändert und nennt übersprungene mit Grund.
+ * Add/remove tags on one or many files – never replace all.Each file is checked individually (visible, not in
+ * the trash); result counts changed/unchanged and mentions skipped with reason.
  */
 export async function setFileTags(ctx: ProjectCtx, input: { opId: string; fileIds: string[]; add: string[]; remove: string[] }) {
   const { opId, ...request } = input;
   return runOperation<FileTagsResultDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'file.tags', request: { projectId: ctx.projectId, ...request } }, 200, async (tx) => {
     const ids = [...new Set(input.fileIds)];
     const tags = [...new Set([...input.add, ...input.remove])];
-    // R156-01: nur Tags, die ich sehe – nicht sichtbare sehen aus wie gelöschte (gleiche Antwort, keine Unterscheidung)
+    // R156-01: only tags I see – non-visible look like deleted (same answer, no distinction)
     const seen = tags.length ? await visibleTagIds(tx, ctx) : new Set<string>();
     if (tags.some((t) => !seen.has(t))) throw unprocessable('Einen der Tags gibt es nicht mehr.');
     const rows = await tx
@@ -191,7 +192,7 @@ export async function setFileTags(ctx: ProjectCtx, input: { opId: string; fileId
   });
 }
 
-/* ---------- gespeicherte Datei-Ansichten ---------- */
+/* ---------- Stored file views ---------- */
 
 export const FILE_VIEWS_MAX = 30;
 export interface FileViewDto {
@@ -199,7 +200,7 @@ export interface FileViewDto {
   name: string;
   state: FileViewState;
   shared: boolean;
-  /** darf ich ändern/löschen */
+  /** may I change/delete */
   mine: boolean;
   version: number;
 }

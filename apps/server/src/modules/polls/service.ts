@@ -17,10 +17,10 @@ import type { ProjectCtx } from '../tasks/service.js';
 import { calendarOf } from '../workspaces/calendar.js';
 
 /**
- * Abstimmungen und Terminfindung (ADR 0307). Sehen und abstimmen: alle, die das Werkzeug und den Bereich sehen (Gäste
- * nach Freigabe des Werkzeugs). Anlegen: Leitung und Mitglieder mit „Bearbeiten“. Ändern, schließen, wieder öffnen,
- * löschen: anlegende Person und Leitung. `hideVotes`: Antworten und Zähler anderer erst nach dem Schließen – außer für
- * die, die verwalten. Nach Ablauf der Frist oder nach dem Schließen nimmt die Abstimmung keine Antworten mehr an.
+ * Votes and events (votes)ADR 0307: View and vote: anyone who sees the tool and the area (guests after the tool
+ * has been released). Create: lead and members with "Edit". Change, close, reopen, delete: create person and
+ * lead. `hideVotes`: Responses and counters of others only after closing - except for those who manage, after
+ * the deadline or after closing, the vote does not accept answers.
  */
 export type PollsCtx = ProjectCtx & { role: string; access: Access };
 type Q = Tx | typeof db;
@@ -39,7 +39,7 @@ async function checkArea(tx: Tx, ctx: PollsCtx, areaId: string | null | undefine
   return areaId;
 }
 
-/** Vorschläge passend zur Art; Termine ohne Serie, Texte gekürzt */
+/** Proposals to match the type; dates without series, texts shortened */
 function cleanOptions(kind: PollKind, options: PollOptionInput[]) {
   return options.map((o, i) => {
     if (kind === 'dates') {
@@ -68,7 +68,7 @@ async function dtos(q: Q, ctx: PollsCtx, rows: Poll[]): Promise<PollDto[]> {
   const opts = await q.select().from(pollOption).where(inArray(pollOption.pollId, ids)).orderBy(asc(pollOption.position));
   const accountVotes = await q.select().from(pollVote).where(inArray(pollVote.pollId, ids)).orderBy(asc(pollVote.updatedAt));
   const linkVotes = await q.select().from(pollLinkVote).where(inArray(pollLinkVote.pollId, ids)).orderBy(asc(pollLinkVote.createdAt));
-  // ADR 0308: Antworten über den Link zählen wie alle anderen; sie tragen einen frei gewählten Namen statt eines Kontos
+  // ADR 0308: Answers via the link count like everyone else; they have a freely chosen name instead of an account
   const votes = [
     ...accountVotes.map((v) => ({ pollId: v.pollId, userId: v.userId as string | null, key: v.userId, name: undefined as string | undefined, answers: v.answers, comment: v.comment, updatedAt: v.updatedAt })),
     ...linkVotes.map((v) => ({ pollId: v.pollId, userId: null as string | null, key: `link:${v.id}`, name: v.name, answers: v.answers, comment: v.comment, updatedAt: v.updatedAt })),
@@ -169,7 +169,7 @@ export async function update(ctx: PollsCtx, id: string, input: { opId: string; e
       const gone = current.map((o) => o.id).filter((x) => !options.some((o) => o.id === x));
       if (gone.length) {
         await tx.delete(pollOption).where(inArray(pollOption.id, gone));
-        // Antworten auf entfallene Vorschläge entfernen
+        // Remove answers to deleted proposals
         for (const g of gone) await tx.update(pollVote).set({ answers: sql`${pollVote.answers} - ${g}::text` }).where(eq(pollVote.pollId, p.id));
       }
       for (const o of options)
@@ -184,7 +184,7 @@ export async function update(ctx: PollsCtx, id: string, input: { opId: string; e
   });
 }
 
-/** Eigene Antwort setzen (ersetzt die vorige); leere Antwort = Antwort zurückziehen */
+/** Set your own answer (replaces the previous one); empty answer = withdraw answer */
 export async function vote(ctx: PollsCtx, id: string, input: { opId: string; answers: Record<string, PollAnswer>; comment?: string | null }) {
   const { opId, ...request } = input;
   return runOperation<PollDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'poll.vote', request: { id, ...request } }, 200, async (tx) => {
@@ -231,7 +231,7 @@ export async function close(ctx: PollsCtx, id: string, input: { opId: string; ex
   });
 }
 
-/** Wieder öffnen: Ergebnis entfällt; ein angelegter Termin bleibt bestehen (eigener Inhalt) */
+/** Reopen: Result is omitted; an event remains (own content) */
 export async function reopen(ctx: PollsCtx, id: string, input: { opId: string; expectedVersion: number }) {
   const { opId, ...request } = input;
   return runOperation<PollDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'poll.reopen', request: { id, ...request } }, 200, async (tx) => {
@@ -254,7 +254,7 @@ export async function remove(ctx: PollsCtx, id: string, opId: string) {
   });
 }
 
-/** Antworten prüfen – gleich für Konten und den Link (ADR 0308) */
+/** Check answers – same for accounts and the link (ADR 0308) */
 async function cleanAnswers(tx: Q, p: Poll, input: Record<string, PollAnswer>) {
   const optionIds = new Set((await tx.select({ id: pollOption.id }).from(pollOption).where(eq(pollOption.pollId, p.id))).map((o) => o.id));
   const answers: Record<string, PollAnswer> = {};
@@ -268,13 +268,13 @@ async function cleanAnswers(tx: Q, p: Poll, input: Record<string, PollAnswer>) {
   return answers;
 }
 
-/* ---------- 0.301 (ADR 0308): abstimmen ohne Konto über einen Link ---------- */
+/* ---------- 0.301 (ADR 0308): vote without account via a link ---------- */
 
 const newToken = () => randomBytes(18).toString('base64url');
 const hash = (secret: string) => createHash('sha256').update(secret).digest('hex');
 const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
 
-/** Link an/aus/neu – nur wer verwaltet, und nur wenn Freigabelinks erlaubt sind (Richtlinie `shareLinks`) */
+/** Link to/from/new – only who manages, and only if sharing links are allowed (policy) `shareLinks` */
 export async function setLink(ctx: PollsCtx, id: string, input: { opId: string; expectedVersion: number; on: boolean; renew?: boolean }) {
   const { opId, ...request } = input;
   return runOperation<PollDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'poll.link', request: { id, ...request } }, 200, async (tx) => {
@@ -289,7 +289,7 @@ export async function setLink(ctx: PollsCtx, id: string, input: { opId: string; 
   });
 }
 
-/** Abstimmung hinter dem Link – sonst „nicht gefunden“ (auch wenn Link aus, Projekt archiviert/Vorlage/gesperrt oder Richtlinie aus) */
+/** Vote behind the link – otherwise “not found” (even if link from, project archived/template/blocked or policy out) */
 async function byLink(q: Q, token: string, lock = false) {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) throw notFound('Diese Abstimmung gibt es nicht (mehr).');
   const base = q.select().from(poll).where(eq(poll.linkToken, token));
@@ -334,7 +334,7 @@ async function ownVote(q: Q, p: Poll, voteId: string, secret: string) {
 }
 const mineOf = (v: typeof pollLinkVote.$inferSelect): PublicPollMineDto => ({ voteId: v.id, name: v.name, answers: v.answers, comment: v.comment });
 
-/** Eigene Antwort wiederfinden (der Browser kennt id und Geheimnis) */
+/** Find your own answer again (the browser knows id and secret) */
 export async function publicMine(token: string, input: { voteId: string; secret: string }) {
   const p = await byLink(db, token);
   const v = await ownVote(db, p, input.voteId, input.secret);
@@ -343,8 +343,8 @@ export async function publicMine(token: string, input: { voteId: string; secret:
 }
 
 /**
- * Antworten über den Link: neu (mit neuem Geheimnis) oder – mit id und Geheimnis – ändern; leere Antwort ohne
- * Kommentar zieht sie zurück. Höchstens POLL_LINK_VOTES_MAX Antworten je Abstimmung; Honigtopf wird still verworfen.
+ * Answers via the link: new (with new secret) or – with id and secret – change; empty answer without comment
+ * withdraws them POLL_LINK_VOTES_MAX Answers per vote; honey pot is silently discarded.
  */
 export async function publicVote(token: string, input: { name: string; answers: Record<string, PollAnswer>; comment?: string | null; voteId?: string; secret?: string; website?: string }): Promise<PublicPollVoteResultDto> {
   return db.transaction(async (tx) => {
@@ -377,7 +377,7 @@ export async function publicVote(token: string, input: { name: string; answers: 
   });
 }
 
-/** Bereich eines Projekts wird aufgelöst: Abstimmungen wandern mit (wie andere Inhalte) */
+/** Area of a project is resolved: Votes migrate with (like other content) */
 export async function reassignArea(tx: Tx, projectId: string, from: string, to: string | null) {
   await tx.update(poll).set({ areaId: to, version: sql`${poll.version} + 1`, updatedAt: new Date() }).where(and(eq(poll.projectId, projectId), eq(poll.areaId, from)));
 }

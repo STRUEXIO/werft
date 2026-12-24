@@ -21,7 +21,7 @@ export function NotificationDefaults() {
   return <div className="sheet-surface space-y-4"><h2 className="text-lg font-semibold">{t('notify.global')}</h2><p className="text-sm text-zinc-500">{t('notify.globalHint')}</p><NotificationRules data={q.data} global /></div>;
 }
 
-/** `target` (ADR 0219): Einstellungen einer anderen Person in der Instanzverwaltung – direkt gespeichert, nicht über den Ausgangskorb */
+/** `target` (ADR 0219): Settings of another person in the instance management – stored directly, not via the starting basket */
 export function NotificationRules({ data, global = false, target }: { data: NotifyDefaultsDto | NotifyPrefsDto; global?: boolean; target?: { url: string; queryKey: readonly unknown[] } }) {
   const personal = 'overrides' in data ? data : null;
   const initial = personal ? personal.overrides : (data as NotifyDefaultsDto).rules;

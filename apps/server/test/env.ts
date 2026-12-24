@@ -1,9 +1,11 @@
 process.env.TZ ??= 'Europe/Berlin';
-// Integrationstests laufen nur mit WERFT_TEST_DATABASE_URL (eigene, wegwerfbare Datenbank – wird geleert!)
+// Integration tests run only with WERFT_TEST_DATABASE_URL (own, disposable database – emptied!)
 const url = process.env.WERFT_TEST_DATABASE_URL;
 if (url) {
-  // Testdateien laufen parallel: jeder Vitest-Worker bekommt eine eigene Datenbank (`<name>_<worker>`), sonst leeren
-  // sich die Dateien gegenseitig die Daten. Die Datenbank entsteht beim ersten Gebrauch.
+  // Integration fixtures include German AI prompts, emails and validation messages.
+  process.env.WERFT_LANGUAGE ??= 'de';
+  // Give each worker a separate database so parallel tests cannot erase each other's data.
+  // Create the database on first use.
   const pool = process.env.VITEST_POOL_ID;
   let own = url;
   if (pool) {

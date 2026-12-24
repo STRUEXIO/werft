@@ -1,25 +1,25 @@
-name: Feature request / Funktionswunsch
+name: Feature request
 description: Describe a workflow Werft could improve. English or German welcome.
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
-      value: Please search existing issues first. Bitte prüfe zuerst bestehende Vorschläge.
+      value: Please search existing issues first.
   - type: textarea
     id: need
     attributes:
-      label: What are you trying to do? / Was möchtest du erledigen?
-      description: Give a concrete example without personal data. Bitte ein Beispiel ohne personenbezogene Daten nennen.
+      label: What are you trying to do?
+      description: Give a concrete example without personal data.
     validations:
       required: true
   - type: textarea
     id: outcome
     attributes:
-      label: Desired outcome / Gewünschtes Ergebnis
-      description: What would change for your team? Was wäre für euer Team einfacher?
+      label: Desired outcome
+      description: What would change for your team?
     validations:
       required: true
   - type: textarea
     id: alternatives
     attributes:
-      label: Current workaround / Bisherige Lösung
+      label: Current workaround

@@ -10,21 +10,21 @@ export interface WorkspaceDto {
   name: string;
   slug: string;
   version: number;
-  /** Eigene Rolle der anfragenden Person (null = Instanz-Admin ohne Mitgliedschaft) */
+  /** Own role of the requesting person (zero = instance admin without membership) */
   role: z.infer<typeof workspaceRoleSchema> | null;
   createdAt: string;
-  /** ADR 0102: Zeitzone der Arbeitsgruppe (Vorgabe für Termine) und Feiertagskalender für Werktage */
+  /** ADR 0102: Workspace time zone (dates) and calendar of holidays for workdays */
   timeZone: string;
   holidays: HolidayRegion;
-  /** ADR 0215: Vorgabe „Im Verlauf antworten“ bei Aufgaben aus Kommentaren (null = von der Instanz übernehmen) */
+  /** ADR 0215: Defined “Respond in the course” for tasks from comments (zero = take over from the instance) */
   commentTaskReply: boolean | null;
-  /** Vorgabe der Instanz (zur Anzeige von „Übernehmen“; null = Werft-Standard: aus) */
+  /** Entity specification (to indicate ‘take over’; zero = Werft standard: off) */
   instanceCommentTaskReply: boolean | null;
-  /** ADR 0345: Branche der Arbeitsgruppe – der Vorlagenkatalog öffnet dort (null = alle) */
+  /** ADR 0345: Industry of the workspace – the template catalogue opens there (zero = all) */
   industry: BlueprintIndustry | null;
 }
 
-/** gültige IANA-Zone (vom Laufzeitsystem geprüft) */
+/** valid IANA zone (checked by the runtime system) */
 export const timeZoneSchema = z.string().min(1).max(64).refine((z) => {
   try {
     new Intl.DateTimeFormat('de-DE', { timeZone: z });
@@ -38,7 +38,7 @@ export const createWorkspaceInput = z.object({
   opId: opIdSchema,
   name: nameSchema,
   slug: z.string().regex(SLUG_PATTERN).optional(),
-  /** Erste Administration des neuen Workspaces (Standard: die anlegende Person) */
+  /** First administration of the new workspace (standard: the person creating it) */
   adminEmail: z.email().trim().toLowerCase().optional(),
 });
 export type CreateWorkspaceInput = z.infer<typeof createWorkspaceInput>;
@@ -80,32 +80,32 @@ export const createInvitationInput = z.object({
   opId: opIdSchema,
   email: emailSchema,
   role: z.enum(MEMBER_ROLES).default('member'),
-  /** Bestehende API-Aufrufer behalten den Mailversand; die Oberfläche erzeugt zuerst nur den Link. */
+  /** Existing API callers keep the mailing; the interface creates only the link first. */
   sendEmail: z.boolean().optional(),
 });
 export type CreateInvitationInput = z.infer<typeof createInvitationInput>;
 
-/** Öffentliche Ansicht einer Einladung (über den Token, ohne Anmeldung) */
+/** Public view of an invitation (via the token, without registration) */
 export interface InvitationPreviewDto {
   workspaceName: string;
   email: string;
   invitedByName: string | null;
   expiresAt: string;
-  /** Gibt es für die Adresse schon ein Konto? Dann anmelden statt registrieren. */
+  /** Is there an account for the address? Then sign in instead of registering. */
   accountExists: boolean;
-  /** Gast-Einladung (P15): Projekte, in die eingeladen wird */
+  /** Guest Invitation (P15): Projects to which you are invited */
   guestProjects?: string[];
 }
 
 export const acceptInvitationInput = z.object({
-  /** Nur nötig, wenn noch kein Konto existiert */
+  /** Only necessary if there is no account yet */
   name: nameSchema.optional(),
   password: z.string().min(10).max(200).optional(),
 });
 
-/* ---------- P10: Notfallzugriff ---------- */
+/* ---------- P10 Emergency access ---------- */
 
-/** Alle Projekte eines Workspaces – nur Namen und Leitung, ohne Inhalte (Sicht der Workspace-Administration) */
+/** All projects of a workspace – only name and management, without content (view of the workspace administration) */
 export interface AdminProjectDto {
   id: string;
   name: string;
@@ -113,7 +113,7 @@ export interface AdminProjectDto {
   archived: boolean;
   members: number;
   leads: string[];
-  /** Bin ich selbst Mitglied? */
+  /** Am I a member myself? */
   joined: boolean;
 }
 
@@ -127,10 +127,10 @@ export interface EmergencyAccessDto {
   createdAt: string;
 }
 
-/** Begründung ist Pflicht – sie steht im Protokoll, im Projektverlauf und in der Benachrichtigung der Leitung */
+/** Justification is mandatory – it is in the protocol, in the course of the project and in the notification of the management */
 export const emergencyAccessInput = z.object({ opId: opIdSchema, reason: z.string().trim().min(10, 'Bitte kurz begründen (mindestens 10 Zeichen).').max(500) });
 
-/* Arbeitsgruppen-Lebenszyklus: Vorschau und ausdrückliche Bestätigung (0.180). */
+/* Workspace Life Cycle: Preview and explicit confirmation (0.180). */
 export interface WorkspaceDeletePreviewDto {
   name: string; fingerprint: string;
   projects: { id: string; name: string; archived: boolean; trashed: boolean; canMove: boolean }[];

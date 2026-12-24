@@ -5,7 +5,7 @@ import { seesIntake } from '../access/service.js';
 import { mapArea } from '../areas/copy.js';
 import type { CopyRun } from '../templates/types.js';
 
-/** ADR 0093: Ressourcen (Räume, Material) kommen mit – nie Buchungen oder Einsätze */
+/** ADR 0093: Resources (rooms, materials) come with – never bookings or assignments */
 export async function copyResources(run: CopyRun) {
   if (!run.include.structure || !seesIntake(run.access)) return;
   const rows = (await run.tx.select().from(schema.projectResource).where(and(eq(schema.projectResource.projectId, run.from), eq(schema.projectResource.archived, false)))).filter((r) => run.access.sees(r.areaId));

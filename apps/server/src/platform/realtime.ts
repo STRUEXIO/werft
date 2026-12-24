@@ -12,11 +12,10 @@ import { eventsAfter, notifyTyping, onInbox, onMeChanged, onScopeChanged, onTypi
 import { publish, subscribe } from './cluster.js';
 
 /**
- * Eine WebSocket-Verbindung je Browser-Tab (Leitlinie, Seite 8, Muster aus KaBa):
- * - Live und Nachlieferung laufen über denselben Weg (`pump` liest ab dem Cursor aus der Ereignistabelle) –
- *   so kann nichts überholen oder verloren gehen. NOTIFY weckt nur.
- * - Abonnement, Nachlieferung und Live-Verteilung prüfen den aktuellen Zugriff. Bei Entzug endet das Abo
- *   (`revoked`), der Client räumt seine Daten.
+ * One WebSocket connection per browser tab (guideline, page 8, sample from KaBa): - Live and re-delivery run
+ * the same way (in German)`pump` Reads from the cursor from the event table – so nothing can overtake or get
+ * lost. NOTIFY - Subscription, re-delivery and live distribution check the current access`revoked`, the client
+ * clears his data.
  */
 const BATCH = 500;
 
@@ -25,11 +24,11 @@ interface Feed {
   cursor: number;
   chain: Promise<void>;
   queued: boolean;
-  /** Zugriffsbereich (P15) für Projektströme; neu berechnet, wenn sich Bereiche, Teams oder Mitglieder ändern */
+  /** Access area (P15) for project flows; recalculated when areas, teams or members change */
   access: Access | null;
 }
 
-/** Ereignisse, nach denen der Zugriffsbereich einer Verbindung neu berechnet wird */
+/** Events after which the access area of a connection is recalculated */
 const ACCESS_EVENTS = new Set(['access.changed', 'area.changed', 'area.removed', 'project.member.changed', 'project.member.removed']);
 
 interface Conn {
@@ -38,12 +37,12 @@ interface Conn {
   userId: string;
   name: string;
   feeds: Map<string, Feed>;
-  /** Präsenz (P9): in welchem Projekt diese Verbindung gerade ist und welche Aufgabe offen ist */
+  /** Presence (P9): in which project this connection is currently and which task is open */
   presence: { projectId: string; taskId: string | null } | null;
-  /** Gemeinsames Schreiben (P12): diese Verbindung als Teilnehmerin der Seiten-Räume */
+  /** Joint letter (P12): this connection as a participant in the page rooms */
   peer: rooms.Peer;
   pages: Set<string>;
-  /** ADR 0364: zuletzt gemeldetes „schreibt …“ je Chat (Drosselung) */
+  /** ADR 0364: last reported “writes...” per chat (twist) */
   typing: Map<string, number>;
 }
 
@@ -53,7 +52,7 @@ function send(ws: WSContext, msg: ServerMessage) {
   try {
     ws.send(JSON.stringify(msg));
   } catch {
-    /* Verbindung bereits zu */
+    /* Connection already to */
   }
 }
 
@@ -68,7 +67,7 @@ function sendEvent(ws: WSContext, event: StoredEvent['event']) {
   try {
     ws.send(text);
   } catch {
-    /* Verbindung bereits zu */
+    /* Connection already to */
   }
 }
 
@@ -104,16 +103,17 @@ function revoke(conn: Conn, feed: Feed) {
   }
 }
 
-/* ---------- Präsenz (P9) ----------
- * Flüchtig: wer gerade im Projekt ist und welche Aufgabe offen hat. Nur Verbindungen mit Abo des Projekts (also mit
- * Leserecht) können sich melden und bekommen den Stand. Nichts davon landet im Ereignisprotokoll.
- * ADR 0275: Mit mehreren Server-Prozessen schickt jeder Prozess seinen Stand je Projekt an die anderen (NOTIFY),
- * bei jeder Änderung und alle 20 s; fremde Stände ohne Lebenszeichen seit 60 s verfallen.
+/*
+ * ---------- Presence (P9) Fugitive: who is currently in the project and what task is open. Only connections
+ * with a subscription to the project (i.e. with reading rights) can get in touch and get the status. None of it
+ * ends up in the event log. ADR 0275: With several server processes, each process sends its stand to the others
+ * per project ()NOTIFY, at every change and every 20 s; foreign estates without signs of life expired since 60
+ * s. ----------
  */
 const uuidRe = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const projectKey = (id: string) => scopeKey({ type: 'project', id });
 const pendingPresence = new Map<string, ReturnType<typeof setTimeout>>();
-/** Stand der anderen Prozesse: Prozess → Projekt → Personen */
+/** Status of other processes: Process → Project → Persons */
 const remotePresence = new Map<string, { at: number; projects: Map<string, PresenceDto[]> }>();
 const PRESENCE_BEAT_MS = 20_000;
 const PRESENCE_TTL_MS = 60_000;
@@ -144,7 +144,7 @@ function presenceOf(projectId: string): PresenceDto[] {
   return [...people.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'));
 }
 
-/** Gebündelt (50 ms) an alle Abonnenten des Projekts in diesem Prozess senden */
+/** Bundled (50 ms) to send to all project subscribers in this process */
 function sendPresence(projectId: string) {
   if (pendingPresence.has(projectId)) return;
   pendingPresence.set(
@@ -158,7 +158,7 @@ function sendPresence(projectId: string) {
   );
 }
 
-/** Lokale Änderung: eigene Abonnenten informieren und den eigenen Stand an die anderen Prozesse schicken */
+/** Local change: inform your own subscribers and send your own stand to the other processes */
 function broadcastPresence(projectId: string) {
   sendPresence(projectId);
   void publish('werft_presence', { projects: { [projectId]: localPresenceOf(projectId) } });
@@ -170,7 +170,7 @@ subscribe('werft_presence', (msg) => {
   if (!projects || typeof projects !== 'object') return;
   const entry = remotePresence.get(origin) ?? { at: 0, projects: new Map<string, PresenceDto[]>() };
   entry.at = Date.now();
-  // Lebenszeichen ersetzt den ganzen Stand des Prozesses; Einzeländerungen nur das Projekt
+  // Signs of life replace the whole state of the process; individual changes only the project
   if (msg.full === true) {
     const before = [...entry.projects.keys()];
     entry.projects = new Map();
@@ -213,14 +213,14 @@ function pump(conn: Conn, feed: Feed) {
       for (;;) {
         const batch = await sharedEventsAfter(feed.scope, feed.cursor, BATCH + 1);
         if (batch.length > BATCH) {
-          // Zu weit zurück: Client lädt den Stand neu und abonniert erneut
+          // Too far back: Client reloads the status and subscribes again
           conn.feeds.delete(key);
           send(conn.ws, { type: 'resync', scope: feed.scope });
           return;
         }
         for (const { event, scoped, areaId, taskId } of batch) {
           if (event.type === 'workspace.deleted') return revoke(conn, feed);
-          // Mitgliedschaft der verbundenen Person geändert: Zugriff vor der Zustellung neu prüfen
+          // Membership of the connected person changed: re-check access before delivery
           if (
             (event.type === 'member.changed' || event.type === 'member.removed' || event.type === 'project.member.changed' || event.type === 'project.member.removed') &&
             event.entityId === conn.userId
@@ -228,7 +228,7 @@ function pump(conn: Conn, feed: Feed) {
             if (!(await canRead(conn.userId, feed.scope))) return revoke(conn, feed);
           }
           if (feed.scope.type === 'project' && ACCESS_EVENTS.has(event.type)) {
-            // Zugriffsbereich neu berechnen; offene Seiten, die nun verborgen sind, verlassen
+            // Recalculate access area; leave open pages that are now hidden
             const next = await projectAccess(conn.userId, feed.scope.id);
             if (!next) return revoke(conn, feed);
             feed.access = next;
@@ -236,7 +236,7 @@ function pump(conn: Conn, feed: Feed) {
           }
           feed.cursor = event.seq;
           if (!seesEvent(feed.access ?? undefined, { scoped, areaId, taskId, type: event.type })) continue;
-          // Gäste sehen Namen, keine Adressen; mit Bereichsfreigabe keinen Projektstatus (P15)
+          // Guests see names, not addresses; with area release no project status (P15)
           if (feed.access?.guest && event.payload && typeof event.payload === 'object') {
             if (event.type === 'project.member.changed') {
               send(conn.ws, { type: 'event', event: { ...event, payload: { ...(event.payload as object), email: '' } } });
@@ -272,7 +272,7 @@ onTyping(({ c, u, to }) => {
   for (const conn of conns) if (conn.userId !== u && to.includes(conn.userId)) send(conn.ws, { type: 'chat-typing', conversationId: c, userId: u });
 });
 
-/** ADR 0364: „schreibt …“ – nur Mitglieder des Chats, gedrosselt, nur zwischen Personen, die das teilen */
+/** ADR 0364: “writes...” – only members of the chat, throttled, only between people who share the */
 async function chatTyping(conn: Conn, conversationId: unknown) {
   if (typeof conversationId !== 'string' || !uuidRe.test(conversationId)) return;
   const now = Date.now();
@@ -305,7 +305,7 @@ onMeChanged(async (userId) => {
 const validScope = (s: unknown): s is Scope =>
   !!s && typeof s === 'object' && ((s as Scope).type === 'workspace' || (s as Scope).type === 'project') && uuidRe.test(String((s as Scope).id));
 
-/** Nachrichten des gemeinsamen Schreibens an die Seiten-Räume weitergeben (je Verbindung höchstens 20 Seiten) */
+/** Share messages from the joint letter to the page rooms (maximum 20 pages per connection) */
 async function collab(conn: Conn, msg: ClientMessage) {
   if (!('pageId' in msg) || typeof msg.pageId !== 'string' || !uuidRe.test(msg.pageId)) return;
   const pageId = msg.pageId;
@@ -349,11 +349,11 @@ export function wsHandlers(headers: Headers) {
       const userId = session.user.id;
       conn = { ws, userId, sessionId: session.session.id, name: session.user.name, feeds: new Map(), presence: null, peer: { userId, send: (m) => send(ws, m) }, pages: new Set(), typing: new Map() };
       conns.add(conn);
-      // Nach Registrierung prüfen: Ein gleichzeitiger Sitzungsentzug darf zwischen Handshake und onOpen nicht verloren gehen.
+      // Check after registration: A simultaneous session withdrawal must not be lost between Handshake and onOpen.
       if (!(await db.select({ id: schema.session.id }).from(schema.session).where(and(eq(schema.session.id, conn.sessionId), gt(schema.session.expiresAt, new Date())))).length) { ws.close(4401, 'session-ended'); return; }
-      // Der persönliche Eingang hat keinen Ereignis-Cursor. Nach der Registrierung neu laden lassen:
-      // Hinweise zwischen dem ersten HTTP-Abruf und dem Socket-Aufbau (oder während einer Netzlücke)
-      // dürfen nicht bis zum nächsten Hinweis unsichtbar bleiben.
+      // The personal inbox has no event cursor.
+      // Notes between the first HTTP retrieval and the socket buildup (or during a network gap)
+      // must not remain invisible until the next notice.
       send(ws, { type: 'inbox' });
     },
     async onMessage(evt: MessageEvent, ws: WSContext) {

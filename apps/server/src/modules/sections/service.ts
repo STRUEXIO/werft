@@ -12,7 +12,7 @@ import { ctxSeesStructure } from '../access/service.js';
 const { section, task } = schema;
 const scopeOf = (projectId: string) => ({ type: 'project' as const, id: projectId });
 
-/** Bereich der Liste (P15) – Abschnitte gehören zu ihrer Liste */
+/** List area (P15) – sections belong to their list */
 async function listArea(tx: Tx, listId: string) {
   const [r] = await tx.select({ areaId: schema.taskList.areaId }).from(schema.taskList).where(eq(schema.taskList.id, listId));
   return r?.areaId ?? null;
@@ -32,7 +32,7 @@ async function lockSection(tx: Tx, ctx: ProjectCtx, id: string) {
   return row;
 }
 
-/** Abschnitt anlegen – am Ende der Liste (Paket P8) */
+/** Create section – at the end of the list (package P8) */
 export async function create(ctx: ProjectCtx, input: { opId: string; listId: string; name: string }) {
   const { opId, ...request } = input;
   return runOperation<SectionDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'section.create', request }, 201, async (tx) => {
@@ -88,8 +88,8 @@ export async function move(ctx: ProjectCtx, id: string, input: { opId: string; e
 }
 
 /**
- * Abschnitt auflösen (Rückweg): seine Aufgaben bleiben in der Liste und stehen danach ohne Abschnitt. Ein Ereignis für
- * alle; Clients laden die Aufgaben gezielt neu.
+ * Resolve section (return): his tasks remain in the list and are then without section. One event for all;
+ * clients reload the tasks specifically.
  */
 export async function dissolve(ctx: ProjectCtx, id: string, opId: string) {
   return runOperation<{ moved: number }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'section.remove', request: { id } }, 200, async (tx) => {

@@ -1,8 +1,4 @@
-/*
- * 0.151 (ADR 0153): Darstellung vor dem ersten Zeichnen bestimmen – kein helles Aufblitzen im dunklen Modus.
- * Startwert aus dem Gerätespeicher (vom Konto übernommen, sobald angemeldet). Ohne Wahl: System.
- * Klein, ohne Module und ohne Abhängigkeiten (läuft synchron im <head>).
- */
+// ADR 0153: Apply the saved or system theme before first paint to avoid a flash. This script runs synchronously without dependencies.
 (function () {
   var d = {};
   try {
@@ -29,7 +25,7 @@
   }
   apply(d);
   window.__werftDisplay = { apply: apply, current: d };
-  // Betriebssystemwechsel wirkt nur im Modus „System“
+  // Follow system changes only in automatic mode.
   if (mq && mq.addEventListener)
     mq.addEventListener('change', function () {
       var cur = window.__werftDisplay.current || {};
@@ -37,11 +33,7 @@
     });
 })();
 
-/*
- * 0.301.1: Startabbruch sichtbar machen. Wirft beim Laden ein Modul (z. B. eine ungültige Browsersprache), bliebe die
- * Seite sonst weiß. Solange #root noch leer ist, zeigt ein Fehler einen kurzen Hinweis mit „Neu laden“ – ohne
- * Fehlertexte oder technische Details. Spätere Fehler (App läuft) bleiben Sache der App.
- */
+// Offer a safe reload if startup fails before React renders. The app handles later errors.
 (function () {
   var shown = false;
   function fallback() {
@@ -49,7 +41,7 @@
     var root = document.getElementById('root');
     if (!root || root.childNodes.length) return;
     shown = true;
-    var de = !/^en\b/i.test((navigator.language || 'de') + '');
+    var de = /^de\b/i.test((navigator.language || 'en') + '');
     var box = document.createElement('div');
     box.setAttribute('role', 'alert');
     box.setAttribute('data-boot-error', '');
@@ -66,7 +58,7 @@
     box.appendChild(p);
     box.appendChild(b);
     document.body.appendChild(box);
-    // zeichnet die App doch noch, verschwindet der Hinweis wieder
+    // Remove the fallback if the app renders after all.
     if (window.MutationObserver)
       new MutationObserver(function (_m, obs) {
         if (root.childNodes.length) {
@@ -76,7 +68,7 @@
       }).observe(root, { childList: true });
   }
   window.addEventListener('error', function () {
-    // kurz warten: React könnte gerade noch zeichnen
+    // Allow React time to render.
     setTimeout(fallback, 2500);
   });
 })();

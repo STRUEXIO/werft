@@ -16,7 +16,7 @@ import type { BrandScope } from './policy.js';
 import { imapOf, instanceDto, loadRuntimeSettings, smtpOf } from './runtime.js';
 import { seal } from './vault.js';
 
-/** Signatur prüfen: auch direkt gesendete Daten müssen tatsächlich Rasterbilder sein. */
+/** Check signature: even directly sent data must actually be raster images. */
 export function validateImage(image: string | null, max = 135_000) {
   if (!image) return;
   const [head, data] = image.split(','),
@@ -44,7 +44,7 @@ export async function brandingDto(scope: BrandScope, q: Tx | typeof db = db): Pr
   // ADR 0247: insight strips inherit like colour and logo; the standard is „dark“
   const defaults: Branding = { color: parent?.color ?? global?.color ?? '#c2410c', logo: parent?.logo ?? global?.logo ?? null, logoDark: parent?.logoDark ?? global?.logoDark ?? null, teamId: null, insights: parent?.insights ?? global?.insights ?? 'dark' };
   const inherited: Branding = { color: teamBrand?.color ?? defaults.color, logo: teamBrand?.logo ?? defaults.logo, logoDark: teamBrand?.logoDark ?? defaults.logoDark ?? null, teamId: branding.teamId, insights: teamBrand?.insights ?? defaults.insights };
-  // Briefing AF27: Herkunft je Wert sichtbar machen (dieselbe Vererbung, keine zweite Logik)
+  // Briefing AF27: make origin visible per value (same inheritance, no second logic)
   const wsName =
     scope.workspaceId && !scope.key.startsWith('workspace:') && (parent?.color || parent?.logo || parent?.insights || parent?.cover)
       ? ((await q.select({ name: schema.workspace.name }).from(schema.workspace).where(eq(schema.workspace.id, scope.workspaceId)))[0]?.name ?? null)
@@ -69,7 +69,7 @@ export async function brandingDto(scope: BrandScope, q: Tx | typeof db = db): Pr
   };
 }
 async function changed(tx: Tx, user: SessionUser, opId: string, scope: BrandScope) {
-  // Nur Invalidierung, keine SMTP-Daten, Teammitglieder oder Projektnamen im Strom.
+  // Only disability, no SMTP data, team members or project names in the stream.
   const ws = scope.workspaceId ? [{ id: scope.workspaceId }] : await tx.select({ id: schema.workspace.id }).from(schema.workspace);
   const members = ws.length
     ? await tx

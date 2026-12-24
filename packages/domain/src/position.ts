@@ -1,9 +1,9 @@
 import { generateKeyBetween, generateNKeysBetween } from 'fractional-indexing';
 
 /**
- * Sortierschlüssel (Fractional Indexing), übernommen aus KaBa. Jedes sortierbare Element trägt einen String,
- * der Byte für Byte sortiert wird (Spalte in PostgreSQL mit `COLLATE "C"`). Ein Verschieben ändert im
- * Normalfall nur den Schlüssel des bewegten Elements.
+ * Fractional indexing, taken from KaBa. Each sortable element carries a string that is sorted byte by byte
+ * column in PostgreSQL with `COLLATE "C"`In the normal case, a displacement only changes the key of the moving
+ * element.
  */
 export function keyBetween(before: string | null | undefined, after: string | null | undefined): string {
   const a = before ?? null;
@@ -16,7 +16,7 @@ export function keysBetween(before: string | null, after: string | null, n: numb
   return generateNKeysBetween(before, after, n);
 }
 
-/** Gleichzeitige Einfügungen an derselben Stelle: Aufrufer muss die Nachbarn neu lesen oder neu verteilen. */
+/** Simultaneous inserts in the same place: Caller must reread or redistribute the neighbors. */
 export class PositionCollisionError extends Error {
   constructor(
     public readonly before: string,
@@ -26,7 +26,7 @@ export class PositionCollisionError extends Error {
   }
 }
 
-/** Sortiert nach Position, bei Gleichstand stabil nach ID (Byte-Vergleich wie `COLLATE "C"`). */
+/** Sorted by position, stable by ID when tied (byte comparison such as `COLLATE "C"`). */
 export function byPosition<T extends { position: string; id: string }>(a: T, b: T): number {
   if (a.position < b.position) return -1;
   if (a.position > b.position) return 1;

@@ -6,10 +6,10 @@ type User = { cookie: string; id: string };
 type Task = { id: string; title: string; dueDate: string | null; binding?: { eventId: string; offset: number; unit: string } | null };
 
 /**
- * ADR 0118 (Nachprüfung 0.111, Pilotvorlagen T13/T08/T31/T50): Fassungen mit Beziehungen. Vorbereitungen hängen am
- * Termin (wandern mit Termin UND Stichtag), Kosten an der Arbeit, nächste Schritte beschriftet, Zeit an Aufgaben.
+ * ADR 0118 (Review 0.111, pilot templates T13/T08/T31/T50): versions with relationships. preparations hang on
+ * the event (migrate with event AND deadline), costs at work, next steps labeled, time on tasks.
  */
-dbDescribe('Pilotvorlagen mit Beziehungen', () => {
+dbDescribe('Pilot templates with relationships', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -33,19 +33,19 @@ dbDescribe('Pilotvorlagen mit Beziehungen', () => {
     ana = await inviteNewUser(app, admin, ws, 'ana@werft.test');
   });
 
-  it('T13 Fassung 5: Vorbereitungen wandern mit dem Termin; „Vorbereitung für“; Auswertung als nächster Schritt', async () => {
+  it('T13 version 5: Preparations move with the deadline; “Preparation for”; evaluation as the next step', async () => {
     const day = addDays(today, 60);
     const pid = await install('T13', { name: 'Workshop Robotik', anchors: { workshop: day } });
     const technik = await task(pid, 'Technik testen');
     const ev = (await as(ana).get(`/api/projects/${pid}/events`)).data.items[0];
     expect(technik).toMatchObject({ dueDate: addDays(day, -1), binding: { eventId: ev.id, offset: -1, unit: 'days' } });
     expect((await task(pid, 'Unterlagen fertigstellen')).binding).toMatchObject({ offset: -5, unit: 'workdays' });
-    // ADR 0167 (W1): echte Abhängigkeiten stehen mit in der Liste (nicht lösbar)
+    // ADR 0167 (W1): real dependencies are in the list (non-releasable)
     expect((await links(pid, 'task', technik.id)).filter((x) => x.relation !== 'neededBy' && x.relation !== 'needs')).toEqual([expect.objectContaining({ kind: 'event', relation: 'prepFor' })]);
     const durch = await task(pid, 'Workshop durchführen');
     expect(await links(pid, 'task', durch.id)).toEqual(expect.arrayContaining([expect.objectContaining({ title: 'Rückmeldungen auswerten', relation: 'next' })]));
     expect((await as(ana).get(`/api/tasks/${(await task(pid, 'Raum bestätigen')).id}/costs`)).data.lines.map((l: { title: string }) => l.title)).toEqual(['Raum und Verpflegung']);
-    // Termin von Hand verschieben → gebundene Vorbereitungen folgen
+    // Postpone event by hand → bound preparations follow
     const moved = addDays(day, 7);
     const e = (await as(ana).get(`/api/events/${ev.id}`)).data;
     const pv = (await as(ana).post(`/api/events/${ev.id}/move-preview`, { when: { allDay: false, startDay: moved, startTime: '09:00', endTime: '16:00' } })).data;
@@ -55,7 +55,7 @@ dbDescribe('Pilotvorlagen mit Beziehungen', () => {
     expect((await task(pid, 'Unterlagen fertigstellen')).dueDate).toBe(fromAnchor(moved, -5, 'workdays', bw));
   });
 
-  it('T13 ohne Datum: Stichtag setzen gibt Termin UND gebundenen Vorbereitungen ihr Datum (Vorschau = Ergebnis)', async () => {
+  it('T13 without date: Set deadline gives date AND bound preparations their date (preview = result)', async () => {
     const pid = await install('T13', { name: 'Workshop offen' });
     expect((await task(pid, 'Technik testen')).dueDate).toBeNull();
     const day = addDays(today, 45);
@@ -65,7 +65,7 @@ dbDescribe('Pilotvorlagen mit Beziehungen', () => {
     expect((await as(ana).put(`/api/projects/${pid}/anchors/workshop`, { opId: op(), expectedVersion: plan.version, date: day })).status).toBe(200);
     expect((await task(pid, 'Technik testen')).dueDate).toBe(addDays(day, -1));
     expect((await task(pid, 'Materialliste prüfen')).dueDate).toBe(addDays(day, -7));
-    // Stichtag erneut verschieben: Termin und Vorbereitungen gemeinsam
+    // Delay date again: date and preparations together
     const later = addDays(day, 14);
     const plan2 = (await as(ana).get(`/api/projects/${pid}/plan`)).data;
     await as(ana).put(`/api/projects/${pid}/anchors/workshop`, { opId: op(), expectedVersion: plan2.version, date: later });
@@ -73,7 +73,7 @@ dbDescribe('Pilotvorlagen mit Beziehungen', () => {
     expect((await task(pid, 'Technik testen')).dueDate).toBe(addDays(later, -1));
   });
 
-  it('T08 Fassung 5: Kosten hängen an der Arbeit; Aufbau an den Aufbautermin gebunden', async () => {
+  it('T08 Version 5: Costs linked to work; construction linked to construction date', async () => {
     const start = addDays(today, 90);
     const pid = await install('T08', { name: 'Messe 2027', anchors: { messebeginn: start, messeende: addDays(start, 3) } });
     const aufbau = await task(pid, 'Aufbau samt Techniktest abschließen');
@@ -84,7 +84,7 @@ dbDescribe('Pilotvorlagen mit Beziehungen', () => {
     expect(await links(pid, 'task', messe.id)).toEqual(expect.arrayContaining([expect.objectContaining({ title: 'Anfragen verteilen und Nachbereitung dokumentieren', relation: 'next' })]));
   });
 
-  it('T31 Fassung 5 und T50 Fassung 3: nächste Schritte beschriftet, Werkzeug „Zeit“', async () => {
+  it('T31 version 5 and T50 version 3: next steps labeled, tool “Time”', async () => {
     const pid = await install('T31', { name: 'Flyer Kundin', anchors: { abgabe: addDays(today, 40) } });
     const entwurf = await task(pid, 'Ersten Entwurf erstellen');
     expect(await links(pid, 'task', entwurf.id)).toEqual(expect.arrayContaining([expect.objectContaining({ title: 'Rückmeldungen zu Fassung 1 einarbeiten', relation: 'next' })]));

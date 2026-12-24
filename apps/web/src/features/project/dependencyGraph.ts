@@ -14,7 +14,7 @@ export function dependencyTargets(tasks: GraphTask[], sourceId: string, limit = 
   }
   return new Map(tasks.map(task => [task.id, task.id === sourceId ? 'self' : task.dependsOn.includes(sourceId) ? 'duplicate' : ancestors.has(task.id) ? 'cycle' : task.dependsOn.length >= limit ? 'limit' : null]));
 }
-/** Stabile Komponenten und längster Vorgängerpfad. Fehlende/verborgene Ziele erzeugen niemals Knoten. */
+/** Stable components and longest predecessor path. missing/hidden targets never create nodes. */
 export function dependencyLayout(tasks: GraphTask[]) {
   const ids = new Set(tasks.map(t => t.id));
   const order = new Map(tasks.map((t, i) => [t.id, i]));
@@ -46,7 +46,7 @@ export function dependencyLayout(tasks: GraphTask[]) {
       }
     }
     const used = new Map<number, number>();
-    // Eingangsreihenfolge bleibt innerhalb derselben Ebene erhalten; Kreis-Overlays bekommen einen sicheren Platz.
+    // Entrance order is maintained within the same level; circle overlays are given a safe place.
     for (const id of component.sort((a, b) => order.get(a)! - order.get(b)!)) {
       const column = levels.get(id) ?? 0, row = used.get(column) ?? 0;
       used.set(column, row + 1); nodes.push({ id, column, row: startRow + row }); columns = Math.max(columns, column + 1);

@@ -9,8 +9,8 @@ import { AskWidget, NewsWidget, QuickWidget, WaitingWidget } from '../lobby/widg
 import { OverviewCtx, TOOL_WIDGETS } from './ProjectToolWidgets.js';
 
 /**
- * ADR 0334: Projektübersicht als Widget-Raster – die bisherigen Bereiche (Projektstand, Kennzahlen, Signale …) und
- * Widgets aus der Lobby mit festem Projektbezug. Die Projektleitung ordnet für alle; jede Person sieht nur, was sie darf.
+ * ADR 0334: Project overview as a widget grid – the previous areas (project status, key figures, signals...)
+ * and widgets from the lobby with fixed project reference.
  */
 export type OverviewBlocks = Partial<Record<OverviewWidget['kind'], ReactNode>>;
 const SPAN = { third: 'md:col-span-2', half: 'md:col-span-3', full: 'md:col-span-6' } as const;
@@ -26,7 +26,7 @@ export function overviewTitle(w: OverviewWidget): string {
   return t(`ow.kind.${w.kind}` as MessageKey);
 }
 
-/** Die bisherigen Bereiche tragen eigene Überschriften und Flächen – im Widget übernimmt das der Rahmen */
+/** The previous areas carry their own headings and surfaces – in the widget, the frame takes over */
 const BLOCK_INNER = '[&_.work-surface]:border-0 [&_.work-surface]:bg-transparent [&_.work-surface]:p-0 [&_.work-surface]:shadow-none [&_section>h2:first-child]:sr-only [&_[data-overview-journal]]:rounded-none [&_[data-overview-journal]]:border-0 [&_[data-overview-journal]]:bg-transparent [&_[data-block-title]]:sr-only [&_[data-block-head]]:border-0 [&_[data-block-head]]:p-0 [&_[data-block-head]]:justify-end [&_[data-block-body]]:px-0 [&_[data-block-body]]:pb-0 [&_[data-block-body]]:pt-2';
 
 export function OverviewWidgets({ project, widgets, blocks, ai, status, members = [], meId = '' }: { project: ProjectDto; widgets: OverviewWidget[]; blocks: OverviewBlocks; ai: boolean; status?: (w: OverviewWidget, title: string) => ReactNode; members?: ProjectMemberDto[]; meId?: string }) {
@@ -67,7 +67,7 @@ export function OverviewWidgets({ project, widgets, blocks, ai, status, members 
     <OverviewCtx.Provider value={{ members, meId }}>
     <div className="grid grid-cols-1 gap-4 md:grid-cols-6" data-overview-widgets="">
       {widgets.map((w) => {
-        // ADR 0335: Widgets aus den Werkzeugen – ohne Werkzeug nichts; ohne Zugriff rendert das Widget nichts (leer = ausgeblendet)
+        // ADR 0335: Widgets from the tools – nothing without tools; without access, the widget renders nothing (blank = hidden)
         if (w.kind in TOOL_WIDGETS) {
           const tool = OVERVIEW_KIND_TOOL[w.kind as keyof typeof OVERVIEW_KIND_TOOL];
           if (tool && !project.tools.includes(tool)) return null;
@@ -78,7 +78,7 @@ export function OverviewWidgets({ project, widgets, blocks, ai, status, members 
             </div>
           );
         }
-        // Projektstand: eigenes Widget mit Rahmen und Leuchten in der Statusfarbe
+        // Project status: own widget with frames and luminaires in the status color
         if (w.kind === 'status' && status)
           return (
             <div key={w.id} className={`min-w-0 ${SPAN[w.width]} [&>section]:h-full`} data-overview-widget={w.kind}>

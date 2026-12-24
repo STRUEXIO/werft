@@ -20,15 +20,15 @@ const ICON: Record<Aggregate, typeof Check | null> = {
 };
 
 /**
- * Briefing „Seitenleisten“ S3 (ADR 0175): Speicherstatus im festen Kopf – beschreibt eigene Änderungen am geöffneten
- * Inhalt (nicht „online“). Platz ist reserviert (nichts springt), Wortlaut + Symbol (nie nur Farbe). Erfolg ohne Toast.
- * Bei Fehlern/Konflikten öffnet ein Klick die betroffenen Vorgänge mit Grund und passender Handlung.
+ * Briefing "Sidebars" S3 (ADR 0175): Storage status in fixed head - describes own changes to the opened content
+ * (not "online"). Space is reserved (nothing jumps), wording + icon (never just color). Success without toast.
+ * In the event of errors / conflicts, one click opens the affected actions with reason and appropriate action.
  */
-/** `dense` (ADR 0223): klein unter dem Schlüssel im einzeiligen Kopf – Platz bleibt reserviert, Wortlaut bleibt */
+/** `dense` (ADR 0223): small under the key in the single-line head – space remains reserved, wording remains */
 export function SaveStatus({ contentKey, onReview, dense }: { contentKey: string; onReview?: () => void; dense?: boolean }) {
   const s = useContentStatus(contentKey);
   const [open, setOpen] = useState(false);
-  // Ansage nur bei Zustandswechsel (nicht bei jedem Tastendruck): aria-live auf dem Wortlaut genügt
+  // Announcement only when state changes (not at every button press): aria-live on the text is sufficient
   const Icon = ICON[s.state];
   const text = t(`save.${s.state}`);
   const tone =
@@ -39,7 +39,7 @@ export function SaveStatus({ contentKey, onReview, dense }: { contentKey: string
         : s.state === 'saved'
           ? 'text-emerald-700 dark:text-emerald-400'
           : 'text-zinc-500';
-  // kurzer Haken-Wechsel: „Gespeichert“ einen Moment betonen
+  // Short hook change: “Saved” emphasize a moment
   const [flash, setFlash] = useState(false);
   const prev = useRef(s.state);
   useEffect(() => {

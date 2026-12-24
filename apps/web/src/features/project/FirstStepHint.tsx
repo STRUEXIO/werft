@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { t } from '../../i18n/index.js';
 
-/** Erster Schritt aus einer Vorlage: einmal sichtbar, bis man ihn wegklickt (je Person und Projekt, nur in diesem Browser) */
+/** First step from a template: visible once until you click it away (per person and project, only in this browser) */
 export function FirstStepHint({ projectId, text }: { projectId: string; text: string }) {
   const key = `werft.firstStep.${projectId}`;
   const [hidden, setHidden] = useState(() => {
@@ -24,7 +24,7 @@ export function FirstStepHint({ projectId, text }: { projectId: string; text: st
           try {
             localStorage.setItem(key, '1');
           } catch {
-            /* nur für diese Sitzung */
+            /* Only for this session */
           }
           setHidden(true);
         }}

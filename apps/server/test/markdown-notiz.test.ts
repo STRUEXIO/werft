@@ -5,8 +5,8 @@ import { jsonToHtml, jsonToState, jsonToText } from '../src/modules/docs/richtex
 const P = (...c: object[]) => ({ type: 'paragraph', content: c });
 const T = (text: string, marks?: object[]) => ({ type: 'text', text, ...(marks ? { marks } : {}) });
 
-describe('Markdown → Notiz (0.371.6)', () => {
-  it('schlichter Text bleibt wie bisher: Absätze, Zeilenumbrüche, „- “-Listen', () => {
+describe('Markdown → Note (0.371.6)', () => {
+  it('simple text remains as before: paragraphs, line breaks, “-” lists', () => {
     expect(markdownToJson('Bitte mitbringen:\n\n- Kabel\n- Stecker')).toEqual({ type: 'doc', content: [
       P(T('Bitte mitbringen:')),
       { type: 'bulletList', content: [{ type: 'listItem', content: [P(T('Kabel'))] }, { type: 'listItem', content: [P(T('Stecker'))] }] },
@@ -14,7 +14,7 @@ describe('Markdown → Notiz (0.371.6)', () => {
     expect(markdownToJson('Zeile 1\nZeile 2')).toEqual({ type: 'doc', content: [P(T('Zeile 1'), { type: 'hardBreak' }, T('Zeile 2'))] });
   });
 
-  it('Assistenten-Antwort: Überschriften, Fett, nummerierte Liste, Tabelle, Link, Code – gültig im Schema', () => {
+  it('Assistant answer: Headings, bold, numbered list, table, link, code – valid in the scheme', () => {
     const md = [
       '## Offene Punkte booking.MINT',
       '',

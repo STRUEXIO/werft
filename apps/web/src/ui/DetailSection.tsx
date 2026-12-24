@@ -1,11 +1,11 @@
 import type { ComponentType, ReactNode } from 'react';
 
 /**
- * Briefing „Seitenleisten“ (ADR 0175): ein sichtbarer Abschnitt in Detailansichten – eigener Container mit ruhiger
- * 1-px-Kontur, einheitlichem Radius, Kopf (Überschrift links, Zähler/Hauptaktion rechts) und Trennlinie zum Inhalt.
- * Vorbild ist Kabas `Section.tsx`, aber mit Werfts Variablen und Abstandsskala (16 px innen, 8–12 px zwischen Feldern).
- * Nicht ineinander verschachteln; Unterkomponenten dürfen Untergruppen (h4) haben, keine zweite Hauptüberschrift.
- * `id` macht den Abschnitt anspringbar (Hinweis in der Übersicht → Fokus hier).
+ * Briefing ‘sidebars’ (ADR 0175): a visible section in detailed views – own container with a calm 1 px contour,
+ * uniform radius, head (heading left, counter/main action right) and dividing line for the contents
+ * `Section.tsx`, but with Werft variables and distance scale (16 px inside, 8–12 px between fields); do not
+ * interleave; subcomponents must have subgroups (h4), no second main heading. `id` makes the section startable
+ * (Note in the overview → Focus here).
  */
 export function DetailSection({
   id,
@@ -23,7 +23,7 @@ export function DetailSection({
   count?: number;
   actions?: ReactNode;
   children: ReactNode;
-  /** `attention`: Blockade oder fehlende Pflichtangabe – sparsam, nur die Kontur */
+  /** `attention`: blockade or missing mandatory information – economical, only the contour */
   tone?: 'attention';
 } & { [k: `data-${string}`]: string }) {
   return (
@@ -49,7 +49,7 @@ export function DetailSection({
   );
 }
 
-/** Zum Abschnitt springen und ihn fokussieren (nach einem Reiterwechsel erst im nächsten Bild) */
+/** Jump to the section and focus it (after a rider change only in the next picture) */
 export function focusSection(id: string) {
   requestAnimationFrame(() =>
     requestAnimationFrame(() => {

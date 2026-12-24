@@ -2,7 +2,7 @@ import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 const photo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Zl1sAAAAASUVORK5CYII=';
-dbDescribe('Profilbilder im Projekt', () => {
+dbDescribe('Profile pictures in the project', () => {
   let api: ReturnType<typeof client>, outsider: ReturnType<typeof client>, anonymous: ReturnType<typeof client>, pid: string, uid: string;
   beforeAll(async () => {
     await resetDatabase(); const app = await makeApp(); const admin = await setupInstance(app);
@@ -11,7 +11,7 @@ dbDescribe('Profilbilder im Projekt', () => {
     uid = (await api.get('/api/me')).data.user.id;
     pid = (await api.post(`/api/workspaces/${admin.workspaceId}/projects`, { opId: op(), name: 'Fotos' })).data.id;
   });
-  it('liefert kleine Bildadressen, schützt die Bilddaten und aktualisiert Entfernen/Ersetzen', async () => {
+  it('Provides small image addresses, protects image data and updates Remove/Replace', async () => {
     const me = (await api.get('/api/me')).data.user;
     expect((await api.put('/api/me/profile', { opId: op(), expectedVersion: me.updatedAt, name: me.name, image: photo })).status).toBe(200);
     const members = (await api.get(`/api/projects/${pid}/snapshot`)).data.members;

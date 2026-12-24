@@ -9,14 +9,14 @@ import { openPlan, sealPlan, planHttp, planHash } from '../src/modules/planning/
 import { calendarIdentity, type CalendarSecret } from '../src/modules/planning/adapters.js';
 import { syncNextCalendar } from '../src/modules/planning/worker.js';
 vi.mock('../src/modules/planning/security.js', async original => ({ ...await original<typeof import('../src/modules/planning/security.js')>(), planHttp: vi.fn() }));
-// Anbieterantworten simuliert; Tokenprüfung separat mit echten Signaturen in oauth.test.ts.
+// Supplier responses simulated; token verification separately with real signatures in oauth.test.ts.
 vi.mock('../src/modules/planning/adapters.js', async original => ({ ...await original<typeof import('../src/modules/planning/adapters.js')>(), calendarIdentity: vi.fn() }));
 const tenantA = '11111111-1111-4111-8111-111111111111', tenantB = '22222222-2222-4222-8222-222222222222';
 const appA = { clientId: 'app-a', clientSecret: 'secret-a', tenant: tenantA };
 const appB = { clientId: 'app-b', clientSecret: 'secret-b', tenant: tenantB };
 const response = (body: unknown) => ({ status: 200, headers: {}, body: JSON.stringify(body) });
 
-dbDescribe('Eigene OAuth-Apps pro Kalenderkonto', () => {
+dbDescribe('Own OAuth apps per calendar account', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let owner: { id: string; cookie: string }, other: { id: string; cookie: string };
   beforeAll(async () => {
@@ -51,7 +51,7 @@ dbDescribe('Eigene OAuth-Apps pro Kalenderkonto', () => {
     await finishOAuth(userId, new URL(url).searchParams.get('state')!, account);
     return (await db.select().from(planConnection).where(eq(planConnection.identity, provider+':'+account))).find(c=>c.userId===userId)!;
   }
-  it('verbindet mehrere Tenants und Nutzer ohne OAuth-ENV und hält Secrets privat', async () => {
+  it('Connects multiple tenants and users without OAuth-ENV and keeps secrets private', async () => {
     const a = await connect(owner.id, 'microsoft', appA, 'tenant-a');
     const b = await connect(owner.id, 'microsoft', appB, 'tenant-b');
     await connect(other.id, 'microsoft', appB, 'tenant-a');
@@ -71,7 +71,7 @@ dbDescribe('Eigene OAuth-Apps pro Kalenderkonto', () => {
     expect(calls[0]![0]).toContain('/'+tenantA+'/'); expect(new URLSearchParams(calls[0]![1]!.body).get('client_secret')).toBe('secret-a');
     expect(calls[1]![0]).toContain('/'+tenantB+'/'); expect(new URLSearchParams(calls[1]![1]!.body).get('client_secret')).toBe('secret-b');
   });
-  it('bindet State an den Nutzer und verhindert Wiederverwendung', async () => {
+  it('binds state to the user and prevents reuse', async () => {
     const {url}=await startOAuth(owner.id,oauthInput.parse({provider:'google',zone:'UTC',application:appA}));
     const state=new URL(url).searchParams.get('state')!;
     const [flow]=await db.select().from(planOAuth).where(eq(planOAuth.id,planHash(state)));
@@ -80,7 +80,7 @@ dbDescribe('Eigene OAuth-Apps pro Kalenderkonto', () => {
     await finishOAuth(owner.id,state,'google-a');
     await expect(finishOAuth(owner.id,state,'google-a')).rejects.toThrow('abgelaufen');
   });
-  it('erneuert Tokens mit den Credentials der jeweiligen Verbindung', async () => {
+  it('Renews tokens with the credentials of the respective connection', async () => {
     const a=await connect(owner.id,'microsoft',appA,'tenant-a');
     const b=await connect(owner.id,'google',appB,'google-b');
     for(const c of [a,b]) {
@@ -95,7 +95,7 @@ dbDescribe('Eigene OAuth-Apps pro Kalenderkonto', () => {
     expect(requests.map(([,options])=>new URLSearchParams(options!.body).get('client_secret')).sort()).toEqual(['secret-a','secret-b']);
     expect((await db.select().from(planSource)).every(s=>s.health==='ready')).toBe(true);
   });
-  it('behält ein gespeichertes Secret bei und ersetzt es erst nach erfolgreicher Anmeldung', async () => {
+  it('maintains a saved secret and replaces it only after successful registration', async () => {
     const c=await connect(owner.id,'google',appA,'google-a');
     const input=oauthInput.parse({provider:'google',zone:'UTC',reconnectId:c.id,expectedVersion:c.version,application:{clientId:appA.clientId}});
     const {url}=await startOAuth(owner.id,input);
@@ -108,7 +108,7 @@ dbDescribe('Eigene OAuth-Apps pro Kalenderkonto', () => {
     const [saved]=await db.select().from(planConnection).where(eq(planConnection.id,c.id));
     expect(openPlan<CalendarSecret>(saved!.secret,calendarKey(),owner.id).oauth?.clientSecret).toBe('rotated-secret');
   });
-  it('übernimmt bestehende ENV-Verbindungen und migriert die Microsoft-Identität', async () => {
+  it('Takes over existing ENV connections and migrates the Microsoft identity', async () => {
     vi.stubEnv('WERFT_PLAN_MICROSOFT_CLIENT_ID', 'legacy-app');
     vi.stubEnv('WERFT_PLAN_MICROSOFT_CLIENT_SECRET', 'legacy-secret');
     try {
@@ -121,7 +121,7 @@ dbDescribe('Eigene OAuth-Apps pro Kalenderkonto', () => {
       await db.update(planConnection).set({identity:'microsoft:legacy:legacy-account',secret:sealPlan(stored,calendarKey(),owner.id)}).where(eq(planConnection.id,c!.id));
       expect(await calendarApplication(owner.id,c!.id)).toMatchObject({clientId:'legacy-app',hasClientSecret:true});
       const renewal=await startOAuth(owner.id,oauthInput.parse({provider:'microsoft',zone:'UTC',reconnectId:c!.id}));
-      // Laufende Anmeldung behält ihren Snapshot, auch wenn ENV danach geändert wird.
+      // Ongoing registration will retain its snapshot even if ENV is changed afterwards.
       vi.stubEnv('WERFT_PLAN_MICROSOFT_CLIENT_ID','');
       vi.stubEnv('WERFT_PLAN_MICROSOFT_CLIENT_SECRET','');
       await finishOAuth(owner.id,new URL(renewal.url).searchParams.get('state')!,'legacy-account');
@@ -136,7 +136,7 @@ dbDescribe('Eigene OAuth-Apps pro Kalenderkonto', () => {
       vi.stubEnv('WERFT_PLAN_MICROSOFT_CLIENT_SECRET','');
     }
   });
-  it('verweigert fremde Verbindungen, falsche Anbieter und überholte Anmeldungen', async () => {
+  it('denies third-party connections, false providers and obsolete registrations', async () => {
     const c=await connect(owner.id,'microsoft',appA,'tenant-a');
     const input=oauthInput.parse({provider:'microsoft',zone:'UTC',reconnectId:c.id});
     await expect(startOAuth(other.id,input)).rejects.toThrow();

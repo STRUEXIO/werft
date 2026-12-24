@@ -9,16 +9,16 @@ import { outbox } from '../../platform/sync.js';
 import { setProjectDisplay } from './projectActions.js';
 
 /**
- * Projektinsel W03/W04: „Darstellung“ für Liste bzw. Board. Wenige verständliche Entscheidungen; jede Änderung ist sofort
- * als Vorschau in der Ansicht sichtbar, gespeichert wird erst bewusst – persönlich (nur ich, dieser Browser) oder als
- * Projektvorgabe (Projektleitung, für alle). Schließen ohne Speichern verwirft die Vorschau.
+ * Project island W03/W04: “Representation” for list or board. Few understandable decisions; each change is
+ * immediately visible as a preview in the view, is only saved consciously – personally (only me, this browser)
+ * or as a project specification (project management, for everyone).
  */
 export default function DisplayPanel({ project, list, view, onDone }: { project: ProjectDto; list?: TaskListDto; view: DisplayView; onDone: () => void }) {
   const scoped = displayForList(project, list);
   const state = displayOf(scoped, view as 'list');
   const [draft, setDraft] = useState<ListDisplay | BoardDisplay>(() => state.value);
   const saved = useRef(false);
-  // Vorschau: sofort in der Ansicht; beim Schließen ohne Speichern zurück
+  // Preview: instantly in view; when closing without saving back
   useEffect(() => displayStore.preview(scoped.id, view, draft), [draft, scoped.id, view]);
   useEffect(() => () => void (saved.current || displayStore.preview(scoped.id, view, null)), [scoped.id, view]);
   const lead = project.role === 'lead';

@@ -1,4 +1,4 @@
-// Erzeugt mit tools/generate-symbols.mjs aus lucide-react 0.545.0.
+// Created with tools/generate-symbols.mjs from lucide-react 0.545.0.
 import { GalleryHorizontalEnd, GalleryHorizontal, GalleryThumbnails, GalleryVerticalEnd, GalleryVertical, Gamepad2, Gamepad, Gauge, Gavel, Gem, GeorgianLari, Ghost, Gift, GitBranchPlus, GitBranch, GitCommitHorizontal, GitCommitVertical, GitCompareArrows, GitCompare, GitFork, GitGraph, GitMerge, GitPullRequestArrow, GitPullRequestClosed, GitPullRequestCreateArrow, GitPullRequestCreate, GitPullRequestDraft, GitPullRequest, Github, Gitlab, GlassWater, Glasses, GlobeLock, Goal, Gpu, Grape, Grid2x2Check, Grid2x2Plus, Grid2x2X, Grid2x2, Grid3x2, Grid3x3, GripHorizontal, GripVertical, Grip, Group, Guitar } from 'lucide-react';
 const symbols = {
   'gallery-horizontal-end': GalleryHorizontalEnd,

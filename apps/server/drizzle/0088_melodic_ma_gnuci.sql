@@ -90,8 +90,8 @@ CREATE UNIQUE INDEX "personal_calendar_connection_identity" ON "personal_calenda
 CREATE UNIQUE INDEX "personal_calendar_source_identity" ON "personal_calendar_source" USING btree ("connection_id","external_id");--> statement-breakpoint
 CREATE INDEX "personal_calendar_source_due" ON "personal_calendar_source" USING btree ("enabled","next_sync_at");
 --> statement-breakpoint
--- Abschluss/Archivierung deaktiviert zukünftige persönliche Blöcke dauerhaft.
--- Ein Wiederöffnen der Aufgabe erzeugt keine stillen Zeitreservierungen.
+-- Completing or archiving a task permanently disables its future personal time blocks.
+-- Reopening a task never silently reserves time.
 CREATE FUNCTION personal_plan_task_changed() RETURNS trigger LANGUAGE plpgsql AS $$
 DECLARE person text;
 BEGIN

@@ -9,9 +9,9 @@ import { project, projectMember } from '../projects/schema.js';
 import { area } from '../areas/schema.js';
 
 /**
- * Aufgabenmodell (ADR 0006): Jede Aufgabe gehört zu genau einem Projekt und einer Liste. `area_id` ist für
- * Bereiche vorbereitet (Stufe 2) und bleibt bis dahin leer. Zusammengesetzte Fremdschlüssel erzwingen, dass Liste,
- * Status und Elternaufgabe im selben Projekt liegen.
+ * Task model (ADR 0006): Each task belongs to exactly one project and one list. `area_id` is prepared for areas
+ * (level 2) and remains empty until then. Composite foreign keys force the list, status and parent task to be
+ * in the same project.
  */
 export const taskList = pgTable(
   'task_list',
@@ -19,13 +19,13 @@ export const taskList = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     workspaceId: uuid('workspace_id').notNull(),
     projectId: uuid('project_id').notNull(),
-    /** Bereich (P14), null = Allgemein */
+    /** Range (P14), zero = General */
     areaId: uuid('area_id').references(() => area.id, { onDelete: 'set null' }),
-    /** null = automatisch angelegte erste Liste (Regel R6) */
+    /** zero = automatically created first list (Rule R6) */
     name: text('name'),
     color: text('color'),
     icon: text('icon').$type<import('@werft/domain').SymbolId>(),
-    /** null = Projektvorgabe; eigene Spalten gehören zu dieser Liste. */
+    /** null = project specification; own columns belong to this list. */
     ownWorkflow: boolean('own_workflow').notNull().default(false),
     display: jsonb('display').$type<ProjectDisplayDto | null>(),
     position: positionText('position').notNull(),
@@ -52,7 +52,7 @@ export const taskStatus = pgTable(
     position: positionText('position').notNull(),
     color: text('color'),
     icon: text('icon').$type<import('@werft/domain').SymbolId>(),
-    /** Hinweis-Grenze offener Karten (P9) */
+    /** Indication limit of open cards (P9) */
     wipLimit: integer('wip_limit'),
     version: integer('version').notNull().default(1),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -65,8 +65,8 @@ export const taskStatus = pgTable(
 );
 
 /**
- * Abschnitte innerhalb einer Liste (Paket P8): Überschriften, unter denen Aufgaben gruppiert stehen. Erscheinen erst,
- * wenn jemand einen anlegt (Regel R2). Auflösen = Aufgaben bleiben, stehen dann ohne Abschnitt.
+ * Sections within a list (package P8): headings under which tasks are grouped. appear only when someone creates
+ * one (rule R2). Resolve = tasks remain, then without section.
  */
 export const section = pgTable(
   'section',
@@ -87,21 +87,21 @@ export const section = pgTable(
   ],
 );
 
-/** W03: Titelbild einer Aufgabe – `key` ist das abgeleitete Vorschaubild im Dateispeicher */
+/** W03: Title image of a task – `key` is the derived preview image in file storage */
 export interface TaskCover {
   fileId: string;
   key: string;
-  /** senkrechter Bildausschnitt in Prozent (0 = oben, 100 = unten) */
+  /** vertical image section in percent (0 = top, 100 = bottom) */
   y: number;
   alt: string;
-  /** Seitenverhältnis des Vorschaubilds (Breite/Höhe) */
+  /** Aspect ratio of the thumbnail (width/height) */
   ratio: number;
-  /** Typ des Vorschaubilds */
+  /** Type of thumbnail */
   mime?: string;
   at: string;
 }
 
-/** ADR 0114: Bindung der Fälligkeit an den Beginn eines Termins (`offset` < 0 = davor) */
+/** ADR 0114: Linking the maturity to the beginning of an event (`offset` < 0 = before) */
 export interface TaskEventBinding {
   eventId: string;
   offset: number;
@@ -119,11 +119,11 @@ export const task = pgTable(
     id: uuid('id').primaryKey().defaultRandom(),
     workspaceId: uuid('workspace_id').notNull(),
     projectId: uuid('project_id').notNull(),
-    /** P25: laufende Nummer im Projekt – vergibt der Trigger `task_number` (Migration 0021), nie selbst setzen */
+    /** P25: running number in the project – the trigger gives `task_number` (migration 0021), never set itself */
     number: integer('number').notNull().default(0),
     listId: uuid('list_id').notNull(),
     areaId: uuid('area_id'),
-    /** Abschnitt in der Liste (P8); null = ohne Abschnitt */
+    /** Section in the list (P8); zero = without section */
     sectionId: uuid('section_id'),
     parentId: uuid('parent_id'),
     title: text('title').notNull(),
@@ -133,35 +133,37 @@ export const task = pgTable(
     completedAt: ts('completed_at'),
     startDate: date('start_date', { mode: 'string' }),
     dueDate: date('due_date', { mode: 'string' }),
-    /** ADR 0370: optionale Uhrzeit HH:MM zur Fälligkeit (Zeitzone des Projekts) */
+    /** ADR 0370: optional time HH:MM at maturity (project time zone) */
     dueTime: text('due_time'),
     priority: smallint('priority'),
-    /** P19: Meilenstein; Wiederholung (wandert beim Erledigen auf die nächste Aufgabe) */
+    /** P19: Milestone; repetition (when doing the next task) */
     milestone: boolean('milestone').notNull().default(false),
     repeat: jsonb('repeat').$type<Repeat>(),
-    /** die nächste Wiederholung gibt es schon (diese Aufgabe ist Verlauf der Serie) */
+    /** the next repetition already exists (this task is progress of the series) */
     repeatSpawned: boolean('repeat_spawned').notNull().default(false),
-    /** Briefing „Arbeitsfreude“ AF12: aus welcher erledigten Aufgabe diese Wiederholung entstand (für Rückgängig) */
+    /** Briefing “Joy of Work” AF12: from which completed task this repetition arose (for undoing) */
     spawnedFrom: uuid('spawned_from'),
-    /** Projektinsel W03: optionale Akzentfarbe (Palette `LABEL_COLORS`) und Titelbild (Verweis auf Projektdatei + kleines
-     *  abgeleitetes Vorschaubild; Entfernen löscht nie die Quelldatei) */
+    /**
+     * Project Island W03: optional accent color (palette `LABEL_COLORS`) and title image (reference to project file
+     * + small derived preview image; removal never deletes the source file)
+     */
     accent: text('accent'),
     cover: jsonb('cover').$type<TaskCover>(),
-    /** P18: Werte eigener Felder (Feld-ID → Wert) */
+    /** P18: Values of custom fields (Field ID → Value) */
     fields: jsonb('fields').$type<Record<string, string | number | boolean | string[]>>().notNull().default(sql`'{}'::jsonb`),
-    /** Auf der Projektübersicht angeheftet (P9) */
+    /** Adjacent to the project overview (P9) */
     pinnedAt: ts('pinned_at'),
-    /** Vorlagen G05 (ADR 0062): Fachrolle (Schlüssel in `project.settings.roles`) und Termin relativ zu Stichtagen */
+    /** Templates G05 (ADR 0062): Technical role (key in `project.settings.roles`) and date relative to deadlines */
     roleKey: text('role_key'),
     anchorRule: jsonb('anchor_rule').$type<TaskAnchorRule>(),
-    /** ADR 0114: Fälligkeit relativ zu einem Termin (wandert mit, bis jemand sie von Hand ändert oder löst) */
+    /** ADR 0114: Due relative to an event (walks along until someone changes or solves it by hand) */
     eventBinding: jsonb('event_binding').$type<TaskEventBinding>(),
     position: positionText('position').notNull(),
-    /** 0.166 (W-R02): Reihenfolge im Board je Status, unabhängig von der Liste */
+    /** 0.166 (W-R02): Order in the board by status, regardless of list */
     boardPosition: positionTextNull('board_position'),
     /**
-     * 0.166.1 (W-R04, ADR 0173): letzte abnahmerelevante Änderung – Titel, Beschreibung, eigene Felder, Checklistentext,
-     * Anhänge. Status, Position, Zuständige, Termine ändern sie nicht. „Seit der Abnahme geändert“ misst daran.
+     * 0.166.1 (W-R04, ADR 0173): last change relevant to approval – title, description, custom fields, checklist
+     * text, attachments. Status, position, responsible persons, events do not change. „changed since approval
      */
     contentChangedAt: ts('content_changed_at'),
     version: integer('version').notNull().default(1),
@@ -173,7 +175,7 @@ export const task = pgTable(
   (t) => [
     uniqueIndex('task_project_id_idx').on(t.projectId, t.id),
     uniqueIndex('task_project_number_idx').on(t.projectId, t.number),
-    // Echte Abfragen: Liste in Reihenfolge, offene Aufgaben je Projekt, Fälligkeiten
+    // Real queries: List in order, open tasks per project, due dates
     index('task_list_pos_idx').on(t.listId, t.position, t.id),
     index('task_board_pos_idx').on(t.projectId, t.statusId, t.boardPosition),
     index('task_project_open_idx').on(t.projectId).where(sql`completed_at is null and archived_at is null`),
@@ -186,16 +188,16 @@ export const task = pgTable(
     foreignKey({ columns: [t.workspaceId, t.projectId], foreignColumns: [project.workspaceId, project.id] }).onDelete('cascade').onUpdate('cascade'),
     foreignKey({ columns: [t.projectId, t.listId], foreignColumns: [taskList.projectId, taskList.id] }),
     foreignKey({ columns: [t.projectId, t.statusId], foreignColumns: [taskStatus.projectId, taskStatus.id] }),
-    // Unteraufgaben nur im selben Projekt
+    // Subtasks only in the same project
     foreignKey({ columns: [t.projectId, t.parentId], foreignColumns: [t.projectId, t.id] }),
-    // Abschnitt nur aus der eigenen Liste; Auflösen setzt ihn zurück
+    // Section only from your own list; dissolving sets it back
     foreignKey({ columns: [t.listId, t.sectionId], foreignColumns: [section.listId, section.id] }),
     index('task_parent_idx').on(t.parentId),
   ],
 );
 
 
-/** Mehrere gleichrangige Zuständige (Entscheidung 26.10.2026); nur Projektmitglieder */
+/** Several equals (Decision 26.10.2026); only project members */
 export const taskAssignee = pgTable(
   'task_assignee',
   {
@@ -213,7 +215,7 @@ export const taskAssignee = pgTable(
   ],
 );
 
-/** P21: Gast-Freigabe für einzelne Aufgaben (samt Unteraufgaben, Kommentaren, Anhängen, Checkliste) */
+/** P21: Guest release for individual tasks (including subtasks, comments, attachments, checklist) */
 export const taskGrant = pgTable(
   'task_grant',
   {
@@ -230,7 +232,7 @@ export const taskGrant = pgTable(
   ],
 );
 
-/** P25: Zähler der Aufgaben-Nummern je Projekt (eigene Zeile, damit die Projektzeile nicht gesperrt wird) */
+/** P25: Counter of task numbers per project (own line so that the project line is not blocked) */
 export const taskCounter = pgTable('task_counter', {
   projectId: uuid('project_id')
     .primaryKey()
@@ -239,8 +241,8 @@ export const taskCounter = pgTable('task_counter', {
 });
 
 /**
- * P26: Abhängigkeit „Aufgabe wartet auf …“ – nur innerhalb eines Projekts (Insel), ohne Kreise (Prüfung im Service).
- * `taskId` wartet auf `dependsOnId`.
+ * P26: Dependency “Task waits for...” – only within a project (island), without circles (examination in
+ * service). `taskId` waits for `dependsOnId`.
  */
 export const taskDependency = pgTable(
   'task_dependency',
@@ -260,8 +262,8 @@ export const taskDependency = pgTable(
 );
 
 /**
- * ADR 0123: Aufgabe in ein anderes Projekt verschoben – früherer Schlüssel bleibt auflösbar (`GET /keys/:key`), Herkunft
- * nachvollziehbar. Nur Kennungen, keine Inhalte.
+ * ADR 0123: Task moved to another project – previous key remains resolvable ()`GET /keys/:key`, traceable
+ * origin. Only identifiers, no content.
  */
 export const taskMoved = pgTable(
   'task_moved',
@@ -276,11 +278,11 @@ export const taskMoved = pgTable(
 );
 
 /**
- * ADR 0170 (Briefing „Zusammenhänge“ W3): optionale Voraussetzung für den Eintritt in einen Status. Nur Bedingungen über
- * IDs (keine Skripte, kein zweiter Freigabestatus). `kind`: `assignee` (zuständiges Projektmitglied), `predecessors`
- * (alle echten Vorgänger erledigt), `approval` (erteilte Abnahme der Aufgabe), `field` (Pflichtangabe – `ref` ist
- * `dueDate`, `description`, `priority` oder die ID eines eigenen Felds). `mode` Hinweis oder Sperre; `exception` erlaubt
- * der Leitung, eine Sperre mit Begründung zu übergehen (Standard aus).
+ * ADR 0170 (briefing “Contexts” W3): optional requirement for entry into a status. Only conditions via IDs (no
+ * scripts, no second release status). `kind`: `assignee` (responsible project member), `predecessors`
+ * (completed all real predecessors), `approval` (obligatory approval of the task), `field` (mandatory
+ * indication – `ref` is `dueDate`, `description`, `priority` or the ID of a separate field). `mode` notice or
+ * block; `exception` allows the line to pass a block with justification (standard off).
  */
 export const statusRule = pgTable(
   'status_rule',

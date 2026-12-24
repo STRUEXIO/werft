@@ -14,12 +14,11 @@ import { addChecklistItem, moveChecklistItem, promoteChecklistItem, removeCheckl
 import { archiveTask, createTask, setCompleted } from './taskActions.js';
 
 /**
- * Unteraufgaben und Checkliste in den Aufgabendetails (Paket P8, Bedienregeln „Unteraufgaben und Checklisten“).
- *
- * - Checkliste = leichte Punkte ohne eigene Angaben. Wird ein Punkt größer, macht „Zur Unteraufgabe machen“ eine
- *   echte Aufgabe daraus (Text und Erledigt-Zustand bleiben) – der Weg von klein nach groß.
- * - Unteraufgaben = echte Aufgaben (Zuständige, Termin, Kommentare), eine Ebene tief, nicht in der Liste.
- * Beide Bereiche zeigen ohne Einträge nur ihre Eingabezeile (Regel R2).
+ * Subtasks and checklist in the task details (package P8, control rules “Subtasks and checklists”). * -
+ * Checklist = easy points without any specifications. If one point gets bigger, make “To Subtask” a real task
+ * (to remain text and completed state) - the way from small to large. - Subtasks = real tasks (responsible,
+ * event, comments), one level deep, not in the list. Both areas show without entries only their input line
+ * (rule R2).
  */
 export function SubtaskSection({ task, onOpenTask }: { task: TaskDto; onOpenTask: (id: string) => void }) {
   const rights = useRights();
@@ -97,7 +96,7 @@ export function SubtaskSection({ task, onOpenTask }: { task: TaskDto; onOpenTask
   );
 }
 
-/** Bei einer Unteraufgabe: Weg zurück zur übergeordneten Aufgabe */
+/** For a subtask: way back to the higher-level task */
 export function ParentLink({ task, onOpenTask }: { task: TaskDto; onOpenTask: (id: string) => void }) {
   const parent = useTask(task.projectId, task.parentId ?? undefined);
   if (!task.parentId) return null;

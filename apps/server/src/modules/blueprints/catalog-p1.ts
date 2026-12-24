@@ -1,7 +1,7 @@
 /**
- * Vorlagenpaket 1 (0.105.0, ADR 0105): Team und Projektleitung (T03, T04, T06) sowie Veranstaltungen (T09–T12) aus
- * dem Katalog des Entwicklerberichts. Klein starten (wenige Aufgaben, eine Zwecknotiz), Zusammenhang über Beziehungen,
- * vorhandene Werkzeuge statt manueller Brücken (Termine, Ziele & Risiken, Personen, Einsätze, Eingang).
+ * Template package 1 (0.105.0, ADR 0105): Team and project management (T03, T04, T06) as well as events
+ * (T09–T12) from the catalogue of the developer report. Start small (few tasks, one purpose note), connection
+ * over relationships, existing tools instead of manual bridges (dates, goals & risks, people, tasks, entrance).
  */
 export const PAKET_1: unknown[] = [
   {

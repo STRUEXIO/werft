@@ -12,19 +12,19 @@ import { insertTask, type ProjectCtx } from '../tasks/service.js';
 import { excerptOf, insertComment } from './service.js';
 
 /**
- * ADR 0215: Aufgabe aus einem Aufgabenkommentar. Ganzer Kommentar oder markierte Stelle; eigene Aufgabe (Standard:
- * Liste und Bereich der Aufgabe – damit sehen sie dieselben Personen) oder Unteraufgabe. Kommentar → Aufgabe wird als
- * Herkunft verknüpft; optional ein Hinweis im Verlauf, der die kommentierende Person erwähnt. Eine Operation.
+ * ADR 0215: Task from a task comment. Entire comment or marked position; own task (default: list and area of
+ * the task - so you see the same people) or subtask. Comment → Task is linked as origin; optionally a hint in
+ * the course that mentions the commenting person. An operation.
  */
 const { comment, project, user, workspace } = schema;
 const fmtDay = (d: Date) => d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Berlin' });
-/** Vergleich der Markierung mit dem Kommentartext – unabhängig von Leerraum, Satzzeichen und Erwähnungs-@ */
+/** Comparison of the marking with the comment text – regardless of space, punctuation mark and mention-@ */
 const loose = (s: string) => s.toLocaleLowerCase('de').replace(/[^\p{L}\p{N}]+/gu, '');
 
 type Ctx = ProjectCtx & { role: string };
 type Input = z.infer<typeof commentTaskInput>;
 
-/** Sichtbarer Text des Kommentars (Erwähnungen als Namen) samt Protokollangaben – Quelle für Zitat und Prüfung */
+/** Visible text of the comment (ment mentions as names) and protocol information – source for citation and verification */
 async function fullText(q: Tx, projectId: string, row: typeof comment.$inferSelect): Promise<string> {
   const p = row.protocol;
   const parts = [row.body, p?.quote?.note, p?.expectation, p?.result].filter((x): x is string => !!x && !!x.trim());
@@ -61,7 +61,7 @@ export async function toTask(ctx: Ctx, commentId: string, input: Input) {
   });
 }
 
-/** Wirksame Vorgabe für „Im Verlauf antworten“: Projekt → Arbeitsgruppe → Instanz → aus */
+/** Effective specification for “Responding in the course”: Project → Workspace → Instance → */
 export async function defaults(projectId: string): Promise<CommentTaskDefaultsDto> {
   const [row] = await db.select({ p: project.settings, w: workspace.settings }).from(project).innerJoin(workspace, eq(workspace.id, project.workspaceId)).where(eq(project.id, projectId));
   if (!row) throw notFound();

@@ -21,9 +21,9 @@ const headBtn =
   'inline-flex min-h-11 items-center gap-1 rounded-lg px-2 text-sm text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:outline-none disabled:opacity-40 disabled:hover:bg-transparent dark:text-zinc-300 dark:hover:bg-zinc-800 dark:hover:text-zinc-100';
 
 /**
- * 0.204.0 (ADR 0211) / 0.205.0 (ADR 0212): Inhalte direkt in Mein Tag bearbeiten – dieselben Seitenleisten wie im
- * Projekt (Aufgabe, Entscheidung, Datei), mit dem Projekt-Snapshot als Kontext (Rechte, Status, Listen, Bereiche).
- * „Im Projekt öffnen“ wechselt ausdrücklich ins Projekt. Gezeigt wird nur dieser eine Inhalt (Insel-Prinzip bleibt).
+ * 0.204.0 (ADR 0211) / 0.205.0 (ADR 0212): Edit content directly in My Day – the same sidebars as in the
+ * project (task, decision, file), with the project snapshot as context (rights, status, lists, areas). „Open in
+ * the project changes explicitly to the project. Only this one content is shown (island principle remains).
  */
 export function DayDetail({
   projectId,
@@ -31,9 +31,9 @@ export function DayDetail({
   step,
 }: {
   projectId: string;
-  /** null = geschlossen (die Seitenleiste bleibt eingebunden, damit das Schließen animiert) */
+  /** zero = closed (the sidebar remains integrated so that the closing is animated) */
   open: DayOpen | null;
-  /** Durcharbeiten: vorige/nächste Aufgabe der angezeigten Liste */
+  /** Read through: previous/next task of the displayed list */
   step: { prev?: () => void; next?: () => void; label?: string } | null;
 }) {
   const navigate = useNavigate();
@@ -80,7 +80,7 @@ export function DayDetail({
           <TaskAreaMoveHost projectId={projectId} />
           <PrivateCrossingHost />
           <Suspense fallback={null}>
-            {/* Aufgabe: immer eingebunden (animiertes Schließen, Wechsel ohne Neuaufbau) */}
+            {/* Task: always integrated (animated closing, change without rebuild) */}
             <TaskDetail
               tab={task?.tab ?? 'uebersicht'}
               onTabChange={(next) => task && openTask(task.id, next, true)}

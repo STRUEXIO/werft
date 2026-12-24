@@ -44,16 +44,16 @@ import { track } from '../../platform/saveStatus.js';
 import { usePeopleAccess } from '../people/PeopleView.js';
 
 /**
- * Termine & Ablauf, Stufe 1 (W3, ADR 0072): Agenda – Kommendes zuerst, Entwürfe ohne Datum getrennt, Vergangenes
- * eingeklappt. Ein Termin ist keine Aufgabe; Vorbereitung entsteht als Aufgabe mit Herkunft. Absagen bleibt sichtbar.
+ * Dates & Expiration, Level 1 (W3, ADR 0072): Agenda – coming first, drafts without dates separated, past
+ * folded in. An event is not a task; preparation arises as a task with origin.
  */
 const key = (pid: string, ...rest: unknown[]) => ['p', pid, 'events', ...rest];
-/** = EVENT_AGENDA_MAX (contracts) – kein Wert-Import: der zöge die zod-Schemas der Termine ins Startpaket */
+/** = EVENT_AGENDA_MAX (contracts) – no value import: it moves the zod schedules of the events into the starting package */
 const EVENT_AGENDA_MAX = 30;
 const localZone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 const dayFmt = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
 const dayFmtYear = new Intl.DateTimeFormat(locale, { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
-/** Kalendertag ohne Zonenumrechnung; das Jahr nur, wenn es nicht das laufende ist */
+/** Calendar day without zoning conversion; the year only if it is not the current one */
 const fmtDay = (day: string) => (day.slice(0, 4) === String(new Date().getFullYear()) ? dayFmt : dayFmtYear).format(new Date(`${day}T00:00:00Z`));
 
 export function whenText(e: ProjectEventDto): string {
@@ -74,9 +74,9 @@ export function EventsView({ snapshot, areas, areaFilter, eventId, runSheetId, o
   const q = useQuery({ queryKey: key(pid, 'list'), queryFn: () => api.get<EventListDto>(`/api/projects/${pid}/events`) });
   const projectedEvents = useBusinessAreaItems(pid, 'event', q.data?.items ?? []);
   const [creating, setCreating] = useState(false);
-  // ADR 0342: Ablaufpläne (Minutenregie) – eigenes Fenster, erst bei Bedarf geladen
+  // ADR 0342: Schedules (minute direction) – own window, loaded only when required
   const [runsheets, setRunsheets] = useState(!!runSheetId);
-  // ADR 0352: Link auf einen Ablaufplan (`?ablauf=`) öffnet ihn – auch aus der schon offenen Ansicht
+  // ADR 0352: Link to a schedule ()`?ablauf=` opens it – even from the already open view
   useEffect(() => {
     if (runSheetId) setRunsheets(true);
   }, [runSheetId]);
@@ -95,10 +95,10 @@ export function EventsView({ snapshot, areas, areaFilter, eventId, runSheetId, o
   const names = new Map(snapshot.members.map((m) => [m.userId, m.name]));
   const me = useMe().data?.user.id ?? '';
   const zone = q.data?.timeZone ?? 'Europe/Berlin';
-  // ADR 0250: Zeilen oder Karten, gemerkt je Person
+  // ADR 0250: rows or cards, noted per person
   const [view, setView] = useViewMode('events');
   const gp = { pid, names, me, canWrite, onOpen: open, view, today, members: snapshot.members };
-  // 0.201.0: „Ansicht exportieren“ – kommende Termine, Entwürfe und (wenn aufgeklappt) vergangene, wie angezeigt
+  // 0.201.0: “Export view” – upcoming dates, drafts and (if unfolded) past as indicated
   useExportSource(q.data ? async () => {
     const m = await import('../export/taskExport.js');
     const row = (e: ProjectEventDto) => [whenText(e), e.title, [e.location, e.onlineUrl].filter(Boolean).join(' · '), e.responsibleIds.map((id) => names.get(id) ?? '').filter(Boolean).join(', '), e.capacity ? `${e.seats.confirmed}/${e.capacity}` : e.seats.confirmed ? String(e.seats.confirmed) : '', areas.find((a) => a.id === e.areaId)?.name ?? (areas.length ? t('areas.general') : '')];
@@ -172,8 +172,8 @@ export function EventsView({ snapshot, areas, areaFilter, eventId, runSheetId, o
 }
 
 /**
- * ADR 0226: derselbe Termin-Arbeitsplatz außerhalb des Werkzeugs (angedockt neben einer Notiz). Rechte und Zeitzone
- * wie in der Terminliste; Schließen entscheidet die aufrufende Ansicht.
+ * ADR 0226: same event workstation outside the tool (docked next to a note). rights and time zone as in the
+ * event list; close decides the calling view.
  */
 export function EventSheet({ snapshot, areas, eventId, onClose, onOpenTask, actions }: { snapshot: ProjectSnapshotDto; areas: AreaDto[]; eventId: string; onClose: () => void; onOpenTask: (id: string) => void; actions?: ReactNode }) {
   const pid = snapshot.project.id;
@@ -184,8 +184,7 @@ export function EventSheet({ snapshot, areas, eventId, onClose, onOpenTask, acti
 }
 
 /**
- * ADR 0226: Protokoll zum Termin. Gibt es schon eine verknüpfte Notiz, öffnet sie (mit dem Termin daneben); sonst
- * entsteht eine Notiz aus der Vorlage „Besprechung“ mit dem Ablauf als Überschriften – der Server verknüpft beide.
+ * ADR 0226: Meeting minutes for an event
  */
 const AiMinutes = lazy(() => import('../ai/AiMinutes.js').then((m) => ({ default: m.AiMinutes })));
 const AiAgenda = lazy(() => import('../ai/AiAgenda.js').then((m) => ({ default: m.AiAgenda })));
@@ -259,7 +258,7 @@ function Group({ pid, title, items, names, me, onOpen, id, view, today, members,
               <DateBlock day={e.startDay} size="sm" muted={e.state === 'cancelled' || (!!e.endDay && e.endDay < today)} />
               <span className="min-w-0 flex-1">
                 <span className={`block break-words font-medium ${e.state === 'cancelled' ? 'text-zinc-500 line-through' : ''}`}>{e.title}</span>
-                {/* ADR 0132: Datum, Ort und Status gut lesbar (eigene Zeile, nicht klein und blass) */}
+                {/* ADR 0132: Date, place and status legible (own line, not small and pale) */}
                 <span className="block text-sm text-zinc-700 dark:text-zinc-300" data-event-when="">
                   {whenText(e)}
                   {e.startDay && e.endDay! >= today && <span className="text-zinc-500"> · {relDay(e.startDay, today, e.endDay)}</span>}
@@ -280,10 +279,10 @@ function Group({ pid, title, items, names, me, onOpen, id, view, today, members,
                   {e.state === 'completed' && <span className="ml-2 rounded-full bg-zinc-100 px-2 text-xs font-medium text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300">{t('events.completed')}</span>}
                 </span>
                 {e.responsibleIds.length > 0 && <span className="block text-xs text-zinc-500">{e.responsibleIds.map((u) => nameOr(names, u)).join(', ')}</span>}
-                {/* ADR 0242: was am Termin hängt – Aufgaben mit Personen, dazu Notizen, Dateien, Personen als Zähler */}
+                {/* ADR 0242: what’s on the event – tasks with people, notes, files, people as counters */}
                 <EventLinks projectId={pid} eventId={e.id} />
               </span>
-              {/* ADR 0101: eigener Beteiligungsstatus auf einen Blick */}
+              {/* ADR 0101: own participation status at a glance */}
               {(() => {
                 const mine = e.attendees.find((a) => a.userId === me);
                 return mine && e.state === 'scheduled' ? (
@@ -293,7 +292,7 @@ function Group({ pid, title, items, names, me, onOpen, id, view, today, members,
                 ) : null;
               })()}
             </button>
-            {/* ADR 0232: Herkunft aus Unterbereich – neben dem Zeilenknopf, damit sie selbst wählbar ist */}
+            {/* ADR 0232: Origin from sub-area – next to the line button, so that it can be selected by itself */}
             <AreaOriginChip areaId={e.areaId} className="mt-3 mr-3 max-w-40" />
             <ContentInlineMenu available={canWrite} content={{kind:'event',projectId:pid,item:e}} />
           </ContentDragItem>
@@ -334,15 +333,15 @@ function whenOf(f: FormState, pick?: 'earlier' | 'later') {
   return { allDay: false as const, startDay: f.startDay, startTime: f.startTime, endDay: f.endDay || null, endTime: f.endTime, timeZone: f.timeZone, ...(pick ? { pick } : {}) };
 }
 
-/** Anlegen oder bearbeiten. Zeitumstellung: der Server fragt zurück, hier wird gewählt (nie still) */
+/** Time change: the server asks back, here is chosen (never silent) */
 function EventForm({ projectId, snapshot, areas, event, defaultArea, zone, onDone }: { projectId: string; snapshot: ProjectSnapshotDto; areas: AreaDto[]; event?: ProjectEventDto; defaultArea?: string | null; zone: string; onDone: (id?: string) => void }) {
   const [f, setF] = useState<FormState>(() => fromEvent(event ?? null, zone, defaultArea ?? null));
   const [busy, setBusy] = useState(false);
   const [ambiguous, setAmbiguous] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  // ADR 0089: Buchungsfolgen vor dem Verschieben – mitverschieben oder nur den Termin
+  // ADR 0089: Booking sequences before moving – move along or just the date
   const [linked, setLinked] = useState<{ items: LinkedMoveDto[]; tasks: BoundTaskMove[]; pick?: 'earlier' | 'later' } | null>(null);
-  // B1.4: einzelne Buchungen/Einsätze bewusst am alten Zeitpunkt lassen (Konflikt offen lassen statt alles abbrechen)
+  // B1.4: Leave individual bookings/assignments consciously at the old time (leave conflict open instead of canceling everything)
   const [keepIds, setKeepIds] = useState<Set<string>>(new Set());
   const set = <K extends keyof FormState>(k: K, v: FormState[K]) => (setF((x) => ({ ...x, [k]: v })), setAmbiguous(null), setError(null), setLinked(null));
   const people = snapshot.members.filter((m) => m.role !== 'guest');
@@ -354,7 +353,7 @@ function EventForm({ projectId, snapshot, areas, event, defaultArea, zone, onDon
     setError(null);
     const opId = newOpId();
     const body = { title: f.title.trim(), when: whenOf(f, pick), location: f.location.trim() || null, onlineUrl: f.onlineUrl.trim() || null, notes: f.notes.trim() || null, responsibleIds: f.responsibleIds };
-    // Zeit geändert und es hängen Buchungen/Einsätze am Termin: erst fragen
+    // Time changed and there are bookings / assignments on the event: first ask
     if (event?.startDay && body.when && !move && JSON.stringify(body.when) !== JSON.stringify(whenOf(fromEvent(event, zone, null), pick))) {
       try {
         const pv = await api.post<{ items: LinkedMoveDto[]; tasks?: BoundTaskMove[] }>(`/api/events/${event.id}/move-preview`, { when: body.when, ...(event.series ? { scope: f.scope } : {}) });
@@ -365,17 +364,17 @@ function EventForm({ projectId, snapshot, areas, event, defaultArea, zone, onDon
           return;
         }
       } catch {
-        // ohne Vorschau (z. B. keine Planungsrechte) einfach den Termin ändern
+        // without preview (e.g. no planning rights) simply change the date
       }
     }
-    // ADR 0079: Serie – Einheit/Abstand aus der Auswahl, Ende als Tag oder Anzahl
+    // ADR 0079: Series – Unit/Distance from Selection, End as Day or Number
     const series =
       !event && f.repeat && f.startDay
         ? { unit: f.repeat === 'week2' ? 'week' : f.repeat, interval: f.repeat === 'week2' ? 2 : 1, ...(f.until ? { until: f.until } : { count: Number(f.count) || 2 }), ...(f.repeat === 'month' && f.monthBy !== 'day' && monthlyOptions(f.startDay).includes(f.monthBy) ? { by: f.monthBy } : {}) }
         : undefined;
     try {
       if (event) {
-        // ADR 0176: Bestätigung im Kopf (Speicherstatus), kein Erfolgs-Toast
+        // ADR 0176: Confirmation in the head (storage status), no success toast
         await track(`event:${event.id}`, 'event.patch', t('events.op.details'), api.patch(`/api/events/${event.id}`, { opId, expectedVersion: event.version, patch: body, ...(event.series ? { scope: f.scope } : {}), ...(move ? { linked: move } : {}), ...(move === 'move' && keepIds.size ? { keepLinked: [...keepIds] } : {}) }), { projectId });
         if (move === 'move') void queryClient.invalidateQueries({ queryKey: ['p', projectId, 'resources'] });
         if ((event.areaId ?? '') !== f.areaId) await api.put(`/api/events/${event.id}/area`, { opId: newOpId(), areaId: f.areaId || null });
@@ -448,7 +447,7 @@ function EventForm({ projectId, snapshot, areas, event, defaultArea, zone, onDon
               <option value="month">{t('events.repeat.month')}</option>
             </Select>
           </Field>
-          {/* ADR 0240: monatlich am gleichen Tag oder am n-ten/letzten Wochentag (z. B. jeden 2. Mittwoch) */}
+          {/* ADR 0240: monthly on the same day or on the nth/last day of the week (e.g. every 2nd Wednesday) */}
           {f.repeat === 'month' && monthlyOptions(f.startDay).length > 1 && (
             <Field label={t('events.repeatMonthBy')}>
               <Select value={monthlyOptions(f.startDay).includes(f.monthBy) ? f.monthBy : 'day'} onChange={(e) => set('monthBy', e.target.value as SeriesMonthly)} data-event-month-by="">
@@ -484,7 +483,7 @@ function EventForm({ projectId, snapshot, areas, event, defaultArea, zone, onDon
           ))}
         </fieldset>
       )}
-      {/* ADR 0231: Ort und Online-Teilnahme getrennt – beides ausgefüllt = hybrid */}
+      {/* ADR 0231: Place and online participation separately – both filled in = hybrid */}
       <Field label={t('events.location')} hint={onlineUrl(f.location) ? undefined : t('events.locationHint')}>
         <Input value={f.location} maxLength={500} onChange={(e) => set('location', e.target.value)} placeholder={t('events.locationPlaceholder')} data-event-location="" />
       </Field>
@@ -624,8 +623,8 @@ function Detail({ snapshot, areas, eventId, zone, canWrite, onClose, onOpen, onO
   const navigate = useNavigate();
   const e = useBusinessAreaItems(pid, 'event', q.data ? [q.data] : [])[0];
   const [mode, setMode] = useState<null | 'edit' | 'cancel' | 'prep'>(null);
-  // U04: Bereiche wie bei Aufgaben – Übersicht zuerst, Ablauf/Beteiligte und Teilnahme nur, wo vorhanden
-  // ADR 0361: `?terminbereich=gaeste` öffnet den Termin bei den Gästen (z. B. aus einem Plan)
+  // U04: Areas as for tasks – overview first, process/participants and participation only where available
+  // ADR 0361: `?terminbereich=gaeste` opens the event with the guests (e.g. from a plan)
   const bereich = (useSearch({ strict: false }) as { terminbereich?: string }).terminbereich;
   const [tab, setTab] = useState<'uebersicht' | 'ablauf' | 'teilnahme'>(bereich === 'gaeste' ? 'teilnahme' : 'uebersicht');
   const navId = useId();
@@ -681,8 +680,8 @@ function Detail({ snapshot, areas, eventId, zone, canWrite, onClose, onOpen, onO
     }
   }
   const withAblauf = !!e && (canWrite || e.agenda.length > 0 || e.attendees.length > 0);
-  // ADR 0361: Gäste sind immer zu finden – ohne Werkzeug „Personen“ mit Hinweis, wie man es zuschaltet
-  // ADR 0361: auch ein Entwurf ohne Datum hat Gäste – Gästelisten entstehen oft, bevor der Termin feststeht
+  // ADR 0361: Guests are always to be found – without a tool “persons” with indication how to turn it on
+  // ADR 0361: also a draft without date has guests – guest lists are often created before the date is fixed
   const withTeilnahme = !!e && (snapshot.project.tools.includes('people') || e.capacity !== null || canWrite);
   const tabs =
     !e || mode === 'edit'
@@ -717,7 +716,7 @@ function Detail({ snapshot, areas, eventId, zone, canWrite, onClose, onOpen, onO
   const overviewEl = e ? (
     <>
 
-          {/* ADR 0176 (S4): Zweck und Stand · Zeitpunkt und Ort · Beteiligte · Vorbereitung und Material – feste Reihenfolge */}
+          {/* ADR 0176 (S4): Purpose and status · Time and place · Participants · Preparation and materials – fixed order */}
           <DetailSection id={`${navId}-sec-stand`} title={t('events.sec.state')} icon={FileText} data-detail-section="stand">
             {e.state === 'cancelled' && (
               <Notice>
@@ -728,7 +727,7 @@ function Detail({ snapshot, areas, eventId, zone, canWrite, onClose, onOpen, onO
             {e.state === 'completed' && <Notice>{t('events.completedNote', { name: nameOr(names, e.completedBy ?? '') })}</Notice>}
             {e.notes ? <p className="whitespace-pre-wrap break-words text-sm text-zinc-700 dark:text-zinc-300">{e.notes}</p> : <p className="text-sm text-zinc-500">{t('events.noNotes')}</p>}
             {e.responsibleIds.length > 0 && <p className="text-sm">{t('events.responsibleAre', { names: e.responsibleIds.map((u) => nameOr(names, u)).join(', ') })}</p>}
-            {/* eigene Antwort ist die Hauptaktion für Beteiligte */}
+            {/* own response is the main action for stakeholders */}
             {mine && e.state === 'scheduled' && <MyResponse event={e} mine={mine} onSaved={reload} onFail={fail} />}
             {canWrite && mode === null && (
 <div className="flex flex-wrap gap-2" data-event-state-actions="">
@@ -814,7 +813,7 @@ function Detail({ snapshot, areas, eventId, zone, canWrite, onClose, onOpen, onO
               </p>
             )}
             {e.location && <PlaceLinks address={e.location} site={snapshot.project.site} />}
-            {/* ADR 0231: Teilnahmelink als Knopf statt langer Adresse */}
+            {/* ADR 0231: Participation link as a button instead of a long address */}
             <OnlineJoin url={e.onlineUrl} />
           </DetailSection>
           {!full && (withAblauf || withTeilnahme) && (
@@ -848,7 +847,7 @@ function Detail({ snapshot, areas, eventId, zone, canWrite, onClose, onOpen, onO
           >
           {mode === 'prep' && (
             <form onSubmit={(ev) => void toTask(ev)} className="space-y-2" data-event-prep-form="">
-              {/* ADR 0171 (W5): das Angebot sagt, was entsteht und was getrennt bleibt */}
+              {/* ADR 0171 (W5): the offer says what arises and what remains separate */}
               <p className="text-sm text-zinc-600 dark:text-zinc-400" data-prep-effect="">{t('events.prepEffect')}</p>
               <Field label={t('events.prepTitle')}>
                 <Input required autoFocus value={prep.title} maxLength={500} onChange={(ev) => setPrep((x) => ({ ...x, title: ev.target.value }))} />
@@ -858,7 +857,7 @@ function Detail({ snapshot, areas, eventId, zone, canWrite, onClose, onOpen, onO
                   <Input type="number" min={0} max={365} inputMode="numeric" value={prep.days} onChange={(ev) => setPrep((x) => ({ ...x, days: ev.target.value }))} />
                 </Field>
               )}
-              {/* ADR 0114: ausdrückliche Wahl – Frist wandert mit dem Termin (Vorgabe) oder bleibt fest */}
+              {/* ADR 0114: express choice – deadline goes with the date (default) or remains fixed */}
               {e.startDay && prep.days !== '' && (
                 <fieldset className="space-y-1 text-sm" data-prep-binding="">
                   <label className="flex min-h-10 items-center gap-2">
@@ -956,9 +955,9 @@ function Detail({ snapshot, areas, eventId, zone, canWrite, onClose, onOpen, onO
 }
 
 /**
- * ADR 0359: Termin im Vollbild – keine Bereiche: links Stand, Zeit und Ort, Vorbereitung; in der Mitte der Ablauf
- * (Programmpunkte, Ablaufplan und Material); rechts Beteiligte und Teilnahme. Jede Spalte scrollt für sich; fehlt ein
- * Teil, werden die anderen breiter.
+ * ADR 0359: Full screen event – no areas: left stand, time and place, preparation; in the middle the schedule
+ * (programme points, schedule and material); right participant and participation. Each column scrolls for
+ * itself; if one part is missing, the others become wider.
  */
 function EventFull({ overview, plan, people }: { overview: ReactNode; plan: ReactNode; people: ReactNode }) {
   const cols = [true, !!plan, !!people].filter(Boolean).length;
@@ -983,7 +982,7 @@ function EventFull({ overview, plan, people }: { overview: ReactNode; plan: Reac
   );
 }
 
-/** Eigene Antwort auf die Einladung – Hauptaktion der Übersicht für Beteiligte */
+/** Own response to the invitation – main action of the overview for participants */
 function MyResponse({ event: e, mine, onSaved, onFail }: { event: ProjectEventDto; mine: { response: AttendeeResponse }; onSaved: () => void; onFail: (err: unknown) => void }) {
   async function respond(response: Exclude<AttendeeResponse, 'open'>) {
     try {
@@ -1007,14 +1006,14 @@ function MyResponse({ event: e, mine, onSaved, onFail }: { event: ProjectEventDt
 }
 
 /**
- * Programmpunkte (W3 Stufe 2, ADR 0076): Ablauf im Termin. Mit Uhrzeit wird nach Zeit einsortiert, ohne Uhrzeit ans
- * Ende. Gespeichert wird der ganze Ablauf mit der Fassung des Termins (Konflikt → neu laden).
+ * Program points (W3 Level 2, ADR 0076): Expiration in the event. Time is sorted by time, without time to the
+ * end. The entire expiration is saved with the version of the event (Conflict → reload).
  */
 function Agenda({ event: e, canWrite, onSaved, onFail }: { event: ProjectEventDto; canWrite: boolean; onSaved: () => void; onFail: (err: unknown) => void }) {
   const [time, setTime] = useState('');
   const [title, setTitle] = useState('');
   const [busy, setBusy] = useState(false);
-  // U04: Eingabe erst auf Wunsch – leerer Ablauf zeigt kein ganzes Formular
+  // U04: Enter only on request – empty expiration does not show a whole form
   const [adding, setAdding] = useState(false);
   if (!canWrite && e.agenda.length === 0) return null;
   async function save(agenda: EventAgendaItem[]) {
@@ -1069,7 +1068,7 @@ function Agenda({ event: e, canWrite, onSaved, onFail }: { event: ProjectEventDt
           <Button onClick={() => setAdding(true)} data-agenda-open="">
             <Plus className="size-4" aria-hidden /> {t('events.agendaAddOpen')}
           </Button>
-          {/* ADR 0329: Agenda mit KI */}
+          {/* ADR 0329: Agenda with AI */}
           <Suspense fallback={null}><AiAgenda event={e} onApply={(items) => save([...e.agenda, ...items])} /></Suspense>
         </div>
       )}
@@ -1096,8 +1095,9 @@ function Agenda({ event: e, canWrite, onSaved, onFail }: { event: ProjectEventDt
 }
 
 /**
- * Teilnahme (ADR 0080): Plätze und Belegung sehen alle, die den Termin sehen (nur Zahlen). Anmeldungen mit Namen nur
- * mit gesondertem Recht. Bestätigen prüft den Platz auf dem Server; ein freier Platz rückt nur ausdrücklich nach.
+ * Participation (ADR 0080): Places and occupancy see all who see the date (payments only). Registrations with
+ * names only with a separate right. Confirming checks the space on the server; a free seat only expressly moves
+ * forward.
  */
 function Participation({ event: e, project, canWrite, withPeople, onSaved, onFail }: { event: ProjectEventDto; project: ProjectSnapshotDto['project']; canWrite: boolean; withPeople: boolean; onSaved: () => void; onFail: (err: unknown) => void }) {
   const pid = project.id;
@@ -1109,7 +1109,7 @@ function Participation({ event: e, project, canWrite, withPeople, onSaved, onFai
   const [pick, setPick] = useState('');
   const [busy, setBusy] = useState(false);
   const [adding, setAdding] = useState(false);
-  // ADR 0343: Gästeliste und Sitzplan
+  // ADR 0343: Guest List and Seat Plan
   const [guests, setGuests] = useState(false);
   const navigate = useNavigate();
   const reload = () => {
@@ -1136,7 +1136,7 @@ function Participation({ event: e, project, canWrite, withPeople, onSaved, onFai
   return (
     <section className="space-y-2" data-event-participation="">
       <h3 className="text-sm font-medium">{t('reg.title')}</h3>
-      {/* ADR 0361: Gästeliste und Sitzplan oben und gut sichtbar */}
+      {/* ADR 0361: Guest list and seating plan above and clearly visible */}
       {allowed && (
         <div className="flex flex-wrap gap-2" data-guests-entry="">
           <Button variant="primary" onClick={() => setGuests(true)} data-guests-open="">
@@ -1239,7 +1239,7 @@ function Participation({ event: e, project, canWrite, withPeople, onSaved, onFai
               </Button>
             ) : (
               contacts.data && (
-                // U04: leerer Kontaktbestand bietet direkt „Kontakt anlegen“ statt eines gesperrten Knopfs
+                // U04: empty contacts offer direct "create contact" instead of a locked button
                 <div className="flex flex-wrap items-center gap-2 text-sm" data-reg-empty="">
                   <span className="text-zinc-500">{t(contacts.data.items.length ? 'reg.allRegistered' : 'reg.noContacts')}</span>
                   <Button
@@ -1296,15 +1296,15 @@ const RESPONSE_TONE: Record<AttendeeResponse, string> = {
   no: 'bg-red-100 text-red-900 dark:bg-red-950 dark:text-red-200',
 };
 
-/** Beginn erreicht (ganztägig: ab dem ersten Tag in der Zone des Termins) */
+/** Start reached (full day: from the first day in the zone of the event) */
 function started(e: ProjectEventDto) {
   if (e.startAt) return new Date(e.startAt).getTime() <= Date.now();
   return !!e.startDay && e.startDay <= todayIn(e.timeZone);
 }
 
 /**
- * ADR 0101: Beteiligte – Projektmitglieder mit Funktion und Antwort. Eigene Antwort per Knopf; wer bearbeitet, lädt ein
- * oder entfernt. Teilnahme ändert keine Rechte; externe Teilnehmende stehen unter „Teilnahme“.
+ * ADR 0101: Participants – project members with function and response. Own response by button; who edits,
+ * invites or removes. Participation does not change rights; external participants are under “Participation”.
  */
 function Attendees({ event: e, snapshot, canWrite, onSaved, onFail }: { event: ProjectEventDto; snapshot: ProjectSnapshotDto; canWrite: boolean; onSaved: () => void; onFail: (err: unknown) => void }) {
   const [adding, setAdding] = useState(false);
@@ -1387,18 +1387,18 @@ function Attendees({ event: e, snapshot, canWrite, onSaved, onFail }: { event: P
   );
 }
 
-/* ---------- ADR 0240: Serienregel als Text ---------- */
+/* ---------- ADR 0240: Serial rule as text ---------- */
 
 const weekdayName = (day: string) => new Date(`${day}T12:00:00Z`).toLocaleDateString(locale, { weekday: 'long', timeZone: 'UTC' });
 
-/** „am 9. jeden Monats“, „jeden 2. Mittwoch“, „jeden letzten Mittwoch“ */
+/** “on the 9th of each month”, “every 2nd Wednesday”, “every last Wednesday” */
 export function monthlyText(by: SeriesMonthly, day: string): string {
   if (by === 'nth') return t('events.monthBy.nth', { n: weekdayPosition(day).n, weekday: weekdayName(day) });
   if (by === 'last') return t('events.monthBy.last', { weekday: weekdayName(day) });
   return t('events.monthBy.day', { d: Number(day.slice(8)) });
 }
 
-/** Regel einer Serie für die Anzeige am Termin (Wochentag vom Termin selbst – bei n-tem/letztem überall gleich) */
+/** Rule of a series for display on the event (day of the week from the event itself – the same everywhere for n-tem/last) */
 export function seriesRuleText(r: { unit: 'day' | 'week' | 'month'; interval: number; by?: SeriesMonthly | null }, day: string): string {
   if (r.unit === 'day') return r.interval > 1 ? t('events.rule.days', { n: r.interval }) : t('events.repeat.day');
   if (r.unit === 'week') return r.interval > 1 ? t('events.rule.weeks', { n: r.interval }) : t('events.repeat.week');
@@ -1406,14 +1406,14 @@ export function seriesRuleText(r: { unit: 'day' | 'week' | 'month'; interval: nu
   return r.by === 'nth' || r.by === 'last' ? `${base}, ${monthlyText(r.by, day)}` : base;
 }
 
-/* ---------- ADR 0242: Bezüge in der Terminübersicht ---------- */
+/* ---------- ADR 0242: Remuneration in the timetable ---------- */
 
 const TASKS_SHOWN = 3;
 
 /**
- * Wie bei Aufgabenkarten: auf einen Blick, was am Termin hängt. Aufgaben (Terminfeld, Vorbereitung, gebundene Frist,
- * verknüpft) mit Titel und Personenfeldern, übrige Arten als Zähler. Daten aus denselben Bezügen wie im Termin
- * (gemeinsamer Cache); leer = nichts (Regel R2).
+ * As for task cards: at a glance, what depends on the event; tasks (deadline, preparation, deadline, linked)
+ * with title and person fields, other types as counters; data from the same references as in the event (common
+ * cache); blank = nothing (Rule R2).
  */
 function EventLinks({ projectId, eventId }: { projectId: string; eventId: string }) {
   const q = useLinks(projectId, 'event', eventId);
@@ -1456,7 +1456,7 @@ function EventLinks({ projectId, eventId }: { projectId: string; eventId: string
   );
 }
 
-/** ADR 0361: Sitzplan zum Termin – vorhandenen Plan öffnen oder einen neuen, mit dem Termin verbundenen zeichnen */
+/** ADR 0361: Schedule for event – open existing plan or draw a new one related to the event */
 function EventSeatingPlan({ event: e, project, canWrite }: { event: ProjectEventDto; project: ProjectSnapshotDto['project']; canWrite: boolean }) {
   const pid = project.id;
   const on = project.tools.includes('plans');

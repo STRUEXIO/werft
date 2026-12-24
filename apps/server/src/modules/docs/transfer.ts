@@ -14,11 +14,11 @@ import * as repo from './repository.js';
 import { stateToJson } from './richtext.js';
 
 /**
- * ADR 0141 (Briefing Paket F, Teil 3): eine Seite mit Unterseiten in ein anderes Projekt derselben Arbeitsgruppe
- * verschieben. Identität bleibt (gleiche IDs, Inhalt, Bilder, Kommentare, Versionen wandern über ON UPDATE CASCADE
- * mit). Was im Ziel nicht gilt, steht in der Vorschau und wird gelöst – nie still: Verknüpfungen, Anheftungen,
- * Freigabelinks (beendet), Seitenverweise über die Grenze, Einbettungen und Links auf Inhalte des Quellprojekts.
- * Abnahmen binden eine Seite an ihr Projekt – solche Seiten werden nicht verschoben. Vorschau = Plan (`planKey`).
+ * ADR 0141 (briefing package F, part 3): move a page with subpages to another project of the same workgroup.
+ * Identity remains (same IDs, content, images, comments, versions move with them via ON UPDATE CASCADE). What
+ * does not apply in the goal is previewed and solved – never silent: links, attachments, sharing links
+ * (terminated), page references across the border, embedments and links to content of the source project.
+ * Approvals tie a page to its project – such pages are not moved. Preview = plan (`planKey`).
  */
 const { docPage, docContent, docVersion, docComment, docAsset, pageRef, approval, contentLink, projectPin, shareLink, talkDecision, notification, userRecent, projectMember, area, project } = schema;
 type Q = Tx | typeof db;
@@ -60,7 +60,7 @@ const count = async (q: Q, tbl: typeof docComment | typeof docVersion, ids: stri
 
 async function plan(q: Q, ctx: PageTransferCtx, t: Target, rootId: string) {
   const [root] = await q.select().from(docPage).where(and(eq(docPage.id, rootId), eq(docPage.projectId, ctx.projectId)));
-  // unbekannt, unsichtbar und gelöscht sehen gleich aus
+  // Unknown, Invisible and Deleted Look the Same
   if (!root || root.archivedAt || !ctx.access.sees(root.areaId)) throw notFound('Diese Seite gibt es hier nicht (mehr).');
   const ids = await repo.subtree(q, ctx.projectId, rootId);
   if (ids.length > MAX_PAGES) throw unprocessable(`Höchstens ${MAX_PAGES} Seiten auf einmal – bitte einen kleineren Teilbaum wählen.`);
@@ -73,7 +73,7 @@ async function plan(q: Q, ctx: PageTransferCtx, t: Target, rootId: string) {
     while (cur && cur !== root.parentId && byId.has(cur) && d < 100) (d++, (cur = byId.get(cur)!.parentId));
     return d;
   };
-  // Baum in Lesereihenfolge (Position je Ebene)
+  // Tree in reading order (position per level)
   const ordered: typeof rows = [];
   const walk = (parent: string) => {
     for (const r of rows.filter((x) => x.parentId === parent).sort((a, b) => (a.position < b.position ? -1 : a.position > b.position ? 1 : 0))) (ordered.push(r), walk(r.id));
@@ -81,17 +81,17 @@ async function plan(q: Q, ctx: PageTransferCtx, t: Target, rootId: string) {
   ordered.push(root);
   walk(root.id);
   const blocked: PageTransferPreviewDto['blocked'] = [];
-  // Unterseiten in Bereichen, die die ausführende Person nicht sieht, würden unbemerkt mitwandern
+  // Sub-pages in areas that the executing person does not see would wander unnoticed
   for (const r of rows) if (r.id !== root.id && !ctx.access.sees(r.areaId)) blocked.push({ id: r.id, title: '', reason: 'hidden' });
   const appr = await q.select({ id: approval.targetId }).from(approval).where(and(eq(approval.projectId, ctx.projectId), eq(approval.targetKind, 'page'), inArray(approval.targetId, ids)));
   for (const id of new Set(appr.map((a) => a.id))) blocked.push({ id, title: byId.get(id)!.title, reason: 'approval' });
   const idSet = new Set(ids);
-  // Seitenverweise über die Grenze
+  // Frontier references
   const refs = await q.select().from(pageRef).where(or(inArray(pageRef.fromPageId, ids), inArray(pageRef.toPageId, ids)));
   const outIds = [...new Set(refs.filter((r) => idSet.has(r.fromPageId) && !idSet.has(r.toPageId)).map((r) => r.toPageId))];
   const outTitles = outIds.length ? (await q.select({ id: docPage.id, title: docPage.title, areaId: docPage.areaId }).from(docPage).where(inArray(docPage.id, outIds))).map((p) => (ctx.access.sees(p.areaId) ? p.title : '–')).sort() : [];
   const inCount = new Set(refs.filter((r) => !idSet.has(r.fromPageId) && idSet.has(r.toPageId)).map((r) => r.fromPageId)).size;
-  // Einbettungen, Bilder und Links auf Inhalte dieses Projekts im Text
+  // Embedings, images and links to content of this project in the text
   const contents = await q.select({ pageId: docContent.pageId, state: docContent.state, html: docContent.html }).from(docContent).where(inArray(docContent.pageId, ids));
   let embeds = 0;
   let contentLinks = 0;
@@ -105,19 +105,19 @@ async function plan(q: Q, ctx: PageTransferCtx, t: Target, rootId: string) {
     visit(stateToJson(c.state));
   }
   const images = (await q.select({ n: sql<number>`count(*)::int` }).from(docAsset).where(inArray(docAsset.pageId, ids)))[0]?.n ?? 0;
-  // Verknüpfungen innerhalb des Teilbaums (Seite ↔ Seite) bleiben erhalten, alle anderen werden gelöst
+  // Links within the subtree (page ↔page) are preserved, all others are solved
   const linkRows = await q.select().from(contentLink).where(and(eq(contentLink.projectId, ctx.projectId), or(and(eq(contentLink.aKind, 'page'), inArray(contentLink.aId, ids)), and(eq(contentLink.bKind, 'page'), inArray(contentLink.bId, ids)))));
   const inner = (l: (typeof linkRows)[number]) => l.aKind === 'page' && l.bKind === 'page' && idSet.has(l.aId) && idSet.has(l.bId);
   const relations = linkRows.filter((l) => !inner(l)).length;
   const pins = (await q.select({ n: sql<number>`count(*)::int` }).from(projectPin).where(and(eq(projectPin.projectId, ctx.projectId), eq(projectPin.kind, 'page'), inArray(projectPin.targetId, ids))))[0]?.n ?? 0;
   const shares = await q.select({ id: shareLink.id }).from(shareLink).where(and(eq(shareLink.projectId, ctx.projectId), eq(shareLink.kind, 'page'), inArray(shareLink.targetId, ids), isNull(shareLink.revokedAt)));
   const talkRefs = (await q.select({ n: sql<number>`count(*)::int` }).from(talkDecision).where(and(eq(talkDecision.refKind, 'page'), inArray(talkDecision.refId, ids))))[0]?.n ?? 0;
-  // Wissenspflege: Verantwortliche ohne Zugang im Ziel (keine Gäste)
+  // Knowledge maintenance: Responsible persons without access to the destination (no guests)
   const members = new Set((await q.select({ u: projectMember.userId, role: projectMember.role }).from(projectMember).where(eq(projectMember.projectId, t.projectId))).filter((m) => m.role !== 'guest').map((m) => m.u));
   const lostReviewers = [...new Set(rows.map((r) => r.reviewOwnerId).filter((u): u is string => !!u && !members.has(u)))];
   const reviewers = lostReviewers.length ? (await q.select({ name: schema.user.name }).from(schema.user).where(inArray(schema.user.id, lostReviewers))).map((u) => u.name).sort() : [];
-  // N01 (Nachprüfung 0.139.1): Leserkreis vorher/nachher je Person – Mitgliedschaften, Teams, Bereichsregeln und
-  // Gastprofile über dieselbe Regel wie das Lesen (`accessFor`). „Allgemein“ heißt allgemein in DIESER Insel.
+  // N01 (review 0.139.1): Readership before/after per person – Memberships, teams, area rules and
+  // Guest profiles on the same rule as reading ()`accessFor`"General" means generally in this Island.
   const newReaderIds = await newReaders(q, ctx.projectId, rows.map((r) => r.areaId), t.projectId, t.areaId);
   const wider = newReaderIds.length > 0;
   const [src] = await q.select({ home: sql<string | null>`${project.settings}->>'docsHome'` }).from(project).where(eq(project.id, ctx.projectId));
@@ -133,14 +133,14 @@ async function plan(q: Q, ctx: PageTransferCtx, t: Target, rootId: string) {
     confirmLoss: false,
   };
   preview.confirmLoss = hasLoss(preview);
-  // Rechteänderungen zwischen Vorschau und Ausführung machen den Plan ungültig (Personen-IDs nur im Schlüssel, nie in der Ausgabe)
+  // Changes in rights between preview and execution render the plan invalid (person IDs only in the key, never in the output)
   preview.planKey = createHash('sha256').update(JSON.stringify({ ...preview, planKey: '', readers: newReaderIds })).digest('hex').slice(0, 32);
   return { preview, root, ids, rows, shares: shares.map((s) => s.id), members };
 }
 
 /**
- * N02: die EINE Verlustdefinition – Vorschau (`confirmLoss`), Oberfläche und Ausführung nutzen sie. Jede gelöste
- * Verbindung, Anheftung, Entscheidungsreferenz, Freigabe oder Startseite verlangt die ausdrückliche Bestätigung.
+ * N02: the one Loss definition – Preview ()`confirmLoss`, interface and execution use them. Every connection,
+ * attachment, decision reference, release or start page requires explicit confirmation.
  */
 export const hasLoss = (p: Omit<PageTransferPreviewDto, 'confirmLoss'>) =>
   p.lost.pageLinksOut.length > 0 || p.lost.pageLinksIn > 0 || p.lost.embeds > 0 || p.lost.contentLinks > 0 || p.lost.relations > 0 || p.lost.pins > 0 || p.lost.shares > 0 || p.lost.talkRefs > 0 || p.lost.reviewers.length > 0 || p.home;
@@ -158,7 +158,7 @@ export async function transferPages(ctx: PageTransferCtx, rootId: string, input:
   const { opId, ...request } = input;
   return runOperation<PageTransferResultDto & { ids: string[] }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'page.transfer', request: { rootId, ...request } }, 200, async (tx) => {
     const t = await target(ctx, input, tx);
-    // Sperrreihenfolge: Quellprojekt (Startseite, Verweise), dann Seiten der Quelle
+    // Lock order: source project (home, references), then source pages
     await tx.select({ id: project.id }).from(project).where(eq(project.id, ctx.projectId)).for('update');
     await tx.select({ id: docPage.id }).from(docPage).where(inArray(docPage.id, await repo.subtree(tx, ctx.projectId, rootId))).for('update');
     const p = await plan(tx, ctx, t, rootId);
@@ -168,7 +168,7 @@ export async function transferPages(ctx: PageTransferCtx, rootId: string, input:
     if (p.preview.wider && !input.allowWider) throw unprocessable(`Im Ziel sehen ${p.preview.newReaders === 1 ? 'eine weitere Person' : `${p.preview.newReaders} weitere Personen`} diese Seiten. Bitte ausdrücklich bestätigen.`, { allowWider: ['bestätigen'] });
     const ids = p.ids;
     const sourceArea = p.root.areaId;
-    // 1. Was im Ziel nicht gilt, vorher lösen
+    // What does not apply in the goal, solve beforehand
     for (const id of p.shares) await revokeLink(tx, ctx.actor.id, id, opId);
     const inSub = and(eq(contentLink.aKind, 'page'), inArray(contentLink.aId, ids), eq(contentLink.bKind, 'page'), inArray(contentLink.bId, ids));
     await tx.delete(contentLink).where(and(eq(contentLink.projectId, ctx.projectId), or(and(eq(contentLink.aKind, 'page'), inArray(contentLink.aId, ids)), and(eq(contentLink.bKind, 'page'), inArray(contentLink.bId, ids))), sql`not (${inSub})`));
@@ -179,8 +179,8 @@ export async function transferPages(ctx: PageTransferCtx, rootId: string, input:
     await tx.delete(pageRef).where(or(and(inArray(pageRef.fromPageId, ids), sql`not ${inArray(pageRef.toPageId, ids)}`), and(inArray(pageRef.toPageId, ids), sql`not ${inArray(pageRef.fromPageId, ids)}`)));
     await tx.update(pageRef).set({ projectId: t.projectId }).where(inArray(pageRef.fromPageId, ids));
     if (p.preview.home) await tx.execute(sql`update project set settings = settings - 'docsHome' where id = ${ctx.projectId}`);
-    // 2. Verschieben – eine Anweisung für den ganzen Teilbaum (Selbstbezug wird am Ende der Anweisung geprüft), Wurzel ans
-    // Ende unter der Ziel-Seite; Bereich folgt dem Ziel (Trigger reichen ihn nach unten weiter)
+    // Move – an instruction for the whole subtree (self-reference is checked at the end of the instruction), root to
+    // End below the target page; area follows the target (triggers reach it down)
     const [last] = await tx.select({ position: docPage.position }).from(docPage).where(and(eq(docPage.projectId, t.projectId), t.parentId ? eq(docPage.parentId, t.parentId) : isNull(docPage.parentId))).orderBy(desc(docPage.position)).limit(1);
     const pos = keyBetween(last?.position ?? null, null);
     const lostOwners = [...new Set(p.rows.map((r) => r.reviewOwnerId).filter((u): u is string => !!u && !p.members.has(u)))];
@@ -192,7 +192,7 @@ export async function transferPages(ctx: PageTransferCtx, rootId: string, input:
       review_owner_id = case when review_owner_id in (${sql.join([...lostOwners, ''].map((u) => sql`${u}`), sql`, `)}) then null else review_owner_id end,
       version = version + 1, updated_at = now()
       where id in (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)})`);
-    // 3. Beide Projekte: Quelle entfernt den Teilbaum, Ziel bekommt die Seiten; Verlauf nennt nur die Anzahl (Insel)
+    // Both projects: source removes the subtree, target gets the pages; history only names the number (island)
     await emitEvent(tx, { scope: { type: 'project', id: ctx.projectId }, workspaceId: ctx.workspaceId, type: 'page.removed', actorId: ctx.actor.id, opId, entityId: rootId, area: sourceArea, payload: { id: rootId, ids }, meta: { action: 'pages-moved-out', name: String(ids.length) } });
     const moved = await tx.select().from(docPage).where(inArray(docPage.id, ids)).orderBy(asc(docPage.position));
     for (const r of moved) await emitEvent(tx, { scope: { type: 'project', id: t.projectId }, workspaceId: t.workspaceId, type: 'page.changed', actorId: ctx.actor.id, opId, entityId: r.id, area: r.areaId, payload: repo.toPageDto(r), ...(r.id === rootId ? { meta: { action: 'pages-moved-in', name: String(ids.length) } } : {}) });

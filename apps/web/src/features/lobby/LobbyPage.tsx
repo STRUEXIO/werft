@@ -18,25 +18,25 @@ import { lobbyWorkspace, useRememberWorkspace } from '../../platform/lobbyWorksp
 import { AttentionLane, LobbyGreeting, ProjectCard, WorkspaceSwitcher } from './LobbyParts.js';
 import { inZone, useLobbyGreeting, useLobbyLayout } from './widgets/lobbyLayout.js';
 
-// Kopieren/Vorlagen-Dialog erst beim Öffnen laden (Audit F13)
+// Copy/template dialog only when opened loading (audit F13)
 const DuplicateDialog = lazy(() => import('../project/DuplicateDialog.js').then((m) => ({ default: m.DuplicateDialog })));
-// ADR 0122: Archiv getrennt geladen (Startpaket)
-// Zeitachse nur bei Bedarf (Startpaket)
+// ADR 0122: Archive loaded separately (starter package)
+// Timeline only if required (start package)
 const Timeline = lazy(() => import('./Timeline.js').then((m) => ({ default: m.Timeline })));
-// ADR 0124: persönliche Ordner getrennt geladen (Startpaket)
+// ADR 0124: personal folders loaded separately (starter package)
 const FolderBar = lazy(() => import('./Folders.js').then((m) => ({ default: m.FolderBar })));
 const MoveToFolder = lazy(() => import('./Folders.js').then((m) => ({ default: m.MoveToFolder })));
-// ADR 0125: Papierkorb (nur Leitung) getrennt geladen
+// ADR 0125: Recycle bin (only line) loaded separately
 const TrashSection = lazy(() => import('./TrashSection.js').then((m) => ({ default: m.TrashSection })));
 const ArchiveSection = lazy(() => import('./ArchiveSection.js').then((m) => ({ default: m.ArchiveSection })));
-// ADR 0332: Widgets und ihr Editor getrennt geladen – nur wenn welche eingerichtet sind bzw. beim Anordnen
+// ADR 0332: Widgets and their editor loaded separately – only if they are set up or when arranging
 const LobbyZone = lazy(() => import('./widgets/LobbyWidgets.js').then((m) => ({ default: m.LobbyZone })));
 const WidgetEditor = lazy(() => import('./widgets/WidgetEditor.js').then((m) => ({ default: m.WidgetEditor })));
 const TemplateCatalog = lazy(() => import('../blueprints/TemplateCatalog.js').then((m) => ({ default: m.TemplateCatalog })));
 
 /**
- * Lobby: einer der drei projektübergreifenden Orte. Projektkarten des gewählten Workspaces; ein neues Projekt
- * braucht nur einen Namen (Briefing, Ablauf A) und öffnet danach direkt seine Aufgabenliste.
+ * Lobby: one of the three cross-project locations. Project cards of the selected workspace; a new project needs
+ * only one name (briefing, expiration A) and then opens its task list directly.
  */
 export function LobbyPage({ selected, notice }: { selected?: string; notice?: string }) {
   const me = useMe();
@@ -66,7 +66,7 @@ export function LobbyPage({ selected, notice }: { selected?: string; notice?: st
   );
 }
 
-/** Gäste (P15): keine Mitgliederliste, kein Workspace-Strom, keine neuen Projekte – nur ihre Projekte */
+/** Guests (P15): no list of members, no workspace stream, no new projects – only their projects */
 function WorkspaceLobby({ id, guest, meName, heading, cover, coverFocus, arranging, onArranged }: { id: string; guest: boolean; meName: string; heading: ReactNode; cover: string | null; coverFocus: number; arranging: boolean; onArranged: () => void }) {
   const lobby = useLobbyLayout(id);
   const greeting = useLobbyGreeting(id, !!lobby.data?.layout.aiGreeting);
@@ -78,7 +78,7 @@ function WorkspaceLobby({ id, guest, meName, heading, cover, coverFocus, arrangi
   const templates = useTemplates(id, !guest);
   const [using, setUsing] = useState<{ id: string; name: string } | null>(null);
   const [catalog, setCatalog] = useState(false);
-  // Vorlagen stehen in ihrem eigenen Abschnitt, nicht zwischen den laufenden Projekten (P17)
+  // Templates are in their own section, not between ongoing projects (P17)
   const projects = cards.data?.items.filter((p) => !p.template);
   const navigate = useNavigate();
   const [name, setName] = useState('');
@@ -123,7 +123,7 @@ function WorkspaceLobby({ id, guest, meName, heading, cover, coverFocus, arrangi
                 {t('project.create')}
               </Button>
             )}
-            {/* ADR 0062: Vorlage verwenden – leer starten bleibt der schnellste Weg (nur ein Name) */}
+            {/* ADR 0062: Using template – starting empty remains the fastest way (only a name) */}
             <Button type="button" variant="secondary" onClick={() => setCatalog(true)} aria-label={t('template.catalog')} data-open-catalog="" style={cover ? { background: "white", color: "#18181b" } : undefined}>
               <LayoutTemplate className="size-4" aria-hidden />
               <span className="hidden lg:inline">{t('template.catalog')}</span>
@@ -143,7 +143,7 @@ function WorkspaceLobby({ id, guest, meName, heading, cover, coverFocus, arrangi
           <LobbyZone workspaceId={id} widgets={above} zone="above" ai={!!lobby.data?.ai} />
         </Suspense>
       )}
-      {/* 0.159 (ADR 0165): Projektkarten in ihren Maßen, solange sie laden; Fehler mit Wiederholung */}
+      {/* 0.159 (ADR 0165): Project cards in their dimensions as long as they load; error with repetition */}
       {!projects && (cards.isError ? <LoadError onRetry={() => void cards.refetch()} /> : <ViewSkeleton kind="cards" />)}
       {projects && projects.length === 0 && !templates.data?.items.length && <Notice>{t('project.empty')}</Notice>}
       {projects && projects.length > 0 && <Portfolio workspaceId={id} projects={projects} />}
@@ -157,7 +157,7 @@ function WorkspaceLobby({ id, guest, meName, heading, cover, coverFocus, arrangi
           <WidgetEditor workspaceId={id} dto={lobby.data} onClose={onArranged} />
         </Suspense>
       )}
-      {/* ADR 0122: Archiv mit Wiederherstellen – ohne Direktlink oder Projektkennung erreichbar */}
+      {/* ADR 0122: Archive with recovery – accessible without direct link or project identifier */}
       <Suspense fallback={null}>
         <ArchiveSection workspaceId={id} />
         {!guest && <TrashSection workspaceId={id} />}
@@ -221,8 +221,8 @@ function savedView(): View {
 }
 
 /**
- * Projekte der Lobby: Karten nach Phase gruppiert oder Zeitachse; Filter nach Leitung und „im Verzug“. Klein
- * anfangen: Ansicht und Filter erst ab zwei Projekten, Gruppenköpfe erst, wenn es mehr als eine Phase gibt.
+ * Projects of the lobby: cards grouped by phase or timeline; filter by lead and “under delay”. Start small:
+ * view and filter only from two projects, group heads only if there is more than one phase.
  */
 function Portfolio({ workspaceId, projects }: { workspaceId: string; projects: ProjectCardDto[] }) {
   const [view, setViewState] = useState<View>(savedView);
@@ -233,7 +233,7 @@ function Portfolio({ workspaceId, projects }: { workspaceId: string; projects: P
   const anyFav = projects.some((p) => p.favorite);
   const [folder, setFolder] = useState<string | null>(null);
   const [moving, setMoving] = useState<ProjectCardDto | null>(null);
-  // ADR 0124: Suche und Filter finden über alle Ordner hinweg; ohne Filter zeigt die Lobby die gewählte Ordnerebene
+  // ADR 0124: Search and filter find across all folders; without filter, the lobby shows the selected folder level
   const filtering = !!(filter.q?.trim() || filter.fav || filter.team || filter.lead || filter.late);
   const found = applyFilter(projects, filter, today);
   const shown = filtering ? found : found.filter((p) => (p.folderId ?? null) === folder);
@@ -244,7 +244,7 @@ function Portfolio({ workspaceId, projects }: { workspaceId: string; projects: P
     try {
       localStorage.setItem(VIEW_KEY, v);
     } catch {
-      /* ohne Speicher: nur für diese Sitzung */
+      /* without memory: only for this session */
     }
   }
   const effective = several ? view : 'cards';
@@ -252,7 +252,7 @@ function Portfolio({ workspaceId, projects }: { workspaceId: string; projects: P
     <div className="space-y-4">
       {several && (
         <div className="flex flex-wrap items-center gap-2">
-          {/* ADR 0122: schnell finden – Name oder Kürzel */}
+          {/* ADR 0122: find quickly – name or abbreviation */}
           <label className="relative min-w-40 flex-1 sm:max-w-xs">
             <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400" aria-hidden />
             <Input value={filter.q ?? ''} onChange={(e) => setFilter((f) => ({ ...f, q: e.target.value }))} placeholder={t('lobby.search')} aria-label={t('lobby.search')} className="pl-8" data-lobby-search="" />
@@ -356,7 +356,7 @@ function CardGrid({ items, all, today, onMove }: { items: ProjectCardDto[]; all:
       {sorted.map((p) => (
         <li
           key={p.id}
-          // ADR 0124: Karte auf einen Ordner ziehen (Weg ohne Ziehen: Ordnerknopf an der Karte)
+          // ADR 0124: Drag card to a folder (Way without drag: folder button on the card)
           draggable
           onDragStart={(e) => e.dataTransfer.setData('application/x-werft-project', p.id)}
         >
@@ -367,7 +367,7 @@ function CardGrid({ items, all, today, onMove }: { items: ProjectCardDto[]; all:
   );
 }
 
-/** ADR 0122: Favorit umschalten – sofort sichtbar, bei Fehler neu laden */
+/** ADR 0122: Switch Favorite – instantly visible, reload in case of errors */
 async function toggleFavorite(p: ProjectCardDto) {
   const on = !p.favorite;
   queryClient.setQueriesData<{ items: ProjectCardDto[] }>({ queryKey: ['ws', p.workspaceId] }, (old) => (old?.items ? { ...old, items: old.items.map((x) => (x.id === p.id ? { ...x, favorite: on } : x)) } : old));
@@ -379,9 +379,9 @@ async function toggleFavorite(p: ProjectCardDto) {
 }
 
 /**
- * Briefing AF14: „Weiterarbeiten“ – eine kompakte Gruppe zuletzt selbst geöffneter Inhalte (Aufgabe, Notiz, Datei,
- * Thema) mit Projekt und Art; führt direkt dorthin, bei Aufgaben auch in den zuletzt genutzten Bereich. Der Server
- * liefert nur, was noch zugänglich ist. Ergänzt die Projektübersicht, verdrängt sie nicht.
+ * Briefing AF14: “Continue working” – a compact group of recently opened content (task, note, file, topic) with
+ * project and type; leads directly there, for tasks also in the last used area. The server only delivers what
+ * is still accessible.
  */
 function ContinueWorking({ workspaceId }: { workspaceId: string }) {
   const q = useQuery({ queryKey: ['recent', workspaceId], queryFn: () => api.get<{ items: RecentItemDto[] }>(`/api/me/recent?workspace=${workspaceId}`), staleTime: 30_000 });

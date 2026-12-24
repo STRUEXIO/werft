@@ -139,7 +139,7 @@ export async function renderPlanPdf(plan: PlanForPdf, background: Buffer | null,
     doc.raw(ops.join(' '));
   }
   doc.raw(`Q 0.6 G 0.5 w ${f(ox)} ${f(oy - H)} ${f(W)} ${f(H)} re S 0 G`);
-  // legend
+  // Legend
   const listed = elements.filter((e) => e.kind !== 'wall' && e.kind !== 'text' && (e.label || e.who || e.note || e.kind === 'marker'));
   const totals = planTotals(elements);
   if (listed.length || plan.notes.trim() || totals.seats) {

@@ -1,18 +1,17 @@
 import { useEffect, useSyncExternalStore } from 'react';
 
 /**
- * Mehrfachauswahl in der Liste (Paket P8). Ein kleiner Speicher außerhalb von React: jede Zeile fragt nur „bin ich
- * ausgewählt?“ ab und zeichnet nur neu, wenn sich genau das ändert (Leistung bei großen Listen, Messbericht P5).
- *
- * Wege: Strg/⌘+Klick schaltet um, Umschalt+Klick wählt einen Bereich, Umschalt+Pfeil erweitert per Tastatur, am
- * Handy „Auswählen“ im Zeilenmenü (danach schaltet jedes Antippen um). Esc hebt die Auswahl auf.
+ * Multiple selection in the list (packet P8). A small memory outside React: each line only asks "Am I
+ * selected?" and only re-records when exactly that changes (performance for large lists, measurement report
+ * P5). * Ways: Ctrl/➳+Click switches, Switch+Click selects an area, Switch+Arrow extended by keyboard, on the
+ * mobile phone "Select" in the line menu (after which each tap switches).
  */
 class Selection {
   private ids = new Set<string>();
   private anchor: string | null = null;
-  /** Auswahlmodus (Handy): Antippen schaltet um statt zu bearbeiten */
+  /** Selection mode (cell phone): Tap switches instead of editing */
   mode = false;
-  /** Reihenfolge der sichtbaren Zeilen (wie angezeigt, auch über Abschnitte hinweg) */
+  /** Order of visible lines (as indicated, even across sections) */
   order: () => string[] = () => [...document.querySelectorAll<HTMLElement>('main li[data-task-id]')].map((el) => el.dataset.taskId!);
   private listeners = new Set<() => void>();
   private version = 0;
@@ -42,7 +41,7 @@ class Selection {
     this.emit();
   }
 
-  /** Bereich vom zuletzt angeklickten Eintrag bis hier (in der sichtbaren Reihenfolge) */
+  /** Area from the last clicked entry to here (in the visible order) */
   range(id: string) {
     const order = this.order();
     const a = this.anchor ? order.indexOf(this.anchor) : -1;
@@ -52,14 +51,14 @@ class Selection {
     this.emit();
   }
 
-  /** Nachprüfung 0.111 U02: Auswahlmodus ausdrücklich betreten („Aufgaben auswählen“) – noch ohne Auswahl */
+  /** Check 0.111 U02: Enter selection mode explicitly (“Select tasks”) – still without selection */
   enter() {
     if (this.mode) return;
     this.mode = true;
     this.emit();
   }
 
-  /** Alle angezeigten Zeilen (sichtbare Reihenfolge) – nie Verborgenes */
+  /** All displayed lines (visible order) – never hidden */
   selectShown() {
     this.mode = true;
     for (const id of this.order()) if (!id.startsWith('tmp-')) this.ids.add(id);
@@ -81,7 +80,7 @@ class Selection {
     this.emit();
   }
 
-  /** Nicht mehr sichtbare Einträge (gelöscht, erledigt, verschoben) fallen aus der Auswahl */
+  /** Entries that are no longer visible (deleted, completed, moved) fall out of the selection */
   retain(visible: Set<string>) {
     let changed = false;
     for (const id of this.ids) if (!visible.has(id)) (this.ids.delete(id), (changed = true));
@@ -96,24 +95,24 @@ class Selection {
 
 export const selection = new Selection();
 
-/** Ist diese Zeile ausgewählt? Zeichnet nur bei Änderung dieser einen Antwort neu */
+/** Is this line selected? Only if this one answer is changed will you redraw it. */
 export function useSelected(id: string): boolean {
   return useSyncExternalStore(selection.subscribe, () => selection.has(id));
 }
 
-/** U02: Auswahlmodus aktiv (auch ohne Auswahl) – Zeilen zeigen dann ihr Auswahlkästchen */
+/** U02: Selection mode active (even without selection) – lines then show their selection box */
 export function useSelectionMode(): boolean {
   return useSyncExternalStore(selection.subscribe, () => selection.mode);
 }
 
-/** Anzahl ausgewählter Einträge (für die Auswahlleiste) */
+/** Number of selected entries (for the selection bar) */
 export function useSelectionSize(): number {
   return useSyncExternalStore(selection.subscribe, () => selection.size);
 }
 
 /**
- * Esc hebt die Auswahl auf – im Startpaket (die Auswahlleiste kommt getrennt geladen und wäre beim ersten Esc noch
- * nicht da). Erfassungsphase: Knöpfe und Zeilen halten Tasten sonst zurück. Offene Menüs/Fenster schließt Esc zuerst.
+ * Esc cancels the selection – in the start package (the selection bar is loaded separately and would not be
+ * there on the first esc). capture phase: buttons and lines hold back buttons.
  */
 export function useSelectionEscape(size: number, mode = false) {
   useEffect(() => {

@@ -5,7 +5,7 @@ import { daysBetween, dueState } from '@werft/domain';
 import type { AreaDto, OverviewAttentionDto, PinnedItemDto, ProjectMemberDto, ProjectSnapshotDto, TaskDto, ViewFilters } from '@werft/contracts';
 import { Popover } from '../../ui/Popover.js';
 const PickerPanel = lazy(() => import('./PickerPanels.js'));
-// ADR 0334: Widget-Raster nur, wenn die Leitung eines eingerichtet hat
+// ADR 0334: Widget grid only if the line has one set up
 const OverviewWidgets = lazy(() => import('./OverviewWidgets.js').then((m) => ({ default: m.OverviewWidgets })));
 import { areaMatcher, newAreaId, areaBase, setAreaFilter, type AreaFilter } from '../areas/areaActions.js';
 import { FirstTask } from './FirstTask.js';
@@ -39,12 +39,12 @@ import { useLively } from '../../platform/display.js';
 import { useAiStatus } from '../ai/useAi.js';
 
 /**
- * Projektübersicht (Projektmitte, ADR 0030) – getrennt geladen (Startpaket, Nachprüfung R4): die Aufgabenliste
- * braucht sie nicht.
+ * Project overview (project center, ADR 0030) – loaded separately (start package, check R4): the task list does
+ * not need it.
  */
 
 
-/** Projektübersicht: Status, Fortschritt, nächste Termine, Angeheftetes, letzte Aktivität */
+/** Project overview: Status, progress, next dates, tacked on, last activity */
 export function OverviewView({
   snapshot,
   meId,
@@ -57,7 +57,7 @@ export function OverviewView({
   meId: string;
   onOpenTask: (id: string) => void;
   onShowActivity: () => void;
-  /** Audit 0.36 F01: die Übersicht folgt der Bereichsleiste */
+  /** Audit 0.36 F01: the overview follows the range bar */
   areas?: AreaDto[];
   areaFilter?: AreaFilter;
 }) {
@@ -68,17 +68,17 @@ export function OverviewView({
   const o = q.data;
   const total = o ? o.open + o.done : 0;
   const pct = total ? Math.round(((o?.done ?? 0) / total) * 100) : 0;
-  // Audit F07: Angeheftetes aller Werkzeuge; gerade Gelöstes sofort ausblenden
+  // Audit F07: Sticked to all tools; just hide the solved immediately
   const pinned = usePinned(project.id, project.role !== 'guest');
   const items = (o?.items ?? []).filter((x) => pinned(x.kind, x.id) || project.role === 'guest');
   const nothingPinned = !!o && !o.pinned.length && !items.length;
   const [newTask, setNewTask] = useState(false);
   const steps = useNextSteps(project.id, areaFilter);
-  // 0.157 (ADR 0163): die primäre Gruppe (nächste Schritte, Angeheftetes, Stand, Signale) lädt parallel und erscheint
-  // gemeinsam – nichts wird nachträglich davor eingeschoben. Fehler einer Gruppe blenden nur diese aus.
+  // 0.157 (ADR 0163): the primary group (next steps, tacked, stand, signals) loads in parallel and appears
+  // And then we're going to do it together -- nothing is pushed in before it.
   const signals = useSignals(project.id, today(), areaFilter);
   const aiOn = useAiStatus(project.id, !!project.overviewWidgets && project.role !== 'guest');
-  // Wiederholungen nach einem Fehler halten die Gruppe nicht auf: dann zählt der Teil als fehlgeschlagen
+  // Repeats after an error do not stop the group: then the part counts as a failed
   const settled = (x: { isPending: boolean; failureCount: number }) => !x.isPending || x.failureCount > 0;
   const failed = (x: { data?: unknown; isError: boolean; failureCount: number }) => !x.data && (x.isError || x.failureCount > 0);
   const groupReady = settled(q) && settled(steps) && settled(signals);
@@ -89,7 +89,7 @@ export function OverviewView({
       <ItemLines projectId={project.id} items={items} unpin={project.role !== 'guest'} />
     </Card>
   );
-  // ADR 0334: die Bereiche der Übersicht als Bausteine – gleich im bisherigen Aufbau und als Widgets
+  // ADR 0334: the areas of the overview as building blocks – right in the previous setup and as widgets
   const widgets = project.overviewWidgets ?? null;
   const stepsNode = <NextSteps projectId={project.id} members={members} area={areaFilter} onOpenTask={onOpenTask} />;
   const pinnedNode = nothingPinned ? (
@@ -100,7 +100,7 @@ export function OverviewView({
     pinnedCard
   );
   const statusNode = <ProjectStatus snapshot={snapshot} meId={meId} projectWide={scoped} />;
-  /** Kennzahlen; im bisherigen Aufbau mit dem Projektstand darin, als Widget ohne (der hat sein eigenes) */
+  /** Key figures; in the previous setup with the project status in it, as a widget without (which has its own) */
   const stateNode = (asWidget: boolean) => (
     <section aria-label={t('overview.state')} data-project-state="" className="work-surface space-y-4">
       <h2 className="text-sm font-semibold text-zinc-600 dark:text-zinc-400">{t('overview.state')}</h2>
@@ -178,9 +178,9 @@ export function OverviewView({
         </Button>
       </Card>
   );
-  // Nachprüfung R2: Projektmitte zuerst – Zweck, Angeheftetes, dann knapp die nächsten Schritte; lange Listen nur über
-  // „Alle Termine“. Karten wachsen nicht auf die Höhe der Nachbarkarte (items-start).
-  // Audit 0.36 F01: Neues landet im gewählten Bereich – in seiner ersten Liste oder (noch keine) in einer neuen
+  // Review R2: Project center first – purpose, attached, then just the next steps; long lists only about
+  // Cards do not grow to the height of the neighboring card (items-start).
+  // Audit 0.36 F01: New lands in the selected area – in its first list or (not yet) in a new one
   const match = areaMatcher(areas, areaFilter);
   const targetList = scoped ? snapshot.lists.find((l) => match(l.areaId)) : (snapshot.lists.find((l) => !l.areaId) ?? snapshot.lists[0]);
   const areaName = areaFilter === 'allgemein' ? t('areas.general') : (areas.find((a) => a.id === areaBase(areaFilter))?.name ?? '');
@@ -217,7 +217,7 @@ export function OverviewView({
           </Button>
         </section>
       )}
-      {/* Abnahme 0.58 F03 / ADR 0334: dieselben Bereiche – entweder im bisherigen Aufbau oder als Widgets der Leitung */}
+      {/* 0.58 F03 / ADR 0334: same areas – either in the previous setup or as widgets of the line */}
       {widgets ? (
         !groupReady ? (
           <ViewSkeleton kind="overview" />
@@ -235,7 +235,7 @@ export function OverviewView({
         <ViewSkeleton kind="overview" />
       ) : (
       <>
-      {/* T10: Aktualisierung fehlgeschlagen – vorhandene Daten bleiben, mit Hinweis und Wiederholung */}
+      {/* T10: Update failed – existing data remains, with hint and repetition */}
       {(q.isRefetchError || steps.isRefetchError || signals.isRefetchError) && <StaleNotice onRetry={() => void Promise.all([q.refetch(), steps.refetch(), signals.refetch()])} />}
       {failed(steps) && <LoadError onRetry={() => void steps.refetch()} />}
       <div data-overview-block="steps">{stepsNode}</div>
@@ -255,8 +255,8 @@ export function OverviewView({
 }
 
 /**
- * Audit F07: „Erstellen“ auf der Startseite – Aufgabe, Notiz, Datei oder Thema, je nach zugeschalteten Werkzeugen und
- * Rechten; die Startseite des Projekts (bevorzugte Arbeitsart) steht vorn.
+ * Audit F07: “Create” on the homepage – task, note, file or topic, depending on the tools and rights connected;
+ * the homepage of the project (preferred work type) is at the front.
  */
 function CreateMenu({ snapshot, onTask, areaScoped }: { snapshot: ProjectSnapshotDto; onTask: () => void; areaScoped?: boolean }) {
   const { project } = snapshot;
@@ -269,7 +269,7 @@ function CreateMenu({ snapshot, onTask, areaScoped }: { snapshot: ProjectSnapsho
   if (rights.edit && snapshot.lists.length) all.push({ key: 'tasks', label: t('create.task'), icon: <CheckSquare className="size-4" aria-hidden />, run: onTask });
   if (rights.edit && project.tools.includes('docs'))
     all.push({ key: 'docs', label: t('create.page'), icon: <NotebookText className="size-4" aria-hidden />, run: () => void navigate({ to: '/p/$projectId/notizen', params: { projectId: pid }, search: { neu: '1' } }) });
-  // Im Bereich: Dateien gehören in einen Ordner des Bereichs – dorthin führen statt ins Hauptverzeichnis hochzuladen
+  // In the area: Files belong in a folder of the area – lead to it instead of uploading to the main directory
   if (rights.edit && project.tools.includes('files'))
     all.push({
       key: 'files',
@@ -319,7 +319,7 @@ function CreateMenu({ snapshot, onTask, areaScoped }: { snapshot: ProjectSnapsho
 
 const ITEM_ICON = { page: NotebookText, file: FileText, topic: MessagesSquare } as const;
 
-/** Angeheftete Seiten, Dateien und Themen – öffnen im jeweiligen Werkzeug (Audit F07) */
+/** Pinned pages, files and topics – open in the respective tool (Audit F07) */
 function ItemLines({ projectId, items, unpin }: { projectId: string; items: PinnedItemDto[]; unpin: boolean }) {
   const navigate = useNavigate();
   if (!items.length) return null;
@@ -354,14 +354,14 @@ function ItemLines({ projectId, items, unpin }: { projectId: string; items: Pinn
 const hasAttention = (a: OverviewAttentionDto) => a.blocked + a.unassigned + a.decisions + (a.approvals ?? 0) + (a.feedback ?? 0) + (a.intake ?? 0) > 0;
 
 /**
- * Audit 0.36 F07 „Braucht Aufmerksamkeit“ – seit der Nachprüfung 0.63 kompakt im Projektstand: je Anlass EINE Summe
- * als Weg in die passende Ansicht (Aufgaben, Abnahmen, Entscheidungen, Datei-Rückmeldungen gleichrangig). Einzelzeilen
- * nur für Inhalte, die NICHT schon unter „Jetzt wichtig“ stehen – zusammen höchstens vier, der Rest über die Summe.
- * Keine Hinweiszeilen mehr; Gesamtzahlen bleiben vollständig.
+ * Audit 0.36 F07 “Needs attention” – compact in project status since review 0.63: per occasion one Sum as a way
+ * to the appropriate view (tasks, approvals, decisions, file feedbacks ranked in the same order) not already
+ * under “important now” are – together four at most, the rest over the sum. No more lines of reference; total
+ * numbers remain complete.
  */
 const ROW_LIMIT = 4;
 function AttentionCard({ projectId, register, a, onOpenTask, names, members, inSteps }: { projectId: string; register?: boolean; a: OverviewAttentionDto; onOpenTask: (id: string) => void; names: Map<string, string>; members: ProjectMemberDto[]; inSteps: Set<string> }) {
-  // 0.371.8: on a dark photo widget the „wartet auf …“ hint is quiet white, not amber (hover: see .lw-on-dark)
+  // 0.371.8: on a dark photo widget the “waits on...” hint is quiet white, not amber (hover: see.lw-on-dark)
   const onDark = useContext(WidgetTone) === 'dark';
   const navigate = useNavigate();
   const rights = useRights();
@@ -378,13 +378,13 @@ function AttentionCard({ projectId, register, a, onOpenTask, names, members, inS
     { key: 'blocked', n: a.blocked, icon: <Hourglass className={amber} aria-hidden />, label: a.blocked === 1 ? t('attention.blocked1') : t('attention.blocked', { n: a.blocked }), run: () => table({ blocked: true }) },
     { key: 'unassigned', n: a.unassigned, icon: <UserX className="size-4 shrink-0 text-red-700 dark:text-red-400" aria-hidden />, label: a.unassigned === 1 ? t('attention.unassigned1') : t('attention.unassigned', { n: a.unassigned }), run: () => table({ urgent: true, assignee: 'none' }) },
     { key: 'decisions', n: a.decisions, icon: <Gavel className={amber} aria-hidden />, label: a.decisions === 1 ? t('attention.decisions1') : t('attention.decisions', { n: a.decisions }), run: () => openTopic(a.decisions === 1 ? a.decisionTopics[0]?.id : undefined) },
-    // Abnahmen: mit Werkzeug „Freigaben“ (ADR 0071) führt die Summe ins Register, sonst klappt sie ihre Zeilen auf
+    // Approvals: with the tool “Releases” (ADR 0071) the sum is entered in the register, otherwise it folds its lines
     { key: 'approvals', n: a.approvals, icon: <BadgeCheck className={amber} aria-hidden />, label: a.approvals === 1 ? t('attention.approvals1') : t('attention.approvals', { n: a.approvals }), run: register ? () => void navigate({ to: '/p/$projectId/freigaben', params: { projectId }, search: { filter: 'open' } }) : () => setFocus((f) => (f === 'a' ? null : 'a')) },
     { key: 'feedback', n: a.feedback ?? 0, icon: <MessageSquare className={amber} aria-hidden />, label: a.feedback === 1 ? t('attention.feedback1') : t('attention.feedback', { n: a.feedback ?? 0 }), run: () => void navigate({ to: '/p/$projectId/dateien', params: { projectId } }) },
-    // ADR 0064: neue Vorgänge/offene Rückfragen im Eingang – nur für Berechtigte (Server liefert sonst 0)
+    // ADR 0064: new processes/open queries in the input – only for authorized persons (otherwise servers deliver 0)
     { key: 'intake', n: a.intake ?? 0, icon: <Inbox className={amber} aria-hidden />, label: a.intake === 1 ? t('attention.intake1') : t('attention.intake', { n: a.intake ?? 0 }), run: () => void navigate({ to: '/p/$projectId/eingang', params: { projectId }, search: { zustand: 'new' } }) },
   ].filter((c) => c.n > 0);
-  // Einzelzeilen: was nicht schon oben steht – Reihenfolge wie die Summen, zusammen höchstens ROW_LIMIT
+  // Single lines: what is not already above – order like the sums, together at most ROW_LIMIT
   type Row = { key: string; icon: ReactNode; title: string; open: () => void; extra?: ReactNode; above?: boolean };
   const rows: Row[] = [];
   const waitingFor = (id: string) => a.waitingOn?.find((y) => y.taskId === id);
@@ -412,7 +412,7 @@ function AttentionCard({ projectId, register, a, onOpenTask, names, members, inS
   }
   for (const x of (a.feedbackFiles ?? []).filter((x) => !inSteps.has(x.id)))
     rows.push({ key: `f:${x.id}`, icon: <FileText className="size-4 shrink-0 text-zinc-500" aria-hidden />, title: x.title, open: () => openFile(x.id, x.folderId), extra: <span className="shrink-0 text-xs text-zinc-500">{t('attention.feedbackOpen', { n: x.n })}</span> });
-  // aufgeklappt: alle Zeilen dieses Anlasses (auch was oben steht); sonst nur Nicht-Wiederholtes, höchstens ROW_LIMIT
+  // Unfolded: all lines of this event (also what is above); otherwise only non-repeated, at most ROW_LIMIT
   const rest = rows.filter((r) => !r.above);
   const shown = focus ? rows.filter((r) => r.key.startsWith(`${focus}:`)) : rest.slice(0, ROW_LIMIT);
   return (
@@ -459,8 +459,8 @@ function AttentionCard({ projectId, register, a, onOpenTask, names, members, inS
 }
 
 /**
- * Audit 0.36 F08: nächster offener Meilenstein – auch wenn er nach dem 14-Tage-Fenster liegt. Risiko erkennbar:
- * überfällig oder wartet noch auf Vorgänger. Mehrere am selben Tag stehen alle da.
+ * Audit 0.36 F08: next open milestone – even if it is after the 14-day window. Risk recognizable: overdue or
+ * waiting for predecessors. Several on the same day are all there.
  */
 function MilestoneCard({ milestones, onOpenTask }: { milestones: TaskDto[]; onOpenTask: (id: string) => void }) {
   const now = today();
@@ -491,7 +491,7 @@ function MilestoneCard({ milestones, onOpenTask }: { milestones: TaskDto[]; onOp
   );
 }
 
-/** Audit F07: kurzer Zweck des Projekts – die Projektleitung pflegt ihn direkt hier */
+/** Audit F07: short purpose of the project – the project management maintains it right here */
 function PurposeLine({ snapshot, projectWide }: { snapshot: ProjectSnapshotDto; projectWide?: boolean }) {
   const { project } = snapshot;
   const [editing, setEditing] = useState(false);
@@ -571,7 +571,7 @@ function SiteLine({ snapshot }: { snapshot: ProjectSnapshotDto }) {
   );
 }
 
-/** Audit 0.36 F01: Projektweites bleibt in der Bereichsansicht sichtbar, aber erkennbar als „ganzes Projekt“ */
+/** Audit 0.36 F01: Project-wide remains visible in the area view, but recognizable as a “whole project” */
 function ProjectWideTag() {
   return <span className="mr-2 inline-block rounded-full border border-zinc-300 px-2 py-0.5 align-middle text-xs text-zinc-500 dark:border-zinc-700">{t('overview.projectWide')}</span>;
 }
@@ -585,7 +585,7 @@ function Card({ title, children }: { title: string; children: React.ReactNode })
   );
 }
 
-/** Briefing AF15: „Verantwortung klären“ – dasselbe Auswahlfenster wie an der Aufgabe, direkt in der Übersicht */
+/** Briefing AF15: “Clarify responsibility” – the same selection window as the task, directly in the overview */
 function AssignNow({ task, members }: { task: TaskDto; members: ProjectMemberDto[] }) {
   const [open, setOpen] = useState(false);
   return (
@@ -608,7 +608,7 @@ function AssignNow({ task, members }: { task: TaskDto; members: ProjectMemberDto
   );
 }
 
-/** `above`: Aufgaben, die schon unter „Jetzt wichtig“ stehen – im Terminplan als Zeitkontext leiser markiert (F03) */
+/** `above`: tasks that are already under "important now" - marked quieter in the schedule as a time context (F03) */
 function TaskLines({ tasks, onOpenTask, showDue, unpin, extra, above }: { tasks: TaskDto[]; onOpenTask: (id: string) => void; showDue?: boolean; unpin?: boolean; extra?: (t: TaskDto) => ReactNode; above?: Set<string> }) {
   if (!tasks.length) return null;
   const now = today();

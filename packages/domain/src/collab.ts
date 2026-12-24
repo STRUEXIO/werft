@@ -1,16 +1,16 @@
 /**
- * Zusammenarbeit (Paket P6): Kommentare mit Erwähnungen, Reaktionen, Anhänge.
+ * Collaboration (package P6): comments with mentions, reactions, attachments.
  */
 
-/** Feste Auswahl an Reaktionen – bewusst klein (kein Emoji-Baukasten) */
+/** Fixed selection of reactions – deliberately small (no emoji toolkit) */
 export const REACTIONS = ['👍', '❤️', '🎉', '😄', '👀', '✅'] as const;
 export type Reaction = (typeof REACTIONS)[number];
 
 export const COMMENT_MAX = 10_000;
 
 /**
- * Erwähnungen stehen im Text als `<@nutzer-id>` (wie Slack). So bleibt der Text unabhängig vom Namen; angezeigt wird
- * immer der aktuelle Name aus dem Projekt.
+ * Mentions are in the text as `<@nutzer-id>` So the text remains independent of the name; always the current
+ * name from the project is displayed.
  */
 export const MENTION_PATTERN = /<@([A-Za-z0-9_-]{1,100})>/g;
 
@@ -18,14 +18,14 @@ export function mentionsIn(text: string): string[] {
   return [...new Set([...text.matchAll(MENTION_PATTERN)].map((m) => m[1]!))];
 }
 
-/** Text in Stücke zerlegen: Klartext, Erwähnung, Link – für die sichere Anzeige ohne HTML */
+/** Breaking text into pieces: plain text, mention, link – for secure display without HTML */
 export type TextPart = { kind: 'text'; text: string } | { kind: 'mention'; userId: string } | { kind: 'task'; key: string } | { kind: 'link'; href: string };
 
 const TOKEN = /<@([A-Za-z0-9_-]{1,100})>|(https?:\/\/[^\s<>"']+[^\s<>"'.,;:!?)\]])/g;
 
 /**
- * P25: Aufgaben-Schlüssel (KURS-42) im Klartext – nur Kürzel, die es gibt (`keys`), damit „ISO-9001“ oder
- * „COVID-19“ kein Link wird.
+ * P25: task key ()course-42 in plain language – only abbreviations that exist (`keys`), so that “ISO-9001” or
+ * “COVID-19" is not a link.
  */
 const TASK_KEY = /(?<![A-Za-z0-9-])([A-Z][A-Z0-9]{1,5})-(\d{1,7})(?![A-Za-z0-9])/g;
 
@@ -63,7 +63,7 @@ function splitBase(text: string): TextPart[] {
   return out;
 }
 
-/** Bilder, die der Browser direkt (eingebettet) anzeigen darf – alles andere wird nur heruntergeladen */
+/** Images that the browser is allowed to display directly (embedded) – everything else is only downloaded */
 export const INLINE_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'] as const;
 
 export function formatBytes(n: number): string {

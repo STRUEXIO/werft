@@ -7,8 +7,8 @@ import { projectEvent } from '../schedule/schema.js';
 import { workspaceProvider } from '../providers/schema.js';
 
 /**
- * Personen & Teilnahme (ADR 0080). Ein Kontakt ist eine projektbezogene Person – kein Benutzerkonto, keine
- * Mitgliedschaft. Nie automatisch zusammengeführt (gleiche E-Mail = nur Prüfhinweis). Kommt nie in Kopien/Vorlagen.
+ * People & Participation (ADR 0080).A contact is a project-related person – not a user account, not a
+ * membership. Never automatically merged (same email = check-in only). Never comes in copies/templates.
  */
 export const projectContact = pgTable(
   'project_contact',
@@ -23,7 +23,7 @@ export const projectContact = pgTable(
     organization: text('organization'),
     functionLabel: text('function_label'),
     note: text('note'),
-    /** ADR 0250: weitere Kontaktwege und Profilbild (Data-URL, klein) – Personendaten wie der Rest */
+    /** ADR 0250: further contact paths and profile picture (data URL, small) – personal data like the rest */
     mobile: text('mobile'),
     website: text('website'),
     address: text('address'),
@@ -32,7 +32,7 @@ export const projectContact = pgTable(
     photo: text('photo'),
     /** ADR 0351: the contact is this provider of the workspace directory */
     providerId: uuid('provider_id').references(() => workspaceProvider.id, { onDelete: 'set null' }),
-    /** Herkunft: Vorgang im Eingang (kein Fremdschlüssel – der Vorgang kann gelöscht werden) */
+    /** Origin: Process in the input (no foreign key – the process can be deleted) */
     sourceIntakeId: uuid('source_intake_id'),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -46,7 +46,7 @@ export const projectContact = pgTable(
   ],
 );
 
-/** Anmeldung einer Person zu einem Termin – angefragt, bestätigt, Warteliste, abgesagt; Anwesenheit getrennt */
+/** Registration of a person on an event – requested, confirmed, waiting list, cancelled; attendance separately */
 export const eventRegistration = pgTable(
   'event_registration',
   {
@@ -61,7 +61,7 @@ export const eventRegistration = pgTable(
       .references(() => projectContact.id, { onDelete: 'cascade' }),
     state: text('state').$type<RegistrationState>().notNull().default('requested'),
     intakeItemId: uuid('intake_item_id'),
-    /** Reihenfolge der Warteliste: Zeitpunkt des Eintrags */
+    /** Order of the waiting list: time of entry */
     waitlistedAt: ts('waitlisted_at'),
     attended: boolean('attended'),
     attendedAt: ts('attended_at'),
@@ -93,7 +93,7 @@ export const eventSeating = pgTable(
       .references(() => projectEvent.id, { onDelete: 'cascade' }),
     workspaceId: uuid('workspace_id').notNull(),
     projectId: uuid('project_id').notNull(),
-    /** ADR 0349: name of the choice („Menü“, „Workshop“ …); `menus` are its options */
+    /** ADR 0349: name of the choice (‘menu’, ‘workshop’...); `menus` are its options */
     choiceLabel: text('choice_label').notNull().default('Menü'),
     fields: jsonb('fields').$type<GuestField[]>().notNull().default([]),
     menus: jsonb('menus').$type<string[]>().notNull().default([]),

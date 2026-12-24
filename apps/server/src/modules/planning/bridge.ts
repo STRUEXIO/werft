@@ -41,7 +41,7 @@ export async function plannerMutation<T>(
     .body;
 }
 
-/** Persönliche Lesesicht: keine Frist wird als Belegung interpretiert. Rechte bei jedem Abruf erneut prüfen. */
+/** Personal reading view: no deadline is interpreted as occupancy. Rights re-examine on every call. */
 export async function plannerInternal(
   userId: string,
   from: string,
@@ -134,7 +134,7 @@ export async function plannerInternal(
   );
   for (const { event: e, response } of events) {
     if (
-      // ADR 0235: Termine nur, wenn das Werkzeug für die Person freigegeben ist
+      // ADR 0235: Events only if the tool is released to the person
       !seesTool(accesses.get(e.projectId), 'events') ||
       !ctxSees({ access: accesses.get(e.projectId) }, e.areaId) ||
       (response === 'no' && !e.responsibleIds.includes(userId))
@@ -152,7 +152,7 @@ export async function plannerInternal(
       hidden: false,
       context: names.get(e.projectId)!,
       color: '#426aa8',
-      // ADR 0231: ohne Ort zeigt die Planung den Teilnahmelink als Ort (anklickbar in Kalendern)
+      // ADR 0231: without location, the planning shows the participation link as a location (clickable in calendars)
       location: e.location ?? e.onlineUrl ?? undefined,
     });
   }

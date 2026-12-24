@@ -13,9 +13,9 @@ import { EmptyState } from '../../ui/Tool.js';
 import { usePartyHints } from '../providers/ProviderPicker.js';
 
 /**
- * ADR 0347: Material- und Mietliste im Ressourcen-Werkzeug. Planen (was, wie viel, von wem), Ausgabe und Rücknahme
- * zählen am Handy mit großen Knöpfen – mehrere Personen gleichzeitig; Fehlmenge = raus − zurück − defekt.
- * Packliste und Rücknahme als PDF (auch je Lieferant), Excel/CSV hin und zurück.
+ * ADR 0347: List of materials and rentals in the resource tool. Planning (what, how much, from whom), output
+ * and return count on the mobile phone with large buttons – several people at the same time; missing quantity =
+ * out − back − defective. Packing list and return as PDF (also per supplier), Excel/CSV back and forth.
  */
 type Mode = 'plan' | 'out' | 'back';
 type Draft = Pick<MaterialListDto, 'title' | 'outDay' | 'backDay' | 'notes' | 'rows' | 'eventId'>;
@@ -245,7 +245,7 @@ function Editor({ pid, item, canWrite, onGone }: { pid: string; item: MaterialLi
   };
   const groups = useMemo(() => [...new Set(v.rows.map((r) => r.group.trim()).filter(Boolean))].sort(), [v.rows]);
   const suppliers = useMemo(() => [...new Set(v.rows.map((r) => r.supplier.trim()).filter(Boolean))].sort(), [v.rows]);
-  // ADR 0348: Dienstleister der Arbeitsgruppe als Vorschläge
+  // ADR 0348: Service providers of the workspace as proposals
   const parties = usePartyHints(pid, canWrite);
   const supplierHints = useMemo(() => [...new Set([...suppliers, ...parties])].sort(), [suppliers, parties]);
   const s = totals({ rows: v.rows, counts });
@@ -270,7 +270,7 @@ function Editor({ pid, item, canWrite, onGone }: { pid: string; item: MaterialLi
           <Input type="date" value={v.backDay ?? ''} disabled={ro} onChange={(e) => change({ ...v, backDay: e.target.value || null })} />
         </label>
       </div>
-      {/* ADR 0352: Termin, zu dem die Liste gehört */}
+      {/* ADR 0352: Date to which the list belongs */}
       <label className="block text-sm">
         <span className="mb-1 block">{t('rs.event')}</span>
         <Select

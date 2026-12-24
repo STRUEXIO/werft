@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { addWorkdays as addWorkdaysAny, holidayCheck, todayIn } from '@werft/domain';
 
-/** ADR 0102: Werktage wie der Server (Feiertagskalender Baden-Württemberg als Vorgabe) */
+/** ADR 0102: Use the same holiday calendar and working days as the server. */
 const addWorkdays = (day: string, n: number) => addWorkdaysAny(day, n, holidayCheck('DE-BW'));
 import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
@@ -10,13 +10,13 @@ type User = { cookie: string; id: string };
 type Note = { kind: string; title: string; intakeId?: string | null; taskId: string | null };
 
 /**
- * ADR 0100: A09 Helfer einsetzen, A11 Budget prüfen, A12 Service weitergeben – einmalige Wirkung, Empfänger nur, wer
- * den Inhalt sieht, nie Einladung/Zahlung/Mail nach außen.
+ * ADR 0100: A09 Use helpers, A11 budget check, A12 service pass – one-time effect, recipient only who sees the
+ * content, never invitation/payment/mail to the outside.
  */
-dbDescribe('Rezepte A09, A11, A12', () => {
+dbDescribe('Recipes A09, A11, A12', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
-  let ana: User; // Leitung
-  let ben: User; // Mitglied, „Bearbeiten“
+  let ana: User; // Manager
+  let ben: User; // Member, “Edit”
   let pid: string;
   const as = (u: User) => client(app, u.cookie);
   const pub = () => client(app);
@@ -24,7 +24,7 @@ dbDescribe('Rezepte A09, A11, A12', () => {
   const drain = async () => {
     const { runOneJob } = await import('../src/platform/jobs.js');
     while (await runOneJob()) {
-      /* alle fälligen */
+      /* All due */
     }
   };
   const rule = async (recipe: string, params: object) => {
@@ -47,7 +47,7 @@ dbDescribe('Rezepte A09, A11, A12', () => {
     await as(ana).post(`/api/projects/${pid}/members`, { opId: op(), userId: ben.id });
   });
 
-  it('A09: Einreichung des Helferformulars → Einsatzaufgabe für Ben mit Checkliste und Herkunft; Bedingung auf Mehrfachauswahl; einmal', async () => {
+  it('A09: Submission of the Helper Form → Assignment for Ben with checklist and origin; Condition for multiple selection; once', async () => {
     const fid = randomUUID();
     const f = await as(ana).post(`/api/projects/${pid}/forms`, {
       opId: op(),
@@ -60,7 +60,7 @@ dbDescribe('Rezepte A09, A11, A12', () => {
     });
     await as(ana).patch(`/api/forms/${fid}`, { opId: op(), expectedVersion: f.data.version, patch: { state: 'open' } });
     const r = await rule('A09', { formId: fid, field: 'zeiten', equals: 'Aufbau', assignTo: { kind: 'person', userId: ben.id } });
-    // Abbau → Bedingung nicht erfüllt
+    // Degradation condition not met
     await pub().post(`/api/f/${f.data.token}`, { submissionId: randomUUID(), answers: { name: 'Mo', zeiten: ['Abbau'] } });
     await pub().post(`/api/f/${f.data.token}`, { submissionId: randomUUID(), answers: { name: 'Lea', zeiten: ['Abbau', 'Aufbau'] } });
     await drain();
@@ -78,11 +78,11 @@ dbDescribe('Rezepte A09, A11, A12', () => {
     const rr = await runs(r.id);
     expect(rr.filter((x) => x.state === 'done')).toHaveLength(1);
     expect(rr.find((x) => x.state === 'skipped')!.reason).toMatch(/Antwort „zeiten“/);
-    // Vorschau zieht die jüngste Einreichung genau dieses Formulars
+    // Preview draws the latest submission of this form
     expect((await as(ana).post(`/api/projects/${pid}/automations/preview`, { recipe: 'A09', params: { formId: fid } })).data.wouldRun).toBe(true);
   });
 
-  it('0.316: A09 übernimmt zugeordnete Formularangaben wie „Aufgabe anlegen“ – was die Regel festlegt, gilt vorrangig', async () => {
+  it('0.316: A09 takes on assigned form information such as “Create task” – what the rule sets applies primarily', async () => {
     const label = (await as(ana).post(`/api/projects/${pid}/labels`, { opId: op(), name: 'Technik', color: 'blue' })).data.id;
     const fieldId = randomUUID();
     expect((await as(ana).post(`/api/projects/${pid}/fields`, { opId: op(), id: fieldId, name: 'Verein', kind: 'text' })).status).toBe(201);
@@ -101,7 +101,7 @@ dbDescribe('Rezepte A09, A11, A12', () => {
     });
     expect(f.status).toBe(201);
     await as(ana).patch(`/api/forms/${fid}`, { opId: op(), expectedVersion: f.data.version, patch: { state: 'open' } });
-    // Regel ohne eigene Fälligkeit: die Formularangabe gilt
+    // Rule without own due date: the form is valid
     const r = await rule('A09', { formId: fid, title: 'Einsatz: {name}', dueInWorkdays: null });
     const wish = addWorkdays(today, 10);
     await pub().post(`/api/f/${f.data.token}`, { submissionId: randomUUID(), answers: { name: 'Kim', termin: wish, dringlich: 'Hoch', bereich: ['Technik', 'Küche'], verein: 'TSV Eberbach' } });
@@ -110,7 +110,7 @@ dbDescribe('Rezepte A09, A11, A12', () => {
     expect(t).toMatchObject({ dueDate: wish, priority: 2, labelIds: [label] });
     const detail = (await as(ana).get(`/api/tasks/${t.id}`)).data;
     expect(JSON.stringify(detail.fieldValues ?? detail.fields ?? detail)).toContain('TSV Eberbach');
-    // Regel mit eigener Fälligkeit: die Regel gilt
+    // Rule with own maturity: the rule applies
     const v = (await as(ana).get(`/api/automations/${r.id}`)).data.version ?? r.version;
     expect((await as(ana).patch(`/api/automations/${r.id}`, { opId: op(), expectedVersion: v, patch: { params: { formId: fid, title: 'Einsatz: {name}', dueInWorkdays: 1 } } })).status).toBe(200);
     await pub().post(`/api/f/${f.data.token}`, { submissionId: randomUUID(), answers: { name: 'Jo', termin: wish, dringlich: 'Niedrig' } });
@@ -119,7 +119,7 @@ dbDescribe('Rezepte A09, A11, A12', () => {
     expect(t2).toMatchObject({ dueDate: addWorkdays(today, 1), priority: 4 });
   });
 
-  it('A11: Zusage ab Schwelle oder über Plan → Hinweis an die Verantwortliche der Position; Senkung nie; einmal je Fassung', async () => {
+  it('A11: Commitment from threshold or plan → Notice to the person responsible for the position; reduction never; once per version', async () => {
     const lineId = randomUUID();
     await as(ana).post(`/api/projects/${pid}/budget/lines`, { opId: op(), id: lineId, title: 'Bühne', planCents: 300000, responsibleId: ben.id });
     const r = await rule('A11', { minCents: 200000, overPlan: true });
@@ -134,7 +134,7 @@ dbDescribe('Rezepte A09, A11, A12', () => {
     const n1 = await notes(ben);
     expect(n1).toHaveLength(1);
     expect(n1[0]!.title).toMatch(/Kostenzusage prüfen: „Bühnenbau“ 2\.200,00\s€/);
-    // Kabel erhöhen: über Plan (50 000 → 100 000; Summe 320 000 > 300 000) → zweiter Hinweis; Senkung → keiner
+    // Cable increase: via plan (50 000 → 100 000; total 320 000 > 300 000) → second note; reduction → none
     const line = (await as(ana).get(`/api/projects/${pid}/budget`)).data.lines.find((l: { id: string }) => l.id === lineId);
     const kabel = line.commitments.find((x: { id: string }) => x.id === small);
     await as(ana).patch(`/api/projects/${pid}/budget/commitments/${small}`, { opId: op(), expectedVersion: kabel.version, patch: { amountCents: 100000 } });
@@ -144,11 +144,11 @@ dbDescribe('Rezepte A09, A11, A12', () => {
     await drain();
     expect(await notes(ben)).toHaveLength(2);
     expect((await runs(r.id)).filter((x) => x.state === 'done')).toHaveLength(2);
-    // Ungültig: weder Schwelle noch über Plan
+    // Invalid: neither threshold nor over plan
     expect((await as(ana).post(`/api/projects/${pid}/automations`, { opId: op(), id: randomUUID(), recipe: 'A11', name: 'x', params: { minCents: null, overPlan: false }, state: 'active' })).status).toBe(422);
   });
 
-  it('A12: in Klärung, letzte Nachricht unsere, seit fünf Werktagen → Hinweis an Zuständige und Entwurf als interne Notiz; einmal je Wartephase', async () => {
+  it('A12: in clarification, last message our, for five working days → note to responsible and draft as internal note; once per waiting phase', async () => {
     const id = randomUUID();
     const it0 = (await as(ana).post(`/api/projects/${pid}/intake`, { opId: op(), id, subject: 'Standplatz Imbiss', senderEmail: 'imbiss@example.test' })).data;
     await as(ana).patch(`/api/intake/${id}`, { opId: op(), expectedVersion: it0.version, patch: { assigneeId: ben.id } });
@@ -169,7 +169,7 @@ dbDescribe('Rezepte A09, A11, A12', () => {
     expect(drafts).toHaveLength(1);
     expect(drafts[0].body).toContain('nicht gesendet');
     expect(drafts[0].body).toContain('„Standplatz Imbiss“');
-    expect(d.messages.filter((m: { direction: string }) => m.direction === 'out')).toHaveLength(1); // nichts gesendet
+    expect(d.messages.filter((m: { direction: string }) => m.direction === 'out')).toHaveLength(1); // Not sent
     expect((await runs(r.id)).filter((x) => x.state === 'done')).toHaveLength(1);
   });
 });

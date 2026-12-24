@@ -7,14 +7,14 @@ import { api } from '../../platform/api.js';
 import { chipStyle, ColorDot } from './Labels.js';
 import { useContactName } from './contactNames.js';
 
-/** Anzeige eigener Felder (Tabelle, Karten, Export) – ohne die Eingabe- und Verwaltungsteile aus Fields.tsx */
+/** Display of custom fields (table, cards, export) – without the input and management parts from Fields.tsx */
 
 const numberFormat = new Intl.NumberFormat(locale, { maximumFractionDigits: 6 });
 
-/** ADR 0239: Personenfeld – Liste der IDs (eine oder mehrere) */
+/** ADR 0239: Person field – List of IDs (one or more) */
 export const personIds = (v: FieldValue | undefined): string[] => (Array.isArray(v) ? v : typeof v === 'string' && v ? [v] : []);
 
-/** ADR 0239: Beschriftung eines Termins „TT.MM.JJJJ · Titel“ */
+/** ADR 0239: Label of an event ‘DD.MM’.YYYY · Title */
 export function eventLabel(e: Pick<ProjectEventDto, 'title' | 'startDay' | 'state'>): string {
   const day = e.startDay ? formatDate(`${e.startDay}T12:00:00`) : t('fields.eventNoDate');
   return `${day} · ${e.title}${e.state === 'cancelled' ? ` (${t('fields.eventCancelled')})` : ''}`;
@@ -24,12 +24,12 @@ export const eventsKey = (projectId: string) => ['p', projectId, 'events', 'list
 export function useProjectEvents(projectId: string, enabled = true) {
   return useQuery({ queryKey: eventsKey(projectId), queryFn: () => api.get<EventListDto>(`/api/projects/${projectId}/events`), enabled, staleTime: 30_000 });
 }
-/** ID → Beschriftung (Export, Tabelle) */
+/** ID → Labelling (Export, Table) */
 export function eventLabels(list: EventListDto | undefined): Map<string, string> {
   return new Map((list?.items ?? []).map((e) => [e.id, eventLabel(e)]));
 }
 
-/** Wert als Text (Tabelle, Verlauf, Vorlesen, Export); `contacts`: Namen für Kontaktfelder (ADR 0238), `events`: Termine (ADR 0239) */
+/** Value as text (table, history, reading aloud, export); `contacts`: names for contact fields (ADR 0238), `events`: events (ADR 0239) */
 export function fieldText(f: CustomFieldDto, v: FieldValue | undefined, members: ProjectMemberDto[], contacts?: ReadonlyMap<string, string>, events?: ReadonlyMap<string, string>): string {
   if (v === undefined || v === null) return '';
   switch (f.kind) {
@@ -40,7 +40,7 @@ export function fieldText(f: CustomFieldDto, v: FieldValue | undefined, members:
     case 'select':
       return f.options.find((o) => o.id === v)?.name ?? '';
     case 'person':
-      // ADR 0238: Mitglied oder Person ohne Konto (Kontakt); ADR 0239: auch mehrere
+      // ADR 0238: Member or person without account (contact); ADR 0239: also several
       return personIds(v)
         .map((id) => members.find((m) => m.userId === id)?.name ?? contacts?.get(id) ?? (f.source ? t('fields.contactUnknown') : t('fields.formerMember')))
         .join(', ');
@@ -53,7 +53,7 @@ export function fieldText(f: CustomFieldDto, v: FieldValue | undefined, members:
   }
 }
 
-/** Anzeige eines Werts (Auswahl als farbiger Chip) */
+/** Display of a value (selected as a colored chip) */
 export function FieldValueView({ field, value, members, projectId }: { field: CustomFieldDto; value: FieldValue | undefined; members: ProjectMemberDto[]; projectId?: string }) {
   if (value === undefined) return null;
   if (field.kind === 'person' && projectId) {
@@ -102,10 +102,10 @@ function EventName({ projectId, id }: { projectId: string; id: string }) {
 }
 
 
-/** ADR 0239: Felder mit „Auf Karten zeigen“ – vom Projekt bereitgestellt, von Karten und Zeilen gelesen */
+/** ADR 0239: Fields with “Pointing to cards” – provided by the project, read by cards and lines */
 export const CardFieldsContext = createContext<{ fields: CustomFieldDto[]; members: ProjectMemberDto[] } | null>(null);
 
-/** Name und Wert je Feld als ruhige Chips; leere Felder zeigen nichts (Regel R2) */
+/** Name and value per field as quiet chips; empty fields show nothing (Rule R2) */
 export function CardFields({ task, className = '', lead }: { task: TaskDto; className?: string; lead?: ReactNode }) {
   const c = useContext(CardFieldsContext);
   const shown = c?.fields.filter((f) => task.fields[f.id] !== undefined) ?? [];
@@ -120,7 +120,7 @@ export function CardFields({ task, className = '', lead }: { task: TaskDto; clas
             <>
               <span className="shrink-0 text-zinc-500 dark:text-zinc-400">{f.name}</span>
               <span className="min-w-0 truncate font-medium text-zinc-700 dark:text-zinc-200">
-                {/* Auswahl ohne zweiten Chip im Chip: Farbpunkt und Name */}
+                {/* Selection without a second chip in the chip: color point and name */}
                 {f.kind === 'select' ? <SelectValue field={f} value={task.fields[f.id]} /> : <FieldValueView field={f} value={task.fields[f.id]} members={c.members} projectId={task.projectId} />}
               </span>
             </>

@@ -10,7 +10,7 @@ const OFFICE = /\.(docx|xlsx|pptx|odt|ods|odp)$/i;
 const TEXT = /^(text\/|application\/(json|xml|csv)(?:$|[;+]))/;
 const TEXT_MAX = 512 * 1024;
 
-/** Gemeinsames Medienfenster über der offenen Aufgabe; Originaldownload bleibt stets erreichbar. */
+/** Shared media window over the open task; original download always remains accessible. */
 export function AttachmentPreview({ attachment: a, onClose, baseUrl }: { attachment: Pick<AttachmentDto, 'id' | 'projectId' | 'mime' | 'name' | 'size'>; onClose: () => void; baseUrl?: string }) {
   const kind = mediaKind(a.mime, a.name);
   const url = baseUrl ?? `/api/attachments/${a.id}`;

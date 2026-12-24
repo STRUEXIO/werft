@@ -5,19 +5,19 @@ import { AppError } from '../app/errors.js';
 import { db, schema, txRetry, type Tx } from './db/index.js';
 
 export interface OpContext {
-  /** Workspace-ID oder „instance“ für instanzweite Aktionen */
+  /** Workspace ID or instance for instance-wide actions */
   scope: string;
   actorId: string;
   opId: string;
   kind: string;
-  /** Eingabe ohne opId – erkennt eine wiederverwendete opId mit anderem Inhalt */
+  /** Enter without opId – recognizes a reused opId with different content */
   request: unknown;
 }
 
 export interface OpResult<T> {
   status: 200 | 201;
   body: T;
-  /** true = Ergebnis stammt aus einer früheren, identischen Übertragung */
+  /** true = result comes from an earlier, identical transfer */
   replayed: boolean;
 }
 
@@ -26,16 +26,15 @@ function hashOf(kind: string, request: unknown): string {
 }
 
 /**
- * Verbindlicher Ablauf einer Änderung (Leitlinie, Seite 6):
- * 1. opId im Bereich von Mandant und Person reservieren (Primärschlüssel, parallel sicher),
- * 2. bereits verarbeitet → gespeichertes Ergebnis zurück (Rechte prüft der Aufrufer VOR diesem Aufruf erneut),
- * 3. sonst Änderung + Ereignis + Ergebnis in derselben Transaktion speichern.
+ * Mandatory expiration of a change (guideline, page 6): 1. opId reserve in the area of tenant and person
+ * (primary key, secure in parallel), 2. already processed → saved result back (rights are checked by the caller
+ * BEFORE this call again), 3. otherwise change + event + save result in the same transaction.
  */
 export async function runOperation<T>(
   op: OpContext,
   status: 200 | 201,
   fn: (tx: Tx) => Promise<T>,
-  /** Was dauerhaft gespeichert wird (z. B. ohne einmalige Geheimnisse wie Einladungslinks) */
+  /** What is permanently stored (e.g. without unique secrets such as invitation links) */
   redact: (body: T) => T = (b) => b,
 ): Promise<OpResult<T>> {
   const requestHash = hashOf(op.kind, op.request);
@@ -66,7 +65,7 @@ export async function runOperation<T>(
   });
 }
 
-/** Alte Operationen aufräumen (Wiederholungen nach mehr als 7 Tagen gelten als neue Absicht) */
+/** Clean up old operations (repetitions after more than 7 days are considered new intentions) */
 export async function pruneOperations(): Promise<void> {
   await db.delete(schema.operation).where(lt(schema.operation.createdAt, new Date(Date.now() - 7 * 86_400_000)));
 }

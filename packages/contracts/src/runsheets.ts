@@ -3,10 +3,10 @@ import { TIME_PATTERN, isTimeZone } from '@werft/domain';
 import { opIdSchema, patchOf, uuidSchema } from './common.js';
 import { daySchema } from './projects.js';
 
-/* ---------- ADR 0342: run sheet („Minutenregie“) in the events tool ---------- */
+/* ---------- ADR 0342: run sheet (“Minute Direction”) in the events tool ---------- */
 
 export const RUNSHEET_ROWS_MAX = 200;
-/** ADR 0346: own columns of a run sheet (e.g. „Licht“, „Ton“, „Kamera“) */
+/** ADR 0346: own columns of a run sheet (e.g. “light”, “sound”, “camera”) */
 export const RUNSHEET_COLUMNS_MAX = 8;
 export const runSheetColumnSchema = z.object({ id: z.string().min(1).max(40), name: z.string().trim().min(1, 'Bitte einen Spaltennamen angeben').max(40) });
 export type RunSheetColumn = z.infer<typeof runSheetColumnSchema>;
@@ -26,7 +26,7 @@ export const runSheetRowSchema = z.object({
   /** trade / service provider responsible on the day („Catering“, „DJ“, „Technik“) */
   who: z.string().trim().max(120).default(''),
   place: z.string().trim().max(200).default(''),
-  /** cue or announcement („Ansage: Bitte Platz nehmen“) */
+  /** cue or announcement (“Announcement: Please take a seat”) */
   cue: z.string().trim().max(1000).default(''),
   /** ADR 0346: values of the sheet's own columns (column id → text) */
   extra: z.record(z.string().min(1).max(40), z.string().trim().max(300)).refine((x) => Object.keys(x).length <= RUNSHEET_COLUMNS_MAX, 'Zu viele Werte').default({}),

@@ -2,10 +2,11 @@ import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /**
- * ADR 0221: Mail-Eingang (IMAP) in der Verwaltung – ohne Umgebungsvariablen. Nur Instanz-Admins; Passwort verschlüsselt
- * und nie ausgeliefert; wirkt sofort (Projektadressen, Antwortadressen); Ausschalten stellt den Eingang ab.
+ * ADR 0221: Mail input (IMAP) in the administration – without environment variables. Only instance admins;
+ * password encrypted and never delivered; immediately (project addresses, response addresses); turning off
+ * turns off the input.
  */
-dbDescribe('Mail-Eingang in der Verwaltung', () => {
+dbDescribe('Mail inbox in administration', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, admin: ReturnType<typeof client>, member: ReturnType<typeof client>, pid: string;
   const secret = 'imap-geheim-4711';
   const imap = { enabled: true, host: 'imap.example.test', port: 993, security: 'tls', user: 'eingang', mailbox: 'INBOX', address: 'Eingang@Example.test', password: secret };
@@ -17,20 +18,20 @@ dbDescribe('Mail-Eingang in der Verwaltung', () => {
     await admin.patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['intake'] } });
   });
 
-  it('ohne Einrichtung aus; nur Instanz-Admins dürfen speichern', async () => {
+  it('without setup; only instance admins may store', async () => {
     const s = (await admin.get('/api/admin/settings')).data;
     expect(s.imap).toMatchObject({ enabled: false, hasPassword: false, source: 'environment' });
     expect((await admin.get(`/api/projects/${pid}/intake/channel`)).data.configured).toBe(false);
     expect((await member.put('/api/admin/settings', { opId: op(), expectedVersion: s.version, patch: { imap } })).status).toBe(403);
   });
 
-  it('ungültige Angaben: Plus in der Adresse, fehlender Server', async () => {
+  it('Invalid information: Plus in the address, missing server', async () => {
     const s = (await admin.get('/api/admin/settings')).data;
     expect((await admin.put('/api/admin/settings', { opId: op(), expectedVersion: s.version, patch: { imap: { ...imap, address: 'eingang+x@example.test' } } })).status).toBe(400);
     expect((await admin.put('/api/admin/settings', { opId: op(), expectedVersion: s.version, patch: { imap: { ...imap, host: '' } } })).status).toBe(400);
   });
 
-  it('speichern: Passwort verborgen, wirkt sofort für Projektadressen', async () => {
+  it('save: password hidden, works immediately for project addresses', async () => {
     const s = (await admin.get('/api/admin/settings')).data;
     const r = await admin.put('/api/admin/settings', { opId: op(), expectedVersion: s.version, patch: { imap } });
     expect(r.status).toBe(200);
@@ -42,7 +43,7 @@ dbDescribe('Mail-Eingang in der Verwaltung', () => {
     const ch = await admin.put(`/api/projects/${pid}/intake/channel`, { opId: op(), state: 'open' });
     expect(ch.status).toBe(200);
     expect(ch.data.address).toMatch(/^eingang\+[0-9a-f]{20}@example\.test$/);
-    // Passwort bleibt beim Speichern ohne Passwort erhalten; SMTP-Speichern lässt IMAP unberührt
+    // Password is retained when stored without password; SMTP storage leaves IMAP unaffected
     const v = (await admin.get('/api/admin/settings')).data.version;
     const { password: _p, ...withoutPassword } = imap;
     expect((await admin.put('/api/admin/settings', { opId: op(), expectedVersion: v, patch: { imap: { ...withoutPassword, security: 'starttls', port: 143 } } })).data.imap.hasPassword).toBe(true);
@@ -52,7 +53,7 @@ dbDescribe('Mail-Eingang in der Verwaltung', () => {
     expect(config.imap?.host).toBe('imap.example.test');
   });
 
-  it('Verbindung prüfen: Ursache verständlich (DNS), ohne Zugangsdaten', async () => {
+  it('Check connection: understandable cause (DNS), without access data', async () => {
     const r = await admin.post('/api/admin/imap/verify', {});
     expect(r.status).toBe(200);
     expect(r.data).toMatchObject({ ok: false, step: 'dns' });
@@ -62,12 +63,12 @@ dbDescribe('Mail-Eingang in der Verwaltung', () => {
     expect((await member.post('/api/admin/imap/verify', {})).status).toBe(403);
   });
 
-  it('Verbindung prüfen mit Formularwerten: Anmeldung, Ordner, TLS-Port, eigenes Zertifikat', async () => {
+  it('Check connection with form values: login, folder, TLS port, own certificate', async () => {
     const net = await import('node:net');
     const tls = await import('node:tls');
     const fs = await import('node:fs');
     const path = await import('node:path');
-    // kleiner IMAP-Server: LOGIN „falsch“ scheitert, STATUS „Nope“ gibt es nicht
+    // small IMAP server: LOGIN "wrong" fails, STATUS "Nope" does not exist
     const handler = (s: import('node:net').Socket) => {
       s.write('* OK bereit\r\n');
       let buf = '';
@@ -82,7 +83,7 @@ dbDescribe('Mail-Eingang in der Verwaltung', () => {
     const plain = net.createServer(handler);
     await new Promise<void>((r) => plain.listen(0, '127.0.0.1', () => r()));
     const port = (plain.address() as { port: number }).port;
-    // feste Test-Schlüssel (selbst signiert, nur für diesen Test) – im CI-Image gibt es kein openssl
+    // fixed test key (self-signed, only for this test) – there is no openssl in the CI image
     const fixture = (f: string) => fs.readFileSync(path.join(import.meta.dirname, 'fixtures', f));
     const secure = tls.createServer({ key: fixture('imap-selbst-signiert.key'), cert: fixture('imap-selbst-signiert.crt') }, handler);
     await new Promise<void>((r) => secure.listen(0, '127.0.0.1', () => r()));
@@ -90,10 +91,10 @@ dbDescribe('Mail-Eingang in der Verwaltung', () => {
     const form = { ...imap, host: '127.0.0.1', port, security: 'starttls', password: 'pw' };
     const verify = async (x: object) => (await admin.post('/api/admin/imap/verify', { imap: x })).data;
     try {
-      // STARTTLS wird erzwungen – der Testserver kann es nicht
+      // STARTTLS is enforced – the test server cannot
       expect(await verify(form)).toMatchObject({ ok: false, step: 'tls' });
       expect(await verify({ ...form, security: 'tls' })).toMatchObject({ ok: false, step: 'tls', code: 'ERR_SSL_WRONG_VERSION_NUMBER' });
-      // eigenes Zertifikat: erst abgelehnt, mit Schalter angenommen
+      // own certificate: first rejected, accepted with switch
       const self = { ...form, port: tport, security: 'tls' };
       const r1 = await verify(self);
       expect(r1).toMatchObject({ ok: false, step: 'tls', code: 'DEPTH_ZERO_SELF_SIGNED_CERT' });
@@ -106,7 +107,7 @@ dbDescribe('Mail-Eingang in der Verwaltung', () => {
     }
   });
 
-  it('ausschalten: Eingang aus', async () => {
+  it('Turn off: input off', async () => {
     const s = (await admin.get('/api/admin/settings')).data;
     await admin.put('/api/admin/settings', { opId: op(), expectedVersion: s.version, patch: { imap: { ...imap, enabled: false } } });
     const { config } = await import('../src/app/config.js');

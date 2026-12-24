@@ -10,10 +10,10 @@ vi.hoisted(() => {
 });
 
 /**
- * ADR 0218: Auf Benachrichtigungs-Mails antworten – Antwortadresse mit Einmal-Token je Mail; nur die Empfängerin darf
- * antworten, mit denselben Rechten wie in der App; Zitat und Signatur fallen weg; dieselbe Mail zweimal = ein Kommentar.
+ * ADR 0218: Reply to notification mails – reply address with one-time token per mail; only the recipient may
+ * reply, with the same rights as in the app; quote and signature are omitted; same mail twice = one comment.
  */
-dbDescribe('Antworten per Mail auf Benachrichtigungen', () => {
+dbDescribe('Reply by mail to notifications', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, admin: ReturnType<typeof client>, member: ReturnType<typeof client>, guest: ReturnType<typeof client>;
   let ws: string, pid: string, taskId: string, memberId: string;
   const drain = async () => { const { runOneJob } = await import('../src/platform/jobs.js'); while (await runOneJob()) {} };
@@ -46,7 +46,7 @@ dbDescribe('Antworten per Mail auf Benachrichtigungen', () => {
     await drain();
   });
 
-  it('Mail zu einem Kommentar trägt eine eigene Antwortadresse und den Hinweis', async () => {
+  it('Mail for a comment has its own reply address and the note', async () => {
     await reset();
     await admin.post(`/api/tasks/${taskId}/comments`, { opId: op(), body: 'Neues Logo ist oben.' });
     await drain();
@@ -55,11 +55,11 @@ dbDescribe('Antworten per Mail auf Benachrichtigungen', () => {
     expect(m.note).toContain('Antworte einfach auf diese Mail');
     const { render } = await import('../src/platform/mail.js');
     expect(render(m).text.split('\n')[0]).toBe('–– Bitte oberhalb dieser Zeile antworten ––');
-    // jede Mail ihr eigenes Token
+    // Each email has its own token
     expect((await lastTo('kunde@extern.test'))!.replyTo).not.toBe(m.replyTo);
   });
 
-  it('Antwort → Kommentar ohne Zitat und Signatur; doppelte Zustellung → nur einer', async () => {
+  it('Answer → Comment without citation and signature; dual delivery → only one', async () => {
     await reset();
     await admin.post(`/api/tasks/${taskId}/comments`, { opId: op(), body: 'Passt die Farbe?' });
     await drain();
@@ -73,12 +73,12 @@ dbDescribe('Antworten per Mail auf Benachrichtigungen', () => {
     const mine = (await comments()).filter((c) => c.authorId === memberId);
     expect(mine).toHaveLength(1);
     expect(mine[0]!.body).toBe('Ja, passt so.\nBitte noch etwas größer.');
-    // Die anderen Folgenden werden benachrichtigt wie bei einem Kommentar in der App
+    // The following are notified as if they were a comment in the app
     await drain();
     expect((await lastTo('kunde@extern.test'))!.quote).toBe('Ja, passt so.\nBitte noch etwas größer.');
   });
 
-  it('fremder Absender, unbekanntes Token, Abwesenheitsnotiz → nichts', async () => {
+  it('external sender, unknown token, absence note → nothing', async () => {
     await reset();
     await admin.post(`/api/tasks/${taskId}/comments`, { opId: op(), body: 'Noch eine Frage' });
     await drain();
@@ -88,11 +88,11 @@ dbDescribe('Antworten per Mail auf Benachrichtigungen', () => {
     expect(await ingest(mail({ From: 'franzi@werft.test', To: 'eingang+r000000000000000000000000@werft.test', Subject: 'Re' }, 'Hallo'))).toBe('reply_rejected');
     expect(await ingest(mail({ From: 'franzi@werft.test', To: replyTo, Subject: 'Abwesenheitsnotiz', 'Auto-Submitted': 'auto-replied' }, 'Bin im Urlaub'))).toBe('loop');
     expect((await comments()).length).toBe(before);
-    // Absender einer fremden Mail erfährt nichts
+    // The sender of a foreign mail does not know anything
     expect((await sent()).filter((m) => m.to === 'boese@extern.test')).toHaveLength(0);
   });
 
-  it('Gast mit Stufe „Ansehen“ darf nicht kommentieren → abgelehnt, Hinweis an die eigene Adresse', async () => {
+  it('Guest with level "View" may not comment → rejected, note to your own address', async () => {
     await reset();
     await admin.post(`/api/tasks/${taskId}/comments`, { opId: op(), body: 'Für Karla' });
     await drain();
@@ -107,7 +107,7 @@ dbDescribe('Antworten per Mail auf Benachrichtigungen', () => {
     expect(info.lines.join(' ')).toContain('Mit deinem Zugang darfst du hier nicht antworten');
   });
 
-  it('Thema → Antwort im Thema; Projektchat → Chatnachricht', async () => {
+  it('Topic → Answer in the Topic; Project Chat → Chat Message', async () => {
     await reset();
     const topic = randomUUID();
     await member.post(`/api/projects/${pid}/topics`, { opId: op(), id: topic, title: 'Druckfreigabe', body: 'Wann?' });
@@ -128,7 +128,7 @@ dbDescribe('Antworten per Mail auf Benachrichtigungen', () => {
     expect(chat.some((c) => c.body === 'Mach ich.' && c.authorId === memberId)).toBe(true);
   });
 
-  it('Textbereinigung: übliche Zitatformen', async () => {
+  it('Text cleanup: usual citation forms', async () => {
     const { replyText } = await import('../src/modules/notifications/mailReply.js');
     expect(replyText('Oben\n\n-----Ursprüngliche Nachricht-----\nVon: x')).toBe('Oben');
     expect(replyText('Oben\n\nOn Mon, Nov 23, 2026 at 10:00 AM Werft <eingang@werft.test>\nwrote:\n> alt')).toBe('Oben');
@@ -137,7 +137,7 @@ dbDescribe('Antworten per Mail auf Benachrichtigungen', () => {
     expect(replyText('> nur Zitat')).toBe('');
   });
 
-  it('nach Entzug des Zugangs → abgelehnt', async () => {
+  it('After the withdrawal of access, rejected', async () => {
     await reset();
     await admin.post(`/api/tasks/${taskId}/comments`, { opId: op(), body: 'Letzte Runde' });
     await drain();

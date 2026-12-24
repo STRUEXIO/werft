@@ -5,11 +5,11 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * Buchungsfolgen (G09 Stufe 2, ADR 0089): Termin verschieben zeigt vorab, was mit Buchungen und Einsätzen passiert;
- * „mitverschieben“ verschiebt alles gemeinsam (gleiche Dauer) – ein Ressourcenkonflikt bricht die ganze Änderung ab.
- * Zugesagte Einsätze brauchen eine neue Zusage. Ohne Wunsch bleibt alles, wo es ist.
+ * Booking sequences (G09 Level 2, ADR 0089): Moving date shows in advance what happens to bookings and
+ * assignments; “Move” postpones everything together (same duration) – a resource conflict breaks off the whole
+ * change. Promised assignments need a new commitment. Without wish, everything remains where it is.
  */
-dbDescribe('Buchungsfolgen beim Verschieben eines Termins', () => {
+dbDescribe('Booking sequences when postponing an event', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -34,7 +34,7 @@ dbDescribe('Buchungsfolgen beim Verschieben eines Termins', () => {
     raum = (await as(ana).post(`/api/projects/${pid}/resources`, { opId: op(), id: randomUUID(), name: 'Halle', kind: 'room' })).data.id;
   });
 
-  it('Vorschau, ohne Wunsch bleibt alles, mitverschieben verschiebt gemeinsam; zugesagter Einsatz braucht neue Zusage', async () => {
+  it('Preview, everything remains without wish, move jointly postpones; promised commitment needs new commitment', async () => {
     const ev = (await as(ana).post(`/api/projects/${pid}/events`, { opId: op(), id: randomUUID(), title: 'Aufbau', when: timed('2027-03-08', '08:00', '12:00') })).data;
     const b = (await book({ startDay: '2027-03-08', startTime: '07:00', endTime: '13:00' }, { eventId: ev.id })).data;
     const s = (await as(ana).post(`/api/projects/${pid}/shifts`, { opId: op(), id: randomUUID(), title: 'Aufbauhilfe', userId: gast.id, eventId: ev.id, when: { startDay: '2027-03-08', startTime: '08:00', endTime: '10:00' } })).data;
@@ -44,14 +44,14 @@ dbDescribe('Buchungsfolgen beim Verschieben eines Termins', () => {
       expect.objectContaining({ kind: 'booking', title: 'Halle', from: '08.03.2027 07:00–13:00', to: '09.03.2027 08:00–14:00', conflict: null }),
       expect.objectContaining({ kind: 'shift', title: 'Aufbauhilfe', from: '08.03.2027 08:00–10:00', to: '09.03.2027 09:00–11:00' }),
     ]);
-    // Vorschau ändert nichts
+    // Preview does not change anything
     let r = (await as(ana).get(`/api/projects/${pid}/resources?from=2027-03-01&to=2027-03-31`)).data;
     expect(r.bookings[0]).toMatchObject({ startDay: '2027-03-08', startTime: '07:00' });
-    // ohne Wunsch: nur der Termin
+    // Without wish: only the date
     let e1 = (await as(ana).patch(`/api/events/${ev.id}`, { opId: op(), expectedVersion: ev.version, patch: { when: timed('2027-03-09', '09:00', '13:00') } })).data;
     r = (await as(ana).get(`/api/projects/${pid}/resources?from=2027-03-01&to=2027-03-31`)).data;
     expect(r.bookings[0].startDay).toBe('2027-03-08');
-    // zurück und mitverschieben
+    // Back and move
     e1 = (await as(ana).patch(`/api/events/${ev.id}`, { opId: op(), expectedVersion: e1.version, patch: { when: timed('2027-03-08', '08:00', '12:00') } })).data;
     const moved = await as(ana).patch(`/api/events/${ev.id}`, { opId: op(), expectedVersion: e1.version, patch: { when: timed('2027-03-10', '08:30', '12:30') }, linked: 'move' });
     expect(moved.status).toBe(200);
@@ -62,10 +62,10 @@ dbDescribe('Buchungsfolgen beim Verschieben eines Termins', () => {
     expect(notes.length).toBeGreaterThanOrEqual(2);
   });
 
-  it('Konflikt am neuen Ort: Vorschau nennt ihn, mitverschieben bricht alles ab (Termin bleibt)', async () => {
+  it('Conflict in the new place: preview calls him, move everything breaks off (date remains)', async () => {
     const ev = (await as(ana).post(`/api/projects/${pid}/events`, { opId: op(), id: randomUUID(), title: 'Abbau', when: timed('2027-04-01', '16:00', '18:00') })).data;
     await book({ startDay: '2027-04-01', startTime: '16:00', endTime: '18:00' }, { eventId: ev.id });
-    await book({ startDay: '2027-04-02', startTime: '16:00', endTime: '18:00' }); // belegt den Zielslot
+    await book({ startDay: '2027-04-02', startTime: '16:00', endTime: '18:00' }); // occupies the target slot
     const pv = (await as(ana).post(`/api/events/${ev.id}/move-preview`, { when: timed('2027-04-02', '16:00', '18:00') })).data;
     expect(pv.items[0].conflict).toMatch(/schon belegt/);
     const r = await as(ana).patch(`/api/events/${ev.id}`, { opId: op(), expectedVersion: ev.version, patch: { when: timed('2027-04-02', '16:00', '18:00') }, linked: 'move' });
@@ -74,35 +74,35 @@ dbDescribe('Buchungsfolgen beim Verschieben eines Termins', () => {
     expect((await as(ana).get(`/api/events/${ev.id}`)).data.startDay).toBe('2027-04-01');
   });
 
-  it('Briefing Arbeitsalltag B1.4: Konflikt ausdrücklich offen lassen – Rest verschiebt, Termin zeigt offene Umplanung', async () => {
+  it('B1.4: Leave conflict explicitly open – postpones the rest, date shows open rescheduling', async () => {
     const ev = (await as(ana).post(`/api/projects/${pid}/events`, { opId: op(), id: randomUUID(), title: 'Standaufbau', when: timed('2027-06-01', '08:00', '12:00') })).data;
     const busy = (await book({ startDay: '2027-06-01', startTime: '08:00', endTime: '12:00' }, { eventId: ev.id })).data;
-    await book({ startDay: '2027-06-08', startTime: '08:00', endTime: '12:00' }); // belegt den Zielslot
+    await book({ startDay: '2027-06-08', startTime: '08:00', endTime: '12:00' }); // occupies the target slot
     const s = (await as(ana).post(`/api/projects/${pid}/shifts`, { opId: op(), id: randomUUID(), title: 'Standdienst', eventId: ev.id, when: { startDay: '2027-06-01', startTime: '09:00', endTime: '11:00' } })).data;
     expect((await as(ana).get(`/api/events/${ev.id}`)).data.linkedOff).toBe(0);
     const pv = (await as(ana).post(`/api/events/${ev.id}/move-preview`, { when: timed('2027-06-08', '08:00', '12:00') })).data;
     expect(pv.items.find((x: { id: string }) => x.id === busy.id).conflict).toMatch(/schon belegt/);
-    // ohne Entscheidung: alles bleibt (wie bisher)
+    // Without a decision: everything remains (as before)
     expect((await as(ana).patch(`/api/events/${ev.id}`, { opId: op(), expectedVersion: ev.version, patch: { when: timed('2027-06-08', '08:00', '12:00') }, linked: 'move' })).status).toBe(422);
-    // Buchung bewusst offen lassen: Termin und Einsatz verschieben, Buchung bleibt am alten Tag
+    // Leave the booking consciously open: postpone the date and use, booking remains on the old day
     const once = op();
     const body = { opId: once, expectedVersion: ev.version, patch: { when: timed('2027-06-08', '08:00', '12:00') }, linked: 'move', keepLinked: [busy.id] };
     const r = await as(ana).patch(`/api/events/${ev.id}`, body);
     expect(r.status).toBe(200);
-    // Wiederholung derselben Operation: keine zweite Wirkung (A2)
+    // Repeat the same operation: no second effect (A2)
     expect((await as(ana).patch(`/api/events/${ev.id}`, body)).status).toBe(200);
     const res = (await as(ana).get(`/api/projects/${pid}/resources?from=2027-06-01&to=2027-06-30`)).data;
     expect(res.bookings.find((x: { id: string }) => x.id === busy.id)).toMatchObject({ startDay: '2027-06-01' });
     expect(res.shifts.find((x: { id: string }) => x.id === s.id)).toMatchObject({ startDay: '2027-06-08', startTime: '09:00' });
     const e2 = (await as(ana).get(`/api/events/${ev.id}`)).data;
     expect(e2).toMatchObject({ startDay: '2027-06-08', linkedOff: 1 });
-    // Gast/ohne Planungsrecht: keine Zahl
+    // Guest/without planning right: no number
     const g = await as(gast).get(`/api/events/${ev.id}`);
     expect(g.status).toBe(200);
     expect(g.data.linkedOff).toBeUndefined();
   });
 
-  it('ganztägig: Kalendertage verschieben, Uhrzeit der Buchung bleibt; Gast sieht keine Vorschau', async () => {
+  it('Full day: calendar days postponed, time of booking remains; guest does not see preview', async () => {
     const ev = (await as(ana).post(`/api/projects/${pid}/events`, { opId: op(), id: randomUUID(), title: 'Messe', when: { allDay: true, startDay: '2027-05-03', endDay: '2027-05-05' } })).data;
     const b = (await book({ startDay: '2027-05-03', startTime: '06:00', endTime: '20:00' }, { eventId: ev.id })).data;
     expect((await as(gast).post(`/api/events/${ev.id}/move-preview`, { when: { allDay: true, startDay: '2027-05-10' } })).status).toBe(403);

@@ -6,8 +6,8 @@ import { parseKey, plainDescription } from '../src/modules/jira/client.js';
 type User = { cookie: string; id: string };
 
 /**
- * F10 (ADR 0293): Jira – Anbindung in der Verwaltung (nur nach erfolgreichem Test gespeichert, Token nie zurück),
- * Verknüpfungen an Aufgaben mit Status aus Jira, Import eines Jira-Projekts mit verknüpften Aufgaben.
+ * F10 (ADR 0293): Jira – connection in management (only saved after successful test, tokens never returned),
+ * linking to tasks with status from Jira, importing a Jira project with linked tasks.
  */
 dbDescribe('Jira (F10)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
@@ -70,7 +70,7 @@ dbDescribe('Jira (F10)', () => {
     (await cfg()).webhookAllowPrivate = false;
   });
 
-  it('Schlüssel und Beschreibungen lesen', () => {
+  it('Reading keys and descriptions', () => {
     expect(parseKey('web-12')).toBe('WEB-12');
     expect(parseKey('https://firma.atlassian.net/browse/WEB-7?focus=1')).toBe('WEB-7');
     expect(parseKey('https://firma.atlassian.net/jira/software/projects/WEB/boards/1?selectedIssue=WEB-9')).toBe('WEB-9');
@@ -78,7 +78,7 @@ dbDescribe('Jira (F10)', () => {
     expect(plainDescription({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Hallo' }] }, { type: 'bulletList', content: [{ type: 'listItem', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'eins' }] }] }] }] })).toBe('Hallo\n\n• eins');
   });
 
-  it('Anbindung: nur Instanz-Admin, nur mit gültigem Zugang gespeichert, Token nie zurück', async () => {
+  it('Connection: only instance admin, only stored with valid access, token never back', async () => {
     expect((await as(ana).get('/api/admin/integrations/jira')).status).toBe(403);
     expect((await as(ana).get(`/api/tasks/00000000-0000-4000-8000-000000000000/jira`)).status).toBe(404);
     const wrong = await client(app, admin).put('/api/admin/integrations/jira', { opId: op(), baseUrl: base, auth: 'bearer', token: 'pat-falsch-123' });
@@ -90,7 +90,7 @@ dbDescribe('Jira (F10)', () => {
     expect(JSON.stringify(ok.data)).not.toContain('pat-richtig');
   });
 
-  it('Verknüpfung an der Aufgabe: Status aus Jira, nur wer bearbeiten darf, nicht für Gäste', async () => {
+  it('Link to the task: Status from Jira, only those who are allowed to process, not for guests', async () => {
     const t = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Relaunch planen', listId: list })).data;
     expect((await as(ben).get(`/api/tasks/${t.id}/jira`)).data).toEqual({ enabled: true, canEdit: true, items: [] });
     expect((await as(ben).post(`/api/tasks/${t.id}/jira`, { opId: op(), key: 'quatsch' })).status).toBe(400);
@@ -108,7 +108,7 @@ dbDescribe('Jira (F10)', () => {
     expect(rm.data.items).toEqual([]);
   });
 
-  it('Import: Vorschau, dann Aufgaben mit Status, Labels, Person nach Zuordnung und Verknüpfung', async () => {
+  it('Import: preview, then tasks with status, labels, person by task and linking', async () => {
     expect((await as(ben).get(`/api/projects/${pid}/jira-import?project=WEB`)).status).toBe(403);
     const pv = (await as(ana).get(`/api/projects/${pid}/jira-import?project=WEB`)).data;
     expect(pv).toMatchObject({ project: { key: 'WEB', name: 'Website-Relaunch' }, total: 2, labels: 2 });

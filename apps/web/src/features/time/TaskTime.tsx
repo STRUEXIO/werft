@@ -11,7 +11,7 @@ import { formatMinutes, parseDuration, reloadTime, timeKey } from './timeShared.
 
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t('error.generic'), { kind: 'error' });
 
-/** ADR 0085: Zeit an der Aufgabe – eigener Timer und schnelle Buchung; Summe der eigenen Zeiten (Leitung: aller) */
+/** ADR 0085: Time at the task – own timer and fast booking; sum of own times (line: all) */
 export function TaskTime({ task }: { task: TaskDto }) {
   const pid = task.projectId;
   const q = useQuery({ queryKey: timeKey(pid, 'task', task.id), queryFn: () => api.get<TimeOverviewDto>(`/api/projects/${pid}/time?from=2000-01-01&to=2100-01-01&task=${task.id}`) });

@@ -4,8 +4,8 @@ import { ts } from '../../platform/db/types.js';
 import { project } from '../projects/schema.js';
 
 /**
- * Budget & Kosten (ADR 0082): Position (Plan) → Kostenzusage → Ist-Kosten. Beträge in Cent, eine Projektwährung.
- * Belege und Angebote sind vorhandene Dateien der Ablage (kein zweiter Belegspeicher).
+ * Budget & Costs (ADR 0082): Position (Plan) → Cost commitment → Actual costs. Amounts in cents, one project
+ * currency. Receipts and offers are existing files of the filing (not a second document store).
  */
 const cents = (name: string) => bigint(name, { mode: 'number' });
 
@@ -45,7 +45,7 @@ export const budgetCommitment = pgTable(
     amountCents: cents('amount_cents').notNull(),
     date: date('date', { mode: 'string' }).notNull(),
     fileId: uuid('file_id'),
-    /** ADR 0116: für diese Aufgabe beauftragt (Bezug, kein zweiter Betrag) */
+    /** ADR 0116: Delegated for this task (remuneration, no second amount) */
     taskId: uuid('task_id'),
     cancelled: boolean('cancelled').notNull().default(false),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
@@ -69,9 +69,9 @@ export const budgetExpense = pgTable(
     amountCents: cents('amount_cents').notNull(),
     date: date('date', { mode: 'string' }).notNull(),
     receiptFileId: uuid('receipt_file_id'),
-    /** ADR 0116: für diese Aufgabe ausgegeben */
+    /** ADR 0116: spent on this task */
     taskId: uuid('task_id'),
-    /** 0.141 (N05): aus Zeitkosten erzeugt – Betrag nur über die Zeit korrigierbar */
+    /** 0.141 (N05): generated from time costs – amount can only be corrected over time */
     origin: text('origin').$type<'time'>(),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -82,8 +82,8 @@ export const budgetExpense = pgTable(
 );
 
 /**
- * ADR 0139: anteilige Zuordnung einer Budgetposition zu einer Aufgabe (z. B. 1.200 € von 5.000 € „Technik“). Nur
- * Aufteilung – keine Kosten, keine Zusage; Gesamtsumme und Anteil werden getrennt beschriftet. Je Paar ein Anteil.
+ * ADR 0139: pro rata allocation of a budget item to a task (e.g. €1,200 out of €5,000 “Technique”). Only
+ * allocation – no cost, no commitment; total and share are labeled separately. One share per pair.
  */
 export const budgetAllocation = pgTable(
   'budget_allocation',

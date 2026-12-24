@@ -10,7 +10,7 @@ const PRIVACY = { key: 'datenschutz', label: 'Ich habe die Datenschutzhinweise g
 const d = (anchor: string) => (offset: number) => ({ anchor, offset, unit: 'days' as const });
 
 export const PAKET_9: unknown[] = [
-  /* ====================================================================== T70 Bauvorhaben */
+  /* ======================================================================================================================================= */
   {
     key: 'T70',
     contentVersion: 2,
@@ -185,7 +185,7 @@ export const PAKET_9: unknown[] = [
     acceptance: 'Der Bauherr sieht Bauablauf, Bautagebuch und Protokolle, aber keine Kalkulation und keine Nachtragsbewertung.',
   },
 
-  /* ====================================================================== T71 Mängel und Gewährleistung */
+  /* =============================================================================================================================================== */
   {
     key: 'T71',
     contentVersion: 1,
@@ -288,7 +288,7 @@ export const PAKET_9: unknown[] = [
     acceptance: 'Meldende sehen nur ihre eigene Meldung; Einbehalte und Schriftverkehr bleiben intern.',
   },
 
-  /* ====================================================================== T72 Sanierung */
+  /* ======================================================================================================================================= */
   {
     key: 'T72',
     contentVersion: 1,
@@ -373,7 +373,7 @@ export const PAKET_9: unknown[] = [
     acceptance: 'Der Förderantrag ist erledigt, bevor ein Auftrag vergeben wird; Bewohner sehen Zeitraum und Einschränkungen, aber keine Angebote.',
   },
 
-  /* ====================================================================== T73 Handwerksauftrag */
+  /* =============================================================================================================================================== */
   {
     key: 'T73',
     contentVersion: 1,
@@ -543,7 +543,7 @@ export const PAKET_9: unknown[] = [
     acceptance: 'Die Bauherrenseite sieht Pläne, Protokolle und Freigaben, aber weder Honorar noch Aufwand des Büros.',
   },
 
-  /* ====================================================================== T75 Bauantrag */
+  /* ======================================================================================================================================= */
   {
     key: 'T75',
     contentVersion: 1,
@@ -600,7 +600,7 @@ export const PAKET_9: unknown[] = [
     acceptance: 'Alle Fachnachweise liegen vor der Unterschrift vor; Auflagen aus dem Bescheid werden zu Aufgaben.',
   },
 
-  /* ====================================================================== T76 Beschlussvorlage */
+  /* ======================================================================================================================================= */
   {
     key: 'T76',
     contentVersion: 1,
@@ -678,7 +678,7 @@ export const PAKET_9: unknown[] = [
     acceptance: 'Entwürfe sind bis zur Freigabe nur im Team sichtbar; nach dem Beschluss ist klar, wer was bis wann umsetzt.',
   },
 
-  /* ====================================================================== T77 Bebauungsplan */
+  /* =============================================================================================================================================== */
   {
     key: 'T77',
     contentVersion: 1,
@@ -775,7 +775,7 @@ export const PAKET_9: unknown[] = [
     acceptance: 'Jede Stellungnahme ist erfasst und in der Abwägung zugeordnet; Einreichende sehen keine fremden Stellungnahmen.',
   },
 
-  /* ====================================================================== T78 Vergabe */
+  /* ======================================================================================================================================= */
   {
     key: 'T78',
     contentVersion: 1,
@@ -842,7 +842,7 @@ export const PAKET_9: unknown[] = [
     acceptance: 'Angebote und Wertung sind nur im Team sichtbar; jeder Schritt bis zum Zuschlag ist im Vermerk nachvollziehbar.',
   },
 
-  /* ====================================================================== T79 Bürgerbeteiligung */
+  /* ======================================================================================================================================= */
   {
     key: 'T79',
     contentVersion: 1,
@@ -922,7 +922,7 @@ export const PAKET_9: unknown[] = [
     acceptance: 'Am Ende ist öffentlich nachlesbar, welche Anliegen eingegangen sind und was daraus wird.',
   },
 
-  /* ====================================================================== T80 OZG */
+  /* =============================================================================================================================================== */
   {
     key: 'T80',
     contentVersion: 1,
@@ -1210,7 +1210,7 @@ export const PAKET_9: unknown[] = [
     acceptance: 'Kein Beitrag wird ohne Freigabe der Kundenseite eingeplant; interne Notizen sieht der Kunde nicht.',
   },
 
-  /* ====================================================================== T84 Videoproduktion */
+  /* ======================================================================================================================================= */
   {
     key: 'T84',
     contentVersion: 2,
@@ -1344,7 +1344,7 @@ export const PAKET_9: unknown[] = [
     acceptance: 'Verschiebt sich der Drehtag, wandern Vorproduktion und Dispo mit; ohne Endabnahme wird nichts ausgeliefert.',
   },
 
-  /* ====================================================================== T85 TV-Folge */
+  /* =============================================================================================================================================== */
   {
     key: 'T85',
     contentVersion: 1,
@@ -1425,7 +1425,7 @@ export const PAKET_9: unknown[] = [
     acceptance: 'Ohne Abnahme und Rechteklärung geht keine Folge an die Sendeabwicklung; Gästedaten bleiben intern.',
   },
 
-  /* ====================================================================== T86 Staffel */
+  /* ======================================================================================================================================= */
   {
     key: 'T86',
     contentVersion: 2,

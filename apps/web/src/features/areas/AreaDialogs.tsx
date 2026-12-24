@@ -30,7 +30,7 @@ import { AREA_COLORS, areaTree } from './AreaBar.js';
 
 const dot = (color: string | null) => <span className="size-2.5 shrink-0 rounded-full" style={{ background: color ?? '#a1a1aa' }} aria-hidden />;
 
-/** ADR 0134: gemeinsamer Farbwähler – die acht Vorschläge bleiben die schnelle Auswahl, eigene Farbe jederzeit */
+/** ADR 0134: common color selector – the eight proposals remain the fast selection, own color at any time */
 function ColorChoice({ value, onChange, name }: { value: string | null; onChange: (c: string) => void; name?: string }) {
   return (
     <ColorPicker
@@ -87,12 +87,12 @@ export function CreateArea({ snapshot, areas, meId, parentId, onClose }: { snaps
   );
 }
 
-/** Name, Farbe und Team; ohne Leitungsrecht nur lesen */
+/** Name, colour and team; without management right only read */
 export function AreaSettings({ snapshot, areas, area, meId, onClose }: { snapshot: ProjectSnapshotDto; areas: AreaDto[]; area: AreaDto; meId: string; onClose: () => void }) {
   const manage = canManageArea(areas, area.id, meId, snapshot.project.role === 'lead');
   const [name, setName] = useState(area.name);
   const names = new Map(snapshot.members.map((m) => [m.userId, m.name]));
-  // Gäste kommen in kein Team (P15) – ihre Sicht regelt die Freigabe
+  // Guests do not come into any team (P15) – their view regulates the release
   const outside = snapshot.members.filter((m) => m.role !== 'guest' && !area.members.some((x) => x.userId === m.userId));
   const [adding, setAdding] = useState('');
   return (
@@ -190,7 +190,7 @@ export function AreaSettings({ snapshot, areas, area, meId, onClose }: { snapsho
   );
 }
 
-/** Verschieben ohne Ziehen: neue Ober-Ebene wählen (nie unter sich selbst, höchstens drei Ebenen) */
+/** Move without pulling: select new upper level (never under yourself, maximum three levels) */
 export function MoveArea({ areas, area, meId, isLead, onClose }: { areas: AreaDto[]; area: AreaDto; meId: string; isLead: boolean; onClose: () => void }) {
   const below = subtreeOf(areas, area.id);
   const height = (id: string): number => 1 + Math.max(0, ...areas.filter((a) => a.parentId === id).map((a) => height(a.id)));
@@ -227,10 +227,10 @@ export function MoveArea({ areas, area, meId, isLead, onClose }: { areas: AreaDt
   );
 }
 
-/** „In Bereich verschieben …“ – ein Fenster für Listen, Ordner, Seiten und Themen */
+/** “Move to Area...” – a window for lists, folders, pages and topics */
 export function AreaPickerSheet({ areas }: { areas: AreaDto[] }) {
   const target = useAreaPicker();
-  // ADR 0210: Wechsel über die Grenze eines privaten Bereichs erst nach Rückfrage
+  // ADR 0210: Change over the border of a private area only after request
   const [asking, setAsking] = useState<{ areaId: string | null; kind: 'publish' | 'hide' } | null>(null);
   if (!target) return null;
   const close = () => {
@@ -290,4 +290,4 @@ export function AreaPickerSheet({ areas }: { areas: AreaDto[] }) {
   );
 }
 
-/** Kleiner Hinweis, zu welchem Bereich etwas gehört (in „Ganzes Projekt“) */
+/** A small indication of which area something belongs to (in "Whole Project") */

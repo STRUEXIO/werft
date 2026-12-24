@@ -2,7 +2,7 @@ import { boolean, index, integer, jsonb, pgTable, text } from 'drizzle-orm/pg-co
 import { sql } from 'drizzle-orm';
 import { ts } from './types.js';
 
-/* Tabellen von Better Auth (Feldnamen nach dessen Erwartung) */
+/* Tables of Better Auth (field names as expected) */
 
 export const user = pgTable('user', {
   id: text('id').primaryKey(),
@@ -12,7 +12,7 @@ export const user = pgTable('user', {
   image: text('image'),
   createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(),
-  /** Instanz-Admin: legt Workspaces an, sieht aber keine Inhalte (Entscheidung „Mandanten“) */
+  /** Instance admin: creates workspaces, but does not see content (decision "tenants") */
   isInstanceAdmin: boolean('is_instance_admin').notNull().default(false),
   /** F7, ADR 0282: delegated parts of the administration ('users', 'audit', 'workspaces') */
   adminScopes: jsonb('admin_scopes').$type<string[]>().notNull().default(sql`'[]'::jsonb`),

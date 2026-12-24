@@ -18,9 +18,9 @@ const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(locale, 
 const fail = (err: unknown) => toast(err instanceof ApiError ? err.message : t('error.generic'), { kind: 'error' });
 
 /**
- * Projekte der Arbeitsgruppe, in denen man Mitglied ist: Gestaltung, dazu (0.331) Zustand und für die Leitung
- * Archivieren, Wiederherstellen und Endgültig löschen – dieselben Wege wie in der Lobby. Die Liste lädt beim Öffnen
- * immer neu und wird mit Lobby-Aktionen gemeinsam aufgefrischt (Schlüssel unter ['ws', id]).
+ * Projects of the workspace in which you are a member: design, state and management Archive, restore and delete
+ * – the same ways as in the lobby. The list always reloads when opened and is refreshed together with lobby
+ * actions (keys at ['ws', id]).
  */
 export function DesignProjects({ workspaceId }: { workspaceId: string }) {
   const key = ['ws', workspaceId, 'design-projects'];

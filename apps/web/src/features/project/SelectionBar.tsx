@@ -17,16 +17,16 @@ import { changeTasks } from './taskUndo.js';
 const TransferDialog = lazy(() => import('./TransferDialog.js').then((m) => ({ default: m.TransferDialog })));
 
 /**
- * Sammelaktionen für ausgewählte Aufgaben (Paket P8). Jede Wirkung geht je Aufgabe über den Ausgangskorb – wie eine
- * Einzeländerung, mit denselben Konfliktregeln; Löschen hat EIN „Rückgängig“ für alle. Esc hebt die Auswahl auf.
+ * Collect actions for selected tasks (package P8). Each effect goes through the starting basket for each task –
+ * like a single change, with the same conflict rules; deletion has ONE “undo” for all.
  */
 export function SelectionBar({ tasks, members, labels, lists }: { tasks: TaskDto[]; members: ProjectMemberDto[]; labels: LabelDto[]; lists: TaskListDto[] }) {
   const size = useSelectionSize();
   const mode = useSelectionMode();
-  // ADR 0123: in ein anderes Projekt verschieben (Vorschau im Fenster)
+  // ADR 0123: Move to another project (preview in window)
   const [moving, setMoving] = useState<string[] | null>(null);
 
-  // R156-08: Hinweise liegen über der Leiste, nie darauf (Hook vor dem frühen Ausstieg)
+  // R156-08: Notes lie above the bar, never on it (hook before early exit)
   const barRef = useRef<HTMLDivElement>(null);
   useBottomBar(barRef, !!(size || mode));
   if (!size && !mode) return null;
@@ -39,7 +39,7 @@ export function SelectionBar({ tasks, members, labels, lists }: { tasks: TaskDto
     if (clear) selection.clear();
   };
   const q = quickDays(today());
-  // AF11/AF12: eine Rückmeldung für alle, „Rückgängig“ nimmt nur zurück, was noch meinem Stand entspricht
+  // AF11/AF12: a feedback for everyone, “undo” only takes back what still corresponds to my status
   const setDue = (d: string | null) => {
     const xs = chosen().filter((x) => x.dueDate !== d);
     changeTasks(xs, { dueDate: d }, { dueDate: d }, xs.length === 1 ? (d ? t('feedback.due', { date: formatDue(d) }) : t('feedback.dueCleared')) : t('feedback.bulk', { n: xs.length }));
@@ -61,7 +61,7 @@ export function SelectionBar({ tasks, members, labels, lists }: { tasks: TaskDto
       <span className="px-2 text-sm font-medium" aria-live="polite">
         {size ? t('select.count', { n: size }) : t('select.empty')}
       </span>
-      {/* U02: „Alle angezeigten“ – nur was sichtbar ist, nie verborgene Treffer */}
+      {/* U02: “All displayed” – only what is visible, never hidden hits */}
       <BarButton label={t('select.allShown')} onClick={() => selection.selectShown()}>
         <CheckCheck className="size-5" aria-hidden />
       </BarButton>

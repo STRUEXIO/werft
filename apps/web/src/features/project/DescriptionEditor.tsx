@@ -26,8 +26,8 @@ const ProtectedImage = Image.extend({
   parseHTML() { return [{ tag: 'img[src]', getAttrs: el => descriptionImageId((el as HTMLElement).getAttribute('src')) ? null : false }]; },
 });
 
-/** Auswahl, Entwurf und Konflikte bleiben beim übergeordneten SerialSaver; der Editor verwaltet nur das Dokument. */
-export function DescriptionEditor(p: { task: Pick<TaskDto, 'id' | 'projectId'>; /** ADR 0230: false = keine Bilder (z. B. Notizkommentare) */ images?: boolean; uploadImages?: (files: File[]) => Promise<{ src: string; name: string }[]>; editable?: boolean; label?: string; hint?: string; onSubmit?: () => void; members: ProjectMemberDto[]; value: string; onChange: (value: string) => void; onBlur: () => void; /** 0.307 (ADR 0312): writing help – only task descriptions */ aiWrite?: boolean }) {
+/** Selection, draft and conflicts remain with the higher-level SerialSaver; the editor only manages the document. */
+export function DescriptionEditor(p: { task: Pick<TaskDto, 'id' | 'projectId'>; /** ADR 0230: false = no images (e.g. note comments) */ images?: boolean; uploadImages?: (files: File[]) => Promise<{ src: string; name: string }[]>; editable?: boolean; label?: string; hint?: string; onSubmit?: () => void; members: ProjectMemberDto[]; value: string; onChange: (value: string) => void; onBlur: () => void; /** 0.307 (ADR 0312): writing help – only task descriptions */ aiWrite?: boolean }) {
   const rights = useRights();
   const editable = p.editable ?? rights.edit;
   const ai = useAiStatus(p.task.projectId, !!p.aiWrite && editable);
@@ -47,7 +47,7 @@ export function DescriptionEditor(p: { task: Pick<TaskDto, 'id' | 'projectId'>; 
   const query = panel ? search : trigger?.query ?? '';
   const kind = panel ?? trigger?.kind;
   const tasks = useSearch(kind === 'task' ? query : '', p.task.projectId);
-  // Anhänge aus dem Materialbereich gehören nicht zum Bild-Upload dieses Editors.
+  // Attachments from the material area are not part of the image upload of this editor.
   const ownFiles = useRef(new WeakSet<File>());
   const uploads = useUploads(p.task.id).filter(item => ownFiles.current.has(item.file));
   const Mention = useRef(Node.create({
@@ -57,7 +57,7 @@ export function DescriptionEditor(p: { task: Pick<TaskDto, 'id' | 'projectId'>; 
     renderHTML: ({ node, HTMLAttributes }) => ['span', mergeAttributes(HTMLAttributes, { 'data-description-mention': node.attrs.id, class: 'rounded bg-orange-100 px-1 text-orange-900 dark:bg-orange-950 dark:text-orange-200' }), `@${current.current.members.find(m => m.userId === node.attrs.id)?.name ?? t('desc.member')}`],
     renderText: ({ node }) => `@${current.current.members.find(m => m.userId === node.attrs.id)?.name ?? t('desc.member')}`,
   })).current;
-  // ADR 0367: Codeblock nur aus den markierten Zeilen; im Codeblock schaltet derselbe Befehl zurück
+  // ADR 0367: code block only from the marked lines; in the code block, the same command switches back
   const leafText = (node: PMNode) => node.type.name === 'hardBreak' ? '\n' : node.type.name === 'mention' ? `@${current.current.members.find(m => m.userId === node.attrs.id)?.name ?? t('desc.member')}` : '';
   const toggleCode = (ed: Editor) => ed.isActive('codeBlock') ? (codeBlockToParagraph(ed.state, ed.view.dispatch) && ed.commands.focus()) : (codeBlockFromSelection(leafText)(ed.state, ed.view.dispatch) && ed.commands.focus());
   const CodeShortcut = useRef(Extension.create({ name: 'codeBlockSelection', priority: 1000, addKeyboardShortcuts() { return { 'Mod-Alt-c': () => toggleCode(this.editor) }; } })).current;
@@ -67,7 +67,7 @@ export function DescriptionEditor(p: { task: Pick<TaskDto, 'id' | 'projectId'>; 
     if (images.length !== files.length) toast(t('desc.imageTypes'));
     if (p.uploadImages) {
       void p.uploadImages(images).then(items => {
-        // Eine gemeinsame Transaktion: setImage in einer Schleife ersetzt die gerade ausgewählte Bild-Node.
+        // A common transaction: setImage in a loop replaces the just selected image node.
         if (items.length && editor && !editor.isDestroyed && editor.isEditable) editor.chain().focus().insertContentAt(editor.state.selection.to, items.map(a => ({ type: 'image', attrs: { src: a.src, alt: a.name } }))).run();
       });
       return;
@@ -106,7 +106,7 @@ export function DescriptionEditor(p: { task: Pick<TaskDto, 'id' | 'projectId'>; 
     onTransaction: ({ editor }) => {
       redraw(v => v + 1);
       const { $from, empty, from } = editor.state.selection;
-      // Im Codeblock sind @ und # Code (z. B. #include) – keine Auswahl öffnen
+      // In the code block are @ and # code (e.g. #include) – no selection open
       const match = empty && $from.parent.type.name !== 'codeBlock' && /(?:^|\s)([@#])([^@#\n]{0,50})$/.exec($from.parent.textBetween(0, $from.parentOffset, '\n', '\ufffc'));
       setTrigger(match ? { from: from - match[2]!.length - 1, to: from, kind: match[1] === '@' ? 'mention' : 'task', query: match[2]! } : null);
       setSelected(0);

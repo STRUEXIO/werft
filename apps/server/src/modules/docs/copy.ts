@@ -12,8 +12,8 @@ const { docPage, docContent, docAsset } = schema;
 const ASSET = /^\/api\/doc-assets\/([0-9a-f-]{36})$/;
 
 /**
- * Seiten (sichtbare, Baum) mit Inhalt. Bilder werden mitkopiert (neue Adresse im Inhalt), Links auf Aufgaben zeigen
- * auf die kopierten Aufgaben; Kommentarmarken, Kommentare und Versionen kommen nicht mit.
+ * Pages (visible, tree) with content. Images are copied (new address in content), links to tasks point to the
+ * copied tasks; comment marks, comments and versions do not come along.
  */
 export async function copyPages(run: CopyRun) {
   if (!run.include.pages) return;
@@ -51,7 +51,7 @@ export async function copyPages(run: CopyRun) {
     const copied = new Map<string, string>();
     const rewrite = async (n: JSONContent): Promise<JSONContent> => {
       let out: JSONContent = { ...n };
-      // ADR 0129: Einbettungen zeigen auf die Kopie (Liste, Datei, Termin) – ohne Gegenstück entfallen sie (Insel)
+      // ADR 0129: Embeddings point to the copy (list, file, event) – without counterpart they are omitted (island)
       if (n.type === 'werftEmbed') {
         const kind = String(n.attrs?.kind);
         if (kind === 'budget') return out;
@@ -59,7 +59,7 @@ export async function copyPages(run: CopyRun) {
         const ref = map?.get(String(n.attrs?.ref));
         return ref ? { ...out, attrs: { ...n.attrs, ref } } : { type: 'paragraph' };
       }
-      // ADR 0136: Seitenverweise zeigen auf die kopierte Seite; ohne Gegenstück bleibt ein neutraler Hinweis
+      // ADR 0136: Page references point to the copied page; no counterpart remains a neutral reference
       if (n.type === 'werftPageLink') {
         const to = run.maps.page.get(String(n.attrs?.pageId));
         return to ? { type: 'werftPageLink', attrs: { pageId: to } } : { type: 'text', text: 'Verweis auf eine nicht kopierte Notiz' };
@@ -89,7 +89,7 @@ export async function copyPages(run: CopyRun) {
       }
       if (n.content) {
         const kids: JSONContent[] = [];
-        for (const k of n.content) kids.push(await rewrite(k)); // nacheinander: eine Transaktion, Bild nur einmal kopieren
+        for (const k of n.content) kids.push(await rewrite(k)); // successively: a transaction, copy image only once
         out.content = kids;
       }
       return out;
@@ -100,7 +100,7 @@ export async function copyPages(run: CopyRun) {
   }
 }
 
-/** Link auf eine Aufgabe des Quellprojekts → auf die kopierte Aufgabe (oder das neue Projekt) */
+/** Link to a task of the source project → to the copied task (or the new project) */
 function relink(run: CopyRun, href: string): string {
   const m = /^\/p\/([0-9a-f-]{36})(?:\?aufgabe=([0-9a-f-]{36}))?$/.exec(href);
   if (!m || m[1] !== run.from) return href;

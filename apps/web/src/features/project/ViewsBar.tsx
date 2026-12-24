@@ -9,11 +9,11 @@ import { Button, Input } from '../../ui/ui.js';
 import { BUILTIN, builtinFilters, createView, fromPrefs, removeView, sameFilters, toPrefs, updateView, type Filters } from './savedViews.js';
 
 /**
- * Ansichten der Tabelle (P25): „Alle offenen“, „Meine Aufgaben“ und gespeicherte (eigene und geteilte). Wer Filter
- * ändert, sieht „geändert“ und kann speichern – als neue Ansicht oder in die gewählte.
+ * Views of the table (P25): "All open", "My tasks" and saved (own and shared). If you change filters, you will
+ * see "changed" and can save - as a new view or in the selected one.
  */
 
-/** Ansicht von außen wählen (Befehlspalette): merkt sie vor, bis die Tabelle sie übernimmt */
+/** Select view from the outside (instruction palette): remember it until the table takes it over */
 export { requestView, takeRequestedView } from './viewRequest.js';
 
 export function ViewsBar({

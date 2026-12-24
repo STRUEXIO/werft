@@ -195,7 +195,7 @@ export function formatDue(due: string, now = today()): string {
   return y === now.slice(0, 4) ? short : shortDay(due, true);
 }
 
-/** ADR 0370: Fälligkeit mit optionaler Uhrzeit („morgen 14:00“) */
+/** ADR 0370: Due date with optional time (tomorrow 14:00) */
 export function formatDueAt(due: string, time: string | null | undefined, now = today()): string {
   return time ? `${formatDue(due, now)} ${time}` : formatDue(due, now);
 }

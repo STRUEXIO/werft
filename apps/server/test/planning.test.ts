@@ -3,7 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { defaultPlanPrefs, planAddDays, planLocal } from '@werft/domain';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-dbDescribe('Persönliche Tagesplanung: Besitzer, Versionen und Konflikte', () => {
+dbDescribe('Personal day planning: owners, versions and conflicts', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let alice: { cookie: string; id: string };
   let bob: { cookie: string; id: string };
@@ -29,7 +29,7 @@ dbDescribe('Persönliche Tagesplanung: Besitzer, Versionen und Konflikte', () =>
     zone: 'UTC',
     state: 'planned',
   });
-  it('funktioniert ohne Projekt und verlangt bestätigte Arbeitszeiten', async () => {
+  it('works without a project and requires confirmed working hours', async () => {
     const c = client(app, alice.cookie);
     const r = await c.get(url);
     expect(r.status).toBe(200);
@@ -41,7 +41,7 @@ dbDescribe('Persönliche Tagesplanung: Besitzer, Versionen und Konflikte', () =>
         .status,
     ).toBe(200);
   });
-  it('macht wiederholtes Speichern idempotent und private Blöcke unsichtbar für andere', async () => {
+  it('makes repeated storage idempotent and private blocks invisible to others', async () => {
     const c = client(app, alice.cookie),
       b = block();
     expect((await c.put('/api/me/planning/blocks/' + b.id, b)).status).toBe(200);
@@ -53,7 +53,7 @@ dbDescribe('Persönliche Tagesplanung: Besitzer, Versionen und Konflikte', () =>
         .status,
     ).toBe(409);
   });
-  it('fordert eine an den aktuellen Stand gebundene Konfliktbestätigung', async () => {
+  it('calls for a conflict confirmation linked to the current state of affairs', async () => {
     const c = client(app, alice.cookie),
       b = block();
     const preview = await c.post('/api/me/planning/preview', b);
@@ -65,7 +65,7 @@ dbDescribe('Persönliche Tagesplanung: Besitzer, Versionen und Konflikte', () =>
       (await c.put('/api/me/planning/blocks/' + b.id, { ...b, confirmation: preview.data.confirmation })).status,
     ).toBe(200);
   });
-  it('akzeptiert keine fremden Ursprünge oder zu großen Lesefenster', async () => {
+  it('does not accept foreign origins or too large reading windows', async () => {
     const r = await app.request('/api/me/planning/sync', {
       method: 'POST',
       headers: { cookie: alice.cookie, origin: 'https://other.example', 'content-type': 'application/json' },

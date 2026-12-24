@@ -27,7 +27,7 @@ administration.get('/admin/settings', async (c) => {
   requireInstanceAdmin(requireUser(c));
   return c.json(instanceDto(await getInstance()));
 });
-/** 0.154 (ADR 0156): wirksame Grenzen, Speicher, Aufbewahrung, Sicherung – nur technische Metadaten */
+/** 0.154 (ADR 0156): effective boundaries, storage, storage, backup – only technical metadata */
 administration.get('/admin/storage', async (c) => {
   requireInstanceAdmin(requireUser(c));
   return c.json(await storageDto());
@@ -62,7 +62,7 @@ administration.put('/admin/settings', async (c) => {
   const r = await saveInstance(user, await parseJson(c, instanceInput));
   return c.json(r.body, r.status);
 });
-/** Prüft nur die gespeicherte Verbindung, verschickt keine Nachricht. */
+/** Only checks the stored connection, does not send a message. */
 administration.post('/admin/smtp/verify', async (c) => {
   const user = requireUser(c);
   requireInstanceAdmin(user);
@@ -89,8 +89,8 @@ administration.post('/admin/smtp/verify', async (c) => {
   }
 });
 /**
- * ADR 0221/0222: Prüft die IMAP-Verbindung und den Ordner (liest keine Mails) – mit den Angaben aus dem Formular
- * (ohne Passwort: das gespeicherte) oder den gespeicherten. Antwortet mit Schritt und verständlicher Ursache.
+ * ADR 0221/0222: Checks the IMAP connection and the folder (does not read mails) – with the information from
+ * the form (without password: the saved one) or the saved one.
  */
 administration.post('/admin/imap/verify', async (c) => {
   const user = requireUser(c);
@@ -234,15 +234,15 @@ administration.get('/projects/:id/design-teams', async (c) => {
       .filter((t) => !t.archived && t.projectIds.includes(project.id))
       .map(async (t) => {
         const d = await brandingDto({ key: `team:${t.id}`, workspaceId: project.workspaceId });
-        // AF27: `own` zeigt, welche Werte das Team selbst setzt (Herkunft in der Vorschau)
+        // AF27: `own` shows which values the team sets itself (origin in the preview)
         return { id: t.id, name: t.name, effective: d.effective, own: d.branding };
       }),
   );
   return c.json({ items });
 });
 /**
- * Nur Projektmetadaten der eigenen Mitgliedschaften; keine neue Portfolio-Sicht. 0.331: mit Zustand (aktiv,
- * archiviert, Papierkorb); Projekte im Papierkorb nur für die Leitung (wie in der Lobby, ADR 0125).
+ * Project metadata of own memberships only; no new portfolio view. 0.331: with state (active, archived, trash);
+ * projects in the trash only for management (as in the lobby, ADR 0125).
  */
 administration.get('/workspaces/:wid/design-projects', async (c) => {
   const user = requireUser(c),

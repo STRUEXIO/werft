@@ -8,11 +8,11 @@ type Req = { tools?: unknown[]; messages: { role: string; content: unknown; tool
 type Msg = { id: string; body: string; actions?: { id: string; type: string; title?: string; state: string; ref?: { hit: { title: string } } }[]; bot?: string | null; askedBy?: string | null; questionId?: string | null; authorId: string | null; sources?: { hit: { title: string } }[] };
 
 /**
- * ADR 0327: „@KI“ im Projektchat und in Themen – eigener Schalter; Antwort als KI-Nachricht bzw. KI-Antwort im Thema;
- * Verlauf als Zusammenhang; Suche nur im Projekt und nur, was alle Lesenden sehen; einmal je Frage; die fragende Person
- * darf die KI-Antwort entfernen.
+ * ADR 0327: “@AI” in the project chat and in topics – own counter; answer as AI message or AI answer in the
+ * topic; progression as context; search only in the project and only what all readers see; once for each
+ * question; the questioning person may remove the AI answer.
  */
-dbDescribe('KI im Projektchat und in Themen', () => {
+dbDescribe('AI in project chat and topics', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let admin: string, ana: User, ben: User, gast: User, w1: string, pid: string, topic: string;
   let server: Server;
@@ -71,7 +71,7 @@ dbDescribe('KI im Projektchat und in Themen', () => {
   });
   afterAll(() => server?.close());
 
-  it('standardmäßig aus; eigener Schalter neben Chats und Kommentaren', async () => {
+  it('default; own switches next to chats and comments', async () => {
     got.length = 0;
     expect((await send(ana, '<@ki> was gibt es Neues?')).status).toBe(201);
     await settled();
@@ -81,7 +81,7 @@ dbDescribe('KI im Projektchat und in Themen', () => {
     expect((await as(ana).get('/api/me')).data).toMatchObject({ assistantTalk: true });
   });
 
-  it('Projektchat: Verlauf als Zusammenhang, nur was alle im Chat sehen, Antwort ohne Autor', async () => {
+  it('Project chat: history as context, only what everyone sees in the chat, answer without author', async () => {
     await send(ben, 'Das Plakat ist beim Drucker.');
     got.length = 0;
     script = [() => call('search', { query: 'Messestand' }), () => say('Das Plakat ist beim Drucker [1].')];
@@ -96,11 +96,11 @@ dbDescribe('KI im Projektchat und in Themen', () => {
     const answer = (await chat(gast)).find((m) => m.bot)!;
     expect(answer).toMatchObject({ bot: 'assistant', authorId: null, askedBy: ana.id, questionId: q.id, body: 'Das Plakat ist beim Drucker [1].' });
     expect(answer.sources).toHaveLength(1);
-    // Frage und KI-Antwort zählen für Ben als ungelesen (seine eigene Nachricht davor gilt als gelesen)
+    // Question and AI answer count for Ben as unread (his own message before it is considered read)
     expect((await as(ben).get(`/api/projects/${pid}/talk`)).data.chatUnread).toBe(2);
   });
 
-  it('Thema: Thema und Antworten als Zusammenhang; Gäste rufen die KI nicht; Entfernen durch die Fragende', async () => {
+  it('Subject: Subject and answers as context; guests do not call the AI; removal by the questioner', async () => {
     await reply(ben, 'Ich bringe den Akkuschrauber mit.');
     got.length = 0;
     script = [() => say('Ben hilft am Freitag, er bringt den Akkuschrauber mit.')];
@@ -123,7 +123,7 @@ dbDescribe('KI im Projektchat und in Themen', () => {
     expect((await as(ana).del(`/api/talk-posts/${answer.id}`, { opId: op() })).status).toBe(200);
     expect((await posts(ben)).some((p) => p.bot)).toBe(false);
   });
-  it('Vorschläge mit Knopf (ADR 0328): im Thema Aufgabe, Termin, Notiz und Verknüpfung; im Chat ohne Verknüpfung; Gäste übernehmen nicht', async () => {
+  it('Suggestions with button (ADR 0328): in the topic of task, event, note and linking; in chat without linking; guests do not take over', async () => {
     const pr = (await as(ana).get(`/api/projects/${pid}`)).data;
     await as(ana).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: pr.version, patch: { tools: ['events', 'docs'] } });
     got.length = 0;

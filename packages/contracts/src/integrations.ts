@@ -1,12 +1,12 @@
 import { z } from 'zod';
 import { opIdSchema, patchOf, uuidSchema } from './common.js';
 
-/* ---------- Integrationen: API-Zugänge und Webhooks (G12, ADR 0095) ---------- */
+/* ---------- Integrations: API accesses and webhooks (G12), ADR 0095 ---------- */
 
 /**
- * Persönlicher API-Zugang: handelt als die Person (dieselben Rechte, dieselbe Sicht), nur lesend oder lesend und
- * schreibend, mit Ablauf. Das Geheimnis gibt es genau einmal beim Anlegen; gespeichert wird nur die Prüfsumme.
- * Kontoverwaltung, Zugänge, Webhooks und Verwaltung sind über einen API-Zugang nie erreichbar.
+ * Personal API access: acts as the person (same rights, same view), only reading or reading and writing, with
+ * expiration. The secret is available exactly once when you create it; only the checksum is stored. Account
+ * management, accesses, webhooks and administration are never accessible via API access.
  */
 export const API_TOKEN_SCOPES = ['read', 'write'] as const;
 export type ApiTokenScope = (typeof API_TOKEN_SCOPES)[number];
@@ -16,14 +16,14 @@ export const createApiTokenInput = z.object({
   id: uuidSchema,
   name: z.string().trim().min(1, 'Bitte benennen, wofür der Zugang ist').max(80),
   scope: z.enum(API_TOKEN_SCOPES),
-  /** Tage bis zum Ablauf; null = unbefristet */
+  /** Days to expiry; zero = perpetual */
   expiresInDays: z.union([z.literal(30), z.literal(90), z.literal(365)]).nullable(),
 });
 
 export interface ApiTokenDto {
   id: string;
   name: string;
-  /** erste Zeichen zum Wiedererkennen (`werft_ab12…`) */
+  /** First signs of recognition ()`werft_ab12…` */
   prefix: string;
   scope: ApiTokenScope;
   createdAt: string;
@@ -34,14 +34,15 @@ export interface ApiTokenDto {
 
 export interface ApiTokenCreatedDto {
   token: ApiTokenDto;
-  /** nur in dieser Antwort – danach nie wieder abrufbar */
+  /** only in this answer – never retrievable afterwards */
   secret: string | null;
 }
 
 /**
- * Webhook je Projekt (Projektleitung): meldet nach außen nur DASS sich etwas geändert hat (Art, Kennung, Zeitpunkt) –
- * nie Inhalte. Wer mehr wissen will, fragt mit einem API-Zugang und dessen Rechten nach. Signiert (HMAC-SHA256),
- * nacheinander zugestellt, bei Fehlern wiederholt; nach 24 h Fehlern gestoppt. Notfallsperre pausiert.
+ * Webhook per project (project management): only reports to the outside that Something has changed (type,
+ * identifier, time) - never content. If you want to know more, ask with an API access and its
+ * rightsHMAC-SHA256, delivered one after the other, repeated in the event of errors; stopped after 24 h of
+ * errors.
  */
 export const WEBHOOK_GROUPS = ['tasks', 'files', 'pages', 'events', 'intake', 'approvals'] as const;
 export type WebhookGroup = (typeof WEBHOOK_GROUPS)[number];
@@ -85,7 +86,7 @@ export interface WebhookDto {
   /** F10 (ADR 0291): created by the workspace channel – address shown shortened, only pausing in the project */
   managed: boolean;
   active: boolean;
-  /** ok · failing (wird wiederholt) · stopped (nach 24 h Fehlern) · paused (Notfallsperre) · off (ausgeschaltet) */
+  /** ok · failing (repeated) · stopped (after 24 h errors) · paused (emergency lock) · off (off) */
   state: 'ok' | 'failing' | 'stopped' | 'paused' | 'off';
   failingSince: string | null;
   lastDeliveryAt: string | null;
@@ -97,11 +98,11 @@ export interface WebhookDto {
 
 export interface WebhookCreatedDto {
   webhook: WebhookDto;
-  /** Signaturschlüssel – nur in dieser Antwort */
+  /** Signature key – only in this answer */
   secret: string | null;
 }
 
-/** Nutzlast einer Zustellung (Kopf `x-werft-signature: sha256=<hmac(secret, timestamp + "." + body)>`) */
+/** Payload of a service (head) `x-werft-signature: sha256=<hmac(secret, timestamp + "." + body)>` */
 export interface WebhookPayload {
   id: string;
   type: string;

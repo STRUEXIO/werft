@@ -70,7 +70,7 @@ export interface PlanHttpResponse {
   headers: Record<string, string>;
   body: string;
 }
-/** DNS-Auflösung + gepinnte Adresse verhindert Rebinding. Redirects werden erneut geprüft. */
+/** DNS resolution + pinned address prevents rebinding. Redirects are checked again. */
 export async function planHttp(
   raw: string,
   options: { method?: string; headers?: Record<string, string>; body?: string; allowHosts?: string[] } = {},

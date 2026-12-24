@@ -65,7 +65,7 @@ export const de = {
 
   'common.save': 'Speichern',
   'filter.reset': 'Filter zurücksetzen ({n})',
-  // Abnahme 0.58 F01: Rückweg nach einem Sprung in ein anderes Werkzeug
+  // Removal 0.58 F01: Return after jumping into another tool
   'back.task': 'Zurück zur Aufgabe',
   'back.page': 'Zurück zur Notiz',
   'back.file': 'Zurück zur Datei',
@@ -189,7 +189,7 @@ export const de = {
   'derive.createList': 'Liste dort anlegen',
   'derive.unsafeTarget': 'Diese Liste ist für mehr Personen sichtbar als der Ausgangsinhalt. Wähle eine Liste im selben Bereich.',
   'sync.failed': 'Nicht gespeichert: {message} – bitte noch einmal versuchen.',
-  // Briefing „Arbeitsfreude“ AF11/AF12: Rückmeldung mit Bedeutung, Rückgängig als geprüfte Gegenoperation
+  // Briefing “Joy at work” AF11/AF12: Response with meaning, undo as tested counter-operation
   'feedback.offline': '– wird gespeichert, sobald du wieder online bist.',
   'feedback.moved': '„{title}“ verschoben nach {target}',
   'feedback.reordered': '„{title}“ verschoben',
@@ -201,7 +201,7 @@ export const de = {
   'sync.conflict': '„{title}“ wurde inzwischen geändert. Der aktuelle Stand wird angezeigt.',
   'sync.keepMine': 'Meine Fassung übernehmen',
   'sync.expired': 'zu lange offline',
-  // 0.63: mehrere Aufgaben auf einmal (Rückmeldung im Startpaket; Dialog-Texte in deLazy.ts)
+  // 0.63: multiple tasks at once (return in the start package; dialog texts in deLazy.ts)
   'import.done': '{n} Aufgaben angelegt',
   'import.done1': 'Eine Aufgabe angelegt',
   'import.failed': 'Nicht importiert: {message}.',
@@ -213,7 +213,7 @@ export const de = {
   'sync.signOutAnyway': 'Trotzdem abmelden',
   'list.default': 'Aufgaben',
   'list.add': 'Liste hinzufügen',
-  // Audit 0.36 F03: Gliedern
+  // Audit 0.36 F03: Members
   'structure.which': 'Wie gliedern?',
   'structure.listTip': 'Eine Liste sammelt Aufgaben für sich (z. B. eine Phase). Nur leicht gliedern? Dann reicht ein Abschnitt.',
   'list.namePlaceholder': 'Name der neuen Liste',
@@ -374,7 +374,7 @@ export const de = {
   'keys.all': 'Alle Kürzel (?)',
   'keys.myday': 'Mein Tag (zusätzlich)',
 
-  // Paket P8: Aufgaben vertiefen
+  // Package P8: deepening tasks
   'picker.subtasks': 'Unteraufgaben',
   'picker.checklist': 'Checkliste',
   'picker.attachments': 'Anhänge',
@@ -440,7 +440,7 @@ export const de = {
   'activity.section-removed': '{actor} hat den Abschnitt „{name}“ aufgelöst',
   'field.labels': 'die Labels',
 
-  // Paket P9: Projekt-Insel
+  // Package P9: Project Island
   'tools.nav': 'Werkzeuge des Projekts',
   'look.menu': 'Darstellung …',
   'tasks.toolMenu': 'Aufgaben einrichten',
@@ -523,21 +523,21 @@ export const de = {
   'activity.tool-off': '{actor} hat das Werkzeug „{name}“ ausgeblendet (Inhalte bleiben)',
   'activity.peopleAdded': '{actor} hat ins Projekt geholt: {detail}',
   'activity.peopleAddedTeam': '{actor} hat aus dem Team „{name}“ ins Projekt geholt: {detail}',
-  // Audit 0.36 F02: Team ins Projekt holen
+  // Audit 0.36 F02: Bringing the team into the project
   'activity.pinned': '{actor} hat „{title}“ auf der Übersicht angeheftet',
   'activity.unpinned': '{actor} hat „{title}“ von der Übersicht gelöst',
   'presence.here': 'Gerade im Projekt: {names}',
   'presence.viewing': '{names} hat die Aufgabe gerade offen',
   'presence.alsoOpen': '{names} hat diese Aufgabe auch gerade offen.',
 
-  // Paket P10: Betrieb
+  // Package P10: Operation
   'activity.emergency': '{actor} ist per Notfallzugriff beigetreten',
   'offline.reading': 'Offline – du siehst den zuletzt geladenen Stand. Änderungen werden gesendet, sobald die Verbindung zurück ist.',
   'app.update': 'Eine neue Version von Werft ist da.',
   'app.loadFailed': "Dieser Teil von Werft konnte nicht geladen werden. Prüfe deine Verbindung und lade die Seite neu.",
   'app.reload': 'Neu laden',
 
-  // Paket P11: Dateien
+  // Package P11: Files
   'tools.files': 'Dateien',
   'tools.files.hint': 'Projektablage mit Ordnern, Vorschau, Fassungen und Papierkorb',
   'tools.docs': 'Notizen',
@@ -634,7 +634,7 @@ export const de = {
   'activity.topic-created': '{actor} hat das Thema „{name}“ eröffnet',
   'activity.topic-resolved': '{actor} hat das Thema „{name}“ als erledigt markiert',
   'activity.topic-reopened': '{actor} hat das Thema „{name}“ wieder geöffnet',
-  // Paket P17: Vorlagen und „wie letztes Jahr“
+  // Package P17: templates and “like last year”
   'dup.menu': 'Projekt duplizieren …',
   'template.badge': 'Vorlage',
   'template.catalog': 'Vorlage verwenden',
@@ -654,7 +654,7 @@ export const de = {
   'template.use': 'Verwenden',
   'template.useNamed': 'Neues Projekt aus „{name}“',
   'template.open': 'Vorlage öffnen',
-  // Paket P18: eigene Felder
+  // Package P18: custom fields
   'fields.kind.text': 'Text',
   'fields.kind.number': 'Zahl',
   'fields.kind.date': 'Datum',
@@ -662,7 +662,7 @@ export const de = {
   'fields.kind.person': 'Person',
   'fields.kind.checkbox': 'Ja/Nein',
   'fields.kind.event': 'Termin',
-  // Paket P19: Wiederholung und Meilensteine
+  // Package P19: Repetition and Milestones
   'repeat.every1.day': 'täglich',
   'repeat.every1.workday': 'an jedem Arbeitstag',
   'repeat.everyN.workday': 'alle {n} Arbeitstage',
@@ -691,12 +691,12 @@ export const de = {
   'field.cover': 'das Titelbild',
   'field.repeat': 'die Wiederholung',
   'activity.repeated': '{actor} hat die nächste Wiederholung von „{title}“ angelegt',
-  // Paket P20: Freigabelinks
+  // Package P20: Share links
   'share.project': 'Projekt teilen',
   'share.projectShort': 'Teilen',
   'activity.shared': '{actor} hat „{name}“ per Link geteilt',
   'activity.unshared': '{actor} hat den Link zu „{name}“ zurückgezogen',
-  // Paket P21: Gäste feiner
+  // Package P21: Guests finer
   'guests.guest': 'Gast',
   'preview.banner': 'Vorschau: So sieht {name} dieses Projekt – nur lesen.',
   'preview.planned.view': 'Vorschau vor dem Einladen: So sähe ein Gast mit „Ansehen“ dieses Projekt – nur lesen.',
@@ -706,11 +706,11 @@ export const de = {
   'preview.end': 'Vorschau beenden',
   'former.guest': '{name} (ehemals Gast)',
   'former.member': '{name} (ehemals im Projekt)',
-  // Paket P22: Mitschreiben per Link
+  // Package P22: Co-writing by link
   'former.link': '{name} (über Link)',
-  // Paket P23: Benachrichtigungen per E-Mail und Push, Später erinnern
+  // Package P23: notifications by email and push, remember later
   'notify.thisDevice': 'Dieses Gerät',
-  // Paket P24: Portfolio
+  // Package P24: Portfolio
   'phase.planned': 'Geplant',
   'phase.active': 'Läuft',
   'phase.done': 'Abgeschlossen',
@@ -736,7 +736,7 @@ export const de = {
   'portfolio.span': '{from} – {to}',
   'portfolio.noneMatch': 'Kein Projekt passt zu diesem Filter.',
   'portfolio.showDone': 'Abgeschlossene ({n})',
-  // Paket P25: Aufgaben-Schlüssel und gespeicherte Ansichten
+  // Package P25: Task Keys and Saved Views
   'key.notFound': '{key} gibt es nicht – oder du siehst diese Aufgabe nicht.',
   'views.label': 'Ansichten',
   'views.all': 'Alle offenen',
@@ -756,7 +756,7 @@ export const de = {
   'views.deleted': 'Ansicht „{name}“ gelöscht',
   'views.sharedBadge': 'geteilt',
   'views.palette': 'Ansicht: {name}',
-  // Paket P26: Abhängigkeiten und Zeitachse
+  // Package P26: dependencies and timeline
   'deps.waiting': 'wartet auf {n} offene Aufgabe(n)',
   'approval.failed': 'Die Abnahme konnte nicht gespeichert werden.',
   'approval.requested': 'Abnahme angefragt.',
@@ -780,7 +780,7 @@ export const de = {
   'palette.viewTimeline': 'Ansicht: Zeitachse',
   'gantt.undated': '{n} offene Aufgabe(n) ohne Termin',
   'error.generic': 'Etwas ist schiefgelaufen.',
-  // ADR 0227: Beteiligte ohne Konto
+  // ADR 0227: Participants without account
   'contacts.involved': 'Beteiligt: {list}',
   'error.noConnection': "Keine Verbindung zum Server.",
   'error.unknown': "Unbekannter Fehler.",

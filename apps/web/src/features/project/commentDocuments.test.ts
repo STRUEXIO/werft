@@ -5,7 +5,7 @@ vi.mock('../../platform/drafts.js', () => ({ drafts: { get: (key: string) => val
 import { clearConfirmedCommentDraft, commentDocument, commentDraft, recoverCommentDraft } from './commentDocuments.js';
 import { protocolDraft, emptyQuote, commentJournalKind } from './commentProtocol.js';
 beforeEach(() => values.clear());
-it('stellt abgewiesene Formatierung neben einem neuen Entwurf wieder her', () => {
+it('restores rejected formatting alongside a new design', () => {
   values.set('comment:1', commentDraft(descriptionFromText('Neue Eingabe')));
   const failed = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Nicht gesendet', marks: [{ type: 'bold' }] }] }] };
   recoverCommentDraft('comment:1', 'Nicht gesendet', failed);
@@ -13,7 +13,7 @@ it('stellt abgewiesene Formatierung neben einem neuen Entwurf wieder her', () =>
   expect(descriptionText(doc)).toBe('Neue Eingabe\nNicht gesendet');
   expect(JSON.stringify(doc)).toContain('bold');
 });
-it('eine verspätete Bestätigung löscht keinen neueren Bearbeitungsentwurf', () => {
+it('a late confirmation does not delete a newer editing draft', () => {
   values.set('comment-edit:ignored', 'x');
   values.set('comment-edit.1', commentDraft(descriptionFromText('Neu')));
   clearConfirmedCommentDraft('1', 'Alt', descriptionFromText('Alt'));
@@ -21,20 +21,20 @@ it('eine verspätete Bestätigung löscht keinen neueren Bearbeitungsentwurf', (
   clearConfirmedCommentDraft('1', 'Neu', descriptionFromText('Neu'));
   expect(values.has('comment-edit.1')).toBe(false);
 });
-it('alte Textentwürfe werden nicht als HTML oder zufälliges JSON interpretiert', () => {
+it('Old text drafts are not interpreted as HTML or random JSON', () => {
   const text = '<b>Text</b> {"type":"doc"}';
   expect(descriptionText(commentDocument(text))).toBe(text);
   expect(commentDocument('Hallo <@person-1>').content?.[0]?.content?.[1]?.type).toBe('mention');
 });
 
-it('stellt einen älteren E-Mail-Entwurf als formatierten Kommentar wieder her', () => {
+it('restores an older email draft as a formatted comment', () => {
   const doc={type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'Website',marks:[{type:'link',attrs:{href:'https://example.org',class:'moz-txt-link-freetext',target:'_self'}}]}]}]};
   const restored=commentDocument('\u001ewerft-comment-v1:'+JSON.stringify(doc));
   expect(descriptionText(restored)).toBe('Website');
   expect(restored.content?.[0]?.content?.[0]?.marks?.[0]?.attrs?.target).toBe('_blank');
 });
 
-it('erhält Prüffelder bei abgelehnten und zwischenzeitlich weitergeschriebenen Einträgen', () => {
+it('receives test fields for rejected and in the meantime continued entries', () => {
  const key = 'comment.1', failed = { kind: 'test', expectation: 'Erwartung alt', result: 'Ergebnis alt', status: 'failed' } as const;
  values.set(key, commentDraft(descriptionFromText('Neue Durchführung')));
  values.set(key + ':protocol', JSON.stringify({ ...failed, result: 'Ergebnis neu' }));
@@ -42,13 +42,13 @@ it('erhält Prüffelder bei abgelehnten und zwischenzeitlich weitergeschriebenen
  expect(descriptionText(commentDocument(values.get(key)!))).toContain('Ergebnis neu');
  expect(JSON.parse(values.get(key + ':protocol')!)).toEqual(failed);
 });
-it('bestätigt nur die tatsächlich gesendeten Prüffelder', () => {
+it('only confirms the actually sent test fields', () => {
  const old = { kind: 'test', expectation: 'x', result: '', status: 'pending' } as const;
  values.set('comment-edit.1:protocol', JSON.stringify({ ...old, result: 'Neu' }));
  clearConfirmedCommentDraft('1', 'Alt', undefined, old);
  expect(values.get('comment-edit.1:protocol')).toContain('Neu');
 });
-it('erhält formatierte neue Prüffelder bei abgelehntem Versand und bereinigt alte Linkattribute', () => {
+it('receives formatted new test fields when rejected and corrects old link attributes', () => {
  const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Neue Beobachtung', marks: [{ type: 'bold' }, { type: 'link', attrs: { href: 'https://example.org', class: 'mail-link', target: '_self' } }] }] }] };
  const failed = { kind: 'test', expectation: 'Alt', result: '', status: 'pending' } as const;
  values.set('comment.1:protocol', JSON.stringify({ ...failed, result: 'Veraltet', resultDoc: doc }));
@@ -61,7 +61,7 @@ it('erhält formatierte neue Prüffelder bei abgelehntem Versand und bereinigt a
  expect(JSON.stringify(recovered)).toContain('bold');
 });
 
-it('bewahrt Quellen und Einordnung eines neueren Zitatentwurfs bei abgelehntem Versand', () => {
+it('preserves sources and classification of a newer draft citation in the case of rejected shipment', () => {
  const failed = { kind: 'quote', expectation: '', result: '', status: 'pending', quote: { ...emptyQuote, name: 'Alte Quelle', attachmentIds: ['a'] } } as const;
  const old = { ...failed, quote: { ...failed.quote, attachmentIds: ['a'] } };
  values.set('quote:1:protocol', JSON.stringify({ ...old, quote: { ...emptyQuote, name: 'Neue Quelle', note: 'Neue Einordnung', attachmentIds: ['b'] } }));
@@ -70,7 +70,7 @@ it('bewahrt Quellen und Einordnung eines neueren Zitatentwurfs bei abgelehntem V
  expect(descriptionText(commentDocument(values.get('quote:1')!))).toContain('Neue Einordnung');
  expect(protocolDraft(values.get('quote:1:protocol')!).quote?.attachmentIds).toEqual(['a','b']);
 });
-it('erhält die fachlichen Arten bei der Journalübernahme', () => {
+it('receives the professional types at the journal takeover', () => {
  for (const kind of ['test','insight','quote','decision','update'] as const) expect(commentJournalKind(kind)).toBe(kind);
  expect(commentJournalKind('comment')).toBe('update');
 });

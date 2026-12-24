@@ -7,7 +7,7 @@ import { clientIp, hit } from '../../platform/ratelimit.js';
 import { projectCtx } from '../tasks/routes.js';
 import * as service from './service.js';
 
-/** Abnahme 0.58 N01 (ADR 0055): Projektlinks verwalten – nur die Projektleitung (sonst 404) */
+/** Approval 0.58 N01 (ADR 0055): Managing project links – only the project management (otherwise 404) */
 export const projectLinkRoutes = new Hono<AppEnv>();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const opBody = z.object({ opId: opIdSchema });
@@ -43,7 +43,7 @@ projectLinkRoutes.delete('/projects/:pid/project-links/:id', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/* ---------- Öffentlich: der Link ist der Einstieg ---------- */
+/* ---------- Public: the link is the entry ---------- */
 
 export const projectLinkPublic = new Hono<AppEnv>();
 const quiet = { 'x-robots-tag': 'noindex, nofollow', 'referrer-policy': 'no-referrer', 'cache-control': 'private, no-store' };
@@ -59,7 +59,7 @@ projectLinkPublic.post('/pl/:token/join', async (c) => {
   const token = c.req.param('token');
   await hit(`plink-join:${clientIp(c)}`, 20, 60_000);
   const input = await parseJson(c, joinProjectLinkInput);
-  // Passwort-Versuche je Adresse und Link begrenzen (Durchprobieren)
+  // Limit password attempts per address and link (try through)
   if (input.password !== undefined) await hit(`plink-pw:${clientIp(c)}:${token.slice(0, 12)}`, 10, 15 * 60_000);
   const r = await service.join(token, input, c.get('user'), { ip: clientIp(c), userAgent: c.req.header('user-agent') ?? null });
   const headers = new Headers({ 'content-type': 'application/json; charset=UTF-8', ...quiet });

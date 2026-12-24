@@ -1,9 +1,10 @@
 /*
- * ADR 0327: „@KI“ in the project chat and in topic replies. Same rules as in task comments (ADR 0324): the assistant
- * answers as its own message without author; it searches only in this project and names only what every reader may see.
- * Readers of the chat are all members who see „Allgemein“ (guests included); readers of a topic are all members whose
- * own search finds the topic. Context: the last chat messages, or the topic with its latest replies. Separate switch
- * „Auch im Projektchat und in Themen mit @KI“ in the administration; only people who may use the assistant can ask.
+ * ADR 0327: ‘@AI’ in the project chat and in topic replies. Same rules as in task comments (ADR 0324): the
+ * assistant answers as its own message without author; it searches only in this project and names only what
+ * every reader may see. Readers of the chat are all members who see ‘General’ (guests included); readers of a
+ * topic are all members whose own search finds the topic. Context: the last chat messages, or the topic with
+ * its latest replies. Separate switch ‘Also in the project chat and in topics with @AI’ in the administration;
+ * only people who may use the assistant can ask.
  */
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { fullSearchQuery, type AiActionDto, type AssistantSourceDto, type SearchContentHit } from '@werft/contracts';

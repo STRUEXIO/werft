@@ -16,16 +16,16 @@ import type { TimeCtx } from '../time/service.js';
 import type { ProjectCtx } from '../tasks/service.js';
 
 /**
- * 0.155 (ADR 0157): Signale der Werkzeuge für die Projektübersicht. Nur Lesen. Jede Quelle nutzt den Leseweg ihres
- * Werkzeugs (gleiche Rechte, gleiche Bereichsprüfung) – keine eigene Sichtrechnung. Kein Signal aus einem Werkzeug, das
- * nicht zugeschaltet ist oder das die Person nicht sieht; beim Wiedereinschalten zählt der heutige Stand.
+ * 0.155 (ADR 0157): Signals from the tools for the project overview. Read only. Each source uses the read path
+ * of its tool (equal rights, equal area check) – no visual calculation of its own. No signal from a tool that
+ * is not switched on or that the person does not see; when switched back on, the current state counts.
  */
 export type SignalsCtx = ProjectCtx & { role: string; access: Access };
 
 const MAX_ITEMS = 50;
-/** ADR 0168: Handlung am Signal (kein Verlaufs-`meta.action` – daher als Helfer, nicht als Literal) */
+/** ADR 0168: Action on the signal (no progression `meta.action` – therefore as a helper, not as a literal) */
 const act = (a: NonNullable<SignalItemDto['action']>) => ({ action: a });
-/** Risiko „relevant“: Wahrscheinlichkeit × Schwere ab 6 (Stufen 1–3, also mindestens hoch × mittel) */
+/** Risk ‘relevant’: probability × severity from 6 (levels 1–3, i.e. at least high × medium) */
 const RISK_RELEVANT = 6;
 
 class Bucket {
@@ -37,7 +37,7 @@ class Bucket {
     if (!cur.day && x.day) cur.day = x.day;
     this.map.set(k, cur);
   }
-  /** G156-01: Seiten zu je 50 – `offset` holt den nächsten Teil desselben Bestands */
+  /** G156-01: Pages of 50 each – `offset` brings the next part of the same stock */
   card(card: OverviewCard, offset = 0): SignalCardDto | null {
     const items = [...this.map.values()].sort((a, b) => (a.day ?? '9999').localeCompare(b.day ?? '9999') || (a.time ?? '').localeCompare(b.time ?? '') || a.title.localeCompare(b.title, 'de') || a.id.localeCompare(b.id));
     return items.length ? { card, items: items.slice(offset, offset + MAX_ITEMS), total: items.length, offset } : null;
@@ -45,10 +45,10 @@ class Bucket {
 }
 
 const inScope = (scope: AreaScope | undefined, areaId: string | null) => scope === undefined || (scope === null ? areaId === null : !!areaId && scope.includes(areaId));
-/** Ohne Bereichszuordnung (Nachweise, Rollen) nur in der ganzen Projektsicht */
+/** Without area allocation (proof, roles) only in the entire project view */
 const wholeOnly = (scope: AreaScope | undefined) => scope === undefined;
 
-/** 403/404 eines Werkzeug-Lesewegs heißt: dieses Signal gibt es für die Person nicht – nie ein „1 verborgen“ */
+/** 403/404 of a tool reader means: this signal does not exist for the person – never a “1 hidden” */
 async function quiet<T>(f: () => Promise<T>): Promise<T | null> {
   try {
     return await f();
@@ -59,8 +59,9 @@ async function quiet<T>(f: () => Promise<T>): Promise<T | null> {
 }
 
 /**
- * R156-05: „Termine und Einsätze“ gibt es, sobald eines der beiden Werkzeuge an und sichtbar ist. Inhalte eines
- * abgeschalteten Werkzeugs entfallen; Termintitel an Einsätzen nur, wenn das Terminwerkzeug an ist und ich den Termin sehe.
+ * R156-05: “Datements and assignments” is available as soon as one of the two tools is on and visible. Contents
+ * of a tool that has been switched off are omitted; date titles on assignments only if the event tool is on and
+ * I see the event.
  */
 async function scheduleCard(ctx: SignalsCtx, today: string, scope: AreaScope | undefined, withEvents: boolean, withShifts: boolean) {
   const b = new Bucket();
@@ -75,9 +76,9 @@ async function scheduleCard(ctx: SignalsCtx, today: string, scope: AreaScope | u
       const open = r.shifts.filter((s) => (s.state === 'open' || s.state === 'declined' || !s.userId) && !s.eventCancelled && s.startDay >= today && inScope(scope, s.areaId));
       const perEvent = new Map<string, number>();
       for (const s of open) {
-        // Einsätze zu einem Termin, der heute/morgen stattfindet, gehören an den Termin („zwei Plätze unbesetzt“)
+        // Assignments for an event that takes place today/morning belong to the event (“two places unfilled”)
         if (s.eventId && events.some((e) => e.id === s.eventId)) perEvent.set(s.eventId, (perEvent.get(s.eventId) ?? 0) + 1);
-        // nur Planende sehen offene Einsätze – sie bekommen auch die Zuordnung (ADR 0168)
+        // Only planners see open assignments – they also get the assignment (ADR 0168)
         else b.add({ kind: 'shift', id: s.id, title: s.eventTitle && s.eventId && seenEvents.has(s.eventId) ? `${s.title} · ${s.eventTitle}` : s.title, day: s.startDay, time: s.startTime, ...act('assign') }, 'openShift');
       }
       for (const e of events) if (perEvent.has(e.id)) b.add({ kind: 'event', id: e.id, title: e.title, day: null, time: null }, 'openShifts', perEvent.get(e.id));
@@ -107,7 +108,7 @@ async function timeCard(ctx: SignalsCtx, scope: AreaScope | undefined) {
   const b = new Bucket();
   for (const r of o.items) {
     const x = { kind: 'report' as const, id: r.reportId, title: `#${r.reportNumber}`, day: null, time: null };
-    // ADR 0168: Kostenübernahme bzw. fehlende Sätze nur für die Leitung (timeCard ist Leitung) – über die bestehende Vorschau
+    // ADR 0168: Cost assumption or missing rates only for the line (timeCard is line) – via the existing preview
     if (r.missingRates) b.add({ ...x, ...act('rates') }, 'missingRates', r.missingRates);
     else b.add({ ...x, ...act('costs') }, 'costOpen');
   }
@@ -142,9 +143,8 @@ async function goalsCard(ctx: SignalsCtx, today: string, scope: AreaScope | unde
 }
 
 /**
- * Personen/Rollen: nur ausdrücklich als benötigt angelegte Kontextrollen (ADR 0135: Rolle ohne Person) an sichtbaren
- * Aufgaben und Terminen; nur mit Personendaten-Recht. Fachrollen der Vorlage stehen schon in der Einrichtung (keine
- * Doppelhinweise).
+ * Persons/roles: only context roles explicitly created as required (ADR 0135: role without person) at visible
+ * tasks and events; only with personal data rights.
  */
 async function peopleCard(ctx: SignalsCtx, today: string, scope: AreaScope | undefined) {
   if (!(await seesPeople(db, ctx))) return null;

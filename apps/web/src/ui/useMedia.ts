@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 
-/** Medienabfrage als Zustand (z. B. „breit genug zum Andocken“) */
+/** Media query as a condition (e.g. “broad enough to dock”) */
 export function useMedia(query: string): boolean {
   const [on, setOn] = useState(() => typeof matchMedia === 'function' && matchMedia(query).matches);
   useEffect(() => {
@@ -14,6 +14,6 @@ export function useMedia(query: string): boolean {
   return on;
 }
 
-/** 0.206.0 (ADR 0213): ab dieser Breite docken Detail-Seitenleisten neben dem Inhalt an */
+/** 0.206.0 (ADR 0213): from this width on, detail sidebars dock next to the contents */
 export const DOCK_QUERY = '(min-width: 1280px)';
 export const useDockable = () => useMedia(DOCK_QUERY);

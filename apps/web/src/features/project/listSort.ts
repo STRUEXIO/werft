@@ -9,7 +9,7 @@ export function listOrder(value: unknown): ListOrder {
   const v = value as Partial<ListOrder>;
   return LIST_SORTS.includes(v.sort as ListSort) && (v.dir === 'asc' || v.dir === 'desc') ? { sort: v.sort!, dir: v.dir } : MANUAL_ORDER;
 }
-/** Server bestimmt die Seiten; lokale Änderungen bleiben bis zum Live-Abgleich an der passenden Stelle. */
+/** Server determines the pages; local changes remain in the appropriate place until the live match. */
 export function orderListTasks(items: TaskDto[], order: ListOrder, statuses: TaskStatusDto[]): TaskDto[] {
   if (order.sort === 'position') return items;
   const ranks = new Map(statuses.map(s => [s.id, s.position]));

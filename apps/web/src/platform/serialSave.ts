@@ -1,16 +1,15 @@
 /**
- * Entwürfe mit Versionsnummer speichern (aus KaBa übernommen, Leitlinie Seite 7): höchstens ein Speichervorgang
- * gleichzeitig. Änderungen während eines laufenden Vorgangs werden danach mit der bestätigten Version nachgespeichert.
- * „Gespeichert“ gilt erst, wenn keine neuere Änderung mehr offen ist; eine ältere Antwort überschreibt nie eine
- * neuere Eingabe.
+ * Save drafts with version number (taken from KaBa, guideline page 7): maximum one storage operation at a time.
+ * Changes made during a running operation are then restored with the confirmed version. Saved is valid only if
+ * no newer change is left open; an older response never overwrites a newer input.
  */
 /**
- * Fehlerarten (Nachprüfung 0.167.1, R02): `error` ist vorübergehend (5xx, 408, 429, unbekannt) und lässt sich über
- * `retry()` erneut senden. `invalid` (Eingabe abgelehnt), `forbidden` (Recht entzogen), `gone` (gelöscht) und
- * `conflict` (Version) brauchen eine Entscheidung und werden nie still wiederholt.
+ * Types of errors (check 0.167.1, R02): `error` is temporary (5xx, 408, 429, unknown) and can be resent via
+ * `retry()`. `invalid` (input rejected), `forbidden` (right withdrawn), `gone` (deleted) and `conflict`
+ * (version) need a decision and are never silently repeated.
  */
 export type SaveFailure = 'conflict' | 'gone' | 'forbidden' | 'invalid' | 'offline' | 'error';
-/** Vorgabe für `classify` über HTTP-Status/Code */
+/** Specification for `classify` over HTTP-Status/Code */
 export function classifyStatus(status: number, code?: string): SaveFailure {
   if (code === 'version_conflict') return 'conflict';
   if (status === 0) return 'offline';
@@ -22,7 +21,7 @@ export function classifyStatus(status: number, code?: string): SaveFailure {
 export type SerialState = { kind: 'idle' } | { kind: 'saving' } | { kind: 'saved' } | { kind: 'failed'; reason: SaveFailure; message?: string };
 
 export interface SerialSaverOptions<T> {
-  /** Speichert `value` auf Basis von `revision`; liefert die neue Revision */
+  /** Saves `value` based on `revision`; delivers the new revision */
   send: (value: T, revision: number) => Promise<number>;
   classify: (e: unknown) => SaveFailure;
   onState: (s: SerialState) => void;
@@ -45,7 +44,7 @@ export class SerialSaver<T> {
     this.o = o;
   }
 
-  /** Stand vom Server übernehmen – nichts offen */
+  /** Take over the status of the server – nothing open */
   reset(value: T, revision: number) {
     clearTimeout(this.timer);
     this.value = value;
@@ -54,7 +53,7 @@ export class SerialSaver<T> {
     this.blocked = null;
   }
 
-  /** Neuere Revision vom Server bekannt (Live-Ereignis), ohne eigene offene Eingabe zu verwerfen */
+  /** Newer revision from the server known (live event) without discarding own open input */
   advance(revision: number) {
     if (!this.running && revision > this.revision) this.revision = revision;
   }
@@ -62,7 +61,7 @@ export class SerialSaver<T> {
   change(value: T) {
     this.value = value;
     this.seq++;
-    // A1 (Briefing Arbeitsalltag): eine korrigierte, zuvor abgelehnte Eingabe ist wieder speicherbar
+    // A1 (briefing everyday work): a corrected, previously rejected input can be stored again
     if (this.blocked === 'invalid') this.blocked = null;
     clearTimeout(this.timer);
     if (!this.blocked) this.timer = setTimeout(() => void this.flush(), this.o.delayMs ?? 800);
@@ -95,7 +94,7 @@ export class SerialSaver<T> {
         const reason = this.o.classify(e);
         if (reason !== 'offline') this.blocked = reason;
         else {
-          // Netz weg: selbst erneut versuchen (2 s, 4 s … höchstens 30 s); die Eingabe bleibt solange hier
+          // Net away: try again (2 s, 4 s... maximum 30 s); the input remains here
           this.offlineDelay = Math.min(30_000, this.offlineDelay ? this.offlineDelay * 2 : 2000);
           this.timer = setTimeout(() => void this.flush(), this.offlineDelay);
         }
@@ -105,7 +104,7 @@ export class SerialSaver<T> {
     }
   }
 
-  /** Wert übernehmen, aber erst nach einer Entscheidung speichern (z. B. wiederhergestellter Entwurf im Konflikt) */
+  /** Accept value, but only save after a decision (e.g. restored design in conflict) */
   hold(value: T, reason: SaveFailure = 'conflict') {
     clearTimeout(this.timer);
     this.value = value;
@@ -114,9 +113,9 @@ export class SerialSaver<T> {
   }
 
   /**
-   * „Erneut versuchen“ (R02): nur vorübergehende Fehler entsperren und den NEUESTEN Stand senden. Ein laufender Versuch
-   * wird nicht verdoppelt (Doppelklick → derselbe Lauf). Konflikt, Rechte, Löschen und abgelehnte Eingaben bleiben
-   * gesperrt – dort entscheidet die Person.
+   * “Re-try” (R02): only temporary errors unlock and the latest Send a stand. An ongoing attempt is not doubled
+   * (double click → same run). Conflict, rights, deletion and rejected entries remain blocked - there the person
+   * decides.
    */
   retry(): Promise<void> {
     if (this.running) return this.running;
@@ -129,7 +128,7 @@ export class SerialSaver<T> {
     return this.blocked;
   }
 
-  /** Nach einer Entscheidung (Konflikt) weiterspeichern */
+  /** After a decision (conflict) */
   unblock(revision: number) {
     this.revision = revision;
     this.blocked = null;

@@ -3,7 +3,7 @@ import { locale } from '../../i18n/index.js';
 
 export const GRID_HOUR = 64;
 export const GRID_STEP = 5;
-/** Das Raster folgt verstrichener Zeit: auch 23-/25-Stunden-Tage bleiben eindeutig. */
+/** The grid follows elapsed time: 23-/25-hour days remain unambiguous. */
 export function gridTime(day: string, zone: string, y: number): number {
   const begin = planMidnight(day, zone), end = planMidnight(planAddDays(day, 1), zone);
   const minutes = Math.round(y / GRID_HOUR * 60 / GRID_STEP) * GRID_STEP;

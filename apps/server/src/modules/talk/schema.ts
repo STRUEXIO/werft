@@ -7,9 +7,9 @@ import { project } from '../projects/schema.js';
 import { area } from '../areas/schema.js';
 
 /**
- * Gespräche (Paket P13): Diskussionen (Thema mit Antworten) und Projektchat. Alle Texte sind autorengebunden
- * (ADR 0015): bearbeiten und löschen nur die Autorin oder die Projektleitung. Klartext mit Erwähnungen `<@id>`.
- * IDs entstehen im Browser (sofort sichtbar, auch offline). Gelöscht = ausgeblendet.
+ * Conversations (package P13): Discussions (topic with answers) and project chat. All texts are author-bound
+ * (ADR 0015): edit and delete only the author or the project management. plain text with mentions `<@id>`. IDs
+ * are created in the browser (immediately visible, also offline). Deleted = hidden.
  */
 export const talkTopic = pgTable(
   'talk_topic',
@@ -28,9 +28,9 @@ export const talkTopic = pgTable(
     resolvedAt: ts('resolved_at'),
     resolvedBy: text('resolved_by').references(() => user.id, { onDelete: 'set null' }),
     taskId: uuid('task_id'),
-    /** Audit 0.36 F09: hier ist eine Entscheidung nötig (offen, bis eine festgehalten ist) */
+    /** Audit 0.36 F09: a decision is necessary here (open until one is held) */
     decisionNeeded: boolean('decision_needed').notNull().default(false),
-    /** Bereich (P14), null = Allgemein */
+    /** Range (P14), zero = General */
     areaId: uuid('area_id').references(() => area.id, { onDelete: 'set null' }),
     version: integer('version').notNull().default(1),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -102,7 +102,7 @@ export const talkMessage = pgTable(
   ],
 );
 
-/** Bis zum Absenden privat; danach gelten stets die aktuellen Rechte des Beitrags. */
+/** Private until submission; after that, the current rights of the contribution always apply. */
 export const talkAttachment = pgTable('talk_attachment', {
   id: uuid('id').primaryKey(),
   workspaceId: uuid('workspace_id').notNull(), projectId: uuid('project_id').notNull(),
@@ -114,7 +114,7 @@ export const talkAttachment = pgTable('talk_attachment', {
 }, t => [index('talk_attachment_target_idx').on(t.projectId, t.targetId),
   foreignKey({ columns: [t.workspaceId, t.projectId], foreignColumns: [project.workspaceId, project.id] }).onDelete('cascade').onUpdate('cascade')]);
 
-/** Reaktionen an Thema, Antwort oder Nachricht (IDs sind über alle drei eindeutig) */
+/** Reactions to topic, response or message (IDs are unique about all three) */
 export const talkReaction = pgTable(
   'talk_reaction',
   {
@@ -131,7 +131,7 @@ export const talkReaction = pgTable(
   (t) => [primaryKey({ columns: [t.targetId, t.userId, t.emoji] })],
 );
 
-/** Mein Stand je Projekt: Benachrichtigungsstufe und bis wohin der Chat gelesen ist */
+/** My stand per project: notification level and where the chat is read */
 export const talkSetting = pgTable(
   'talk_setting',
   {
@@ -147,7 +147,7 @@ export const talkSetting = pgTable(
   (t) => [primaryKey({ columns: [t.projectId, t.userId] })],
 );
 
-/** Bis wann ich ein Thema gelesen habe („neu“ in der Liste und Linie im Thema) */
+/** Until when I read a topic (“new” in the list and line in the topic) */
 export const talkTopicRead = pgTable(
   'talk_topic_read',
   {
@@ -163,9 +163,9 @@ export const talkTopicRead = pgTable(
 );
 
 /**
- * Audit 0.36 F09: festgehaltene Entscheidung eines Themas. Nur anfügen, nie ändern – eine spätere Entscheidung löst
- * die frühere ab, überschreibt sie aber nicht. Bezug auf eine Notiz oder Datei samt fester Fassung (Snapshot von
- * Titel und Nummer, damit der Bezug auch nach Umbenennen verständlich bleibt).
+ * Audit 0.36 F09: Recorded decision of a topic. Add only, never change - a later decision replaces the earlier
+ * one but does not overwrite it. Reference to a note or file with a fixed version (snapshot of title and
+ * number, so that the reference remains understandable even after renaming).
  */
 export const talkDecision = pgTable(
   'talk_decision',
@@ -194,10 +194,10 @@ export const talkDecision = pgTable(
 );
 
 /**
- * Briefing „Arbeitsfreude“ AF24: Ergebnis eines Themas – eine eindeutige aktuelle Darstellung (die jüngste Zeile;
- * `cleared` = zurückgenommen). Nur anfügen, nie ändern: so ist jede Änderung nachvollziehbar. Bezieht es sich auf eine
- * Antwort, wird deren Text als Stand gespeichert (kein mitwandernder Text); spätere Änderungen der Antwort werden beim
- * Lesen erkannt.
+ * Briefing “Joy of Work” AF24: result of a topic – a clear current presentation (the most recent line;
+ * `cleared` = taken back). Add only, never change: so every change is traceable. If it refers to a response,
+ * its text is stored as a status (not a migrating text); later changes to the answer are recognized when
+ * reading.
  */
 export const talkResult = pgTable(
   'talk_result',

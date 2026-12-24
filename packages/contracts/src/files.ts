@@ -2,7 +2,7 @@ import type { RemoteFileDto } from './drives.js';
 import { z } from 'zod';
 import { opIdSchema, patchOf, uuidSchema } from './common.js';
 
-/** Kleine UTF-8-Dateien werden im selben Dateispeicher und mit denselben Fassungen bearbeitet. */
+/** Small UTF-8 files are edited in the same filestore and with the same versions. */
 import { TEXT_FILE_MAX_BYTES, type TextFileFormat } from '@werft/domain';
 export { TEXT_FILE_MAX_BYTES, textFileFormat, type TextFileFormat } from '@werft/domain';
 const textContent = z.string().max(TEXT_FILE_MAX_BYTES);
@@ -30,13 +30,13 @@ export const LINK_FILE_MIME = 'application/internet-shortcut';
 export const updateTextFileInput = z.object({ opId: opIdSchema, expectedVersion: z.number().int().positive(), content: textContent }).strict();
 export interface TextFileDto { file: FileDto; format: TextFileFormat; content: string }
 
-/* ---------- Paket P11: Projektablage ---------- */
+/* ---------- Package P11: Project filing ---------- */
 
 export interface FolderDto {
   id: string;
   parentId: string | null;
   name: string;
-  /** Bereich (P14) – nur für Ordner der obersten Ebene, Unterordner gehören zum Bereich ihres Ordners */
+  /** Area (P14) – for top-level folders only, subfolders belong to the area of their folder */
   areaId: string | null;
   version: number;
 }
@@ -46,7 +46,7 @@ export interface FileDto {
   projectId: string;
   folderId: string | null;
   name: string;
-  /** Angaben der aktuellen Fassung */
+  /** Current version information */
   mime: string;
   size: number;
   versionNumber: number;
@@ -54,22 +54,22 @@ export interface FileDto {
   uploaderId: string | null;
   updatedAt: string;
   createdAt: string;
-  /** 0.149: Hochladezeitpunkt der aktuellen Fassung (nach Wiederherstellung: die der alten Fassung) */
+  /** 0.149: Upload time of the current version (after restoration: that of the old version) */
   versionAt?: string;
-  /** 0.152 (ADR 0154): Tags der Datei (nur für die Person sichtbare) */
+  /** 0.152 (ADR 0154): Tags of the file (only visible to the person) */
   tagIds?: string[];
-  /** 0.149: Pfad (Ordnernamen von oben) – nur bei der Projektsuche */
+  /** 0.149: Path (folder names from above) – only when searching for a project */
   path?: string[];
-  /** im Papierkorb seit … (null = in der Ablage) */
+  /** in the waste bin since... (zero = in the shelf) */
   deletedAt: string | null;
-  /** verknüpfte Aufgaben */
+  /** Linked tasks */
   taskIds: string[];
   version: number;
-  /** W08: offene Rückmeldungen (Wurzeln, nicht geklärt) */
+  /** W08: open feedback (roots, not clarified) */
   openComments: number;
-  /** W08: Abnahmestand der neuesten Anfrage (null = keine) und auf welche Fassung er sich bezieht */
+  /** W08: approval status of the latest request (zero = none) and to which version it refers */
   approval: { state: 'pending' | 'approved' | 'changes'; versionNumber: number | null } | null;
-  /** W08: für mich neu (neue Fassung oder fremde Rückmeldung seit meinem letzten Öffnen) */
+  /** W08: new for me (new version or third-party feedback since my last opening) */
   unread: boolean;
   /** 0.299 (ADR 0306): the entry is a link – target of the current version (http/https) */
   link?: string | null;
@@ -89,7 +89,7 @@ export interface FileCommentAnchorDto {
   h?: number;
 }
 
-/** W08: Rückmeldung an einer Datei – an eine bestimmte Fassung gebunden */
+/** W08: Response to a file – bound to a specific version */
 export interface FileCommentDto {
   id: string;
   fileId: string;
@@ -98,12 +98,12 @@ export interface FileCommentDto {
   parentId: string | null;
   authorId: string | null;
   body: string;
-  /** ADR 0094: Markierung auf Bild/PDF-Seite – Punkt (x/y) oder Rahmen (w/h), Anteile 0–1 der Seite */
+  /** ADR 0094: Mark on image/PDF page – point (x/y) or frame (w/h), portions 0–1 of the page */
   anchor: FileCommentAnchorDto | null;
   state: 'open' | 'resolved';
   resolvedBy: string | null;
   resolvedAt: string | null;
-  /** abgeleitete Aufgabe (Rückverweis); null, wenn keine oder nicht sichtbar */
+  /** derived task (reference); zero if none or not visible */
   task: { id: string; title: string; done: boolean } | null;
   createdAt: string;
   editedAt: string | null;
@@ -117,7 +117,7 @@ export const createFileCommentInput = z.object({
   id: uuidSchema,
   body: commentBody,
   parentId: uuidSchema.nullable().optional(),
-  /** betrachtete Fassung; fehlt = aktuelle */
+  /** considered version; missing = current */
   versionId: uuidSchema.nullable().optional(),
   anchor: z
     .object({
@@ -143,8 +143,8 @@ export const updateFileCommentInput = z.object({
   expectedVersion: z.number().int().nonnegative(),
   patch: patchOf({ body: commentBody, state: z.enum(['open', 'resolved']) }),
 });
-/** „Als Aufgabe“ aus einer Rückmeldung: Titel prüfbar, Liste wählbar; Datei wird verknüpft, Rückmeldung verweist zurück */
-/** ADR 0215: `quote` = markierte Stelle (sonst die ganze Rückmeldung), `reply` = Antwort in der Rückmeldung */
+/** “As a task” from a feedback: title checkable, list selectable; file linked, feedback refers back */
+/** ADR 0215: `quote` = marked place (otherwise the entire feedback), `reply` = response in the feedback */
 export const fileCommentTaskInput = z.object({ opId: opIdSchema, title: z.string().trim().min(1).max(500), listId: uuidSchema.optional(), safeList: z.boolean().optional(), quote: z.string().trim().min(1).max(5000).optional(), reply: z.boolean().optional() });
 
 export interface FileVersionDto {
@@ -159,16 +159,16 @@ export interface FileVersionDto {
   link?: string | null;
 }
 
-/** Inhalt eines Ordners samt allen Ordnern des Projekts (für Pfad und „Verschieben nach …“) */
+/** Contents of a folder together with all folders of the project (for path and "Move to...") */
 export interface FolderContentDto {
   folders: FolderDto[];
   files: FileDto[];
-  /** Gibt es Anhänge an Aufgaben bzw. Gelöschtes? (Einstiege nur zeigen, wenn es etwas gibt) */
+  /** Are there attachments to tasks or deleted? (only show entry if there is something) */
   attachmentCount: number;
   trashCount: number;
 }
 
-/* ---------- 0.149 (ADR 0151): Dateien sortieren, suchen, eingrenzen ---------- */
+/* ---------- 0.149 (ADR 0151): sort, search, narrow ---------- */
 
 export const FILE_SORTS = ['name', 'updated', 'created', 'version', 'type', 'size'] as const;
 export type FileSort = (typeof FILE_SORTS)[number];
@@ -176,8 +176,8 @@ export const FILE_DATE_BY = ['updated', 'created', 'version'] as const;
 export type FileDateBy = (typeof FILE_DATE_BY)[number];
 
 /**
- * Verständliche Typgruppen. Eine Quelle für Server (SQL) und Oberfläche: Präfixe des MIME-Typs, genaue MIME-Typen und
- * Dateiendungen. Reihenfolge = Vorrang; was nirgends passt, ist „other“.
+ * An understandable type group. A server (SQL) and interface source: MIME type prefixes, exact MIME types and
+ * file extensions. Order = priority; what doesn't fit anywhere is "other".
  */
 export const FILE_TYPE_GROUPS = {
   image: { prefixes: ['image/'], mimes: [], exts: [] },
@@ -221,7 +221,7 @@ const csv = <T extends string>(values: readonly T[]) =>
     .pipe(z.array(z.enum(values as unknown as [T, ...T[]])).max(20));
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
 
-/** Abfrage der Ablage: der Server filtert und sortiert vor dem Seitenschnitt; die Adresse verleiht nie Rechte */
+/** File query: the server filters and sorts before the page cut; the address never grants rights */
 export const fileQueryInput = z.object({
   scope: z.enum(['folder', 'project']).default('folder'),
   folder: uuidSchema.optional(),
@@ -232,15 +232,15 @@ export const fileQueryInput = z.object({
   dateBy: z.enum(FILE_DATE_BY).default('updated'),
   from: day.optional(),
   to: day.optional(),
-  /** Zeitzone für die Tagesgrenzen von from/to */
+  /** Time zone for the daily boundaries of from/to */
   tz: z.string().max(64).optional(),
   uploader: z.string().max(100).optional(),
   open: z.enum(['1']).optional(),
   approval: z.enum(['pending', 'approved', 'changes', 'none']).optional(),
   new: z.enum(['1']).optional(),
-  /** ADR 0335: nur Links */
+  /** ADR 0335: Links only */
   link: z.enum(['1']).optional(),
-  /** 0.152: Tags (IDs, kommagetrennt); `tagMode=all` = alle gewählten, sonst einer davon */
+  /** 0.152: Tags (IDs, comma separated); `tagMode=all` = all selected, otherwise one of them */
   tag: z
     .string()
     .max(2000)
@@ -255,27 +255,27 @@ export type FileQueryInput = z.infer<typeof fileQueryInput>;
 
 export interface FileQueryResultDto {
   files: FileDto[];
-  /** Treffer insgesamt (Dateien) – für „Mehr laden“ und die Trefferzahl */
+  /** Total hits (files) – for “load more” and the number of hits */
   total: number;
-  /** Trefferzahl je Typgruppe unter den übrigen Filtern (für Chips) */
+  /** Number of hits per type group among the remaining filters (for chips) */
   typeCounts: Partial<Record<FileTypeGroup, number>>;
-  /** Hochladende der aktuellen Fassung unter den übrigen Filtern (für die Auswahl) */
+  /** Upload end of the current version among the other filters (for selection) */
   uploaders: { id: string; n: number }[];
-  /** 0.152: Trefferzahl je Tag unter den übrigen Filtern */
+  /** 0.152: Hit number per day among the remaining filters */
   tagCounts?: Record<string, number>;
 }
 
-/* ---------- 0.152 (ADR 0154): Tags an Dateien, gespeicherte Datei-Ansichten ---------- */
+/* ---------- 0.152 (ADR 0154): Tags on files, saved file views ---------- */
 
 export const FILE_TAG_MAX = 200;
 export interface FileTagDto {
   id: string;
   name: string;
-  /** HEX oder null (neutral) */
+  /** HEX or zero (neutral) */
   color: string | null;
-  /** von der Projektleitung gepflegter, öffentlicher Projektbegriff */
+  /** Public project concept maintained by project management */
   curated: boolean;
-  /** sichtbare Dateien mit diesem Tag (nur, was die Person sehen darf) */
+  /** visible files with this tag (only what the person is allowed to see) */
   n: number;
   version: number;
 }
@@ -287,25 +287,25 @@ const hex = z
 export const createFileTagInput = z.object({ opId: opIdSchema, id: uuidSchema, name: tagName, color: hex.default(null) });
 export const updateFileTagInput = z.object({ opId: opIdSchema, expectedVersion: z.number().int().min(1), patch: z.object({ name: tagName.optional(), color: hex.optional(), curated: z.boolean().optional() }).strict() });
 export const mergeFileTagInput = z.object({ opId: opIdSchema, into: uuidSchema });
-/** Tags an einer oder mehreren Dateien hinzufügen/entfernen – nie „alle ersetzen“ */
+/** Add/remove tags to one or more files – never “replace all” */
 export const fileTagsInput = z
   .object({ opId: opIdSchema, fileIds: z.array(uuidSchema).min(1).max(500), add: z.array(uuidSchema).max(50).default([]), remove: z.array(uuidSchema).max(50).default([]) })
   .refine((v) => v.add.length + v.remove.length > 0, 'Nichts zu ändern.');
 export interface FileTagsResultDto {
   changed: number;
   unchanged: number;
-  /** nicht veränderte Dateien mit Grund (nicht mehr da, keine Rechte) */
+  /** unchanged files with reason (no more there, no rights) */
   skipped: { id: string; reason: 'gone' | 'forbidden' }[];
 }
 
-/* ---------- 0.153 (ADR 0155): Sammelaktionen ---------- */
+/* ---------- 0.153 (ADR 0155): Collective actions ---------- */
 const bulkIds = z.array(uuidSchema).min(1).max(500);
 export const bulkMoveInput = z.object({ opId: opIdSchema, fileIds: bulkIds, folderId: uuidSchema.nullable(), dryRun: z.boolean().optional(), allowWider: z.boolean().optional(), expectedPlan: z.string().max(64).optional() });
 export const bulkTrashInput = z.object({ opId: opIdSchema, fileIds: bulkIds, restore: z.boolean().optional() });
 export interface BulkMovePreviewDto {
-  /** Dateien, die wandern – `newName`: im Ziel gibt es den Namen schon (nie still eine Fassung) */
+  /** Files that wander – `newName`: in the destination there is the name already (never silently a version) */
   move: { id: string; name: string; newName: string | null }[];
-  /** liegen schon dort */
+  /** already there */
   unchanged: number;
   skipped: { id: string; reason: 'gone' | 'forbidden' }[];
   targetPath: string[];
@@ -318,13 +318,13 @@ export interface BulkResultDto {
   unchanged: number;
   skipped: { id: string; reason: 'gone' | 'forbidden' }[];
   renamed?: { id: string; newName: string }[];
-  /** Papierkorb: Umfang der aktuellen Fassungen */
+  /** Recycle bin: scope of current versions */
   bytes?: number;
 }
 
 export const FILE_LAYOUTS = ['liste', 'raster'] as const;
 export type FileLayout = (typeof FILE_LAYOUTS)[number];
-/** Gespeicherte Datei-Ansicht: Filter, Sortierung, Geltungsbereich und Darstellungsart (Adresse ohne Ordner/Datei) */
+/** Saved file view: filter, sorting, scope and display type (address without folder/file) */
 export const fileViewStateSchema = z
   .object({
     suche: z.string().max(200).optional(),
@@ -347,7 +347,7 @@ export const fileViewStateSchema = z
   .strict();
 export type FileViewState = z.infer<typeof fileViewStateSchema>;
 
-/** Ein Anhang an einer Aufgabe – erscheint in der Ablage unter „An Aufgaben“ */
+/** An attachment to a task – appears in the tray under “To tasks” */
 export interface TaskAttachmentEntryDto {
   id: string;
   taskId: string;
@@ -358,7 +358,7 @@ export interface TaskAttachmentEntryDto {
   createdAt: string;
 }
 
-/** Ergebnis eines Hochladens: neue Datei oder neue Fassung einer gleichnamigen Datei im selben Ordner */
+/** Result of an upload: new file or new version of a file of the same name in the same folder */
 export interface FileUploadResultDto {
   file: FileDto;
   newVersion: boolean;
@@ -378,10 +378,10 @@ export const updateFileInput = z.object({
 });
 export const fileLinkInput = z.object({ opId: opIdSchema, taskId: uuidSchema, on: z.boolean() });
 
-/** Abnahme 0.58 F02: Rückmeldung einer bestehenden Aufgabe zuordnen (null = Zuordnung lösen) */
+/** approval 0.58 F02: Assign feedback to an existing task (zero = solve task) */
 export const assignFileCommentTaskInput = z.object({ opId: opIdSchema, expectedVersion: z.number().int().nonnegative(), taskId: uuidSchema.nullable() });
 
-/** F02: Rückmeldungen, die auf eine Aufgabe zeigen (Anlässe der Aufgabe) – nur sichtbare Dateien */
+/** F02: Feedbacks pointing to a task (occasions of the task) – only visible files */
 export interface TaskFeedbackDto {
   id: string;
   fileId: string;
@@ -399,25 +399,25 @@ export interface TaskFeedbackDto {
   createdAt: string;
 }
 
-/** ADR 0130: PDF-Vorschau einer Office-Fassung (`none` = keine Office-Datei) */
+/** ADR 0130: PDF preview of an Office version (`none` = no Office file) */
 export interface FilePreviewDto {
   versionId: string;
   state: 'none' | 'pending' | 'ready' | 'failed';
   reason: 'unavailable' | 'too_large' | 'encrypted' | 'damaged' | 'timeout' | 'too_many_pages' | null;
   pages: number | null;
-  /** Tabellenmappen: Namen der Blätter (die Vorschau zeigt alle nacheinander) */
+  /** Table folders: names of the sheets (the preview shows all of them one after the other) */
   sheets: string[] | null;
 }
 
 /**
- * 0.145 (Nachprüfung 0.139.1, Ausbau): Dateien in ein anderes Projekt derselben Arbeitsgruppe verschieben – mit
- * Vorschau (`dryRun`), Plan-Schlüssel, Leserkreis und ausdrücklicher Bestätigung, wenn etwas gelöst wird.
+ * 0.145 (Review 0.139.1, Extension): Move files to another project of the same workspace – with preview
+ * (Review)`dryRun`, plan key, readership and explicit confirmation when something is solved.
  */
 export const transferFilesInput = z.object({
   opId: opIdSchema,
   fileIds: z.array(uuidSchema).min(1).max(50),
   targetProjectId: uuidSchema,
-  /** Ordner im Ziel; null/fehlt = oberste Ebene */
+  /** Folder in the target; zero/missing = top level */
   targetFolderId: uuidSchema.nullable().optional(),
   allowWider: z.boolean().optional(),
   allowLoss: z.boolean().optional(),
@@ -427,35 +427,35 @@ export const transferFilesInput = z.object({
 export type TransferFilesInput = z.infer<typeof transferFilesInput>;
 
 export interface FileTransferPreviewDto {
-  /** `newName`: im Zielordner gibt es den Namen schon – die Datei bekommt diesen Namen (nie still eine Fassung) */
+  /** `newName`: in the destination folder there is already the name – the file gets this name (never silently a version) */
   files: { id: string; name: string; newName: string | null; versions: number; comments: number }[];
-  /** nicht verschiebbar: Abnahme, Beleg/Angebot im Budget (gehören zum Projekt) */
+  /** non-movable: approval, receipt/offer in the budget (belongs to the project) */
   blocked: { id: string; name: string; reason: 'approval' | 'receipt' | 'offer' }[];
   planKey: string;
   wider: boolean;
-  /** so viele Personen sehen die Dateien im Ziel, die sie vorher nicht gesehen haben (Namen nie) */
+  /** so many people see the files in the target that they have not seen before (never name) */
   newReaders: number;
   carried: { files: number; versions: number; comments: number; marks: number };
   lost: {
-    /** Verknüpfungen mit Aufgaben (Datei ↔ Aufgabe) und andere Verknüpfungen */
+    /** Linking to tasks (file ↔ task) and other links */
     taskLinks: number;
     relations: number;
     pins: number;
-    /** Freigabelinks (werden beendet) */
+    /** Share links (are terminated) */
     shares: number;
-    /** Bezüge in Gesprächsentscheidungen (bleiben als Text) */
+    /** Relations in conversation decisions (remain as text) */
     talkRefs: number;
-    /** Rückmeldungen mit daraus entstandener/zugeordneter Aufgabe – der Bezug wird gelöst */
+    /** Feedback with resulting/assigned task – the reference is solved */
     derivedTasks: number;
-    /** Seiten, die die Datei einbetten oder verlinken */
+    /** Pages that embed or link the file */
     pages: number;
   };
   confirmLoss: boolean;
   /**
-   * 0.152 (ADR 0154): Tags im Ziel – `mapped` = gleichnamiger Begriff im Ziel wird zugeordnet (gleicher Name, bitte
-   * prüfen), `created` = im Ziel neu angelegt. Verloren geht kein Tag.
+   * 0.152 (ADR 0154): Tags in the target – `mapped` = eponymous term in the target is assigned (same name, please
+   * check), `created` = recreated in the target.
    */
-  /** R156-01: `notCarried` = im Ziel gleichnamig vorhanden, für dich dort aber nicht sichtbar – wird nicht mitgenommen */
+  /** R156-01: `notCarried` = present in the target with the same name, but not visible to you there – will not be taken */
   tags?: { mapped: string[]; created: string[]; notCarried?: string[] };
 }
 

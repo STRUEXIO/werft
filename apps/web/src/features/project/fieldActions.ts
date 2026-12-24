@@ -7,8 +7,8 @@ import { outbox } from '../../platform/sync.js';
 import { toast } from '../../platform/toast.js';
 
 /**
- * Eigene Felder (P18, ADR 0021): Felder selbst nach Bestätigung (Struktur, wie Labels), Werte sofort (Overlay) und
- * als Delta – zwei Personen, zwei Felder, beide Änderungen bleiben.
+ * Custom fields (P18, ADR 0021): fields even after confirmation (structure, like labels), values immediately
+ * (overlay) and as delta – two people, two fields, both changes remain.
  */
 const failed = (err: unknown) => {
   if (err instanceof ApiError && err.status === 404) return;
@@ -30,9 +30,9 @@ outbox.register('field.remove', { done: (e) => removeField(e.projectId, (e.meta 
 outbox.register('task.fields', {
   done: (e, r) => {
     upsertTask(e.projectId, r as TaskDto);
-    // ADR 0240: Belegung der Terminfelder („vergeben“) neu laden
+    // ADR 0240: Reloading the event fields (“forgive”)
     void queryClient.invalidateQueries({ queryKey: ['p', e.projectId, 'field-usage'] });
-    // ADR 0241: Terminfelder erscheinen als Bezug am Termin und an der Aufgabe
+    // ADR 0241: Debit fields appear as references to the event and task
     void queryClient.invalidateQueries({ queryKey: ['p', e.projectId, 'links'] });
   },
   fail: (_e, err) => failed(err),
@@ -65,7 +65,7 @@ export function deleteField(projectId: string, f: CustomFieldDto) {
   void outbox.enqueue({ opId, kind: 'field.remove', projectId, method: 'DELETE', url: `/api/fields/${f.id}`, body: { opId }, meta: { id: f.id } }).catch(() => {});
 }
 
-/** Werte als Delta; null leert. Sofort sichtbar über das Overlay. */
+/** Values as delta; zero emptys. Instantly visible over the overlay. */
 export function setFieldValues(task: TaskDto, set: Record<string, FieldValue | null>): Promise<unknown> {
   const opId = newOpId();
   const fields = { ...task.fields };

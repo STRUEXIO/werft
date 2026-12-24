@@ -112,7 +112,7 @@ function scan(file, { zod }) {
   const src = ts.createSourceFile(file, readFileSync(file, 'utf8'), ts.ScriptTarget.Latest, true);
   const rel = relative(root, file);
   const visit = (node) => {
-    // errors[f.key] = ['Bitte ausfüllen.'] – field errors collected before throwing
+    // errors[f.key] = ['Please fill in'] – field errors collected before throwing
     if (ts.isBinaryExpression(node) && node.operatorToken.kind === ts.SyntaxKind.EqualsToken && ts.isElementAccessExpression(node.left) && /errors$/i.test(node.left.expression.getText()) && ts.isArrayLiteralExpression(node.right)) {
       const where = `${rel}:${src.getLineAndCharacterOfPosition(node.getStart()).line + 1}`;
       node.right.elements.forEach((e) => { const t = textOf(e, where); if (t) add(t, where); });

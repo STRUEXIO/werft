@@ -3,8 +3,8 @@ import { SYMBOL_IDS } from '@werft/domain';
 import { SYMBOL_COUNT } from './symbolData.js';
 import { canonicalSymbol, findSymbols } from './symbolSearch.js';
 
-describe('Vollständige Lucide-Auswahl',()=>{
-  it('zeigt jedes Motiv einmal und erhält gespeicherte Alias-Kennungen',()=>{
+describe('Full lucid selection',()=>{
+  it('shows each subject once and receives stored alias identifiers',()=>{
     const all=findSymbols('');
     expect(all.length).toBe(SYMBOL_COUNT);
     expect(all.length).toBeGreaterThan(1600);
@@ -14,7 +14,7 @@ describe('Vollständige Lucide-Auswahl',()=>{
     expect(all).not.toContain('home');
     expect(all.every(id=>SYMBOL_IDS.includes(id))).toBe(true);
   });
-  it('findet deutsche Begriffe, Umlaute und originale Lucide-Namen',()=>{
+  it('Finds German terms, umlauts and original lucid names',()=>{
     expect(findSymbols('Krone')).toContain('crown');
     expect(findSymbols('Fahrrad')).toContain('bike');
     expect(findSymbols('gebaude')).toContain('building');

@@ -8,8 +8,8 @@ import { Button } from '../../ui/ui.js';
 export type HelpView = 'journal' | 'liste' | 'board' | 'tabelle' | 'kalender' | 'zeitachse' | 'abhaengigkeiten' | 'uebersicht' | 'notizen' | 'dateien' | 'gespraeche' | 'eingang' | 'freigaben' | 'termine' | 'personen' | 'budget' | 'einsaetze' | 'ziele' | 'zeit' | 'abstimmungen' | 'plaene';
 
 /**
- * AF10: „Was kann ich hier machen?“ – die aktuelle Ansicht mit wenigen konkreten Aktionen und Tastaturwegen.
- * Freiwillig (Knopf im Projektkopf, Befehlspalette), jederzeit zu schließen; nichts davon blockiert die Arbeit.
+ * AF10: “What can I do here?” – the current view with a few concrete actions and keyboard paths. Voluntarily
+ * (button in the project head, command palette), to close at any time; none of this blocks the work.
  */
 export default function HelpSheet({ view, onClose }: { view: HelpView; onClose: () => void }) {
   const items = [1, 2, 3, 4].map((i) => `help.${view}.${i}`).filter((k): k is MessageKey => k in deLazy);

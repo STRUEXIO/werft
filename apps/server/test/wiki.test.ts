@@ -5,9 +5,9 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * ADR 0136 (Briefing Paket E, Stufe 1–3): Wiki-Orientierung und -Pflege. Seitenverweise mit stabiler ID und
- * automatischen Rückverweisen (nur Sichtbares, auch im Export), wählbare Startseite, optionale Wissenspflege,
- * Duplizieren zeigt auf die kopierten Seiten.
+ * ADR 0136 (Briefing Package E, Level 1–3): Wiki orientation and maintenance. Page references with stable ID
+ * and automatic back-references (visible only, also in export), selectable homepage, optional knowledge
+ * maintenance, duplication points to the copied pages.
  */
 dbDescribe('Wiki', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
@@ -20,7 +20,7 @@ dbDescribe('Wiki', () => {
   const as = (u: User) => client(app, u.cookie);
   const page = async (title: string, extra: Record<string, unknown> = {}) => (await as(ana).post(`/api/projects/${pid}/pages`, { opId: op(), title, ...extra })).data as { id: string; version: number };
 
-  /** Inhalt wie aus dem Editor speichern (leitet Seitenverweise ab) */
+  /** Save content as from the editor (derives page references) */
   async function write(pageId: string, content: import('@tiptap/core').JSONContent[]) {
     const rt = await import('../src/modules/docs/richtext.js');
     const service = await import('../src/modules/docs/service.js');
@@ -46,17 +46,17 @@ dbDescribe('Wiki', () => {
     area = a.id;
   });
 
-  it('Seitenverweis mit stabiler ID: Rückverweise nur sichtbar; umbenannt/verschoben bleibt gültig; Export löst mit Rechten auf', async () => {
+  it('Page reference with stable ID: Re-reference only visible; renamed/relocated remains valid; export dissolves with rights', async () => {
     const start = await page('Handbuch');
     const anreise = await page('Anreise', { parentId: start.id });
     const geheim = await page('Gehälter', { areaId: area });
     await write(start.id, [{ type: 'paragraph', content: [{ type: 'text', text: 'Siehe ' }, link(anreise.id), { type: 'text', text: ' und ' }, link(geheim.id)] }]);
     await write(geheim.id, [{ type: 'paragraph', content: [link(anreise.id)] }]);
-    // Rückverweise auf „Anreise“: Ana sieht beide, Ben nur das Handbuch (Gehälter liegen im Team-Bereich)
+    // Back to “Getting there”: Ana sees both, Ben only the manual (salaries are in the team area)
     const back = async (u: User) => ((await as(u).get(`/api/pages/${anreise.id}/backlinks`)).data.items as { title: string }[]).map((x) => x.title);
     expect(await back(ana)).toEqual(['Gehälter', 'Handbuch']);
     expect(await back(ben)).toEqual(['Handbuch']);
-    // umbenennen und verschieben ändert nichts am Verweis
+    // Rename and move nothing changes the reference
     const cur = (await as(ana).get(`/api/pages/${anreise.id}`)).data;
     await as(ana).patch(`/api/pages/${anreise.id}`, { opId: op(), expectedVersion: cur.version, patch: { title: 'Anreise & Parken' } });
     const cur2 = (await as(ana).get(`/api/pages/${anreise.id}`)).data;
@@ -68,29 +68,29 @@ dbDescribe('Wiki', () => {
     expect(mdBen).toContain('[Anreise & Parken]');
     expect(mdBen).not.toContain('Gehälter');
     expect(mdBen).toContain('nicht verfügbare Notiz');
-    // Text der Suche verrät keine Titel aus Verweisen
+    // Text of the search does not reveal titles from references
     const { db, schema } = await import('../src/platform/db/index.js');
     const { eq } = await import('drizzle-orm');
     const [c] = await db.select({ text: schema.docContent.text }).from(schema.docContent).where(eq(schema.docContent.pageId, start.id));
     expect(c!.text).not.toContain('Gehälter');
-    // ungültige Verweise fliegen raus
+    // Invalid references fly out
     const rt = await import('../src/modules/docs/richtext.js');
     expect(JSON.stringify(rt.sanitize({ type: 'werftPageLink', attrs: { pageId: 'javascript:1' } }))).not.toContain('werftPageLink');
   });
 
-  it('Startseite: setzen und lesen; nur sichtbare Seite; Gäste nicht', async () => {
+  it('Home: Set and read; only visible page; guests not', async () => {
     const home = await page('Willkommen');
     expect((await as(ana).put(`/api/projects/${pid}/docs-home`, { opId: op(), pageId: home.id })).status).toBe(200);
     expect((await as(ben).get(`/api/projects/${pid}/pages`)).data.home).toBe(home.id);
     const geheim = (await as(ana).get(`/api/projects/${pid}/pages`)).data.items.find((p: { title: string }) => p.title === 'Gehälter');
     expect((await as(ben).put(`/api/projects/${pid}/docs-home`, { opId: op(), pageId: geheim.id })).status).toBe(404);
     await as(ana).put(`/api/projects/${pid}/docs-home`, { opId: op(), pageId: geheim.id });
-    // Ben sieht die Startseite nicht – also keine
+    // Ben does not see the homepage – so no
     expect((await as(ben).get(`/api/projects/${pid}/pages`)).data.home).toBeNull();
     await as(ana).put(`/api/projects/${pid}/docs-home`, { opId: op(), pageId: home.id });
   });
 
-  it('Wissenspflege: optional, mit Version; verantwortlich nur Projektmitglied', async () => {
+  it('Knowledge maintenance: optional, with version; responsible only project member', async () => {
     const p = await page('Notfallplan');
     const r = await as(ana).patch(`/api/pages/${p.id}/review`, { opId: op(), expectedVersion: p.version, patch: { ownerId: ben.id, reviewedOn: '2026-10-01', reviewDue: '2027-04-01' } });
     expect(r.status).toBe(200);
@@ -102,7 +102,7 @@ dbDescribe('Wiki', () => {
     expect(list.reviewDue).toBe('2027-04-01');
   });
 
-  it('Notizangaben und Vorlagen: idempotent, Konflikte, Sichtbarkeit, Export und Löschen einzelner Angaben', async () => {
+  it('Notes and templates: idempotent, conflicts, visibility, export and deletion of individual data', async () => {
     const request = { opId: op(), title: 'Jour fixe', template: 'meeting', noteDate: '2026-11-05', tags: ['Team', ' Planung '] };
     const created = await as(ana).post(`/api/projects/${pid}/pages`, request);
     expect(created.status).toBe(201);
@@ -125,7 +125,7 @@ dbDescribe('Wiki', () => {
     expect(cleared.data).toMatchObject({ noteDate: null, tags: [], title: 'Jour fixe Team' });
   });
 
-  it('Duplizieren: Verweise zeigen auf die kopierten Seiten, Rückverweise und Angaben im Duplikat', async () => {
+  it('Duplicate: point references to the copied pages, references back and information in the duplicate', async () => {
     await page('Datierte Notiz', { noteDate: '2026-11-05', tags: ['Team'] });
     const copy = (await as(ana).post(`/api/projects/${pid}/duplicate`, { opId: op(), name: 'Teamwiki 2', include: { pages: true } })).data.id as string;
     const pages = (await as(ana).get(`/api/projects/${copy}/pages`)).data.items as { id: string; title: string }[];

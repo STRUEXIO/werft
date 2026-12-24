@@ -15,7 +15,7 @@ export async function fields(q: Q, projectId: string): Promise<CustomFieldDto[]>
   return rows.map(toFieldDto);
 }
 
-/** Auch historische Werte einer sichtbaren, verschobenen Aufgabe bleiben lesbar. Keine Metadaten fremder Aufgaben. */
+/** Also, historical values of a visible, postponed task remain readable. */
 export async function visibleFields(q: Q, projectId: string, listIds: Set<string>, access?: Access): Promise<CustomFieldDto[]> {
   const all = await fields(q, projectId);
   const hidden = all.filter(f => f.listIds && !f.listIds.some(id => listIds.has(id)));
@@ -26,7 +26,7 @@ export async function visibleFields(q: Q, projectId: string, listIds: Set<string
   return all.filter(f => !f.listIds || f.listIds.some(id => listIds.has(id)) || used.has(f.id));
 }
 
-/** ADR 0240: Belegung eines Terminfelds – Termin-ID → sichtbare Aufgaben (ohne Archiv, ohne Unteraufgaben) */
+/** ADR 0240: Occupation of a deadline field – deadline ID → visible tasks (without archive, without subtasks) */
 export async function eventUsage(q: Q, projectId: string, fieldId: string, access: Access): Promise<{ eventId: string; taskId: string; title: string; done: boolean }[]> {
   const rows = await q
     .select({ eventId: sql<string>`${schema.task.fields}->>${fieldId}::text`, taskId: schema.task.id, title: schema.task.title, completedAt: schema.task.completedAt })

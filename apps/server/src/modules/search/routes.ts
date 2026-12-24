@@ -14,8 +14,8 @@ import { fullSearch, searchOptions, contentLocation } from './service.js';
 import { pageMatch } from './sources.js';
 
 /**
- * Suche für die Befehlspalette (Paket P7): Projekte und Aufgaben, die die Person sehen darf – über alle
- * Workspaces, in denen sie aktiv ist. Gelöschte Aufgaben nie; Erledigte nach den offenen.
+ * Search for the command palette (package P7): projects and tasks that the person is allowed to see – across
+ * all workspaces in which he is active.
  */
 export const search = new Hono<AppEnv>();
 for (const [path, handler] of [['/search/full',fullSearch],['/search/options',searchOptions]] as const) {
@@ -41,7 +41,7 @@ search.get('/search', async (c) => {
   const q = (c.req.query('q') ?? '').trim().slice(0, 100);
   if (q.length < 2) return c.json({ projects: [], tasks: [], files: [], pages: [], topics: [], journal: [], events: [], contacts: [] } satisfies SearchResultDto);
   const pattern = `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
-  // Audit F16: „In diesem Projekt“ – Suche auf ein Projekt beschränken (Insel); ohne Angabe überall
+  // Audit F16: “In this project” – limit search to one project (island); without indication everywhere
   const only = c.req.query('project');
   if (only && !/^[0-9a-f-]{36}$/i.test(only)) throw notFound();
   const visible = and(
@@ -51,7 +51,7 @@ search.get('/search', async (c) => {
     // ADR 0375: API access leaves out workspaces that switched it off
     apiOpenWorkspace(project.workspaceId),
   );
-  // Zugriffsbereich (P15): in Projekten mit verborgenen Bereichen nur Sichtbares
+  // Access area (P15): only visible in projects with hidden areas
   const restricted = await restrictedProjects(db, user.id);
   const projects = await db
     .select({ id: project.id, name: project.name, color: project.color, archivedAt: project.archivedAt })
@@ -60,12 +60,12 @@ search.get('/search', async (c) => {
     .where(and(visible, isNull(project.trashedAt), ilike(project.name, pattern)))
     .orderBy(sql`${project.archivedAt} is not null`, desc(project.lastActivityAt))
     .limit(8);
-  // P25: „KURS-42“ findet genau diese Aufgabe (auch über ein früheres Kürzel) – sie steht vorn
+  // P25: "course-42" finds exactly this task (also via an earlier abbreviation) - it is in front
   const asKey = parseTaskKey(q);
   const keyMatch = asKey
     ? sql`(${task.number} = ${asKey.number} and (${project.key} = ${asKey.key} or coalesce(${project.settings}->'formerKeys', '[]'::jsonb) ? ${asKey.key}))`
     : sql`false`;
-  // ADR 0135: Rolle/Beitrag einer Person findet die Aufgabe – nur für Personen mit Personendaten-Recht im Projekt
+  // ADR 0135: Role/Contribution of a person finds the task – only for persons with personal data rights in the project
   const roleMatch = sql`(${projectMember.role} = 'lead' or (${projectMember.role} = 'member' and coalesce(${projectMember.guestAccess}, 'edit') = 'edit' and (${projectMember.guestTools} is null or 'people' = any(${projectMember.guestTools})) and coalesce(${project.settings}->'peopleAccess', '[]'::jsonb) ? ${user.id}) or (${projectMember.role} = 'guest' and 'people' = any(coalesce(${projectMember.guestTools}, '{}'::text[])))) and ${project.settings}->'tools' ? 'people' and ${task.id} in (select lr.target_id from ${schema.linkRole} lr where lr.contact_id is not null and (lr.role ilike ${pattern} or lr.contribution ilike ${pattern}))`;
   const tasks = await db
     .select({ id: task.id, number: task.number, key: project.key, title: task.title, projectId: task.projectId, projectName: project.name, completedAt: task.completedAt })
@@ -75,7 +75,7 @@ search.get('/search', async (c) => {
     .where(and(visible, isNull(task.archivedAt), isNull(project.archivedAt), or(sql`${task.id} in (select t2.id from ${task} t2 where t2.title ilike ${pattern})`, keyMatch, roleMatch), crossTaskCondition(restricted, task.projectId, task.id, task.areaId)))
     .orderBy(...(asKey ? [sql`${keyMatch} desc`] : []), sql`${task.completedAt} is not null`, desc(task.updatedAt))
     .limit(20);
-  // Dateien nur aus Projekten mit zugeschalteter Ablage (ausgeblendet = nicht im Weg, Daten bleiben)
+  // Files only from projects with a switched-on storage (hidden = not in the way, data stay)
   const files = await db
     .select({ id: file.id, name: file.name, projectId: file.projectId, projectName: project.name, folderId: file.folderId })
     .from(file)
@@ -84,7 +84,7 @@ search.get('/search', async (c) => {
     .where(and(visible, isNull(file.deletedAt), isNull(project.archivedAt), sql`${project.settings}->'tools' ? 'files'`, ilike(file.name, pattern), crossCondition(toolMap(restricted, 'files'), file.projectId, fileArea)))
     .orderBy(desc(file.updatedAt))
     .limit(10);
-  // Seiten (P12): Titel oder Inhalt; nur mit zugeschalteten Notizen, nie aus dem Papierkorb
+  // Pages (P12): Title or content; only with notes connected, never from the trash
   const pages = await db
     .select({
       id: docPage.id,
@@ -100,7 +100,7 @@ search.get('/search', async (c) => {
     .where(and(visible, isNull(docPage.archivedAt), isNull(project.archivedAt), sql`${project.settings}->'tools' ? 'docs'`, (only ? sql`(${docPage.title} ilike ${pattern} or ${docContent.text} ilike ${pattern})` : pageMatch(pattern)) /* ADR 0277: one project – its pages are few, scan them; across projects – trigram indexes */, crossCondition(toolMap(restricted, 'docs'), docPage.projectId, docPage.areaId)))
     .orderBy(sql`${docPage.title} ilike ${pattern} desc`, desc(docPage.updatedAt))
     .limit(10);
-  // Themen der Gespräche (P13): Titel oder Eröffnungstext; offene vor erledigten
+  // Topics of the conversations (P13): Title or opening text; open before completed
   const topics = await db
     .select({ id: talkTopic.id, title: talkTopic.title, projectId: talkTopic.projectId, projectName: project.name, resolvedAt: talkTopic.resolvedAt })
     .from(talkTopic)
@@ -110,12 +110,12 @@ search.get('/search', async (c) => {
     .orderBy(sql`${talkTopic.resolvedAt} is not null`, desc(talkTopic.lastActivityAt))
     .limit(10);
   const journal = await db.select({ id: schema.journalEntry.id, title: schema.journalEntry.title, projectId: project.id, projectName: project.name }).from(schema.journalEntry).innerJoin(project, eq(project.id, schema.journalEntry.projectId)).innerJoin(projectMember, eq(projectMember.projectId, project.id)).where(and(visible, isNull(project.archivedAt), isNull(project.trashedAt), isNull(schema.journalEntry.archivedAt), sql`${project.settings}->'tools' ? 'journal'`, or(ilike(schema.journalEntry.title, pattern), ilike(schema.journalEntry.body, pattern)), crossCondition(toolMap(restricted, 'journal'), schema.journalEntry.projectId, schema.journalEntry.areaId))).orderBy(desc(schema.journalEntry.occurredOn)).limit(10);
-  // 0.315: Abstimmungen – wie Journal in allen Projekten, nur mit zugeschaltetem Werkzeug und sichtbarem Bereich
+  // 0.315: Votes – like Journal in all projects, only with connected tool and visible area
   const pl = schema.poll;
   const polls = await db.select({ id: pl.id, title: pl.title, projectId: project.id, projectName: project.name, state: pl.state }).from(pl).innerJoin(project, eq(project.id, pl.projectId)).innerJoin(projectMember, eq(projectMember.projectId, project.id)).where(and(visible, isNull(project.archivedAt), isNull(project.trashedAt), sql`${project.settings}->'tools' ? 'polls'`, or(ilike(pl.title, pattern), ilike(pl.description, pattern)), crossCondition(toolMap(restricted, 'polls'), pl.projectId, pl.areaId))).orderBy(sql`${pl.state} = 'closed'`, desc(pl.updatedAt)).limit(10);
   const events = only ? await db.select({ id: schema.projectEvent.id, title: schema.projectEvent.title, projectId: project.id, projectName: project.name }).from(schema.projectEvent).innerJoin(project, eq(project.id, schema.projectEvent.projectId)).innerJoin(projectMember, eq(projectMember.projectId, project.id)).where(and(visible, isNull(project.archivedAt), isNull(project.trashedAt), ilike(schema.projectEvent.title, pattern), crossCondition(toolMap(restricted, 'events'), schema.projectEvent.projectId, schema.projectEvent.areaId))).limit(10) : [];
   const contacts = only ? await db.select({ id: schema.projectContact.id, title: schema.projectContact.name, projectId: project.id, projectName: project.name }).from(schema.projectContact).innerJoin(project, eq(project.id, schema.projectContact.projectId)).innerJoin(projectMember, eq(projectMember.projectId, project.id)).where(and(visible, isNull(project.archivedAt), isNull(project.trashedAt), sql`(${projectMember.role} = 'lead' or (${projectMember.role} = 'member' and coalesce(${projectMember.guestAccess}, 'edit') = 'edit' and (${projectMember.guestTools} is null or 'people' = any(${projectMember.guestTools})) and coalesce(${project.settings}->'peopleAccess', '[]'::jsonb) ? ${user.id}) or (${projectMember.role} = 'guest' and 'people' = any(coalesce(${projectMember.guestTools}, '{}'::text[]))))`, ilike(schema.projectContact.name, pattern), crossCondition(restricted, schema.projectContact.projectId, schema.projectContact.areaId))).limit(10) : [];
-  // Bezüge im Projekt: Kommentare erben immer die Sicht auf ihre Aufgabe. Keine Freigabe-Entwürfe.
+  // Project references: comments always inherit the view of their task.
   const cm = schema.comment, dr = schema.decisionRequest, ap = schema.approval;
   const commentRows = only ? await db.select({ id: cm.id, body: cm.body, taskId: task.id, taskTitle: task.title, projectId: task.projectId })
     .from(cm).innerJoin(task, eq(task.id, cm.taskId)).innerJoin(project, eq(project.id, task.projectId)).innerJoin(projectMember, eq(projectMember.projectId, project.id))
@@ -126,7 +126,7 @@ search.get('/search', async (c) => {
     .from(dr).innerJoin(project, eq(project.id, dr.projectId)).innerJoin(projectMember, eq(projectMember.projectId, project.id))
     .where(and(visible, isNull(project.archivedAt), isNull(project.trashedAt), sql`${dr.state} <> 'draft'`, ilike(dr.question, pattern), crossCondition(toolMap(restricted, 'approvals'), dr.projectId, dr.areaId))).limit(10) : [];
   const approvalArea = sql`case when ${ap.targetKind} = 'page' then (select d.area_id from doc_page d where d.id = ${ap.targetId} and d.archived_at is null) else (select fo.area_id from file f join folder fo on fo.id = f.folder_id where f.id = ${ap.targetId} and f.deleted_at is null) end`;
-  // Abnahmen sind nur sichtbar, solange ihr Inhalt besteht und ebenfalls sichtbar ist.
+  // Decrees are only visible as long as their contents exist and are also visible.
   const approvalRows = only ? await db.select({ id: ap.id, title: ap.title, projectId: project.id, state: ap.state, versionNumber: ap.versionNumber, createdAt: ap.createdAt })
     .from(ap).innerJoin(project, eq(project.id, ap.projectId)).innerJoin(projectMember, eq(projectMember.projectId, project.id)).leftJoin(task, and(eq(ap.targetKind, 'task'), eq(task.id, ap.targetId)))
     .where(and(visible, isNull(project.archivedAt), isNull(project.trashedAt), ilike(ap.title, pattern), or(
@@ -151,8 +151,8 @@ search.get('/search', async (c) => {
 });
 
 /**
- * P25: Aufgaben-Schlüssel auflösen (Links „/a/KURS-42“, Erwähnungen im Text). Über alle Workspaces der Person,
- * auch frühere Kürzel; nur, was sie sieht – sonst 404 wie überall.
+ * P25: Resolve task keys (links "/a/course-42", mentions in the text).Over all workspaces of the person, even
+ * earlier abbreviations; only what he sees - otherwise 404 as everywhere.
  */
 search.get('/keys/:key', async (c) => {
   const user = requireUser(c);
@@ -177,7 +177,7 @@ search.get('/keys/:key', async (c) => {
     .orderBy(sql`${project.key} = ${k.key} desc`)
     .limit(1);
   if (rows[0]) return c.json({ projectId: rows[0].projectId, taskId: rows[0].taskId });
-  // ADR 0123: in ein anderes Projekt verschoben – der alte Schlüssel führt zur Aufgabe, sofern die Person sie dort sieht
+  // ADR 0123: moved to another project – the old key leads to the task, if the person sees it there
   const moved = await db
     .select({ taskId: task.id, projectId: task.projectId })
     .from(schema.taskMoved)

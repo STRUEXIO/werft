@@ -7,7 +7,7 @@ import { parseJson } from '../../app/errors.js';
 import { projectCtx } from '../tasks/routes.js';
 import * as service from './service.js';
 
-/** Abstimmungen und Terminfindung (ADR 0307) – Rechte prüft der Dienst, die Werkzeug-Freigabe `guardTool` */
+/** Voting and events (ADR 0307) – rights checked by the service, the tool release `guardTool` */
 export const pollRoutes = new Hono<AppEnv>();
 const pctx = async (c: Parameters<typeof projectCtx>[0]) => (await projectCtx(c, c.req.param('pid') ?? '')) as service.PollsCtx;
 const json = <T extends { body: unknown; status: 200 | 201 }>(c: { json: (b: unknown, s: 200 | 201) => Response }, r: T) => c.json(r.body, r.status);
@@ -23,7 +23,7 @@ pollRoutes.post('/projects/:pid/polls/:id/reopen', async (c) => json(c, await se
 pollRoutes.delete('/projects/:pid/polls/:id', async (c) => json(c, await service.remove(await pctx(c), c.req.param('id'), (await parseJson(c, opBody)).opId)));
 pollRoutes.post('/projects/:pid/polls/:id/link', async (c) => json(c, await service.setLink(await pctx(c), c.req.param('id'), await parseJson(c, pollLinkInput))));
 
-/* ---------- 0.301 (ADR 0308): öffentlich – abstimmen ohne Konto (eng begrenzt) ---------- */
+/* ---------- 0.301 (ADR 0308): public vote without account (closely limited) ---------- */
 
 export const pollPublic = new Hono<AppEnv>();
 pollPublic.get('/a/:token', async (c) => {

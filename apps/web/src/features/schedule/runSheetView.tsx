@@ -12,7 +12,7 @@ export type SheetLike = Pick<RunSheetDto, 'day' | 'start' | 'timeZone' | 'rows' 
 
 export const clockOf = (m: number) => `${fromMinutes(m)}${m >= 1440 ? ' +1' : ''}`;
 
-/** „jetzt“ in Minuten-Takt (Live braucht keine Sekunden) */
+/** “now” in minute intervals (live does not need seconds) */
 export function useNow(active: boolean, every = 15_000) {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {

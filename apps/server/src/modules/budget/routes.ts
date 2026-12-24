@@ -6,7 +6,7 @@ import { notFound, parseJson } from '../../app/errors.js';
 import { projectCtx, taskCtx } from '../tasks/routes.js';
 import * as service from './service.js';
 
-/** Budget & Kosten (ADR 0082) – Recht und Bereich prüft der Dienst */
+/** Budget & Costs (ADR 0082) – The service checks the law and the area */
 export const budgetRoutes = new Hono<AppEnv>();
 const bctx = async (c: Parameters<typeof projectCtx>[0]) => (await projectCtx(c, c.req.param('pid') ?? '')) as service.BudgetCtx;
 
@@ -45,17 +45,17 @@ budgetRoutes.patch('/projects/:pid/budget/expenses/:id', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** 0.144: Ausgabe aus Zeitkosten nach Aufgaben */
+/** 0.144: Time cost expenses by task */
 budgetRoutes.get('/projects/:pid/budget/expenses/:id/time', async (c) => c.json(await service.expenseTimeBreakdown(await bctx(c), c.req.param('id'))));
 
-/** ADR 0116: Kosten an einer Aufgabe (nur Budget-Berechtigte; Aufgabe muss sichtbar sein) */
+/** ADR 0116: Costs at a task (budget-eligible only; task must be visible) */
 budgetRoutes.get('/tasks/:tid/costs', async (c) => {
   const { ctx, taskId } = await taskCtx(c);
   if (!service.seesBudget(ctx)) throw notFound();
   return c.json(await service.taskCosts(ctx as service.BudgetCtx, taskId));
 });
 
-/** ADR 0139: Anteil einer Position für eine Aufgabe */
+/** ADR 0139: Percentage of a position for a task */
 budgetRoutes.put('/projects/:pid/budget/lines/:id/allocations/:tid', async (c) => {
   const r = await service.setAllocation(await bctx(c), c.req.param('id'), c.req.param('tid'), await parseJson(c, setAllocationInput));
   return c.json(r.body, r.status);

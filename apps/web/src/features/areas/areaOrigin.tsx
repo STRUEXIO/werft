@@ -6,16 +6,15 @@ import { areaChain, pathText, relativeChain, shortPath } from './areaPath.js';
 
 
 /**
- * 0.199.0: Herkunft aus Unterbereichen. Ist ein Bereich gewählt und werden Unterbereiche einbezogen, bekommen Inhalte
- * aus einem Unterbereich einen Chip. Über Kontext statt Props – Listen/Zeilen bleiben stabil (P5).
- *
- * 0.226.0 (ADR 0232, „Weg nach Hause“): Der Chip zeigt den Pfad relativ zum gewählten Bereich („Sitzungen › 2026“),
- * lange Pfade in der Mitte gekürzt, der volle Pfad im Tooltip. Ein Klick wählt den Unterbereich in der Leiste (ohne die Ansicht zu verlassen: kein `chooseArea`).
- * Detailansichten zeigen mit `AreaPath` immer den vollen Pfad – auch ohne gewählten Bereich.
+ * 0.199.0: Origin from sub-areas. If a range is selected and sub-areas are included, content from a sub-area
+ * gets a chip. Over context instead of props – lists/rows remain stable (P5). * 0.226.0ADR 0232, "Away Home":
+ * The chip shows the path relative to the selected area ("sessions › 2026"), shortened long paths in the
+ * middle, the full path in the tooltip `chooseArea`Detailed views are shown with `AreaPath` Always the full
+ * path – even without a chosen area.
  */
 export const AreaOriginContext = createContext<{ areas: AreaDto[]; selected: string; projectId?: string } | null>(null);
 
-/** Herkunft eines Inhalts relativ zur Wahl in der Leiste – oder null (gleiche Ebene, ganzes Projekt, „Allgemein“, nur diese Ebene) */
+/** Origin of a content relative to the choice in the bar – or zero (same level, whole project, “general”, only this level) */
 export function useAreaOriginPath(areaId: string | null): { area: AreaDto; rel: AreaDto[]; full: AreaDto[]; projectId?: string } | null {
   const ctx = useContext(AreaOriginContext);
   if (!ctx || !areaId || ctx.selected === 'alle' || ctx.selected === 'allgemein' || ctx.selected.endsWith('!') || areaId === ctx.selected) return null;
@@ -26,7 +25,7 @@ export function useAreaOriginPath(areaId: string | null): { area: AreaDto; rel: 
   return rel.length ? { area, rel, full, projectId: ctx.projectId } : null;
 }
 
-/** Unterbereich, aus dem ein Inhalt stammt – oder null */
+/** Sub-area from which a content comes – or zero */
 export function useAreaOrigin(areaId: string | null): AreaDto | null {
   return useAreaOriginPath(areaId)?.area ?? null;
 }
@@ -34,8 +33,8 @@ export function useAreaOrigin(areaId: string | null): AreaDto | null {
 const chipClass = 'inline-flex min-w-0 max-w-full shrink items-center gap-1 rounded-full bg-zinc-100 px-2 py-0.5 text-xs font-normal text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300';
 
 /**
- * `dot`: nur der Farbpunkt (enge Bäume), Pfad als zugänglicher Name.
- * `static`: kein Knopf – für Zeilen, die selbst ein Knopf sind (kein verschachteltes Bedienelement, WCAG 4.1.2).
+ * `dot`: only the color point (narrow trees), path as accessible name. `static`: no button – for lines that are
+ * themselves a button (no nested control, WCAG 4.1.2).
  */
 export function AreaOriginChip({ areaId, dot, static: still, className }: { areaId: string | null; dot?: boolean; static?: boolean; className?: string }) {
   const o = useAreaOriginPath(areaId);
@@ -77,8 +76,8 @@ export function AreaOriginChip({ areaId, dot, static: still, className }: { area
 }
 
 /**
- * Voller Pfad eines Inhalts für Detailansichten („Vorstand › Sitzungen › 2026“). Jede Stufe wählt ihren Bereich in
- * der Leiste (wenn ein Projekt dahintersteht). Ohne Bereich: nichts.
+ * Full path of a content for detail views ("Board › Sessions › 2026"). Each level chooses its area in the bar
+ * (if a project is behind it).
  */
 export function AreaPath({ areaId, className }: { areaId: string | null; className?: string }) {
   const ctx = useContext(AreaOriginContext);

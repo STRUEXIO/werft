@@ -1,4 +1,4 @@
-/** URL-Kürzel aus einem Namen: klein, ASCII, Bindestriche; deutsche Umlaute werden ausgeschrieben. */
+/** URL abbreviations from a name: small, ASCII, hyphens; German umlauts are advertised. */
 export function slugify(name: string, maxLength = 48): string {
   const s = name
     .trim()

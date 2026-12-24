@@ -4,7 +4,7 @@ import { Outbox, type OutboxDeps, type OutboxEntry } from './outbox.js';
 import { connectOutbox, contentOf, discardOp, dismissOp, hasUnsafe, hideOp, opOf, problemList, setOp, statusOf, track } from './saveStatus.js';
 import { drafts, setDraftUser } from './drafts.js';
 
-/** Ausgangskorb mit steuerbarer Antwort (wie outbox.test.ts) */
+/** Starting basket with controllable response (such as outbox.test.ts) */
 function makeBox() {
   const store: { entries?: OutboxEntry[] } = {};
   let respond: (e: OutboxEntry) => Promise<unknown> = async () => ({});
@@ -28,18 +28,18 @@ function makeBox() {
 const flush = () => new Promise((r) => setTimeout(r, 0));
 const upd = (opId: string, patch: object, taskId = 't1') => ({ opId, kind: 'task.update', projectId: 'p', method: 'PATCH' as const, url: `/api/tasks/${taskId}`, body: { opId, expectedVersion: 1, patch }, overlay: { type: 'patch' as const, taskId, fields: patch } });
 
-describe('objektbezogener Speicherstatus (ADR 0175)', () => {
-  it('ordnet Einträge dem Inhalt zu; Kommentare/Abnahmen sind ausdrückliche Handlungen', () => {
+describe('Object-related memory status (ADR 0175)', () => {
+  it('assigns entries to the content; comments/receipts are express actions', () => {
     expect(contentOf({ kind: 'task.update', url: '/api/tasks/0e4f0b3e-0000-4000-8000-000000000001', overlay: undefined, meta: undefined })).toBe('task:0e4f0b3e-0000-4000-8000-000000000001');
     expect(contentOf({ kind: 'checklist.update', url: '/api/checklist/x', overlay: { type: 'checkPatch', taskId: 't9', itemId: 'i', fields: {} }, meta: undefined })).toBe('task:t9');
     expect(contentOf({ kind: 'comment.create', url: '/api/tasks/t/comments', overlay: undefined, meta: undefined })).toBeNull();
     expect(contentOf({ kind: 'approval.decide', url: '/api/approvals/a/decide', overlay: undefined, meta: undefined })).toBeNull();
     expect(opOf({ kind: 'task.update', body: { patch: { title: 'x' } }, overlay: undefined })).toEqual({ id: 'task.update:title', label: 'Titel' });
-    // Verknüpfungen zählen beim Inhalt, an dem sie gesetzt werden
+    // Then, the contents of the write operations are added to the contents of the script.
     expect(contentOf({ kind: 'link.set', url: '/api/projects/p/links', overlay: undefined, meta: undefined, body: { from: { kind: 'event', id: 'e1' }, to: { kind: 'task', id: 't1' }, on: true } })).toBe('event:e1');
   });
 
-  it('„Gespeichert“ erst ohne offene Vorgänge; eine ältere Antwort beendet „Wird gespeichert“ nicht vorzeitig (A05)', async () => {
+  it('“Stored” without open operations; an older response ends “Does not save” prematurely (A05)', async () => {
     const { b, respondWith } = makeBox();
     connectOutbox(b);
     let release!: () => void;
@@ -54,10 +54,10 @@ describe('objektbezogener Speicherstatus (ADR 0175)', () => {
     await flush();
     await flush();
     expect(statusOf('task:t1').state).toBe('saved');
-    expect(statusOf('task:t2').state).toBe('idle'); // andere Aufgabe unberührt
+    expect(statusOf('task:t2').state).toBe('idle'); // Other tasks not affected
   });
 
-  it('Teilfehler bleibt sichtbar, ein späterer Erfolg eines anderen Felds verdeckt ihn nicht (A06)', async () => {
+  it('Partial error remains visible, a later success of another field does not obscure it (A06)', async () => {
     const { b, respondWith } = makeBox();
     connectOutbox(b);
     respondWith(async (e) => {
@@ -72,7 +72,7 @@ describe('objektbezogener Speicherstatus (ADR 0175)', () => {
     expect(s.state).toBe('failed');
     expect(s.problems.map((x) => x.label)).toEqual(['Priorität']);
     expect(problemList().some((x) => x.key === 'task:t3' && x.projectId === 'p')).toBe(true);
-    // derselbe Vorgang gelingt → behoben
+    // The same process is solved
     respondWith(async () => ({}));
     void b.enqueue(upd('p3', { priority: 2 }, 't3'));
     await flush();
@@ -80,7 +80,7 @@ describe('objektbezogener Speicherstatus (ADR 0175)', () => {
     expect(statusOf('task:t3').state).toBe('saved');
   });
 
-  it('Konflikt vor Fehler vor Offline vor Speichern; Ausblenden ist bewusst', async () => {
+  it('Conflict before error before offline before saving; hiding is deliberate', async () => {
     setOp('task:t4', { id: 'cover', label: 'Titelbild', state: 'saving' });
     expect(statusOf('task:t4').state).toBe('saving');
     setOp('task:t4', { id: 'description', label: 'Beschreibung', state: 'waiting' });
@@ -97,7 +97,7 @@ describe('objektbezogener Speicherstatus (ADR 0175)', () => {
     expect(statusOf('task:t4').state).toBe('saved');
   });
 
-  describe('Nachprüfung 0.167.1 R03: Antworten gehören zu ihrem Versuch', () => {
+  describe('Review 0.167.1 R03: Answers are part of your attempt', () => {
     const later = () => {
       let ok!: (v: unknown) => void;
       let ko!: (e: unknown) => void;
@@ -107,7 +107,7 @@ describe('objektbezogener Speicherstatus (ADR 0175)', () => {
     };
     const err = new ApiError(500, { code: 'internal', message: 'Serverfehler' });
 
-    it('A läuft, B scheitert, A gelingt verspätet: B bleibt als Fehler sichtbar', async () => {
+    it('A runs, B fails, A succeeds late: B remains visible as an error', async () => {
       const a = later();
       const b = later();
       track('event:r1', 'event.patch', 'Termin', a.p).catch(() => {});
@@ -120,7 +120,7 @@ describe('objektbezogener Speicherstatus (ADR 0175)', () => {
       expect(statusOf('event:r1').state).toBe('failed');
     });
 
-    it('A läuft, B läuft, A gelingt: B bleibt offen, noch kein „Gespeichert“', async () => {
+    it('A runs, B runs, A succeeds: B remains open, not yet “stored”', async () => {
       const a = later();
       const b = later();
       track('event:r2', 'event.patch', 'Termin', a.p);
@@ -133,7 +133,7 @@ describe('objektbezogener Speicherstatus (ADR 0175)', () => {
       expect(statusOf('event:r2').state).toBe('saved');
     });
 
-    it('umgekehrte Reihenfolge: B gelingt, A scheitert verspätet → bleibt „Gespeichert“ (neuerer Stand bestätigt)', async () => {
+    it('reverse order: B succeeds, A fails late → remains “Stored” (newer status confirmed)', async () => {
       const a = later();
       const b = later();
       track('event:r3', 'event.patch', 'Termin', a.p).catch(() => {});
@@ -146,7 +146,7 @@ describe('objektbezogener Speicherstatus (ADR 0175)', () => {
       expect(problemList().some((x) => x.key === 'event:r3')).toBe(false);
     });
 
-    it('verschiedene Felder/Inhalte gehen nicht ineinander über', async () => {
+    it('Different fields/contents do not merge', async () => {
       const a = later();
       const b = later();
       track('goal:r4', 'goals.shared', 'Freigabe', a.p).catch(() => {});
@@ -160,7 +160,7 @@ describe('objektbezogener Speicherstatus (ADR 0175)', () => {
       expect(statusOf('goal:r5').state).toBe('saved');
     });
 
-    it('Ausgangskorb: eine verspätete Antwort auf einen älteren Eintrag löscht keinen neueren Fehler', () => {
+    it('Starting basket: a delayed response to an older entry does not delete a newer error', () => {
       setOp('task:r6', { id: 'task.update:title', label: 'Titel', state: 'failed', reason: 'neu abgelehnt', gen: 200 });
       setOp('task:r6', { id: 'task.update:title', label: 'Titel', state: 'saved', gen: 100 });
       expect(statusOf('task:r6').state).toBe('failed');
@@ -169,8 +169,8 @@ describe('objektbezogener Speicherstatus (ADR 0175)', () => {
     });
   });
 
-  describe('Nachprüfung 0.167.1 R01/R04: offen und nicht dauerhaft gesichert', () => {
-    it('getippter Titel ist „Änderung offen“ statt „Gespeichert“; Rückkehr zum alten Wert löst auf', async () => {
+  describe('Check 0.167.1 R01/R04: open and not permanently secured', () => {
+    it('Typed title is “Change open” instead of “Saved”; return to old value resolves', async () => {
       await track('task:r7', 'cover', 'Titelbild', Promise.resolve(1));
       await flush();
       expect(statusOf('task:r7').state).toBe('saved');
@@ -180,7 +180,7 @@ describe('objektbezogener Speicherstatus (ADR 0175)', () => {
       expect(statusOf('task:r7').state).toBe('saved');
     });
 
-    it('nicht dauerhaft gesicherte Eingabe: nie „lokal gesichert“, Kopieren angeboten, Warnung beim Verlassen', () => {
+    it('not permanently secured input: never "locally secured", copying offered, warning when leaving', () => {
       expect(hasUnsafe()).toBe(false);
       setOp('task:r8', { id: 'description', label: 'Beschreibung', state: 'waiting', durable: false, copy: () => 'Text' });
       const s = statusOf('task:r8');
@@ -191,8 +191,8 @@ describe('objektbezogener Speicherstatus (ADR 0175)', () => {
       expect(hasUnsafe()).toBe(false);
     });
 
-    it('drafts.set meldet jeden fehlgeschlagenen Schreibversuch (Speicher nach dem Start voll)', () => {
-      // Browser-Speicher nachbilden: erst nimmt er an, dann ist er voll, dann wieder frei
+    it('drafts.set reports every failed write attempt (storage full after startup)', () => {
+      // Reproduction of browser memory: first it accepts, then it is full, then free again
       let full = false;
       const mem = new Map<string, string>();
       const g = globalThis as { localStorage?: unknown };
@@ -221,8 +221,8 @@ describe('objektbezogener Speicherstatus (ADR 0175)', () => {
     });
   });
 
-  describe('Nachprüfung 0.167.2: ungesicherte Entwürfe bleiben geschützt und erreichbar', () => {
-    it('„Ausblenden“ blendet nur die Meldung aus – Schutz und Warnung bleiben; Verwerfen ist getrennt', () => {
+  describe('Review 0.167.2: Unsecured designs remain protected and accessible', () => {
+    it('“Hide” only hides the message – protection and warning remain; discard is separated', () => {
       let discarded = 0;
       setOp('task:u1', { id: 'description', label: 'Beschreibung', state: 'failed', reason: 'Serverfehler', durable: false, copy: () => 'Nur hier', discard: () => discarded++ });
       expect(statusOf('task:u1').state).toBe('failed');
@@ -240,19 +240,19 @@ describe('objektbezogener Speicherstatus (ADR 0175)', () => {
       expect(statusOf('task:u1').state).toBe('idle');
     });
 
-    it('„Ausblenden“ eines dauerhaft gesicherten Fehlers entfernt ihn wie bisher', () => {
+    it('“Hide” a permanently secured error removes it as before', () => {
       setOp('task:u2', { id: 'cover', label: 'Titelbild', state: 'failed', reason: 'zu groß' });
       hideOp('task:u2', 'cover');
       expect(statusOf('task:u2').state).toBe('idle');
       expect(problemList().some((x) => x.key === 'task:u2')).toBe(false);
     });
 
-    it('globaler Hinweis: wartender, ungesicherter Offline-Entwurf ist enthalten – mit Kopiermöglichkeit', () => {
+    it('Global Note: Unsecured offline waiting design included – with copy option', () => {
       setOp('task:u3', { id: 'description', label: 'Beschreibung', state: 'waiting', durable: false, copy: () => 'Offline getippt' }, 'p9');
       const hit = problemList().find((x) => x.key === 'task:u3');
       expect(hit?.projectId).toBe('p9');
       expect(hit?.ops[0]!.copy!()).toBe('Offline getippt');
-      // dauerhaft gesichert wartend gehört NICHT in den Hinweis (kein Problem)
+      // Items safely queued for later processing should not trigger a warning
       setOp('task:u4', { id: 'description', label: 'Beschreibung', state: 'waiting' }, 'p9');
       expect(problemList().some((x) => x.key === 'task:u4')).toBe(false);
       dismissOp('task:u3', 'description');

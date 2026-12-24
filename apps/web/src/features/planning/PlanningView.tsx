@@ -318,7 +318,7 @@ export default function PlanningView() {
                 </p>
                 <p>{detail.context}</p>
                 {detail.location && (onlineUrl(detail.location) ? (
-                  // ADR 0231: ein Teilnahmelink als Knopf statt langer Adresse
+                  // ADR 0231: a participation link as a button instead of a long address
                   <OnlineJoin url={detail.location} />
                 ) : (
                   <p>

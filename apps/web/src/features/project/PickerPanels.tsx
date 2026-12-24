@@ -14,8 +14,8 @@ import { changeAssigneesUndoable, changeTask } from './taskUndo.js';
 import { useWorkCalendar } from './workCalendar.js';
 
 /**
- * Auswahlfenster an der Aufgabe (Termin, Zuständige, Priorität, Labels) und der Labels-Dialog – getrennt geladen,
- * erst beim ersten Öffnen (Startpaket, Briefing „Arbeitsfreude“: Bausteine bei Bedarf laden).
+ * Selection window on the task (date, responsible, priority, labels) and the labels dialogue – loaded
+ * separately, only on first opening (start package, briefing “Jobby”: loading building blocks if necessary).
  */
 export default function PickerPanel({ kind, task, members, labels, onDone }: { kind: string; task: TaskDto; members: ProjectMemberDto[]; labels: LabelDto[]; onDone: () => void }) {
   if (kind === 'people') return <PeoplePicker task={task} members={members} />;
@@ -27,7 +27,7 @@ export default function PickerPanel({ kind, task, members, labels, onDone }: { k
 function DuePicker({ task, onDone }: { task: TaskDto; onDone: () => void }) {
   const q = quickDays(today());
   const set = (v: string | null, close = true) => {
-    // ADR 0370: Fälligkeit löschen löscht auch die Uhrzeit (der Server macht es ebenso)
+    // ADR 0370: Delete due date also deletes the time (the server does it as well)
     if (v !== task.dueDate) void changeTask(task, { dueDate: v }, v ? { dueDate: v } : { dueDate: null, dueTime: null }).catch(() => {});
     if (close) onDone();
   };
@@ -82,7 +82,7 @@ function DuePicker({ task, onDone }: { task: TaskDto; onDone: () => void }) {
             if (e.key === 'Enter') onDone();
           }}
           onChange={(e) => {
-            // Nur vollständige, plausible Daten speichern – keine Zwischenwerte beim Tippen (KaBa-Regel); offen lassen
+            // Only store complete, plausible data – no intermediate values when typing (KaBa rule); leave open
             const v = e.target.value;
             if (isPlausibleDay(v)) set(v, false);
           }}
@@ -175,7 +175,7 @@ export function PriorityPicker({ task, onDone }: { task: TaskDto; onDone: () => 
   );
 }
 
-/** Labels zuweisen; Tippen filtert, Enter legt ein neues an, wenn es keins mit dem Namen gibt */
+/** Assign labels; tap filters, enter creates a new one if there is none with the name */
 export function LabelPicker({ task, labels }: { task: TaskDto; labels: LabelDto[] }) {
   const [q, setQ] = useState('');
   const query = q.trim().toLowerCase();
@@ -241,7 +241,7 @@ export function LabelPicker({ task, labels }: { task: TaskDto; labels: LabelDto[
   );
 }
 
-/** Labels des Projekts verwalten: umbenennen, Farbe, löschen (nur die Zuordnung verschwindet) */
+/** Manage labels of the project: renaming, color, deleting (only the assignment disappears) */
 export function LabelsDialog({ open, onClose, projectId, labels }: { open: boolean; onClose: () => void; projectId: string; labels: LabelDto[] }) {
   return (
     <Sheet open={open} onClose={onClose} title={t('labels.title')}>

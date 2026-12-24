@@ -14,9 +14,9 @@ import { useLinkedItems } from '../project/Linked.js';
 import { recordDecision, setDecisionNeeded } from './talkActions.js';
 
 /**
- * Audit 0.36 F09: Entscheidungen mit auffindbarem Ergebnis. Ein Thema kann „Entscheidung nötig“ sein; festgehalten
- * werden Text, wer, wann, der Bezug (Notiz oder Datei mit Fassung) und optional eine Folgeaufgabe. Frühere
- * Entscheidungen bleiben sichtbar („abgelöst“) – nichts wird überschrieben.
+ * Audit 0.36 F09: Decisions with a findable result. A topic can be “Decision necessary”; text, who, when, the
+ * reference (note or file with version) and optionally a follow-up task are recorded. Previous decisions remain
+ * visible (“removed”) – nothing is overwritten.
  */
 export function DecisionPanel({
   snapshot,

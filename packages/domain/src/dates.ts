@@ -1,7 +1,7 @@
 /**
- * Kalendertage als ISO-Datum `YYYY-MM-DD` (ohne Uhrzeit, ohne Zeitzone). Jahre nur 1900–2999 – aus KaBa
- * übernommen: ältere Zeitpunkte liefert PostgreSQL in Europe/Berlin mit Sekunden-Versatz, die JavaScript nicht lesen
- * kann; beim Tippen entstehen sonst unsinnige Zwischenwerte.
+ * Calendar days as ISO date `YYYY-MM-DD` (without time, without time zone). Years only 1900–2999 – taken from
+ * KaBa: older times are provided by PostgreSQL in Europe/Berlin with a second offset, which JavaScript cannot
+ * read; otherwise, when typing, nonsensical intermediate values arise.
  */
 export const DAY_PATTERN = /^(\d{4})-(\d{2})-(\d{2})$/;
 
@@ -14,7 +14,7 @@ export function isPlausibleDay(value: string): boolean {
   return d <= days;
 }
 
-/** Heute als Kalendertag in einer Zeitzone */
+/** Today as a calendar day in a time zone */
 const formatters = new Map<string, Intl.DateTimeFormat>();
 export function todayIn(timeZone: string, now = new Date()): string {
   let f = formatters.get(timeZone);
@@ -22,13 +22,13 @@ export function todayIn(timeZone: string, now = new Date()): string {
   return f.format(now);
 }
 
-/** Kalendertag + n Tage (UTC-Rechnung, keine Sommerzeit-Fallen) */
+/** Calendar day + n days (UTC bill, no DST traps) */
 export function addDays(day: string, n: number): string {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
   return new Date(Date.UTC(y, m - 1, d + n)).toISOString().slice(0, 10);
 }
 
-/** Kalendertag + n Monate; Monatsende wird gekappt (31.01. + 1 Monat = 28./29.02.) */
+/** Calendar day + n months; end of month is capped (31.01. + 1 month = 28./29.02.) */
 export function addMonths(day: string, n: number): string {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
   const total = y * 12 + (m - 1) + n;
@@ -38,7 +38,7 @@ export function addMonths(day: string, n: number): string {
   return `${String(ty).padStart(4, '0')}-${String(tm + 1).padStart(2, '0')}-${String(Math.min(d, last)).padStart(2, '0')}`;
 }
 
-/** Wiederkehrende Aufgaben (P19): Einheit, Abstand und Bezug (ab Termin oder ab dem Tag des Erledigens) */
+/** Recurring tasks (P19): unit, distance and reference (from date or date of completion) */
 export const REPEAT_UNITS = ['day', 'workday', 'week', 'month', 'year'] as const;
 export type RepeatUnit = (typeof REPEAT_UNITS)[number];
 export const REPEAT_BASES = ['due', 'done'] as const;
@@ -82,13 +82,13 @@ export function nextOccurrence(from: string, r: Repeat): string {
   }
 }
 
-/** Wochentag 0 = Sonntag … 6 = Samstag */
+/** Day of the week 0 = Sunday... 6 = Saturday */
 export function weekday(day: string): number {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
   return new Date(Date.UTC(y, m - 1, d)).getUTCDay();
 }
 
-/** Abstand in Tagen (b − a) */
+/** Distance in days (b − a) */
 export function daysBetween(a: string, b: string): number {
   const ms = (s: string) => {
     const [y, m, d] = s.split('-').map(Number) as [number, number, number];
@@ -97,13 +97,13 @@ export function daysBetween(a: string, b: string): number {
   return Math.round((ms(b) - ms(a)) / 86_400_000);
 }
 
-/** Schnellwahl für Termine (Regel R4: Termin direkt setzen, ohne Kalenderwerkzeug) */
+/** Quick selection for events (Rule R4: Set events directly, without calendar tool) */
 export function quickDays(today: string) {
   const wd = weekday(today);
   return {
     today,
     tomorrow: addDays(today, 1),
-    // „Nächste Woche“ = kommender Montag (heute Montag → in sieben Tagen)
+    // “Next week” = coming Monday (today Monday → in seven days)
     nextMonday: addDays(today, ((8 - wd) % 7) || 7),
     inOneWeek: addDays(today, 7),
   };
@@ -111,7 +111,7 @@ export function quickDays(today: string) {
 
 export type DueState = 'overdue' | 'today' | 'soon' | 'later';
 
-/** Einordnung eines Termins für die Anzeige; „bald“ = innerhalb der nächsten 6 Tage */
+/** Scheduling of an event for the advertisement; "soon" = within the next 6 days */
 export function dueState(due: string, today: string): DueState {
   const diff = daysBetween(today, due);
   if (diff < 0) return 'overdue';
@@ -121,8 +121,8 @@ export function dueState(due: string, today: string): DueState {
 }
 
 /**
- * Vorlagen G05: Werktage (Montag–Freitag) addieren – ohne Feiertagskalender, so auch benannt („Werktage ohne
- * Feiertage“). n < 0 zählt rückwärts; der Starttag selbst zählt nicht.
+ * Templates G05: Add working days (Monday-Friday) – without holiday calendar, also named (“Working days without
+ * holidays”). n < 0 counts backwards; the start day itself does not count.
  */
 export function addWorkdays(day: string, n: number, isHoliday?: (day: string) => boolean): string {
   let d = day;
@@ -131,24 +131,24 @@ export function addWorkdays(day: string, n: number, isHoliday?: (day: string) =>
   while (left > 0) {
     d = addDays(d, step);
     const wd = new Date(`${d}T12:00:00Z`).getUTCDay();
-    // ADR 0102: Feiertage der Arbeitsgruppe zählen wie Wochenenden
+    // ADR 0102: Workspace Holidays Count Like Weekends
     if (wd !== 0 && wd !== 6 && !isHoliday?.(d)) left--;
   }
   return d;
 }
 
-/** Termin aus einem Stichtag: Kalendertage oder Werktage Abstand (mit Feiertagskalender der Arbeitsgruppe) */
+/** Date from a deadline: calendar days or business days interval (with workspace holiday calendar) */
 export function fromAnchor(anchor: string, offset: number, unit: 'days' | 'workdays', isHoliday?: (day: string) => boolean): string {
   return unit === 'workdays' ? addWorkdays(anchor, offset, isHoliday) : addDays(anchor, offset);
 }
 
-/** Kalendertag „JJJJ-MM-TT“ als „TT.MM.JJJJ“ (Server-Texte, z. B. Regel-Protokolle) */
+/** Calendar dayJJJJ-MM-TT" as "TT.MM.YYYY“ (server texts, such as rule protocols)” */
 export function formatDayDe(day: string): string {
   const [y, m, d] = day.split('-');
   return `${d}.${m}.${y}`;
 }
 
-/* ---------- Termine mit Uhrzeit (W3, ADR 0072) ---------- */
+/* ---------- dates with time (W3), ADR 0072 ---------- */
 
 const zoneFmt = new Map<string, Intl.DateTimeFormat>();
 function partsIn(ms: number, timeZone: string) {
@@ -160,7 +160,7 @@ function partsIn(ms: number, timeZone: string) {
   const p = Object.fromEntries(f.formatToParts(new Date(ms)).map((x) => [x.type, x.value]));
   return { y: +p.year!, mo: +p.month!, d: +p.day!, h: +p.hour! % 24, mi: +p.minute!, s: +p.second! };
 }
-/** Abstand der Zone zu UTC zum Zeitpunkt `ms` (in ms, positiv östlich von UTC) */
+/** Zone distance to UTC at time `ms` (in ms, positive east of UTC) */
 function offsetAt(ms: number, timeZone: string): number {
   const p = partsIn(ms, timeZone);
   return Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi, p.s) - Math.floor(ms / 1000) * 1000;
@@ -173,12 +173,12 @@ export function isTimeZone(timeZone: string): boolean {
     return false;
   }
 }
-/** „HH:MM“ */
+/** ‘HH:MM’ */
 export const TIME_PATTERN = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /**
- * Ortszeit (Kalendertag + Uhrzeit in einer IANA-Zone) → Zeitpunkt. Zur Zeitumstellung gibt es Uhrzeiten nicht
- * (`gap`, Frühjahr) oder doppelt (`ambiguous`, Herbst) – dann entscheidet die Person, nie still der Server.
+ * Local time (calendar day + time in an IANA zone) → time. There are no times (`gap`, spring) or double
+ * (`ambiguous`, autumn) for the time change – then the person decides, never silently the server.
  */
 export function zonedToUtc(day: string, time: string, timeZone: string): { kind: 'ok'; at: Date } | { kind: 'gap' } | { kind: 'ambiguous'; earlier: Date; later: Date } {
   const [y, mo, d] = day.split('-').map(Number) as [number, number, number];
@@ -196,27 +196,28 @@ export function zonedToUtc(day: string, time: string, timeZone: string): { kind:
   return { kind: 'ambiguous', earlier: new Date(all[0]!), later: new Date(all.at(-1)!) };
 }
 
-/** Zeitpunkt → Kalendertag und Uhrzeit in einer Zone */
+/** Time → calendar day and time in a zone */
 export function utcToZoned(at: Date | string, timeZone: string): { day: string; time: string } {
   const p = partsIn(new Date(at).getTime(), timeZone);
   const pad = (n: number) => String(n).padStart(2, '0');
   return { day: `${p.y}-${pad(p.mo)}-${pad(p.d)}`, time: `${pad(p.h)}:${pad(p.mi)}` };
 }
 
-/* ---------- Terminserien (ADR 0079) ---------- */
+/* ---------- Date series ADR 0079 ---------- */
 
 export const SERIES_UNITS = ['day', 'week', 'month'] as const;
 export type SeriesUnit = (typeof SERIES_UNITS)[number];
 export interface SeriesRule {
   unit: SeriesUnit;
   interval: number;
-  /** letzter möglicher Tag (einschließlich) */
+  /** Last possible day (including) */
   until?: string | null;
-  /** Anzahl der Termine (einschließlich des ersten) */
+  /** Number of events (including the first) */
   count?: number | null;
   /**
-   * ADR 0240, nur monatlich: `day` = gleicher Kalendertag (Vorgabe), `nth` = n-ter Wochentag wie am ersten Tag (z. B. 2.
-   * Mittwoch, n ≤ 4), `last` = letzter Wochentag (wenn der erste Tag in der letzten Woche des Monats liegt)
+   * ADR 0240, monthly only: `day` = same calendar day (setting), `nth` = nth day of the week as on the first day
+   * (e.g. 2nd Wednesday, n ≤ 4), `last` = last day of the week (if the first day is in the last week of the
+   * month)
    */
   by?: SeriesMonthly | null;
 }
@@ -226,19 +227,19 @@ export const SERIES_MAX = 60;
 
 const monthLength = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
 
-/** ADR 0240: Lage eines Tags im Monat – n-ter Wochentag (1–5) und ob es der letzte dieses Wochentags ist */
+/** ADR 0240: Location of one day in the month – nth day of the week (1–5) and whether it is the last of this day of the week */
 export function weekdayPosition(day: string): { weekday: number; n: number; last: boolean } {
   const [y, m, d] = day.split('-').map(Number) as [number, number, number];
   return { weekday: weekday(day), n: Math.ceil(d / 7), last: d + 7 > monthLength(y, m) };
 }
 
-/** ADR 0240: welche Monatsregeln ab diesem ersten Tag möglich sind */
+/** ADR 0240: which monthly rules are possible from this first day */
 export function monthlyOptions(day: string): SeriesMonthly[] {
   const p = weekdayPosition(day);
   return ['day', ...(p.n <= 4 ? (['nth'] as const) : []), ...(p.last ? (['last'] as const) : [])];
 }
 
-/** n-ter (bzw. letzter) Wochentag im Monat `month` (Tag 1 als Anker) */
+/** nth (or last) day of the week in the month `month` (day 1 as an anchor) */
 function weekdayInMonth(anchor: string, wd: number, n: number | 'last'): string {
   const [y, m] = anchor.split('-').map(Number) as [number, number];
   if (n === 'last') {
@@ -250,8 +251,8 @@ function weekdayInMonth(anchor: string, wd: number, n: number | 'last'): string 
 }
 
 /**
- * Tage einer Serie ab `start`: immer vom ersten Tag aus gerechnet (Monatsende gekappt, kein Abdriften), höchstens
- * `SERIES_MAX` Termine und höchstens zwei Jahre.
+ * Days of a series from `start`: always counted from the first day (month end capped, no drifting), maximum
+ * `SERIES_MAX` dates and maximum two years.
  */
 export function seriesDays(start: string, r: SeriesRule): string[] {
   const limit = addMonths(start, 24);

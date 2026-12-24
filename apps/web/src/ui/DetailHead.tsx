@@ -2,14 +2,14 @@ import type { ReactNode } from 'react';
 import { SaveStatus } from './SaveStatus.js';
 
 /**
- * Briefing „Seitenleisten“ S4 (ADR 0176): fester Kopf für Detailansichten ohne eigenes Titelfeld (Termin, Person,
- * Entscheidung, Budgetposition, Ziel/Risiko, Einsatz, Datei). Gleiche Ordnung wie der Aufgabenkopf (ADR 0175): Titel,
- * darunter Art/Zustand, Speicherstatus des Inhalts und das Menü bzw. die Hauptaktion rechts. Der zugängliche Name des
- * Fensters bleibt `Sheet title`; der sichtbare Titel ist deshalb keine zweite Überschrift.
+ * Briefing “Sidebars” S4 (ADR 0176): fixed head for detailed views without their own title field (date, person,
+ * decision, budget position, goal/risk, assignment, file)ADR 0175: Title, including type/condition, content
+ * storage status and the menu or main action on the right `Sheet title`; the visible title is therefore not a
+ * second heading.
  */
 export function DetailHead({ title, meta, contentKey, actions, onReview }: { title: ReactNode; meta?: ReactNode; contentKey: string | null; actions?: ReactNode; onReview?: () => void }) {
-  // ADR 0360: Aktionen stehen rechts mittig neben Titel und Zeile darunter – auf einer Linie mit Blättern, Vollbild
-  // und Schließen im Fensterkopf
+  // ADR 0360: Actions are centrally located on the right next to the title and line below – on a line with sheets, full screen
+  // and closing in the window head
   return (
     <div className="flex min-w-0 items-center gap-2 py-1" data-detail-head="">
       <div className="flex min-w-0 flex-1 flex-col">

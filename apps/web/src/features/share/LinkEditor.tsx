@@ -10,9 +10,9 @@ import { CollabSession, personColor, useCoEditors, useCollab, type CollabTranspo
 import { PageEditor } from '../docs/PageEditor.js';
 
 /**
- * P22: Mitschreiben über einen Freigabelink (ADR 0025). Eigene WebSocket-Verbindung je Tab, ohne Konto; der Name
- * steht bei den Änderungen („Name (über Link)“). Dieselbe Sitzung wie für Mitglieder (offline weiterschreiben,
- * Zusammenführen), nur ohne Bilder hochladen, Aufgaben-Links und Kommentare.
+ * P22: Co-write via a share link (ADR 0025). Own WebSocket connection per tab, without account; the name is in
+ * the changes (“Name (via link)”). Same session as for members (continue offline, merge), only without
+ * uploading pictures, task links and comments.
  */
 class LinkTransport implements CollabTransport {
   private ws: WebSocket | null = null;
@@ -43,7 +43,7 @@ class LinkTransport implements CollabTransport {
     ws.onclose = (e) => {
       clearInterval(this.ping);
       for (const set of this.channels.values()) set.forEach((c) => c.close());
-      // ungültige Anfrage (z. B. Name) oder zu viele Änderungen: nicht endlos neu versuchen
+      // Invalid request (e.g. name) or too many changes: do not try again endlessly
       if (e.code === 4400 || this.stopped) return;
       this.timer = setTimeout(() => this.connect(), Math.min(30_000, 1000 * 2 ** this.tries++));
     };
@@ -97,13 +97,13 @@ export function LinkEditor({ token, pass, pageId, name, onRename, onEnded }: { t
   }, [token, pass, pageId, name, user]);
   const snap = useCollab(session);
   const others = useCoEditors(session, snap?.generation ?? 0);
-  // Audit F11: Ein endgültiger Fehler (Link zurückgezogen, neues Passwort, nur noch lesen) beendet das Mitschreiben –
-  // keine Eingabe mehr, keine Mitschreibenden, keine neuen Verbindungsversuche. Der Text bleibt lesbar und kopierbar.
+  // Audit F11: A final error (retracted link, new password, just read) ends the transcription –
+  // No more input, no more co-writers, no new connection attempts. The text remains readable and copyable.
   const lost = snap?.state === 'error';
   useEffect(() => {
     if (!lost) return;
     transport.current?.stop();
-    onEnded?.(); // Fußzeile der Seite: nicht mehr „Mitschreiben erlaubt“
+    onEnded?.(); // Page footer: no longer “copying allowed”
   }, [lost]); // eslint-disable-line react-hooks/exhaustive-deps
   const onEditor = useCallback((e: Editor | null) => {
     editor.current = e;
@@ -112,7 +112,7 @@ export function LinkEditor({ token, pass, pageId, name, onRename, onEnded }: { t
   async function copy() {
     const text = editor.current?.getText({ blockSeparator: '\n\n' }) ?? '';
     if (await copyText(text)) setCopied(true);
-    // ohne Zwischenablage-Recht: Text markieren, dann kann man selbst kopieren
+    // without clipper right: Mark text, then you can copy yourself
     else editor.current?.commands.selectAll();
   }
   if (!session || !snap) return null;

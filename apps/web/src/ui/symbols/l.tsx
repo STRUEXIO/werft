@@ -1,4 +1,4 @@
-// Erzeugt mit tools/generate-symbols.mjs aus lucide-react 0.545.0.
+// Created with tools/generate-symbols.mjs from lucide-react 0.545.0.
 import { LampCeiling, LampDesk, LampFloor, LampWallDown, LampWallUp, Lamp, LandPlot, Landmark, Languages, LaptopMinimalCheck, LaptopMinimal, Laptop, LassoSelect, Lasso, Laugh, Layers2, Layers, LayoutDashboard, LayoutGrid, LayoutList, LayoutPanelLeft, LayoutPanelTop, LayoutTemplate, Leaf, LeafyGreen, Lectern, LibraryBig, Library, LifeBuoy, Ligature, LightbulbOff, LineSquiggle, Link2Off, Link2, Link, Linkedin, ListCheck, ListChevronsDownUp, ListChevronsUpDown, ListCollapse, ListEnd, ListFilterPlus, ListFilter, ListIndentDecrease, ListIndentIncrease, ListMinus, ListMusic, ListOrdered, ListPlus, ListRestart, ListStart, ListTodo, ListTree, ListVideo, ListX, List, LoaderCircle, LoaderPinwheel, Loader, LocateFixed, LocateOff, Locate, LockKeyholeOpen, LockKeyhole, LockOpen, LogIn, LogOut, Logs, Lollipop, Luggage } from 'lucide-react';
 const symbols = {
   'lamp-ceiling': LampCeiling,

@@ -5,8 +5,8 @@ import { ts } from '../../platform/db/types.js';
 import { task } from '../tasks/schema.js';
 
 /**
- * „Für heute vormerken“ (Paket P7): persönliche Auswahl für Mein Tag – keine Projektdaten, für andere unsichtbar.
- * Bleibt, bis die Aufgabe erledigt ist oder die Person sie wieder entfernt.
+ * “Remark for today” (package P7): personal selection for My Day – no project data, invisible to others. Stay
+ * until the task is completed or the person removes it again.
  */
 export const myDay = pgTable(
   'my_day',
@@ -17,9 +17,9 @@ export const myDay = pgTable(
     projectId: uuid('project_id').notNull(),
     taskId: uuid('task_id').notNull(),
     createdAt: ts('created_at').notNull().defaultNow(),
-    /** Briefing AF16: selbst gewählte Reihenfolge des Tagesfokus (null = nach Zeitpunkt des Vormerkens) */
+    /** Briefing AF16: self-selected order of the daily focus (zero = after time of earmarking) */
     rank: integer('rank'),
-    /** Briefing AF16: „für morgen vorgemerkt“ – ab diesem Tag (Kalendertag der Person) im Fokus; null = sofort */
+    /** Briefing AF16: “marked for tomorrow” – from this day (calendar day of the person) in focus; zero = immediately */
     forDay: date('for_day', { mode: 'string' }),
   },
   (t) => [
@@ -29,7 +29,7 @@ export const myDay = pgTable(
   ],
 );
 
-/** 0.156 (ADR 0158): persönliche Einstellungen von Mein Tag (Bausteine, Reihenfolge, kompakt, Projektfilter) – je Konto */
+/** 0.156 (ADR 0158): personal settings of My Day (building blocks, order, compact, project filters) – per account */
 export const userDayPrefs = pgTable('user_day_prefs', {
   userId: text('user_id')
     .primaryKey()

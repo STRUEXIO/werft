@@ -13,7 +13,7 @@ import { listName } from './structureActions.js';
 import type { DetailOpen } from './Pickers.js';
 import type { FileTaskTarget } from './TaskFileDrop.js';
 
-/** Eine ausdrückliche Anlage; Anhänge erst nach der bestätigten Aufgabe senden. */
+/** An explicit attachment; send attachments only after the confirmed task. */
 export function TaskFromFiles({ projectId, initial, lists, sections, statuses, members, canEdit, onClose, onOpen }: {
   projectId: string; initial: { files: File[]; target: FileTaskTarget }; lists: TaskListDto[];
   sections: SectionDto[]; members: ProjectMemberDto[]; canEdit: boolean; onClose: () => void; onOpen: DetailOpen;

@@ -13,7 +13,7 @@ export default function AccountActionPage({ mode, token }: { mode: 'password' | 
    if (mode === 'password' && password !== repeat) { setError(t('admin.passwordMismatch')); return; }
    setBusy(true); setError('');
    try {
-     // Zugangstoken und Passwort bleiben im Arbeitsspeicher, niemals in Entwürfen oder Ausgangskorb.
+     // Access tokens and password remain in memory, never in drafts or starting basket.
      if (mode === 'password') { const r = await authClient.resetPassword({ token, newPassword: password }); if (r.error) throw new Error(t('admin.accountLinkInvalid')); }
      else await api.post('/api/account/confirm-email', { token, opId });
      setDone(true); setPassword(''); setRepeat(''); void queryClient.invalidateQueries({ queryKey: keys.me });

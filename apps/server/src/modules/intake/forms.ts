@@ -20,9 +20,9 @@ import { intakeLeads, newReceipt, type IntakeCtx } from './service.js';
 import { itemOfStatus, statusToken } from './status.js';
 
 /**
- * Formulare (G03, ADR 0064): ein Adapter des Projekteingangs. Öffentlich nur über ein zufälliges Token – keine
- * Projekt-, Bereichs- oder Empfänger-IDs aus der Eingabe. Eine Einreichung wird ein Vorgang (Quelle „Formular“) mit
- * Originalantworten und Formularfassung in der Zustellquittung; sie gewährt keinen Projektzugang.
+ * Forms (G03, ADR 0064): an adapter of the project input, public only via a random token – no project, area or
+ * recipient IDs from the input. A submission becomes an operation (source “form”) with original responses and
+ * form form in the delivery receipt; it does not grant project access.
  */
 
 const { intakeForm, intakeItem, intakeMessage, intakeReceipt, formPending, formChallengeUsed } = schema;
@@ -74,14 +74,14 @@ async function checkArea(tx: Tx, ctx: IntakeCtx, areaId: string | null | undefin
 const emitForm = (tx: Tx, ctx: IntakeCtx, opId: string, f: { id: string; areaId: string | null }) =>
   emitEvent(tx, { scope: scopeOf(ctx.projectId), workspaceId: ctx.workspaceId, type: 'intake.form.changed', actorId: ctx.actor.id, opId, entityId: f.id, payload: { id: f.id }, area: f.areaId });
 
-/** ADR 0099: Bestätigen braucht ein immer sichtbares Pflichtfeld „E-Mail“ mit der Bedeutung Absender-Mail */
+/** ADR 0099: Confirming requires an always visible mandatory field "Email" with the meaning sender-mail */
 function checkVerify(fields: FormField[], on: boolean) {
   if (!on) return;
   const e = fields.find((x) => x.role === 'email');
   if (!e || e.kind !== 'email' || !e.required || e.showIf) throw unprocessable('Zum Bestätigen braucht das Formular ein Pflichtfeld „E-Mail-Adresse“ (Bedeutung: E-Mail des Absenders), das immer sichtbar ist.', { verifyEmail: ['E-Mail-Feld fehlt'] });
 }
 
-/** Neues Formular – immer als Entwurf (nichts ist öffentlich, bevor die Leitung es öffnet) */
+/** New form – always as a draft (nothing is public before the line opens it) */
 export async function createForm(ctx: IntakeCtx, input: { opId: string; id: string; title: string; intro: string; fields: FormField[]; confirm: string; areaId?: string | null; verifyEmail?: boolean; limit?: number | null; limitText?: string; waitlist?: boolean; challenge?: boolean; embedOrigins?: string[] }) {
   checkVerify(input.fields, !!input.verifyEmail);
   const { opId, ...request } = input;
@@ -137,9 +137,9 @@ export async function updateForm(
 }
 
 /**
- * ADR 0252: Formular löschen (nur Leitung). Eingegangene Vorgänge bleiben vollständig im Eingang (sie tragen ihre
- * Antworten selbst; „aus Formular …“ fällt dann weg). Die öffentliche Adresse ist sofort ungültig; noch nicht
- * abgeschickte Uploads (samt Datei) und unbestätigte Einreichungen verfallen mit dem Formular.
+ * ADR 0252: Delete form (only line). All processes received remain in the form (they carry their own answers;
+ * “from form...” is then omitted). The public address is immediately invalid; uploads (including files) not yet
+ * sent and unconfirmed submissions expire with the form.
  */
 export async function deleteForm(ctx: IntakeCtx, id: string, input: { opId: string; expectedVersion: number }) {
   const removed: string[] = [];
@@ -149,7 +149,7 @@ export async function deleteForm(ctx: IntakeCtx, id: string, input: { opId: stri
     if (f.version !== input.expectedVersion) throw versionConflict(await formDto(tx, id));
     const open = await tx.select({ key: schema.intakeUpload.storageKey }).from(schema.intakeUpload).where(and(eq(schema.intakeUpload.formId, id), isNull(schema.intakeUpload.usedAt)));
     removed.push(...open.map((u) => u.key));
-    // verwendete Uploads gehören zu Anhängen des Vorgangs – nur die Verknüpfung zum Formular entfällt
+    // Uploads used belong to attachments of the process – only the link to the form is omitted
     await tx.delete(intakeForm).where(eq(intakeForm.id, id));
     await emitForm(tx, ctx, input.opId, { id, areaId: f.areaId });
     return { id };
@@ -158,7 +158,7 @@ export async function deleteForm(ctx: IntakeCtx, id: string, input: { opId: stri
   return r;
 }
 
-/** Öffentliches Formular: nur offen, Projekt aktiv, keine Vorlage, keine Notfallsperre – sonst wie unbekannt */
+/** Public form: only open, project active, no template, no emergency block – otherwise as unknown */
 async function openForm(token: string) {
   if (!/^[A-Za-z0-9_-]{16,64}$/.test(token)) throw notFound();
   const [f] = await db.select().from(intakeForm).where(eq(intakeForm.token, token));
@@ -195,7 +195,7 @@ async function waitPosition(q: Tx | typeof db, formId: string, itemId: string) {
   return Number(r?.n ?? 1) || 1;
 }
 
-/** ADR 0073: Datei für eine noch nicht abgeschickte Einreichung annehmen */
+/** ADR 0073: accept file for a submission not yet sent */
 export async function uploadFile(token: string, submissionId: string, name: string, data: Uint8Array) {
   const f = await openForm(token);
   await checkQuota(db, f);
@@ -213,11 +213,11 @@ const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const NUMBER = /^-?\d{1,12}([.,]\d{1,6})?$/;
 
-/** Antworten gegen die Felder prüfen; unbekannte Schlüssel fallen weg */
+/** Check responses against the fields; unknown keys are removed */
 export function cleanAnswers(fields: FormField[], answers: Record<string, FormAnswer>) {
   const out: Record<string, FormAnswer> = {};
   const errors: Record<string, string[]> = {};
-  // ADR 0092: Sichtbarkeit aus den bereinigten Antworten der früheren Felder – Ausgeblendetes nie verlangen, nie speichern
+  // ADR 0092: Visibility from the cleaned answers of the previous fields – Never request hidden, never save
   const shown: FormField[] = [];
   for (const f of fields) {
     if (!shownFieldKeys([...shown, f], out).has(f.key)) continue;
@@ -238,7 +238,7 @@ export function cleanAnswers(fields: FormField[], answers: Record<string, FormAn
       continue;
     }
     if (f.kind === 'multi') {
-      // ADR 0099: nur bekannte Optionen, in Formularreihenfolge, ohne Doppelte
+      // ADR 0099: only known options, in form order, without double
       const picked = Array.isArray(raw) ? raw.map((x) => x.trim()) : typeof raw === 'string' && raw.trim() ? [raw.trim()] : [];
       if (picked.some((x) => !(f.options ?? []).includes(x))) errors[f.key] = ['Bitte nur aus den Möglichkeiten wählen.'];
       else if (!picked.length) {
@@ -252,7 +252,7 @@ export function cleanAnswers(fields: FormField[], answers: Record<string, FormAn
       continue;
     }
     if (f.kind === 'file') {
-      // ADR 0073: IDs vorab hochgeladener Dateien – geprüft beim Absenden (`uploads.resolve`)
+      // ADR 0073: IDs of pre-uploaded files – checked when sending (`uploads.resolve`)
       if (v.length > 400) errors[f.key] = ['Zu viele Dateien.'];
       else out[f.key] = v;
       continue;
@@ -275,7 +275,7 @@ export function cleanAnswers(fields: FormField[], answers: Record<string, FormAn
   return { out, errors, shown };
 }
 
-/** Einreichung als lesbarer Text (Original bleibt zusätzlich in der Zustellquittung) */
+/** Submission as a readable text (original remains additionally in the delivery receipt) */
 function asText(fields: FormField[], answers: Record<string, FormAnswer>, fileNames: Record<string, string[]> = {}) {
   const show = (f: FormField, v: FormAnswer) => (f.kind === 'check' || f.kind === 'consent' ? (v ? 'ja' : 'nein') : f.kind === 'file' ? (fileNames[f.key] ?? []).join(', ') : f.kind === 'number' ? String(v).replace('.', ',') : Array.isArray(v) ? v.join(', ') : v);
   return fields
@@ -284,17 +284,17 @@ function asText(fields: FormField[], answers: Record<string, FormAnswer>, fileNa
     .join('\n\n');
 }
 
-/* ---------- 0.99 (ADR 0099): Statuszugang ---------- */
+/* ---------- 0.99 (ADR 0099): status access ---------- */
 
 type FormRow = typeof intakeForm.$inferSelect;
 type Known = { receipt: string; id: string };
 type Uploads = Record<string, { id: string; name: string; mime: string; size: number; sha256: string; storageKey: string }[]>;
 
-/** Prüfen, Dateien auflösen, Dublette erkennen – gemeinsam für direktes Annehmen und Bestätigen */
+/** Checking, resolving files, recognizing duplicates – together for direct acceptance and confirmation */
 async function prepare(tx: Tx, f: FormRow, allFields: FormField[], submissionId: string, answers: Record<string, FormAnswer>) {
   const { out, errors, shown: fields } = cleanAnswers(allFields, answers);
   if (Object.keys(errors).length) throw unprocessable('Bitte prüfe die markierten Angaben.', errors);
-  // ADR 0073: Dateien dieser Einreichung prüfen; für die Dublettenerkennung zählt der Inhalt (Prüfsumme), nicht die ID
+  // ADR 0073: Check files of this submission; for duplicate recognition, the content (checksum) counts, not the ID
   const uploads: Uploads = {};
   const fileErrors: Record<string, string[]> = {};
   for (const x of fields.filter((y) => y.kind === 'file')) {
@@ -313,7 +313,7 @@ async function prepare(tx: Tx, f: FormRow, allFields: FormField[], submissionId:
         .limit(1)
     )[0];
   if (Object.keys(fileErrors).length) {
-    // Wiederholung derselben Einreichung (Dateien schon verwendet) liefert die bekannte Quittung
+    // Repeat of the same submission (files already used) provides the known receipt
     const again = await known([`s:${submissionId}`]);
     if (again) return { known: again as Known } as const;
     throw unprocessable('Bitte prüfe die markierten Angaben.', fileErrors);
@@ -331,7 +331,7 @@ async function prepare(tx: Tx, f: FormRow, allFields: FormField[], submissionId:
   return { known: null, fields, allFields, out, uploads, hash, role } as const;
 }
 
-/** Vorgang aus einer geprüften Einreichung anlegen (Formular gesperrt) */
+/** Create a process from a verified submission (form blocked) */
 async function accept(tx: Tx, f: FormRow, prep: Extract<Awaited<ReturnType<typeof prepare>>, { known: null }>, submissionId: string, formVersion: number) {
   // ADR 0303: the form row is locked by the caller – parallel submissions cannot overbook the quota
   const quota = await checkQuota(tx, f);
@@ -356,7 +356,7 @@ async function accept(tx: Tx, f: FormRow, prep: Extract<Awaited<ReturnType<typeo
   ]);
   await emitEvent(tx, { scope: scopeOf(f.projectId), workspaceId: p.workspaceId, type: 'intake.changed', actorId: null, opId: null, entityId: id, payload: { id }, area: f.areaId, meta: { kind: 'intake.received', title: subject, source: 'form', ...(quota.wait ? { to: 'waitlist' } : {}) } });
   await notify(tx, { workspaceId: p.workspaceId, projectId: f.projectId, taskId: null, intakeId: id, kind: 'intake', actorId: null, title: subject, excerpt: f.title, userIds: await intakeLeads(tx, f.projectId) });
-  // ADR 0066: Anfrage sortieren (A01) – erst nach erfolgreicher Speicherung und Prüfung
+  // ADR 0066: Request sorting (A01) – only after successful storage and testing
   await signal(tx, { workspaceId: p.workspaceId, projectId: f.projectId, trigger: 'intake.received', target: { kind: 'intake', id }, key: id, actorId: null });
   return { id, receipt, waitlist: quota.wait ? await waitPosition(tx, f.id, id) : undefined };
 }
@@ -371,9 +371,9 @@ const PENDING_HOURS = 23;
 const hashOf = (token: string) => createHash('sha256').update(token).digest('hex');
 
 /**
- * Einreichung annehmen: dieselbe `submissionId` oder dieselben Antworten am selben Tag ergeben dieselbe Quittung
- * (kein zweiter Vorgang). Honigtopf ausgefüllt → scheinbar angenommen, aber nichts gespeichert. Mit
- * „E-Mail-Adresse bestätigen“ (ADR 0099) wartet die Einreichung außerhalb des Eingangs auf den Klick im Postfach.
+ * Acceptance of submission: same `submissionId` or the same answers on the same day result in the same receipt
+ * (no second process). honey pot filled out → seemingly accepted, but nothing savedADR 0099 waiting for the
+ * submission outside the receipt to click in the mailbox.
  */
 export async function submit(token: string, input: { submissionId: string; answers: Record<string, FormAnswer>; website?: string; altcha?: string }): Promise<FormReceiptDto> {
   const f = await openForm(token);
@@ -382,11 +382,11 @@ export async function submit(token: string, input: { submissionId: string; answe
   // ADR 0317: solved computing task – checked here, used up only for a new submission (a retry keeps its receipt)
   const solved = f.challenge ? verifySolution(input.altcha, f.id) : null;
   if (solved && !solved.ok) throw new AppError(422, 'challenge', 'Die Sicherheitsprüfung ist abgelaufen oder fehlgeschlagen. Bitte sende das Formular noch einmal.');
-  // vorab prüfen (ohne Sperre) – verständliche Fehler auch ohne Transaktion
+  // Check in advance (without a lock) – understandable errors even without a transaction
   const { errors } = cleanAnswers(allFields, input.answers);
   if (Object.keys(errors).length) throw unprocessable('Bitte prüfe die markierten Angaben.', errors);
   return db.transaction(async (tx) => {
-    // Formular sperren: parallele Einreichungen derselben Antworten laufen nacheinander
+    // Block form: parallel submissions of the same responses run consecutively
     await tx.select({ id: intakeForm.id }).from(intakeForm).where(eq(intakeForm.id, f.id)).for('update');
     const prep = await prepare(tx, f, allFields, input.submissionId, input.answers);
     if (prep.known) return receiptOf(tx, f, prep.known);
@@ -417,7 +417,7 @@ export async function submit(token: string, input: { submissionId: string; answe
   });
 }
 
-/** Bestätigungslink: Einreichung annehmen (einmal; ein zweiter Klick liefert dieselbe Quittung) */
+/** Confirmation link: accept submission (once; a second click delivers the same receipt) */
 export async function confirmPending(link: string): Promise<FormReceiptDto> {
   if (!/^[A-Za-z0-9_-]{32}$/.test(link)) throw notFound();
   const r = await confirmTx(link);
@@ -444,7 +444,7 @@ async function confirmTx(link: string): Promise<{ receipt: FormReceiptDto; proje
   });
 }
 
-/** Aufräumen: unbestätigte Einreichungen nach Ablauf, bestätigte nach 7 Tagen (nur noch für den zweiten Klick) */
+/** Clean up: unconfirmed submissions after expiration, confirmed after 7 days (only for the second click) */
 export async function purgePending(now = new Date()): Promise<number> {
   const gone = await db
     .delete(formPending)
@@ -459,14 +459,14 @@ async function statusItem(token: string) {
   const id = itemOfStatus(token);
   if (!id) throw notFound();
   const [it] = await db.select().from(intakeItem).where(and(eq(intakeItem.id, id), eq(intakeItem.source, 'form')));
-  // gekürzt (Aufbewahrung) oder gelöscht: der Zugang endet
+  // Shortened (retention) or deleted: access ends
   if (!it || it.redactedAt) throw new AppError(410, 'not_found', 'Zu dieser Einreichung gibt es keine Statusseite mehr.');
   const p = await getProject(db, it.projectId);
   if (!p || p.settings?.externalLock) throw new AppError(410, 'not_found', 'Die Statusseite ist gerade nicht erreichbar.');
   return it;
 }
 
-/** Statusseite: Stand, eigene Angaben/Ergänzungen und Antworten des Teams – nie interne Notizen, Namen oder Projekt */
+/** Status page: status, own details/additions and answers of the team – never internal notes, names or projects */
 export async function publicStatus(token: string): Promise<PublicStatusDto> {
   const it = await statusItem(token);
   const [f] = it.formId ? await db.select({ title: intakeForm.title }).from(intakeForm).where(eq(intakeForm.id, it.formId)) : [];
@@ -489,7 +489,7 @@ export async function publicStatus(token: string): Promise<PublicStatusDto> {
   };
 }
 
-/** Ergänzen über die Statusseite: neue Nachricht am selben Vorgang (keine zweite Arbeit); idempotent über die ID */
+/** Adding on the status page: new message on the same process (no second work); idempotent via the ID */
 export async function addFromStatus(token: string, input: { id: string; body: string }): Promise<PublicStatusDto> {
   const it0 = await statusItem(token);
   await db.transaction(async (tx) => {

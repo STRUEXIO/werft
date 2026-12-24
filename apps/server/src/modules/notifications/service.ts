@@ -16,8 +16,8 @@ const { notification, taskFollower, projectMember, workspaceMember, project, use
 type Q = Tx | typeof db;
 
 /**
- * Folgen und Benachrichtigungen (Paket P6). Andere Module rufen `follow` und `notify` in IHRER Transaktion auf –
- * Benachrichtigung und Änderung entstehen gemeinsam oder gar nicht; zugestellt wird beim Commit (NOTIFY).
+ * Follows and notifications (package P6). Call other modules `follow` and `notify` in their Transaction on –
+ * notification and change arise jointly or not at all; delivered upon commit ()NOTIFY.
  */
 
 export async function follow(tx: Tx, projectId: string, taskId: string, userIds: (string | null | undefined)[]) {
@@ -42,30 +42,30 @@ export interface NotifyInput {
   topicId?: string | null;
   journalId?: string | null;
   messageId?: string | null;
-  /** Datei in der Ablage (Abnahme, Etappe C) */
+  /** File in the filing (approval, stage C) */
   fileId?: string | null;
-  /** ADR 0064: Vorgang im Projekteingang */
+  /** ADR 0064: Process in the project input */
   intakeId?: string | null;
-  /** ADR 0077: Entscheidungsanfrage */
+  /** ADR 0077: Decision request */
   decisionId?: string | null;
-  /** ADR 0083: Einsatz */
+  /** ADR 0083: Use */
   shiftId?: string | null;
-  /** 0.308: Abstimmung */
+  /** 0.308: Vote */
   pollId?: string | null;
-  /** ADR 0101: Termin */
+  /** ADR 0101: Event */
   eventId?: string | null;
-  /** ADR 0220: Faden für Antworten per Mail (Notizkommentar-Thread, Datei-Rückmeldung) */
+  /** ADR 0220: Thread for responses by mail (note comment thread, file feedback) */
   threadId?: string | null;
   kind: NotificationKind;
   actorId: string | null;
   title: string;
   excerpt?: string | null;
-  /** ADR 0217: voller Inhalt für E-Mails (Text, Angaben, Dateien) */
+  /** ADR 0217: full content for emails (text, details, files) */
   detail?: import('./schema.js').NotificationDetail | null;
   userIds: string[];
 }
 
-/** Bereich der Quelle einer Benachrichtigung; undefined = Projektebene (ohne Inhalt, z. B. Notfallzugriff) */
+/** Area of the source of a notification; undefined = project level (without content, e.g. emergency access) */
 async function sourceArea(q: Q, n: Pick<NotifyInput, 'taskId' | 'pageId' | 'topicId' | 'messageId' | 'fileId' | 'intakeId' | 'decisionId' | 'shiftId' | 'eventId' | 'journalId' | 'pollId'>): Promise<string | null | undefined> {
   const one = async (rows: Promise<{ a: string | null }[]>) => (await rows)[0]?.a ?? null;
   if (n.taskId) return one(q.select({ a: schema.task.areaId }).from(schema.task).where(eq(schema.task.id, n.taskId)));
@@ -83,7 +83,7 @@ async function sourceArea(q: Q, n: Pick<NotifyInput, 'taskId' | 'pageId' | 'topi
   return undefined;
 }
 
-/** Derselbe Bereich in SQL (zum Filtern beim Lesen) */
+/** Same area in SQL (for filtering while reading) */
 const notificationArea = sql`case
   when ${notification.journalId} is not null then (select j.area_id from journal_entry j where j.id = ${notification.journalId})
   when ${notification.taskId} is not null then (select t.area_id from task t where t.id = ${notification.taskId})
@@ -98,7 +98,7 @@ const notificationArea = sql`case
   else null end`;
 const hasSource = sql`(${notification.journalId} is not null or ${notification.taskId} is not null or ${notification.pageId} is not null or ${notification.topicId} is not null or ${notification.messageId} is not null or ${notification.fileId} is not null or ${notification.intakeId} is not null or ${notification.decisionId} is not null or ${notification.shiftId} is not null or ${notification.eventId} is not null or ${notification.pollId} is not null)`;
 
-/** ADR 0217: Größen begrenzen – eine Mail ist kein Archiv */
+/** ADR 0217: Limit sizes – a mail is not an archive */
 function cleanDetail(d?: import('./schema.js').NotificationDetail | null) {
   if (!d) return null;
   const text = d.text?.trim().slice(0, 20_000);
@@ -107,7 +107,7 @@ function cleanDetail(d?: import('./schema.js').NotificationDetail | null) {
   return text || facts.length || files.length ? { ...(text ? { text } : {}), ...(facts.length ? { facts } : {}), ...(files.length ? { files } : {}) } : null;
 }
 
-/** ADR 0235: Hinweise zu Inhalten verborgener Werkzeuge (Seite, Datei, Thema/Chat, Journal, Termin) */
+/** ADR 0235: Information about content of hidden tools (page, file, topic/chat, journal, event) */
 function toolOfNotice(n: { pageId?: string | null; fileId?: string | null; topicId?: string | null; messageId?: string | null; journalId?: string | null; eventId?: string | null; intakeId?: string | null; shiftId?: string | null; pollId?: string | null }) {
   return n.pollId ? 'polls' : n.pageId ? 'docs' : n.fileId ? 'files' : n.topicId || n.messageId ? 'talk' : n.journalId ? 'journal' : n.eventId ? 'events' : n.intakeId ? 'intake' : n.shiftId ? 'resources' : null;
 }
@@ -119,7 +119,7 @@ function hiddenNoticeTools(a: Access) {
     !seesTool(a, 'talk') ? sql`(${notification.topicId} is null and ${notification.messageId} is null)` : undefined,
     !seesTool(a, 'journal') ? sql`${notification.journalId} is null` : undefined,
     !seesTool(a, 'events') ? sql`${notification.eventId} is null` : undefined,
-    // ADR 0237: Datenwerkzeuge
+    // ADR 0237: Data Tools
     !seesData(a, 'intake') ? sql`${notification.intakeId} is null` : undefined,
     !seesTool(a, 'resources') ? sql`${notification.shiftId} is null` : undefined,
     !seesTool(a, 'polls') ? sql`${notification.pollId} is null` : undefined,
@@ -127,7 +127,7 @@ function hiddenNoticeTools(a: Access) {
   return parts.length ? and(...parts) : undefined;
 }
 
-/** Benachrichtigen – nie die handelnde Person, nur aktuelle Projektmitglieder, jede Person höchstens einmal */
+/** Notify – never the person acting, only current project members, each person at most once */
 /**
  * ADR 0273: work done on behalf of an import (a whole KaBa board) sends no hints, push or mail – otherwise every
  * assignment, completion and comment of the source would reach people at once. Wrap the whole operation.
@@ -151,14 +151,14 @@ export async function notify(tx: Tx, n: NotifyInput): Promise<string[]> {
     await queuePush(tx, ids, recipients); return recipients;
   }
   if (!n.projectId) return [];
-  // Vorlagen (ADR 0062): Arbeit in einem Vorlagenprojekt löst keine Hinweise, Push oder Mail aus
+  // Templates (ADR 0062): Working on a template project does not trigger clues, push or mail
   const [src] = await tx.select({ template: sql<boolean>`coalesce((${schema.project.settings}->>'template')::boolean, false)` }).from(schema.project).where(eq(schema.project.id, n.projectId));
   if (src?.template) return [];
   const members = await tx
     .select({ userId: projectMember.userId, role: projectMember.role })
     .from(projectMember)
     .where(and(eq(projectMember.projectId, n.projectId), inArray(projectMember.userId, wanted)));
-  // Zugriffsbereich (P15): nur, wer den Inhalt sehen darf, erfährt davon
+  // Access area (P15): only those who are allowed to see the content will know about it
   const area = await sourceArea(tx, n);
   const to: string[] = [];
   const tool = toolOfNotice(n);
@@ -168,13 +168,13 @@ export async function notify(tx: Tx, n: NotifyInput): Promise<string[]> {
       continue;
     }
     const a = await accessFor(tx, n.projectId, m.userId, m.role);
-    // ADR 0235: nichts aus Werkzeugen, die die Person nicht sieht
+    // ADR 0235: nothing from tools that the person does not see
     if (tool && !seesTool(a, tool)) continue;
     if (area === undefined) {
       to.push(m.userId);
       continue;
     }
-    // ADR 0113: Hinweise zu Vorgängen nur, wenn die Person den Vorgang sieht (ggf. nur zugewiesene)
+    // ADR 0113: Notes on tasks only when the person sees the task (if applicable, only assigned ones)
     if (n.intakeId && a.intakeOwner) {
       const [it] = await tx.select({ assigneeId: schema.intakeItem.assigneeId }).from(schema.intakeItem).where(eq(schema.intakeItem.id, n.intakeId));
       if (it?.assigneeId !== a.intakeOwner) continue;
@@ -214,12 +214,12 @@ export async function notify(tx: Tx, n: NotifyInput): Promise<string[]> {
 }
 
 /**
- * Nur Benachrichtigungen aus Projekten, in denen die Person (noch) aktives Mitglied ist – und (P15) nur zu Inhalten,
- * die sie dort noch sieht. Geprüft wird beim Lesen: wer den Zugang verliert, sieht auch die alten Hinweise nicht.
+ * Only notifications from projects in which the person is (still) active member – and (P15) only to content
+ * that he still sees there.
  */
 export async function visible(q: Q, userId: string, inboxOnly = true) {
   const restricted = await restrictedProjects(q, userId);
-  // Aufgaben-Hinweise Aufgaben-genau (P21), alles andere nach Bereich
+  // Task-Instructions Task-accurate (P21), everything else by area
   const area = restricted.size
     ? or(
         notInArray(notification.projectId, [...restricted.keys()]),
@@ -227,7 +227,7 @@ export async function visible(q: Q, userId: string, inboxOnly = true) {
           and(
             eq(notification.projectId, pid),
             or(and(isNull(notification.taskId), areaCondition(a, notificationArea) ?? sql`true`), and(isNotNull(notification.taskId), taskCondition(a, notification.taskId, notificationArea) ?? sql`true`)),
-            // ADR 0113: abgegebene Vorgänge verschwinden auch aus alten Hinweisen
+            // ADR 0113: submitted tasks also disappear from old references
             hiddenNoticeTools(a),
             a.intakeOwner ? sql`(${notification.intakeId} is null or exists (select 1 from intake_item i where i.id = ${notification.intakeId} and i.assignee_id = ${a.intakeOwner}))` : undefined,
           ),
@@ -248,7 +248,7 @@ export async function visible(q: Q, userId: string, inboxOnly = true) {
   );
 }
 
-/** Aktives Mitglied des Projekts (und nicht gesperrt im Workspace)? */
+/** Active member of the project (and not blocked in the workspace)? */
 export async function isMember(userId: string, projectId: string): Promise<boolean> {
   const [row] = await db
     .select({ one: sql<number>`1` })
@@ -298,7 +298,7 @@ export async function list(userId: string, opts: { before?: string; limit: numbe
     .limit(opts.limit + 1);
   const page = rows.slice(0, opts.limit);
   const last = page.at(-1);
-  // Briefing AF25: Zustand der Aufgabe JETZT – nur dann eine direkte Aktion anbieten (erledigt/gelöscht: keine veraltete)
+  // Briefing AF25: Status of the task now – only then offer a direct action (done/deleted: not obsolete)
   const taskIds = [...new Set(page.map((r) => r.n.taskId).filter((x): x is string => !!x))];
   const tasks = taskIds.length
     ? await db.select({ id: schema.task.id, completedAt: schema.task.completedAt, archivedAt: schema.task.archivedAt }).from(schema.task).where(inArray(schema.task.id, taskIds))
@@ -363,7 +363,7 @@ export async function markRead(actor: SessionUser, input: { opId: string; ids?: 
   });
 }
 
-/** Lesen ohne Antwort-Inhalt: Aufgaben, denen die Person folgt (für die Detailansicht) */
+/** Reading without reply content: tasks the person is following (for detail view) */
 export async function followState(q: Q, taskId: string, userId: string): Promise<FollowDto> {
   const rows = await q.select({ userId: taskFollower.userId }).from(taskFollower).where(eq(taskFollower.taskId, taskId));
   return { following: rows.some((r) => r.userId === userId), count: rows.length };

@@ -14,14 +14,14 @@ import { config } from '../../app/config.js';
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 /**
- * Projektzugriff (Konzept „Rollen, Rechte“, ADR 0003/0006):
- * - nur aktive Mitglieder des Workspaces UND Mitglieder des Projekts; sonst 404 (nichts verraten)
- * - Workspace-Admins sehen Projektinhalte nur nach Beitritt (Notfallzugriff folgt gesondert)
- * - `lead` verwaltet das Projekt; Gäste folgen mit dem Modul `sharing` (Stufe 2)
+ * Project access (“Roles, Rights” concept, ADR 0003/0006): - only active members of the workspace AND members
+ * of the project; otherwise 404 (do not reveal anything) - Workspace admins see project content only after
+ * joining (emergency access follows separately) - `lead` manages the project; guests follow with the module
+ * `sharing` (level 2)
  */
 export async function requireProject(user: SessionUser, projectId: string, needed: ProjectRole = 'member', q: Tx | typeof db = db) {
   const r = await membershipCheck(user, projectId, needed, q);
-  // Gäste (P15) und Mitglieder mit Zugangsprofil (ADR 0063): Schreibwege nur nach fester Liste und Stufe
+  // Guests (P15) and members with access profile (ADR 0063): Writing paths only by fixed list and level
   guardStage(r);
   return r;
 }
@@ -46,10 +46,10 @@ async function membershipCheck(user: SessionUser, projectId: string, needed: Pro
   }
   const pm = await membership(q, projectId, user.id);
   if (!pm || !guestActive(pm, p)) throw notFound();
-  // P21: Vorschau „Als Gast ansehen“ – die Projektleitung sieht mit den Augen eines Gastes, ändern geht nicht
+  // P21: Preview “View as a guest” – the project management sees with the eyes of a guest, change is not possible
   const viewAs = currentRequest()?.viewAs;
   if (viewAs && viewAs !== user.id && pm.role === 'lead') {
-    // W09: geplanter Umfang vor dem Einladen (`~scope:<stufe>:<ganz 0|1>:<Bereich,…>`) – sonst ein bestehender Gast
+    // W09: planned scope before loading ()`~scope:<stufe>:<ganz 0|1>:<Bereich,…>` – otherwise an existing guest
     const planned = plannedScope(viewAs);
     if (!planned) {
       const g = await membership(q, projectId, viewAs);
@@ -61,7 +61,7 @@ async function membershipCheck(user: SessionUser, projectId: string, needed: Pro
     guardTool(access);
     return { project: p, role: 'guest' as const, access: { ...access, preview: true } };
   }
-  // ADR 0125: im Papierkorb – nur noch die Wege des Papierkorbs, nur für die Leitung; für alle anderen unbekannt
+  // ADR 0125: in the waste bin – only the paths of the waste bin, only for the line; unknown to all others
   if (p.trashedAt) guardTrashed(projectId, pm.role);
   if (needed === 'lead' && pm.role !== 'lead') throw forbidden('Das darf nur die Projektleitung.');
   if (p.archivedAt && !p.trashedAt) guardArchived(projectId);
@@ -70,7 +70,7 @@ async function membershipCheck(user: SessionUser, projectId: string, needed: Pro
   return { project: p, role: pm.role, access };
 }
 
-/** ADR 0235: Wege eines für diesen Gast verborgenen Werkzeugs gibt es für ihn nicht (404 – nichts verraten) */
+/** ADR 0235: There is no hidden tool for this guest (404 – not reveal anything) */
 function guardTool(access: Access) {
   if (!access.tools) return;
   const path = currentRequest()?.path;
@@ -79,26 +79,25 @@ function guardTool(access: Access) {
 }
 
 /**
- * Zugang über einen Inhalt (Aufgabe, Datei, Seite …): Projekt ermitteln, Mitgliedschaft prüfen und den
- * Zugriffsbereich (P15). Unbekannt, fremd und verborgen sehen gleich aus: 404.
+ * Access via a content (task, file, page...): identify project, check membership and access area (P15).
  */
 export async function requireEntity(user: SessionUser, kind: EntityKind, id: string, needed: ProjectRole = 'member') {
   if (!uuid.test(id)) throw notFound();
   const e = await areaOf(db, kind, id);
   if (!e) throw notFound();
   const r = await membershipCheck(user, e.projectId, needed, db);
-  // ADR 0235: Inhalte verborgener Werkzeuge sind unbekannt
+  // ADR 0235: Contents of hidden tools are unknown
   const tool = toolOfKind(kind);
   if (tool && !seesTool(r.access, tool)) throw notFound();
-  // erst Sichtbarkeit (verborgen = unbekannt), dann Gast-Rechte – sonst verriete 403 die Existenz
+  // first visibility (hidden = unknown), then guest rights – otherwise 403 betrayed the existence
   if (!(e.taskId ? seesTask(r.access, { id: e.taskId, areaId: e.areaId }) : r.access.sees(e.areaId))) throw notFound();
   guardStage(r);
   return { ...r, areaId: e.areaId };
 }
 
 /**
- * ADR 0122: Archiviert = nur lesen, für alle. Erlaubt bleiben Wiederherstellen (PATCH Projekt – der Dienst lässt dann nur
- * `archived` zu), Kopieren als neues Projekt, persönliche Merker (Favorit) und das Beenden eines eigenen Timers.
+ * ADR 0122: Archived = Read only, for everyone. Keep the restore (PATCH project – the service only allows
+ * `archived`), copy as a new project, personal flag (favorite) and quitting your own timer.
  */
 const ARCHIVE_ALLOWED: [string, RegExp][] = [
   ['POST', /^\/api\/projects\/[0-9a-f-]{36}\/workspace$/],
@@ -135,7 +134,7 @@ function guardStage(r: { role: string; access: { guest?: GuestAccess; stage?: Gu
   else if (r.access.stage) guardGuest(r.access.stage);
 }
 
-/** Für den Live-Abgleich: darf diese Person den Strom des Projekts lesen? */
+/** For live matching: is this person allowed to read the stream of the project? */
 export async function canReadProject(userId: string, projectId: string): Promise<boolean> {
   const p = await getProject(db, projectId);
   if (!p || p.trashedAt || !(await getWorkspace(db, p.workspaceId))) return false;
@@ -146,8 +145,8 @@ export async function canReadProject(userId: string, projectId: string): Promise
 }
 
 /**
- * W09: geplanter Gast-Umfang aus der Vorschau-Kennung; null = keine gültige Planung. ADR 0235: optional
- * `:w=<Werkzeug,…>` (freigegebene Werkzeuge; leer = nur Aufgaben).
+ * W09: planned guest scope from the preview identifier; zero = no valid planning. ADR 0235: Optional
+ * `:w=<Werkzeug,…>` (released tools; empty = tasks only).
  */
 function plannedScope(viewAs: string): { access: GuestAccess; whole: boolean; areaIds: string[]; tools?: string[] } | null {
   const m = /^~scope:(view|comment|execute|edit):([01]):([0-9a-f,-]{0,800})(?::w=([a-z,]{0,120}))?$/.exec(viewAs);
@@ -158,8 +157,8 @@ function plannedScope(viewAs: string): { access: GuestAccess; whole: boolean; ar
 }
 
 /**
- * W09/W10: Gäste nur bis zum Ende ihres Zugangs und nie während der Notfallsperre – geprüft bei jedem Zugriffsentscheid
- * (der Ablauf-Auftrag räumt danach auf und beendet offene Verbindungen).
+ * W09/W10: Guests only until the end of their access and never during the emergency block – checked for each
+ * access decision (the expiration order cleans up afterwards and terminates open connections).
  */
 function guestActive(pm: { role: string; guestUntil: string | null }, p: { settings: { externalLock?: unknown } | null }) {
   if (pm.role !== 'guest') return true;
@@ -167,7 +166,7 @@ function guestActive(pm: { role: string; guestUntil: string | null }, p: { setti
   return !pm.guestUntil || pm.guestUntil >= todayIn(config.timeZone);
 }
 
-/** Zugriffsbereich für den Live-Abgleich und die Seiten-Räume; null = kein Zugang zum Projekt */
+/** Access area for live matching and page rooms; zero = no access to the project */
 export async function projectAccess(userId: string, projectId: string) {
   if (!(await canReadProject(userId, projectId))) return null;
   const pm = await membership(db, projectId, userId);

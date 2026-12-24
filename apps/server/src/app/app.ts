@@ -101,8 +101,8 @@ export function createApp() {
     await next();
   });
 
-  // Ausgelieferte Dateien (Anhänge, Ablage, Bilder in Seiten, Exporte) laufen in einer Sandbox – die allgemeine
-  // CSP darunter würde sonst die strengere der Datei-Route überschreiben
+  // Files delivered (attachments, storage, images in pages, exports) run in a sandbox – the general
+  // CSP below would otherwise overwrite the more stringent of the file route
   app.use('*', async (c, next) => {
     await next();
     if (c.res.headers.has('content-disposition')) c.res.headers.set('content-security-policy', "sandbox; default-src 'none'");
@@ -153,7 +153,7 @@ export function createApp() {
   });
   app.get('/metrics', metricsHandler);
 
-  // Liveness: Prozess lebt · Readiness: Datenbank erreichbar (Leitlinie, Seite 10)
+  // Liveness: Process is alive · Readiness: Database accessible (guideline, page 10)
   app.get('/api/health/live', (c) => c.json({ ok: true }));
   app.get('/api/health/ready', async (c) => {
     // ADR 0283: while shutting down report "not ready" so load balancers move traffic to other processes
@@ -163,7 +163,7 @@ export function createApp() {
   });
 
   app.on(['GET', 'POST'], '/api/auth/*', async (c) => {
-    // N01: Linkgäste verwalten kein Konto (E-Mail, Passwort, Passkey) – nur Sitzung lesen und abmelden
+    // N01: Link guests do not manage an account (email, password, passkey) – only read and log out of session
     if (c.req.method === 'POST' || /\/passkey\//.test(c.req.path)) {
       const s = await auth.api.getSession({ headers: c.req.raw.headers }).catch(() => null);
       if (s) guardLinkGuestAuth({ id: s.user.id, name: s.user.name, email: s.user.email, isInstanceAdmin: false }, c.req.path);
@@ -178,7 +178,7 @@ export function createApp() {
   });
 
   app.use('/api/*', sessionMiddleware);
-  // Anfrage-Kontext für die Gast-Prüfung (P15)
+  // Request context for the guest examination (P15)
   app.use('/api/*', (c, next) => {
     const token = c.get('token');
     const via = token ? (token.kind === 'caldav' ? 'caldav' : c.req.header('x-werft-via') === 'mcp' ? 'mcp' : 'api') : 'web';
@@ -279,7 +279,7 @@ export function createApp() {
   // ADR 0279: SAML 2.0 sign-in (metadata, start, assertion consumer service)
   app.route('/', samlRoutes);
 
-  // Frontend (Vite-Build) ausliefern, SPA-Fallback auf index.html
+  // Deliver frontend (Vite-Build), SPA fallback to index.html
   const indexFile = path.join(config.publicDir, 'index.html');
   if (existsSync(indexFile)) {
     const indexHtml = readFileSync(indexFile, 'utf8');

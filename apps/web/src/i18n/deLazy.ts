@@ -2,9 +2,8 @@ import { addLazyMessages } from './index.js';
 import type { LazyKey } from './enLazy.js';
 
 /**
- * Texte für getrennt geladene Teile (Startpaket, Audit F13): Übersicht, Gliedern, Team übernehmen, Entscheidungen,
- * Teilen. Wird von diesen Modulen per Seiteneffekt geladen (`import '../../i18n/deLazy.js'`) und ergänzt dann `t()`.
- * Schlüssel, die Start-Module brauchen, gehören in `de.ts`.
+ * Text for separately loaded parts (starter package, audit F13): Overview, links, team take over, decisions,
+ * parts`import '../../i18n/deLazy.js'` and then adds `t()`Keys that start modules need belong in `de.ts`.
  */
 export const deLazy = {
   "material.rights": "Rechte für diesen Link",
@@ -243,7 +242,7 @@ export const deLazy = {
   'export.scopeFilters': 'Filter: {list}',
   'export.scopeSort': 'Sortierung: {name}',
   'export.scopePeriod': 'Zeitraum: {from} – {until}',
-  // 0.200.0: weitere nur getrennt genutzte Texte aus de.ts (Startpaket F13)
+  // 0.200.0: further separately used texts from de.ts (start package F13)
   'common.retry': 'Erneut versuchen',
   'guestStart.title': 'Willkommen im Projekt',
   'guestStart.next': 'Deine nächsten Schritte',
@@ -369,7 +368,7 @@ export const deLazy = {
   'areas.subInclude': 'Unterbereiche einbeziehen',
   'areas.subOn': 'Unterbereiche werden mit angezeigt – klicken für nur diese Ebene',
   'areas.subOff': 'Nur diese Ebene (ohne Unterbereiche) – klicken, um Unterbereiche einzubeziehen',
-  // 0.198.2: aus de.ts verschoben – nur von getrennt geladenen Teilen genutzt (Startpaket F13)
+  // 0.198.2: moved from de.ts – used only by separately loaded parts (starter package F13)
   'common.done': 'Fertig',
   'load.updating': 'Wird aktualisiert …',
   'common.email': 'E-Mail-Adresse',
@@ -1497,7 +1496,7 @@ export const deLazy = {
   'share.sum.whatMemberHidden': 'Das ganze Projekt außer {areas}',
   'share.sum.canMember': 'alles bearbeiten, was Mitglieder dürfen',
   'share.sum.untilAccess': 'bis du den Zugang entfernst',
-  // Briefing „Arbeitsfreude“ Etappe C1 (AF17–AF20)
+  // Briefing “Joy of Work” Stage C1 (AF17–AF20)
   'board.dropInto': 'Ablegen in „{name}“',
   'board.dropHere': 'Hier ablegen: {name}',
   'gantt.preview': '„{title}“: {from} – {to}',
@@ -1511,7 +1510,7 @@ export const deLazy = {
   'table.leavesFilter': 'passt nicht mehr zum Filter',
   'table.assigneesOf': 'Zuständig für „{title}“: {names}',
   'table.labelsOf': 'Labels von „{title}“',
-  // Briefing „Arbeitsfreude“ AF11/AF12: Rückmeldung und Rückgängig (taskUndo.ts)
+  // Briefing “Joy at work” AF11/AF12: feedback and undoing (taskUndo.ts)
   'feedback.due': 'Termin geändert: {date}',
   'feedback.dueCleared': 'Termin entfernt',
   'feedback.priority': 'Priorität: {name}',
@@ -1526,7 +1525,7 @@ export const deLazy = {
   'undo.changedMeanwhile': '„{title}“ wurde inzwischen von jemand anderem geändert – dieser Stand bleibt.',
   'undo.movedMeanwhile': '„{title}“ wurde inzwischen woanders hingeschoben und bleibt dort.',
   'task.followUpTitle': 'Folge: {title}',
-  // Briefing „Arbeitsfreude“ AF08–AF10: situative Vorschläge, freiwillige Hilfe
+  // Briefing “Jobby” AF08–AF10: situational proposals, voluntary help
   'attention.waitingOn': 'wartet auf „{title}“',
   'attention.assign': 'Zuständig für „{title}“ wählen',
   'attention.assignShort': 'Zuständig wählen',
@@ -1605,7 +1604,7 @@ export const deLazy = {
   'help.eingang.2': '„Aufgabe anlegen“ macht daraus Arbeit, „Zuordnen“ verbindet mit Bestehendem – der Vorgang bleibt.',
   'help.eingang.3': 'Interne Notizen bleiben intern; nur „Antwort“ geht an die Absenderadresse.',
   'help.gespraeche.keys': 'Strg/⌘+Enter senden · @ erwähnen',
-  // Aus de.ts verschoben (nur von nachgeladenen Teilen gebraucht; Startpaket)
+  // Moved from de.ts (used only by recharged parts; start package)
   'admin.smtpVerify': 'Gespeicherte Verbindung prüfen',
   'admin.smtpVerified': 'Verbindung und Anmeldung erfolgreich. Es wurde keine Nachricht versendet.',
   'profile.image': 'Profilbild',
@@ -1667,7 +1666,7 @@ export const deLazy = {
   'task.description': 'Beschreibung',
   'task.descriptionPlaceholder': 'Notizen, Links, Details …',
   'detail.add': 'Hinzufügen',
-  // Projektinsel W12: nächste Schritte
+  // Project Island W12: next steps
   'steps.title': 'Jetzt wichtig',
   'steps.personal': 'Für dich',
   'dayb.customize': 'Mein Tag anpassen',
@@ -1778,7 +1777,7 @@ export const deLazy = {
   'steps.all': 'Alle zeigen ({n})',
   'steps.less': 'Weniger zeigen',
   'link.title': 'Verknüpft',
-  // Projektinsel W11: Beziehungen benennen
+  // Project Island W11: Name relationships
   'psetup.continue': 'Fortsetzen',
   'psetup.details': 'Details',
   'psetup.less': 'Weniger',
@@ -2869,7 +2868,7 @@ export const deLazy = {
   'files.position': '{n} von {total}',
   'files.typeOf': 'Typ: {type}',
   'files.noPreviewDownload': 'Herunterladen und mit einem passenden Programm öffnen.',
-  // Projektinsel W08: Datei als Arbeitsplatz
+  // Project Island W08: File as Workstation
   'fileWork.preview': 'Vorschau',
   'fileWork.comments': 'Rückmeldungen',
   'fileWork.commentsN': 'Rückmeldungen ({n})',
@@ -2913,7 +2912,7 @@ export const deLazy = {
   'fileComments.remove': 'Rückmeldung löschen',
   'fileComments.task': 'Aufgabe: {title}',
   'fileComments.taskDone': 'Aufgabe erledigt: {title}',
-  // Abnahme 0.58 F02: bestehender Aufgabe zuordnen
+  // Approval 0.58 F02: Assigning existing task
   'feedback.ofTask': 'Aus Rückmeldungen',
   'feedback.meta': '{name} · Fassung {n} · {state}',
   'feedback.open': 'offen',
@@ -2952,7 +2951,7 @@ export const deLazy = {
   'files.noHits': 'Keine Datei mit diesem Namen in der Ablage.',
   'files.alreadyLinked': 'schon verknüpft',
   'files.unlink': 'Verknüpfung mit „{name}“ lösen',
-  // 0.149 (ADR 0151): Ablage sortieren, suchen, eingrenzen
+  // 0.149 (ADR 0151): Sort, search, narrow
   'fileOrder.search': 'In der Ablage suchen',
   'fileOrder.searchPlaceholder': 'Name oder Tag suchen …',
   'fileOrder.scope': 'Wo suchen',
@@ -3024,12 +3023,12 @@ export const deLazy = {
   'fileOrder.results': 'Treffer',
   'fileOrder.inRoot': 'Ablage',
   'fileOrder.inFolder': 'in {path}',
-  // 0.150 (ADR 0152): Zielwähler statt langer Menülisten
+  // 0.150 (ADR 0152): Target selectors instead of long menu lists
   'menu.moveTo': 'Verschieben nach …',
   'files.moveFileTitle': '„{name}“ verschieben nach',
   'files.moveFolderTitle': 'Ordner „{name}“ verschieben nach',
   'files.tooLarge': 'Größer als die erlaubten {mb} MB – nicht hochgeladen.',
-  // 0.154 (ADR 0156): Administration – Bereiche, Grenzen, Speicher, Aufbewahrung, Sicherung
+  // 0.154 (ADR 0156): Administration – Areas, Limits, Storage, Retention, Security
   'anav.general': 'Allgemeines',
   'anav.generalHint': 'Name, Zeitzone, Aufbewahrung',
   'anav.appearanceHint': 'Farbe, Logos, Favicon',
@@ -3114,7 +3113,7 @@ export const deLazy = {
   'limits.backupHowTo': 'Werft kennt keinen Sicherungsjob. Schreibt euer Sicherungsjob seinen Stand in die Datei aus WERFT_BACKUP_STATUS_FILE, erscheint er hier.',
   'limits.backupNext': 'Nächster Schritt bei Fehlern: Protokoll des Sicherungsjobs prüfen und die Sicherung erneut auslösen.',
   'limits.exportNoBackup': 'Ein Projektexport ist keine vollständige Sicherung.',
-  // 0.153 (ADR 0155): Auswahl und Sammelaktionen der Ablage
+  // 0.153 (ADR 0155): Selection and Collection actions of the filing
   'fsel.start': 'Dateien auswählen',
   'fsel.select': '„{name}“ auswählen',
   'fsel.bar': 'Aktionen für {n} ausgewählte Dateien',
@@ -3137,7 +3136,7 @@ export const deLazy = {
   'fsel.trashText': '{n} Dateien ({size}) wandern in den Papierkorb. Dort lassen sie sich wiederherstellen; endgültig gelöscht wird erst nach der Aufbewahrungsfrist.',
   'fsel.undo': 'Rückgängig',
   'fileTransfer.titleMany': '{n} Dateien in ein anderes Projekt verschieben',
-  // 0.152 (ADR 0154): Tags, Raster, Ansichten der Ablage
+  // 0.152 (ADR 0154): Tags, grids, views of the shelf
   'tags.title': 'Tags',
   'tags.chip': 'Tag',
   'tags.menu': 'Tags …',
@@ -3189,7 +3188,7 @@ export const deLazy = {
   'fviews.delete': '„{name}“ löschen',
   'fviews.saved': 'Ansicht „{name}“ gespeichert.',
   'grid.large': 'Zu groß für eine Vorschau – öffnen zum Ansehen',
-  // 0.150 (ADR 0152): Projektmenü, Werkzeugmenü, Zielwähler
+  // 0.150 (ADR 0152): Project menu, tool menu, target selector
   'pmenu.project': 'Projekt',
   'pmenu.setup': 'Einrichten',
   'pmenu.reuse': 'Weiterverwenden',
@@ -3204,7 +3203,7 @@ export const deLazy = {
   'picker.search': 'Ziel suchen …',
   'picker.current': 'hier',
   'picker.none': 'Kein passendes Ziel.',
-  // 0.151 (ADR 0153): persönliche Darstellung
+  // 0.151 (ADR 0153): personal presentation
   'look.title': 'Darstellung',
   'look.theme': 'Hell oder dunkel',
   'look.system': 'Wie das System',
@@ -3771,7 +3770,7 @@ export const deLazy = {
   'gantt.hint': 'Ziehen verschiebt (rechter Rand: Ende). Tastatur: Pfeil links/rechts um einen Tag, mit Umschalt um eine Woche. Rote Linie: beginnt, bevor der Vorgänger fertig ist.',
   'gantt.moved': '„{title}“ verschoben: {from} – {to}',
   'error.notFound': 'Nicht gefunden.',
-  // Briefing „Arbeitsfreude“ AF24: Ergebnis eines Themas
+  // Briefing “Joy at work” AF24: result of a topic
   'result.title': 'Ergebnis',
   'result.by': 'festgehalten von {name} · {when}',
   'result.toPost': 'Zur Antwort',
@@ -3790,7 +3789,7 @@ export const deLazy = {
   'result.historyCleared': '{name} hat es zurückgenommen · {when}',
   'result.fromPost': 'Als Ergebnis festhalten',
   'talk.toTaskFrom': 'Aufgabe aus der Antwort von {name} anlegen',
-  // Briefing AF27: Gestaltung mit Vorschau
+  // Briefing AF27: Design with preview
   'brand.level.standard': 'Werft-Standard',
   'brand.level.instance': 'Instanz',
   'brand.level.workspace': 'Arbeitsgruppe',
@@ -3841,7 +3840,7 @@ export const deLazy = {
   'brand.sample.dialogText': 'So sehen Knöpfe in geöffneten Fenstern aus.',
   'brand.sample.confirm': 'Bestätigen',
   'brand.statusFixed': 'Status- und Warnfarben (erledigt, überfällig, Fehler) bleiben unabhängig von der Gestaltung gleich.',
-  // Briefing AF26: Empfängervorschau
+  // Briefing AF26: Recipient Preview
   'share.aud.title': 'Wer sieht diesen Inhalt?',
   'share.aud.edit': 'kann bearbeiten',
   'share.aud.execute': 'kann kommentieren und Aufgaben erledigen',
@@ -3867,7 +3866,7 @@ export const deLazy = {
   'share.how.guestTask': 'Gast: diese Aufgabe ist einzeln freigegeben – {name} {can}, sieht aber keine anderen Aufgaben.',
   'share.how.guestOutside': 'Gast: liegt außerhalb des freigegebenen Ausschnitts – für {name} unsichtbar.',
   'share.created': 'Geteilt: {what}. Eine Person mit diesem Link kann {can}. Der Link ist kopiert. Zurückziehen kannst du ihn hier unten oder unter Projekt › Teilen.',
-  // Abnahme 0.49 F03/F04
+  // Take-off 0.49 F03/F04
   'docs.metaMore': 'Details',
   'tools.orderTitle': 'Reihenfolge',
   'tools.orderHint': 'So erscheinen die Werkzeuge für alle im Projekt – auch für Gäste (nur, was sie sehen dürfen).',
@@ -4050,7 +4049,7 @@ export const deLazy = {
   'share.sum.growingTasks': 'Nur die gewählten Aufgaben – Neues kommt nicht automatisch dazu.',
   'preview.plannedOpen': 'So sieht diese Person das Projekt',
   'guests.manageWhere': 'Verwalten kannst du den Zugang hier unter „Personen“ und unter „Externe Zugriffe“.',
-  // 0.63: mehrere Aufgaben auf einmal (Rückfrage nach dem Einfügen, Dialog „Aufgaben importieren …“)
+  // 0.63: several tasks at once (request for insertion, dialogue “Import tasks...”)
   'imp.found': '{n} Aufgaben erkannt',
   'imp.more': '… und {n} weitere',
   'imp.withLabels': '{n} mit Label',
@@ -4107,7 +4106,7 @@ export const deLazy = {
   'imp.submit1': 'Eine Aufgabe anlegen',
   'imp.submit0': 'Aufgaben anlegen',
   'imp.syncNote': 'Die Aufgaben erscheinen sofort; gespeichert wird im Hintergrund – auch ohne Verbindung.',
-  // ADR 0064: Projekteingang
+  // ADR 0064: Project input
   'intake.filter': 'Vorgänge filtern',
   'intake.all': 'Alle',
   'intake.state.new': 'Neu',
@@ -4473,7 +4472,7 @@ export const deLazy = {
   'pform.send': 'Absenden',
   'pform.choose': 'Bitte wählen',
 
-  // ADR 0066: Abläufe und Regeln
+  // ADR 0066: Procedures and Rules
   'auto.title': 'Abläufe und Regeln',
   'auto.buttons': 'Abläufe',
   'auto.noButtons': 'Für dieses Projekt sind noch keine Abläufe eingerichtet.',
@@ -6512,7 +6511,7 @@ export const deLazy = {
   'bp.statTasks': 'Aufgaben',
   'bp.statPages': 'Notizen',
   'bp.statEvents': 'Termine',
-  // ADR 0124: persönliche Lobby-Ordner
+  // ADR 0124: Personal lobby folder
   'folders.path': 'Ordnerpfad',
   'folders.all': 'Alle Projekte',
   'folders.new': 'Neuer Ordner',
@@ -6530,7 +6529,7 @@ export const deLazy = {
   'folders.none': 'Noch keine Ordner – lege einen in der Lobby über „Neuer Ordner“ an.',
   'folders.move': 'Verschieben',
   'folders.empty': 'In diesem Ordner liegen noch keine Projekte. Ziehe eine Karte auf den Ordner oder nutze „In Ordner verschieben“ an der Karte.',
-  // ADR 0125: Projekt-Papierkorb
+  // ADR 0125: Project paper basket
   'trash.title': '„{name}“ in den Papierkorb legen?',
   'trash.confirm': 'In den Papierkorb',
   'trash.intro': 'Das Projekt wird nicht sofort gelöscht. Bis zum Löschtag kannst du es wiederherstellen.',
@@ -6585,7 +6584,7 @@ export const deLazy = {
   'trash.purged': '„{name}“ ist endgültig gelöscht.',
   'activity.project-trashed': '{actor} hat das Projekt in den Papierkorb gelegt',
   'activity.project-untrashed': '{actor} hat das Projekt aus dem Papierkorb wiederhergestellt',
-  // ADR 0126: Bedeutung der Board-Spalten
+  // ADR 0126: Significance of Board Columns
   'column.edit': 'Spalte bearbeiten …',
   'column.title': 'Spalte „{name}“ bearbeiten',
   'column.name': 'Name',
@@ -6601,7 +6600,7 @@ export const deLazy = {
   'column.lastDone': 'Das ist die einzige abgeschlossene Spalte – Abhaken braucht sie.',
   'column.notEmpty': 'Verschiebe zuerst die Karten ({n}) – sonst würden sie still abgehakt oder wieder geöffnet.',
   'column.hint': 'Die Erledigt-Markierung ist optional und darf pro Ablauf nur einmal vergeben werden. Vorhandene Aufgaben werden beim Ändern der Markierung nicht umgeschrieben.',
-  // ADR 0226: Sitzungen aus der Notiz heraus
+  // ADR 0226: Sessions from the Note
   'noteSide.inFiles': 'In Ablage öffnen',
   'noteSide.inEvents': 'In Terminen öffnen',
   'noteSide.fileGone': 'Diese Datei ist nicht verfügbar – gelöscht oder nicht freigegeben.',

@@ -16,8 +16,8 @@ export function LoginMethods() {
   const [name, setName] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  // Better Auth verlangt für Passkeys und Konto-Verknüpfungen eine Anmeldung, die höchstens einen Tag alt ist
-  // (freshAge). Die App bleibt 30 Tage angemeldet – dann bestätigt die Person hier, statt sich abzumelden.
+  // Better Auth requires a one-day-old maximum registration for passkeys and account links
+  // freshAgeThe app stays logged in for 30 days – then the person confirms here instead of logging out.
   const [reauth, setReauth] = useState(false);
   const passkeys = useQuery({ queryKey: ['my-passkeys'], enabled: !!config.data?.passkeys,
     queryFn: async () => { const r = await (await passkeyClient()).passkey.listUserPasskeys(); if (r.error) throw new Error(r.error.message); return r.data; } });
@@ -71,14 +71,14 @@ export function LoginMethods() {
   </DetailSection>;
 }
 
-/** Fehler „Session is not fresh“ (Better Auth SESSION_NOT_FRESH) */
+/** “Session is not fresh” error (Better Auth SESSION_NOT_FRESH) */
 export function notFresh(e: { code?: string; message?: string } | null | undefined): boolean {
   return e?.code === 'SESSION_NOT_FRESH' || /session is not fresh/i.test(e?.message ?? '');
 }
 
 /**
- * Sicherheitsbestätigung ohne Abmelden: Passwort (neue, frische Sitzung) oder Anmeldelink zurück ins Profil.
- * Die eigentliche Aktion startet die Person danach selbst – ein Passkey braucht ihren Tipp (WebAuthn).
+ * Security confirmation without logging out: password (new, fresh session) or login link back to the profile.
+ * The person starts the actual action himself afterwards – a passkey needs his tip (WebAuthn).
  */
 function Reauth({ onDone }: { onDone: () => void }) {
   const me = useMe();

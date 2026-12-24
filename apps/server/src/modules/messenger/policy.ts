@@ -10,7 +10,7 @@ import { requireWorkspace } from '../workspaces/policy.js';
 export type Q = Tx | typeof db;
 export const uuid = (id: string) => /^[0-9a-f-]{36}$/.test(id);
 
-/** Gäste benötigen weiterhin einen gültigen Projektzugang. Auch Linkpause, Ablauf und Notfallsperre wirken sofort. */
+/** Guests still need valid project access, and link break, process and emergency blocking also take effect immediately. */
 export function activeChatUser(workspaceId: SQL | string, userId: SQL | string): SQL {
   const today = todayIn(config.timeZone);
   return sql`exists (select 1 from workspace_member cw join workspace ws on ws.id = cw.workspace_id
@@ -63,7 +63,7 @@ export async function directory(q: Q, wid: string) {
     if (mode === 'workspace' || mode === 'default' && person.role !== 'guest') return true;
     return mode === 'selected' && (!!rule?.userIds.includes(to) || teams.some(t => rule?.teamIds.includes(t.id) && t.memberIds.includes(to)));
   };
-  // Eine Freigabe darf die persönliche Einschränkung der Gegenseite nicht umgehen.
+  // A release must not circumvent the personal restriction of the other side.
   const pair = (a: string, b: string) => a !== b && allow(a, b) && allow(b, a);
   return { people, teams, rules, pair, kind: (p: typeof people[number]) => isLinkGuestEmail(p.email) ? 'link_guest' as const : p.role === 'guest' ? 'guest' as const : 'member' as const };
 }
@@ -86,7 +86,7 @@ export async function conversationAccess(actor: SessionUser, id: string, q: Q = 
   return row;
 }
 
-/** Für Glocke, E-Mail und Push: aktuell erlaubter Teilnehmer, keine Administrations-Sonderrechte. */
+/** For Bell, email and push: currently allowed participant, no special administrative rights. */
 export function visibleConversation(workspaceId: SQL, conversationId: SQL, userId: string): SQL {
   return sql`(${activeChatUser(workspaceId, userId)} and exists (select 1 from conversation_member cm
     where cm.workspace_id = ${workspaceId} and cm.conversation_id = ${conversationId} and cm.user_id = ${userId})

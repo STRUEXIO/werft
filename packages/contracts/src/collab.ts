@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { COMMENT_MAX, REACTIONS, validDescription, descriptionText, type DescriptionNode } from '@werft/domain';
 import { opIdSchema, patchOf, uuidSchema } from './common.js';
 
-/* ---------- Kommentare ---------- */
+/* ---------- Comments ---------- */
 
 export interface ReactionDto {
   emoji: string;
@@ -41,7 +41,7 @@ export interface CommentDto {
   projectId: string;
   taskId: string;
   authorId: string | null;
-  /** Klartext; Erwähnungen als `<@nutzer-id>` */
+  /** plain text; mentions as `<@nutzer-id>` */
   body: string;
   bodyDoc?: DescriptionNode | null;
   reactions: ReactionDto[];
@@ -63,9 +63,9 @@ const commentDocSchema = /* @__PURE__ */ (() => z.custom<DescriptionNode>(validD
 export const createCommentInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, body: bodySchema, bodyDoc: commentDocSchema, protocol: commentProtocolSchema.optional() }))();
 export const updateCommentInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, expectedVersion: z.number().int().nonnegative(), body: bodySchema, bodyDoc: commentDocSchema, protocol: commentProtocolSchema.optional() }))();
 /**
- * ADR 0215: Aufgabe aus einem Aufgabenkommentar – ganzer Kommentar oder markierte Stelle (`quote`), als eigene Aufgabe
- * (Liste wählbar, Standard: Liste der Aufgabe) oder als Unteraufgabe. Kommentar und Aufgabe werden verknüpft; `reply`
- * schreibt einen Hinweis in den Verlauf (Vorgabe aus Projekt → Arbeitsgruppe → Instanz).
+ * ADR 0215: Task from a task comment – complete comment or marked position (`quote`), as a separate task
+ * (selectable list, default: list of the task) or as a subtask. Comment and task are linked; `reply` writes a
+ * note in the course (preference from project → workspace → instance).
  */
 export const commentTaskInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
@@ -77,11 +77,11 @@ export const commentTaskInput = /* @__PURE__ */ (() => z.object({
   reply: z.boolean().default(false),
 }).strict())();
 export interface CommentTaskDefaultsDto {
-  /** wirksame Vorgabe für „Im Verlauf antworten“ */
+  /** effective ‘Respond in progress’ requirement */
   reply: boolean;
-  /** Woher die wirksame Vorgabe stammt */
+  /** Where the effective target comes from */
   origin: 'project' | 'workspace' | 'instance' | 'standard';
-  /** Vorgabe ohne die Projekteinstellung (zum Anzeigen von „Übernehmen“) */
+  /** Default without the project setting (to display "Accept") */
   inherited: boolean;
   inheritedOrigin: 'workspace' | 'instance' | 'standard';
 }
@@ -89,11 +89,11 @@ export const reactInput = z.object({ opId: opIdSchema, emoji: z.enum(REACTIONS),
 
 export interface CommentPageDto {
   items: CommentDto[];
-  /** ältere laden: Cursor; null = Anfang erreicht */
+  /** older load: cursor; zero = start reached */
   before: string | null;
 }
 
-/* ---------- Anhänge ---------- */
+/* ---------- Annexes ---------- */
 
 export interface AttachmentDto {
   id: string;
@@ -106,7 +106,7 @@ export interface AttachmentDto {
   createdAt: string;
 }
 
-/* ---------- Folgen und Benachrichtigungen ---------- */
+/* ---------- Consequences and notifications ---------- */
 
 export interface FollowDto {
   following: boolean;
@@ -138,32 +138,32 @@ export interface NotificationDto {
   projectId: string;
   projectName: string;
   taskId: string | null;
-  /** Seite in den Notizen (P12), sonst null */
+  /** Page in the notes (P12), otherwise zero */
   pageId: string | null;
-  /** Gespräche (P13): Thema bzw. Chat-Nachricht, sonst null */
+  /** Conversations (P13): topic or chat message, otherwise zero */
   topicId: string | null;
   journalId?: string | null;
   messageId: string | null;
-  /** Datei in der Ablage (Abnahme, Etappe C), sonst null */
+  /** File in the filing (approval, stage C), otherwise zero */
   fileId: string | null;
-  /** ADR 0064: Vorgang im Projekteingang, sonst null */
+  /** ADR 0064: Process in the project input, otherwise zero */
   intakeId?: string | null;
-  /** ADR 0077: Entscheidungsanfrage, sonst null */
+  /** ADR 0077: Decision request, otherwise zero */
   decisionId?: string | null;
-  /** ADR 0083: Einsatz, sonst null */
+  /** ADR 0083: use, otherwise zero */
   shiftId?: string | null;
-  /** ADR 0101: Termin */
+  /** ADR 0101: Event */
   eventId?: string | null;
-  /** 0.308: Abstimmung (Erinnerung vor Fristende) */
+  /** 0.308: Vote (reminder before deadline) */
   pollId?: string | null;
-  /** Titel der Aufgabe zum Zeitpunkt der Benachrichtigung */
+  /** Title of the task at the time of notification */
   title: string;
   excerpt: string | null;
   actorId: string | null;
   actorName: string | null;
   createdAt: string;
   readAt: string | null;
-  /** Briefing AF25: aktueller Zustand der Aufgabe (null = keine Aufgabe oder nicht mehr da) – für direkte Aktionen */
+  /** Briefing AF25: current status of the task (zero = no task or no longer there) – for direct actions */
   task?: { open: boolean; canComplete: boolean } | null;
 }
 
@@ -173,14 +173,14 @@ export interface NotificationPageDto {
   next: string | null;
 }
 
-/* ---------- E-Mail, Push, Erinnerungen (P23) ---------- */
+/* ---------- Email, Push, Reminders (P23) ---------- */
 
 export const DIGEST_MODES = ['off', 'daily', 'weekly'] as const;
 export type DigestMode = (typeof DIGEST_MODES)[number];
-/** Push: alles, nur Wichtiges (Erwähnungen, Zuweisungen, Erinnerungen, Notfallzugriff) oder aus */
+/** Push: everything, only important (mentions, assignments, reminders, emergency access) or from */
 export const PUSH_MODES = ['all', 'important', 'off'] as const;
 export type PushMode = (typeof PUSH_MODES)[number];
-/** Diese Arten gelten als „wichtig“ (Push-Stufe „important“) */
+/** These species are considered important (push level important) */
 export const IMPORTANT_KINDS: readonly NotificationKind[] = ['mention', 'assigned', 'reminder', 'emergency', 'approval', 'changes', 'decision', 'shift'];
 
 export interface PushDeviceDto {
@@ -196,12 +196,12 @@ export interface NotifyPrefsDto {
   effective: NotifyRules;
   digest: DigestMode;
   push: PushMode;
-  /** Mailversand auf dieser Instanz eingerichtet? Sonst gibt es keine Zusammenfassung. */
+  /** Mail delivery set up on this instance? otherwise there is no summary. */
   mailEnabled: boolean;
-  /** Öffentlicher VAPID-Schlüssel für `pushManager.subscribe` */
+  /** Public VAPID key for `pushManager.subscribe` */
   vapidKey: string;
   devices: PushDeviceDto[];
-  /** ADR 0219: zuletzt von einer Instanz-Admin angepasst – Hinweis für die Person; null = selbst eingestellt */
+  /** ADR 0219: last adjusted by an instance admin – note for the person; zero = self-adjusted */
   adminSet: { at: string; by: string | null } | null;
   version: number;
 }
@@ -229,7 +229,7 @@ export const reminderInput = z.object({ opId: opIdSchema, at: z.iso.datetime({ o
 
 export const markReadInput = z.object({ opId: opIdSchema, ids: z.array(z.uuid()).max(200).optional(), all: z.boolean().optional() });
 
-/* ---------- Verlauf ---------- */
+/* ---------- History ---------- */
 
 export interface ActivityDto {
   seq: number;
@@ -237,7 +237,7 @@ export interface ActivityDto {
   actorId: string | null;
   actorName: string | null;
   entityId: string | null;
-  /** Was sich geändert hat (z. B. Felder, Titel) – siehe `ActivityMeta` */
+  /** What has changed (e.g. fields, titles) – see `ActivityMeta` */
   meta: ActivityMeta;
   createdAt: string;
 }

@@ -16,13 +16,13 @@ it('allows joining distant components and rejects self, duplicate, transitive cy
   expect(reordered.sequence).toEqual(['first', 'later']);
 });
 
-it('ordnet Verzweigungen und mehrere Voraussetzungen nach dem längsten Pfad; Komponenten überlappen nicht', () => {
+it('orders branches and multiple prerequisites according to the longest path; components do not overlap', () => {
   const graph = dependencyLayout([{ id: 'a', dependsOn: [] }, { id: 'b', dependsOn: ['a'] }, { id: 'c', dependsOn: ['a', 'b'] }, { id: 'd', dependsOn: [] }, { id: 'e', dependsOn: ['d'] }]);
   expect(graph.nodes).toEqual([{ id: 'a', column: 0, row: 0 }, { id: 'b', column: 1, row: 0 }, { id: 'c', column: 2, row: 0 }, { id: 'd', column: 0, row: 1 }, { id: 'e', column: 1, row: 1 }]);
   expect(new Set(graph.nodes.map(n => `${n.column}:${n.row}`)).size).toBe(5);
 });
 
-it('erfindet keine fehlenden Ziele; Kreis-Overlays und viele unverbundene Aufgaben bleiben endlich', () => {
+it('Invents no missing goals; circle overlays and many unconnected tasks remain finite', () => {
   const graph = dependencyLayout([{ id: 'a', dependsOn: ['hidden', 'b'] }, { id: 'b', dependsOn: ['a'] }]);
   expect(graph.nodes).toHaveLength(2);
   expect(graph.edges.some(e => e.from === 'hidden')).toBe(false);

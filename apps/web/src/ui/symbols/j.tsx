@@ -1,4 +1,4 @@
-// Erzeugt mit tools/generate-symbols.mjs aus lucide-react 0.545.0.
+// Created with tools/generate-symbols.mjs from lucide-react 0.545.0.
 import { JapaneseYen, Joystick } from 'lucide-react';
 const symbols = {
   'japanese-yen': JapaneseYen,

@@ -10,10 +10,10 @@ import { waitingFor as decisionsForMe } from '../decisions/service.js';
 import { urgentCondition } from '../tasks/repository.js';
 
 /**
- * Projektinsel W12: wenige begründete nächste Schritte aus vorhandenen Daten (Abnahmen, Rückmeldungen,
- * Abhängigkeiten, Zuständigkeit, Entscheidungen, Termine). Nur Lesen – nichts wird automatisch geändert („kann
- * beginnen“ ≠ „hat begonnen“). Alles mit denselben Sichtbedingungen wie die übrigen Lesewege; Bereichsfilter wie die
- * Übersicht. Wer nicht handeln darf, bekommt keine Bearbeitungsaufforderung.
+ * Project Island W12: few justified next steps from existing data (approvals, feedback, dependencies,
+ * responsibility, decisions, deadlines). Read only – nothing is automatically changed (“can start” ≠ “has
+ * started”). All with the same visibility conditions as the other reading paths; range filters like the
+ * overview.
  */
 type Q = Tx | typeof db;
 const { task, taskAssignee, taskDependency, taskStatus, file, fileVersion, fileComment, fileSeen, folder, approval, talkTopic, talkDecision, talkResult, talkPost, contentLink, project } = schema;
@@ -26,29 +26,29 @@ export interface StepsCtx {
   access: Access;
 }
 
-/** Darf die Person Inhalte bearbeiten (Mitglieder, Leitung, Gäste mit „Bearbeiten“)? */
+/** Can the person edit content (members, management, guests with "edit")? */
 export const canEdit = (ctx: Pick<StepsCtx, 'role' | 'access'>) => stageOf(ctx.access) === 'edit';
 
 export async function nextSteps(q: Q, ctx: StepsCtx, today: string, scope?: AreaScope): Promise<NextStepDto[]> {
   const me = ctx.actor.id;
   const edit = canEdit(ctx);
   const [p] = await q.select({ settings: project.settings }).from(project).where(eq(project.id, ctx.projectId));
-  // ADR 0235: nur Werkzeuge, die die Person sieht
+  // ADR 0235: only tools that the person sees
   const tools = (p?.settings?.tools ?? []).filter((x) => seesTool(ctx.access, x));
   const out: NextStepDto[] = [];
   const liveTask = and(eq(task.projectId, ctx.projectId), isNull(task.archivedAt), isNull(task.completedAt), isNull(task.parentId), taskCondition(ctx.access), scopeCondition(scope, task.areaId));
   const liveFile = and(eq(file.projectId, ctx.projectId), isNull(file.deletedAt), areaCondition(ctx.access, fileArea), scopeCondition(scope, fileArea));
 
-  // 1 · Abnahmen, die auf mich warten (eigene ausstehende Handlung)
+  // 1 · Approvals waiting for me (own pending action)
   const mine = await pendingApprovals(q, ctx.projectId, ctx.access, scope, me);
   for (const a of mine.items) out.push({ key: `approval:${a.id}`, kind: 'approval', rank: 0, target: { kind: a.kind, id: a.targetId, title: a.title, folderId: a.folderId }, canAct: true });
-  // 1b · ADR 0077: Fragen, die ich entscheiden soll
+  // 1b · ADR 0077: Questions I should decide
   const inScope = (areaId: string | null) => scope === undefined || (scope === null ? areaId === null : !!areaId && scope.includes(areaId));
   for (const d of await decisionsForMe(q, ctx.projectId, me, ctx.access))
     if (inScope(d.areaId)) out.push({ key: `decide:${d.id}`, kind: 'decide', rank: 0, target: { kind: 'decision', id: d.id, title: d.question, folderId: null }, due: d.dueDate, canAct: true });
 
   if (tools.includes('files')) {
-    // 2 · Zu meiner Fassung sind fremde Rückmeldungen offen
+    // 2 · For my version, external feedback is open
     const own = await q
       .select({ id: file.id, name: file.name, folderId: file.folderId, n: sql<number>`count(${fileComment.id})::int` })
       .from(file)
@@ -59,7 +59,7 @@ export async function nextSteps(q: Q, ctx: StepsCtx, today: string, scope?: Area
       .orderBy(desc(sql`max(${fileComment.createdAt})`))
       .limit(3);
     for (const f of own) out.push({ key: `feedback:${f.id}:${f.n}`, kind: 'feedback', rank: 0, target: { kind: 'file', id: f.id, title: f.name, folderId: f.folderId }, n: f.n, canAct: true });
-    // 3 · Auf meine offene Rückmeldung kam seit meinem letzten Öffnen eine Antwort
+    // 3 · My open feedback has been answered since my last opening
     const replies = await q
       .select({ id: file.id, name: file.name, folderId: file.folderId, last: sql<string>`max(r.created_at)::text` })
       .from(file)
@@ -70,7 +70,7 @@ export async function nextSteps(q: Q, ctx: StepsCtx, today: string, scope?: Area
       .groupBy(file.id)
       .limit(3);
     for (const f of replies) out.push({ key: `reply:${f.id}:${f.last}`, kind: 'reply', rank: 0, target: { kind: 'file', id: f.id, title: f.name, folderId: f.folderId }, canAct: true });
-    // 4 · Neue Fassung seit der letzten Abnahme(-anfrage) – für Anfragende und Leitung
+    // 4 · New version since last approval (request) – for requesters and management
     const latest = q
       .selectDistinctOn([approval.targetId], { targetId: approval.targetId, versionNumber: approval.versionNumber, state: approval.state, requestedBy: approval.requestedBy, id: approval.id })
       .from(approval)
@@ -90,7 +90,7 @@ export async function nextSteps(q: Q, ctx: StepsCtx, today: string, scope?: Area
     }
   }
 
-  // 5 · Alle Vorgänger erledigt: kann beginnen (noch nicht begonnen; mir zugewiesen oder ohne Zuständige)
+  // 5 · All predecessors completed: can begin (not yet started; assigned to me or without responsible)
   const ready = await q
     .select({ id: task.id, title: task.title })
     .from(task)
@@ -110,7 +110,7 @@ export async function nextSteps(q: Q, ctx: StepsCtx, today: string, scope?: Area
     .limit(3);
   for (const t of ready) out.push({ key: `ready:${t.id}`, kind: 'ready', rank: 1, target: { kind: 'task', id: t.id, title: t.title, folderId: null }, canAct: edit });
 
-  // 6 · Dringend und ohne Zuständige – nur, wer zuweisen darf
+  // 6 · Urgent and without the competent – only who is allowed to assign
   if (edit) {
     const soon = addDays(today, 3);
     const lonely = await q
@@ -122,7 +122,7 @@ export async function nextSteps(q: Q, ctx: StepsCtx, today: string, scope?: Area
     for (const t of lonely) out.push({ key: `unassigned:${t.id}`, kind: 'unassigned', rank: 1, target: { kind: 'task', id: t.id, title: t.title, folderId: null }, due: t.due, canAct: true });
   }
 
-  // 7 · Ergebnis/Entscheidung ohne verknüpfte Umsetzung – nur Mitglieder (Vorschlag, kein Zwang)
+  // 7 · Result/decision without linked implementation – only members (proposal, no compulsion)
   if (tools.includes('talk') && ctx.role !== 'guest') {
     const topics = await q
       .select({ id: talkTopic.id, title: talkTopic.title })
@@ -145,7 +145,7 @@ export async function nextSteps(q: Q, ctx: StepsCtx, today: string, scope?: Area
     for (const t of topics) out.push({ key: `decision:${t.id}`, kind: 'decision', rank: 2, target: { kind: 'topic', id: t.id, title: t.title, folderId: null }, canAct: edit });
   }
 
-  // 8 · Meine Aufgaben, die bis morgen fällig (oder überfällig) sind
+  // 8 · My tasks that are due (or overdue) by tomorrow
   const due = await q
     .select({ id: task.id, title: task.title, due: task.dueDate })
     .from(task)
@@ -154,8 +154,8 @@ export async function nextSteps(q: Q, ctx: StepsCtx, today: string, scope?: Area
     .limit(3);
   for (const t of due) out.push({ key: `due:${t.id}:${t.due}`, kind: 'due', rank: 2, target: { kind: 'task', id: t.id, title: t.title, folderId: null }, due: t.due, canAct: true });
 
-  // Abnahme 0.58 F03: ein Inhalt nur einmal – die wichtigste Aussage führt, weitere Anlässe werden an derselben Zeile
-  // genannt („heute fällig · noch niemand zuständig“) statt als eigene, gleich große Handlungsaufforderung
+  // 0.58 F03: one content only once – the most important statement leads, more events will be on the same line
+  // called (“due today”; no one responsible yet) instead of as their own, equal call to action
   const byTarget = new Map<string, NextStepDto>();
   for (const s of out.sort((a, b) => a.rank - b.rank)) {
     const k = `${s.target.kind}:${s.target.id}`;
@@ -168,12 +168,12 @@ export async function nextSteps(q: Q, ctx: StepsCtx, today: string, scope?: Area
     lead.due ??= s.due;
     lead.n ??= s.n;
     if (lead.version == null && s.version != null) (lead.version = s.version), (lead.current = s.current);
-    // Zuständigkeit vergeben darf, wer den Anlass „ohne Zuständige“ bekommt
+    // Who can give jurisdiction who gets the occasion “without competent”
     if (s.kind === 'unassigned') lead.canAct = lead.canAct || s.canAct;
     lead.key = `${lead.key}+${s.key}`;
   }
   const merged = [...byTarget.values()];
-  // Termin auch an anderen Anlässen zeigen, wenn er drängt (bis drei Tage)
+  // Show event also on other occasions when he urges (up to three days)
   const taskIds = merged.filter((s) => s.target.kind === 'task' && !s.due).map((s) => s.target.id);
   if (taskIds.length) {
     const dues = await q

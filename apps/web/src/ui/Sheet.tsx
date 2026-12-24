@@ -10,16 +10,16 @@ import { DetailModeToggle, useDetailFull } from './detailMode.js';
 import { ListStepper } from './ListStepper.js';
 
 /**
- * 0.206.0 (ADR 0213): angedockte Seitenleisten. Solange eine offen ist, rückt der Hauptbereich (`[data-shell-main]`)
- * um ihre Breite nach links (CSS in index.css über `html[data-sheet-docked]` und `--dock-width`) – ADR 0223: nur bei
- * genug Platz, sonst liegt sie darüber (`html[data-sheet-floating]`).
+ * 0.206.0 (ADR 0213): docked side strips. As long as one is open, the main area (`[data-shell-main]`) by its
+ * width to the left (CSS in index.css over `html[data-sheet-docked]` and `--dock-width`) – ADR 0223: Only with
+ * enough space, otherwise it is above ()`html[data-sheet-floating]`.
  */
 const dockedMap = new Map<symbol, number>();
-/** Datei-Arbeitsplatz: bemisst seine Breite selbst so, dass der Hauptbereich nutzbar bleibt – weicht immer aus */
+/** File workstation: measures its width itself so that the main area remains usable – always avoids */
 const alwaysPush = new Set<symbol>();
 /**
- * Beim Schließen weicht der Hauptbereich erst zurück, wenn die Leiste nach ihrer Schließbewegung verschwunden ist – ein
- * Klick währenddessen trifft, was man sieht. Der Zeitgeber ist nur die Rückfallebene.
+ * When you close, the main area will only recede once the bar has disappeared after it has closed, and a click
+ * will hit what you see, and the timer is just the fallback level.
  */
 const undockTimers = new Map<symbol, ReturnType<typeof setTimeout>>();
 const UNDOCK_FALLBACK = 1000;
@@ -30,9 +30,9 @@ function undock(id: symbol) {
   if (dockedMap.delete(id)) syncDock();
 }
 /**
- * ADR 0223: Ausweichen nur, wenn der Hauptbereich danach noch genug Platz hat (Listen mit Titel, Status, Labels und
- * Knöpfen in einer Zeile). Sonst liegt die Leiste in voller Höhe über dem Inhalt (mit Schatten) – der Inhalt
- * bleibt bedienbar: ein Klick auf eine andere Aufgabe wechselt, ein Klick auf freie Fläche schließt.
+ * ADR 0223: Do not dodge until the main area has enough space (lists with title, status, labels and buttons in
+ * one line).Otherwise, the bar is located full height above the content (with shadow) – the content remains
+ * operable: one click on another task changes, one click on free space closes.
  */
 export const DOCK_PUSH_MIN_MAIN_REM = 64;
 function syncDock() {
@@ -57,20 +57,20 @@ function syncDock() {
   }
 }
 
-/** Inhalt einer Seitenleiste erfährt, ob sie angedockt ist (z. B. Datei-Arbeitsplatz: einspaltig mit Reitern) */
+/** Contents of a sidebar learn whether it is docked (e.g. file workstation: single column with tabs) */
 const DockedContext = createContext<{ docked: boolean; narrow: boolean; full: boolean }>({ docked: false, narrow: false, full: false });
-/** `narrow`: angedockt, aber schmaler als 60rem – Inhalte mit Nebenspalte (Datei-Arbeitsplatz) zeigen sie dann als Reiter */
+/** `narrow`: docked, but narrower than 60rem – content with side column (file workstation) then shows it as a rider */
 export const useSheetDocked = () => useContext(DockedContext);
 
 /**
- * Breite des angedockten Datei-Arbeitsplatzes: so breit wie möglich (bis 76rem), aber der Hauptbereich behält
- * mindestens 40rem (Bereichsleiste + Ablage nebeneinander); nie schmaler als die Aufgabenleiste (41rem).
+ * Width of the docked file workstation: as wide as possible (up to 76rem), but the main area keeps at least
+ * 40rem (area bar + shelf side by side); never narrower than the task bar (41rem).
  */
 function workspaceDockPx(rem: number, vw: number) {
   return Math.min(vw - 16 * rem, Math.max(41 * rem, Math.min(76 * rem, vw - 41 * rem)));
 }
 
-/** Klick im Hauptbereich auf etwas Bedienbares (Zeile, Karte, Knopf …) wechselt den Inhalt – nur freie Fläche schließt */
+/** Clicking on something operable in the main area (line, card, button...) changes the content – only free area closes */
 const INTERACTIVE =
   'a,button,input,select,textarea,label,summary,[contenteditable="true"],[role="button"],[role="checkbox"],[role="radio"],[role="switch"],[role="tab"],[role="link"],[role="menuitem"],[role="option"],[role="row"],[role="gridcell"],[role="slider"],[draggable="true"],[data-task-id],[data-file-id],[data-folder-id],[data-dock-keep],tr,li[tabindex],[tabindex]:not([tabindex="-1"])';
 export function closesDocked(target: Element | null): boolean {
@@ -78,13 +78,13 @@ export function closesDocked(target: Element | null): boolean {
   return !target.closest(INTERACTIVE);
 }
 
-/** Liegt das Ziel in einem anderen (darüber geöffneten) Fenster? */
+/** Is the target in another (open) window? */
 const otherDialog = (e: Event) => {
   const target = ((e as CustomEvent<{ originalEvent?: Event }>).detail?.originalEvent?.target ?? e.target) as HTMLElement | null;
   return !!target?.closest?.('[role="dialog"], [role="alertdialog"]');
 };
 
-/** Seitliches Fenster (Desktop rechts, am Handy bildschirmfüllend) mit Fokusführung und Esc */
+/** Side window (desktop on the right, on the mobile phone, full screen) with focus guidance and esc */
 export function Sheet({
   open,
   onClose,
@@ -110,55 +110,55 @@ export function Sheet({
   wide?: boolean | 'workspace';
   navigation?: ReactNode;
   /**
-   * Abnahme 0.58 F01: ein anderes Fenster liegt darüber (Aufgabe über dem Datei-Arbeitsplatz). Dann bleibt dieses
-   * offen, aber darunter – ohne Fokusfalle, Esc oder Klick daneben schließen nur das obere.
+   * Assumption 0.58 F01: another window is above (task above the file workstation) and then it remains open, but
+   * below it – without focus trap, esc or click close next to it only the upper one.
    */
   under?: boolean;
   /**
-   * Briefing „Seitenleisten“ (ADR 0175): fester Kopf des Inhalts (Titel, Speicherstatus, Menü) statt der kleinen
-   * Fensterzeile – bleibt beim Scrollen und Reiterwechsel stehen. `title` bleibt als zugänglicher Fenstername.
+   * Briefing “Sidebars” (ADR 0175): fixed head of the content (title, storage status, menu) instead of the small
+   * window line – stops when scrolling and changing the tab. `title` remains as an accessible window name.
    */
   header?: ReactNode;
-  /** Inhalt besteht bereits aus einzelnen Karten; sonst erhält er eine gemeinsame weiße Fläche. */
+  /** Contents already consist of individual cards; otherwise, it will receive a common white area. */
   tinted?: boolean;
-  /** Ein ausdrückliches Navigationsziel kann die normale Fokusrückgabe ersetzen. */
+  /** An explicit navigation target can replace the normal focus return. */
   onCloseAutoFocus?: (event: Event) => void;
   /**
-   * 0.205.0/0.206.0 (ADR 0212/0213): Detail-Seitenleiste – am breiten Bildschirm angedockt neben dem Inhalt, ohne
-   * Abdunkeln und Fokusfalle. Ein Klick auf einen anderen Eintrag wechselt den Inhalt, ein Klick auf freie Fläche im
-   * Hauptbereich schließt. Esc und Schließen bleiben. Darunter (schmal) wie bisher als Fenster über dem Inhalt.
-   * ADR 0226: `'float'` – auch der breite Datei-Arbeitsplatz folgt der Regel aus ADR 0223 (neben einer Notiz liegt er
-   * über dem Inhalt, statt die Notiz zusammenzuschieben).
+   * 0.205.0/0.206.0 (ADR 0212/0213): Detail sidebar - docked to the wide screen next to the content, without
+   * darkening and focus trap. Clicking on another entry changes the content, clicking on free area in the main
+   * area closes. Esc and close remain below (narrow) as before as a window above the content. ADR 0226: `'float'`
+   * – even the wide file workstation follows the rule ADR 0223 (besides a note, it is above the contents instead
+   * of pushing the note together).
    */
   dock?: boolean | 'float';
   /**
-   * ADR 0359: Vollbild – das Fenster bedeckt die ganze Seite; der Inhalt ordnet sich selbst in Spalten an und scrollt
-   * je Spalte (`useSheetDocked().full`). Kein Andocken; Esc und Schließen wie immer.
+   * ADR 0359: Full screen – the window covers the whole side; the contents arrange themselves in columns and
+   * scroll per column ()`useSheetDocked().full`No docking; esc and closing as always.
    */
   full?: boolean;
-  /** ADR 0359: Umschalter Seitenleiste/Vollbild im Kopf (vor dem Schließen) */
+  /** ADR 0359: Sidebar/full screen switch in the head (before closing) */
   modeToggle?: ReactNode;
   /**
-   * ADR 0360: Art der Detailansicht – Vollbild nach der Wahl der Person (für alle, je Art, Vorgabe der Instanz) samt
-   * Umschalter im Kopf. Ohne eigene Anordnung (`fullLayout`) ordnet das gemeinsame Gerüst den Inhalt: lesbare Breite,
-   * Abschnitte in zwei Spalten.
+   * ADR 0360: type of detail view - full screen according to the choice of the person (for all, for each type,
+   * default of the instance) including the switch in the head`fullLayout` the common framework arranges the
+   * contents: legible width, sections in two columns.
    */
   detail?: DetailKind;
-  /** ADR 0360: Blättern durch die angezeigte Liste (Knöpfe im Kopf, j/k) – Zeilen tragen `stepAttrs(kind, id)` */
+  /** ADR 0360: Scrolling through the displayed list (buttons in the head, j/k) – lines carry `stepAttrs(kind, id)` */
   step?: { id: string; onOpen: (id: string) => void };
-  /** ADR 0359/0360: der Inhalt ordnet sich im Vollbild selbst an */
+  /** ADR 0359/0360: the contents arrange themselves in the full screen */
   fullLayout?: 'own';
 }) {
   const chosenFull = useDetailFull(detail ?? 'task');
   const full = fullProp ?? (detail ? chosenFull : false);
   const dockable = useDockable();
-  // Art beim Öffnen festhalten: ein Fenster, das während es offen ist über 1280 px hinweg verkleinert wird, bleibt in
-  // seiner Art (sonst baut Radix den Inhalt neu auf und offene Unterfenster/Eingaben gingen verloren)
+  // Hold on when opened: a window that is reduced in size over 1280 px while open remains in
+  // of its kind (otherwise Radix rebuilds the content and open sub-windows/inputs were lost)
   const mode = useRef<{ open: boolean; dockable: boolean }>({ open: false, dockable });
   if (open && !mode.current.open) mode.current.dockable = dockable;
   mode.current.open = open;
   const docked = !!dock && mode.current.dockable && !under && !full;
-  // F05: Auslöser beim Öffnen merken – Schließen gibt den Fokus dorthin zurück (auch nach Schließbewegung)
+  // F05: Recognize trigger when opening – Close returns the focus there (even after closing movement)
   const trigger = useRef<ReturnType<typeof captureTrigger>>(null);
   const openedAt = useRef(0);
   const panel = useRef<HTMLDivElement>(null);
@@ -167,11 +167,11 @@ export function Sheet({
     trigger.current = captureTrigger();
     openedAt.current = performance.now();
   }, [open]);
-  // angedockt: Breite melden, damit der Hauptbereich ausweicht (aus der festen Breite der Leiste, nicht gemessen –
-  // während der Einblendbewegung wäre die Messung unzuverlässig)
+  // Docked: Report width so that the main area escapes (from the fixed width of the strip, not measured –)
+  // during the overlaying movement, the measurement would be unreliable
   const dockId = useRef(Symbol('sheet'));
-  // Datei-Arbeitsplatz: breit (Vorschau und Rückmeldungen nebeneinander), links bleiben mindestens 24rem Inhalt sichtbar
-  // ADR 0226: über einer Notiz bleibt der Arbeitsplatz so schmal wie die Aufgabenleiste (Reiter statt Nebenspalte)
+  // File workstation: broad (preview and feedback side by side), left at least 24rem content visible
+  // ADR 0226: above a note, the workstation remains as narrow as the task bar (rider instead of side column)
   const dockRem = wide === 'workspace' ? (dock === 'float' ? 41 : -1) : navigation ? 41 : wide ? 36 : 32;
   const [dockPx, setDockPx] = useState(0);
   const [narrowDock, setNarrowDock] = useState(false);
@@ -197,14 +197,14 @@ export function Sheet({
       undockTimers.set(id, setTimeout(() => undock(id), UNDOCK_FALLBACK));
     };
   }, [open, docked, dockRem, dock]);
-  // Leiste ganz entfernt (Ende der Schließbewegung oder Ansicht verlassen) → Hauptbereich wieder volle Breite
+  // Strip removed (end of closing movement or left view) → main area again full width
   useEffect(() => {
     const id = dockId.current;
     return () => undock(id);
   }, []);
   const openRef = useRef(open);
   openRef.current = open;
-  // stabil (sonst ruft React den Ref bei jedem Zeichnen mit null auf)
+  // stable (otherwise React calls the Ref with zero on each drawing)
   const panelRef = useCallback((node: HTMLDivElement | null) => {
     panel.current = node;
     if (!node && !openRef.current) undock(dockId.current);
@@ -216,16 +216,16 @@ export function Sheet({
         <Dialog.Content
           ref={panelRef}
           aria-describedby={undefined}
-          // Hinweise (z. B. „Rückgängig“) liegen außerhalb – ein Klick darauf schließt das Fenster nicht
+          // Notes (e.g. “undo”) are outside – a click on them does not close the window
           onInteractOutside={(e) => {
             const original = (e as CustomEvent<{ originalEvent?: Event & { werftToast?: boolean } }>).detail?.originalEvent;
             if (original?.werftToast) e.preventDefault();
-            // F05: Klick während der Schließbewegung, der dieses Fenster neu öffnet (nächste Aufgabe) – Radix wertet
-            // „daneben“ erst nach dem Klick aus; ein Ereignis von vor dem Öffnen schließt nicht wieder
+            // F05: Click during the closing movement that reopens this window (next task) – Radix evaluates
+            // “next to it” only after clicking; an event from before opening does not close again
             if (original && original.timeStamp < openedAt.current) e.preventDefault();
-            // Abnahme 0.58 F01: ein darüber geöffnetes Fenster (Aufgabe über Datei/Notiz) schließt das untere nicht
+            // Approval 0.58 F01: a window open above (task over file/note) does not close the lower
             if (otherDialog(e) || under) e.preventDefault();
-            // angedockt: nur ein Klick auf freie Fläche im Hauptbereich schließt (nicht Kopfzeile, Menüs, Zeilen, Knöpfe)
+            // docked: only one click closes free area in the main area (not header, menus, lines, buttons)
             else if (docked && !closesDocked(((original?.target ?? e.target) as Element | null) ?? null)) e.preventDefault();
           }}
           onFocusOutside={(e) => {
@@ -233,32 +233,32 @@ export function Sheet({
           }}
           onEscapeKeyDown={(e) => {
             if (e.target instanceof Element && e.target.closest('[data-editor-popup]')) { e.preventDefault(); return; }
-            // Ein frisch geöffnetes Portal kann schon sichtbar sein, bevor Radix die Ebenen im Effekt abgleicht.
-            // Escape gehört auch in diesem kurzen Übergang nur zum obersten Fenster.
+            // A freshly opened portal can already be visible before Radix compares the levels in effect.
+            // Escape also belongs in this short transition only to the uppermost window.
             const top = [...document.querySelectorAll<HTMLElement>('[role="dialog"][data-state="open"]')].at(-1);
             const closeAbove = top && top !== panel.current ? top.querySelector<HTMLElement>('[data-dialog-close], [data-sheet-close]') : null;
             if (closeAbove) { e.preventDefault(); e.stopImmediatePropagation(); closeAbove.click(); return; }
             if (!under) return;
-            // Liegt dieses Fenster unten, gilt Esc dem oberen (Radix gibt Esc an das zuletzt geöffnete weiter)
+            // If this window is at the bottom, Esc is the upper one (Radix gives Esc to the last one open).
             e.preventDefault();
             document.querySelector<HTMLElement>('[role="dialog"]:not([inert]) [data-sheet-close]')?.click();
           }}
           onOpenAutoFocus={(e) => {
             if (under) e.preventDefault();
-            // angedockt: der Fokus bleibt in der Liste, wenn man von dort aus weiterblättert
+            // docked: the focus remains in the list if you continue to browse from there
             if (docked && document.activeElement?.closest('[data-day-list],[data-dock-follow]')) e.preventDefault();
           }}
           onCloseAutoFocus={(e) => {
             onCloseAutoFocus?.(e);
             if (e.defaultPrevented) return;
-            // Hat die Ansicht den Fokus während der Schließbewegung schon gesetzt (z. B. auf die zuletzt gezeigte
-            // Datei), bleibt er dort; sonst zurück an den Auslöser
+            // Has the view already set the focus during the closing movement (e.g., on the last shown view)
+            // file), it remains there; otherwise back to the trigger
             const active = document.activeElement as HTMLElement | null;
             const placed = !!active && active !== document.body && !panel.current?.contains(active);
             if (placed || returnFocus(trigger.current)) e.preventDefault();
           }}
           {...(under ? { 'aria-hidden': true, inert: true } : {})}
-          // F07: bei Bildschirmtastatur bleibt das fokussierte Feld sichtbar
+          // F07: the focused field remains visible in the on-screen keyboard
           onFocusCapture={(e) => fitFocused(e.target)}
           data-docked={docked ? '' : undefined}
           data-sheet-full={full ? '' : undefined}

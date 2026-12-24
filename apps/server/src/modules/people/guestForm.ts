@@ -24,7 +24,7 @@ export function guestFromForm(fields: Field[], answers: Record<string, unknown>)
     else if (/(person|begleit|anzahl|wie viele|gäste)/.test(l)) {
       const n = Number(/\d+/.exec(v)?.[0] ?? NaN);
       if (!Number.isFinite(n)) continue;
-      // „insgesamt“/„Personen“ counts the guest themself; „Begleitung“ counts only the others
+      // ‘insGesamt’/‘Personen’ counts the guest themself; ‘Accompaniment’ counts only the others
       const others = /begleit/.test(l) && !/insgesamt/.test(l) ? n : n - 1;
       const count = Math.max(0, Math.min(20, others));
       if (count) out.companions = Array.from({ length: count }, (_, i) => ({ id: `f${i + 1}`, name: '', menu: '', child: false, diet: '', extra: {} }));

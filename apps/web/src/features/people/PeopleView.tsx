@@ -34,8 +34,8 @@ import { Linked } from '../project/Linked.js';
 import { takeReturn } from '../../platform/returnPath.js';
 
 /**
- * Personen & Teilnahme (W6, ADR 0080): Kontakte des Projekts – keine Benutzerkonten, keine Mitgliederliste. Personendaten
- * nur mit gesondertem Recht (Leitung, freigeschaltete Mitglieder). Gleiche Adresse = Prüfhinweis, kein Zusammenführen.
+ * Persons & Participation (W6, ADR 0080): Project contacts – no user accounts, no membership list. Personal
+ * data only with separate right (direction, unlocked members). Same address = check note, no merging.
  */
 const key = (pid: string, ...rest: unknown[]) => ['p', pid, 'people', ...rest];
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t('error.generic'), { kind: 'error' });
@@ -50,24 +50,24 @@ export function PeopleView({ snapshot, areas, areaFilter, contactId, create, onO
   const rights = useRights();
   const access = usePeopleAccess(pid);
   const [q, setQ] = useState('');
-  // U04: „Kontakt anlegen“ aus einem leeren Anmeldebereich öffnet das Formular direkt (`?neu=1`)
+  // U04: “Create contact” from an empty login area opens the form directly ()`?neu=1`
   const [creating, setCreating] = useState(!!create);
   const [picking, setPicking] = useState(false);
   const [managing, setManaging] = useState(false);
   const allowed = !!access.data?.allowed;
   const list = useQuery({ queryKey: key(pid, 'list', q.trim()), queryFn: () => api.get<{ items: ContactDto[] }>(`/api/projects/${pid}/people${q.trim() ? `?q=${encodeURIComponent(q.trim())}` : ''}`), enabled: allowed });
   const inArea = useBusinessAreaItems(pid, 'contact', list.data?.items ?? []).filter(c => areaMatcher(areas, areaFilter ?? 'alle')(c.areaId));
-  // ADR 0351: Personen nach Rolle – Dienstleister (verbunden), Gäste und Teilnehmende (Anmeldungen), weitere
+  // ADR 0351: Persons by role – Service providers (connected), guests and participants (registrations), others
   const [kind, setKind] = useState<PeopleKind>('all');
   const directory = useProviderNames(pid, snapshot.project.role !== 'guest');
   const counts = { all: inArea.length, providers: inArea.filter((c) => kindOf(c) === 'providers').length, guests: inArea.filter((c) => kindOf(c) === 'guests').length, other: inArea.filter((c) => kindOf(c) === 'other').length };
   const items = kind === 'all' ? inArea : inArea.filter((c) => kindOf(c) === kind);
   const open = (id?: string) => void navigate({ to: '/p/$projectId/personen', params: { projectId: pid }, search: id ? { kontakt: id } : {} });
   const openEvent = (id: string) => void navigate({ to: '/p/$projectId/termine', params: { projectId: pid }, search: { termin: id } });
-  // ADR 0250: Karten oder kompakte Zeilen, gemerkt je Person
+  // ADR 0250: Cards or compact lines, noted per person
   const [view, setView] = useViewMode('people');
   const involved = useTaskContacts(pid).items;
-  // 0.201.0: „Ansicht exportieren“ – die angezeigten Kontakte (mit Suche), ersetzt den reinen CSV-Link
+  // 0.201.0: “Export view” – the displayed contacts (with search), replaces the pure CSV link
   useExportSource(list.data ? async () => {
     const areaScope = (await import('../export/taskExport.js')).areaScopeText(areas, areaFilter ?? 'alle');
     const withArea = areas.length > 0;
@@ -94,7 +94,7 @@ export function PeopleView({ snapshot, areas, areaFilter, contactId, create, onO
         <Button variant="primary" onClick={() => setCreating(true)} data-people-new="">
           <Plus className="size-4" aria-hidden /> {t('people.new')}
         </Button>
-        {/* ADR 0348: aus dem Dienstleisterverzeichnis der Arbeitsgruppe */}
+        {/* ADR 0348: from the service provider directory of the workspace */}
         {snapshot.project.role !== 'guest' && directory.length > 0 && (
           <Button variant="ghost" onClick={() => setPicking(true)} data-people-from-providers="">
             <Building2 className="size-4" aria-hidden /> {t('prov.fromDirectory')}
@@ -115,7 +115,7 @@ export function PeopleView({ snapshot, areas, areaFilter, contactId, create, onO
         )}
       </div>
       <p className="text-xs text-zinc-500">{t('people.intro')}</p>
-      {/* klein starten: der Filter erscheint erst, wenn es verschiedene Rollen gibt */}
+      {/* Start small: the filter only appears when there are different roles */}
       {(['providers', 'guests', 'other'] as const).filter((k) => counts[k] > 0).length > 1 && (
         <div className="flex flex-wrap gap-2" role="group" aria-label={t('people.kind.label')} data-people-kinds="">
           {(['all', 'providers', 'guests', 'other'] as const).filter((k) => k === 'all' || counts[k] > 0).map((k) => (
@@ -168,7 +168,7 @@ export function PeopleView({ snapshot, areas, areaFilter, contactId, create, onO
             onDone={(id) => {
               setCreating(false);
               if (!id) return;
-              // U04: aus einem anderen Werkzeug angelegt („Kontakt anlegen“ am Termin) → gleich dorthin zurück
+              // U04: created from another tool (“create contact” on the event) → back there
               const back = create ? takeReturn(pid) : null;
               if (back) {
                 toast(t('people.createdBack'), { kind: 'success' });
@@ -187,7 +187,7 @@ export function PeopleView({ snapshot, areas, areaFilter, contactId, create, onO
 
 type Form = { name: string; email: string; phone: string; organization: string; functionLabel: string; note: string; areaId: string; mobile: string; website: string; address: string; extraLabel: string; extraValue: string };
 
-/** ADR 0250: Profilbild im Browser quadratisch zuschneiden und verkleinern (≤ 320 px, WebP) – nie das Original hochladen */
+/** ADR 0250: crop and shrink profile image in the browser square (≤ 320 px, WebP) – never upload the original */
 async function squarePhoto(file: File): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
@@ -212,7 +212,7 @@ async function squarePhoto(file: File): Promise<string> {
 
 export function ContactForm({ pid, areas, contact, defaultAreaId, onDone }: { pid: string; areas: AreaDto[]; contact?: ContactDto; defaultAreaId?: string | null; onDone: (id?: string) => void }) {
   const [f, setF] = useState<Form>({ name: contact?.name ?? '', email: contact?.email ?? '', phone: contact?.phone ?? '', organization: contact?.organization ?? '', functionLabel: contact?.functionLabel ?? '', note: contact?.note ?? '', areaId: contact?.areaId ?? defaultAreaId ?? '', mobile: contact?.mobile ?? '', website: contact?.website ?? '', address: contact?.address ?? '', extraLabel: contact?.extraLabel ?? '', extraValue: contact?.extraValue ?? '' });
-  // undefined = unverändert, null = entfernen, Text = neues Bild
+  // undefined = unchanged, zero = removed, text = new image
   const [photo, setPhoto] = useState<string | null | undefined>(undefined);
   const [photoError, setPhotoError] = useState(false);
   const preview = photo === undefined ? (contact?.photoUrl ?? null) : photo;
@@ -377,7 +377,7 @@ function ContactSheet({ pid, snapshot, areas, contactId, onClose, onOpen, onOpen
         (() => {
           const personEl = (
             <>
-          {/* ADR 0176 (S4): Identität · erlaubte Kontaktdaten · Mitwirkung · Anmeldungen. Personenbezug ≠ Konto/Zugriff */}
+          {/* ADR 0176 (S4): Identity · allowed contact details · cooperation · registrations. Personal reference ≠ Account/Access */}
           <DetailSection id={`contact-${c.id}-identity`} title={t('people.sec.identity')} icon={UserRound} data-contact-master="" data-detail-section="identitaet">
             {c.photoUrl && <img src={c.photoUrl} alt="" className="size-24 rounded-2xl object-cover shadow-sm" data-contact-photo-detail="" />}
             <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-sm">
@@ -459,7 +459,7 @@ function ContactSheet({ pid, snapshot, areas, contactId, onClose, onOpen, onOpen
           );
           const involvementEl = (
             <>
-          {/* ADR 0117: Aufgaben, bei denen diese Person Ansprechperson ist */}
+          {/* ADR 0117: Tasks where this person is the contact person */}
           <DetailSection id={`contact-${c.id}-involvement`} title={t('people.involvement')} icon={Link2} data-contact-involvement="" data-detail-section="mitwirkung">
             <Linked projectId={pid} self={{ kind: 'contact', id: c.id }} tools={snapshot.project.tools} projectKey={snapshot.project.key} onOpenTask={onOpenTask} />
           </DetailSection>
@@ -484,8 +484,8 @@ function ContactSheet({ pid, snapshot, areas, contactId, onClose, onOpen, onOpen
             {confirm && <p className="text-xs text-zinc-500">{t('people.removeHint')}</p>}
           </div>
           );
-          // ADR 0360: im Vollbild nebeneinander – links die Person (Wege, Dienstleister, Zugang), in der Mitte wo sie
-          // vorkommt (Abläufe, Material, Anmeldungen), rechts ihre Mitwirkung an Aufgaben; jede Spalte scrollt für sich
+          // ADR 0360: in the full screen next to each other – on the left the person (ways, service providers, access), in the middle where they
+          // (processes, materials, registrations), on the right their participation in tasks; each column scrolls for itself
           if (full)
             return (
               <div className="grid h-full min-h-0 grid-cols-3 gap-4 p-4 lg:gap-6 lg:p-6" data-contact-detail={c.id} data-contact-full="">
@@ -512,7 +512,7 @@ function ContactSheet({ pid, snapshot, areas, contactId, onClose, onOpen, onOpen
 type PeopleKind = 'all' | 'providers' | 'guests' | 'other';
 const kindOf = (c: ContactDto): Exclude<PeopleKind, 'all'> => (c.provider ? 'providers' : c.registrations > 0 ? 'guests' : 'other');
 
-/** ADR 0351: Verbindung zum Dienstleisterverzeichnis – zeigen, herstellen, lösen */
+/** ADR 0351: Connecting to the service provider directory – showing, establishing, solving */
 function ProviderSection({ pid, ws, contact: c, canLink }: { pid: string; ws: string; contact: ContactDto; canLink: boolean }) {
   const providers = useProviderNames(pid, canLink && !c.provider);
   const [pick, setPick] = useState('');
@@ -531,7 +531,7 @@ function ProviderSection({ pid, ws, contact: c, canLink }: { pid: string; ws: st
   };
   if (!c.provider && (!canLink || !providers.length)) return null;
   const guess = c.provider ? null : providers.find((p) => [c.organization, c.name].some((x) => x && x.trim().toLowerCase() === p.name.trim().toLowerCase()));
-  // klein starten: ohne Verbindung und ohne passende Firma nur ein leiser Knopf statt eines ganzen Abschnitts
+  // Start small: without connection and without a suitable company just a quiet button instead of an entire section
   if (!c.provider && !guess && !open)
     return (
       <Button variant="ghost" className="text-zinc-500" onClick={() => setOpen(true)} data-provider-connect-open="">
@@ -586,7 +586,7 @@ function ProviderSection({ pid, ws, contact: c, canLink }: { pid: string; ws: st
   );
 }
 
-/** Freischaltung: wer außer der Leitung Personendaten sieht (nur Mitglieder) */
+/** Activation: who sees personal data outside the line (members only) */
 function AccessSheet({ snapshot, onClose }: { snapshot: ProjectSnapshotDto; onClose: () => void }) {
   const pid = snapshot.project.id;
   const a = usePeopleAccess(pid);
@@ -635,7 +635,7 @@ function AccessSheet({ snapshot, onClose }: { snapshot: ProjectSnapshotDto; onCl
   );
 }
 
-/** ADR 0361: Kontakt direkt als Gast zu einem Termin hinzufügen (statt den Umweg über den Termin) */
+/** ADR 0361: Add contact directly as a guest to an event (instead of the detour via the event) */
 function ContactInvite({ pid, contactId, registered }: { pid: string; contactId: string; registered: Set<string> }) {
   const [open, setOpen] = useState(false);
   const [eventId, setEventId] = useState('');

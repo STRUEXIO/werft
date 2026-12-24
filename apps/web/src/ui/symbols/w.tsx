@@ -1,4 +1,4 @@
-// Erzeugt mit tools/generate-symbols.mjs aus lucide-react 0.545.0.
+// Created with tools/generate-symbols.mjs from lucide-react 0.545.0.
 import { WalletCards, WalletMinimal, Wallet, Wallpaper, WandSparkles, Wand, Warehouse, WashingMachine, Watch, WavesLadder, Waves, Waypoints, Webcam, WebhookOff, Webhook, Weight, WheatOff, Wheat, WholeWord, WifiCog, WifiHigh, WifiLow, WifiOff, WifiPen, WifiSync, WifiZero, Wifi, WindArrowDown, Wind, WineOff, Wine, Workflow, Worm } from 'lucide-react';
 const symbols = {
   'wallet-cards': WalletCards,

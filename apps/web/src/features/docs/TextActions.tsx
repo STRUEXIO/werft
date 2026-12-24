@@ -15,15 +15,14 @@ import { taskFromText } from './docActions.js';
 import { listName } from '../project/structureActions.js';
 
 /**
- * Briefing „Arbeitsfreude“ AF22/AF23: Notizen verbinden Wissen und Arbeit.
- *
- * - Auswahlleiste: bei sinnvoller Textauswahl über (sonst unter) der Stelle, ohne Text zu verdecken – Kommentieren,
- *   Aufgabe verlinken, Als Aufgabe. Dieselben Wege stehen in der Werkzeugleiste (Tastatur).
- * - „Als Aufgabe“ speichert nichts beim Öffnen; Titel bearbeitbar, Liste wählbar; die Notiz wird mit der Aufgabe
- *   verknüpft (Rückweg), auf Wunsch wird die markierte Stelle zum Link. Hat sich die Stelle durch gemeinsames Schreiben
- *   geändert, zeigt das Fenster den neuen Text und verlinkt nicht ungefragt.
- * - Vorschau verlinkter Aufgaben/Dateien: kurz nach dem Darüberfahren oder direkt am angeklickten Link (Touch, Tastatur);
- *   nur was die Person sehen darf (Abruf über die normalen, rechtegeprüften Wege), externe Links werden nie abgerufen.
+ * Briefing "Jobby" AF22/AF23: Notes connect knowledge and work. * - Selection bar: if you select a text via
+ * (otherwise under) the location without covering text - commenting, linking to the task, as a task. The same
+ * paths are in the tool bar (keyboard). - "As a task" does not save anything when opening; title editable, list
+ * selectable; the note is linked to the task (return path), if desired, the marked position becomes the link.
+ * If the location has changed by joint writing, the window shows the new text and does not link unasked. -
+ * Preview of linked tasks/files: shortly after the crossover or directly on the clicked link (touch, keyboard);
+ * only what the person is allowed to see (retrieve via the normal, right-checked paths), external links are
+ * never retrieved.
  */
 
 export interface TextSel {
@@ -39,7 +38,7 @@ const currentSel = (editor: Editor): TextSel | null => {
   return text.length >= 2 ? { from, to, text } : null;
 };
 
-/** Schwebende Leiste an der Auswahl */
+/** The floating bar at the selection */
 export function SelectionBar({ editor, onComment, onLinkTask, onTask, canComment, canTask, onAnchor, onWrite }: { editor: Editor; onComment: () => void; onLinkTask: () => void; onTask: (s: TextSel) => void; canComment: boolean; canTask: boolean; onAnchor?: () => void; onWrite?: () => void }) {
   const [pos, setPos] = useState<{ top: number; left: number } | null>(null);
   const down = useRef(false);
@@ -51,7 +50,7 @@ export function SelectionBar({ editor, onComment, onLinkTask, onTask, canComment
       const a = editor.view.coordsAtPos(sel.from);
       const b = editor.view.coordsAtPos(sel.to);
       const above = a.top > 120;
-      // über der ersten Zeile – reicht der Platz nicht, unter der letzten (verdeckt keinen markierten Text)
+      // above the first line – the space is not enough, below the last (does not hide a marked text)
       setPos({ top: above ? a.top - 48 : b.bottom + 8, left: Math.max(8, Math.min(window.innerWidth - 300, a.left)) });
     };
     const onDown = () => {
@@ -123,16 +122,16 @@ export function SelectionBar({ editor, onComment, onLinkTask, onTask, canComment
   );
 }
 
-/** „Als Aufgabe“ – Titel und Liste prüfen, dann anlegen; Rückverknüpfung zur Notiz, optional Link an der Stelle */
+/** “As a task” – Check the title and list, then create; link back to the note, optionally link at the place */
 export function TaskFromText({ editor, sel, projectId, pageId, onClose }: { editor: Editor; sel: TextSel; projectId: string; pageId: string; onClose: () => void }) {
   const snap = useProjectSnapshot(projectId);
-  // 0.198.2 (ADR 0112): nur Listen im Bereich der Notiz anbieten – sonst lehnt der Server mit `unsafe_target` ab.
-  // `areaId` der Seite ist der wirksame Bereich (auch bei Unterseiten). Keine Liste dort → ohne listId senden, der
-  // Server meldet `no_safe_list` und wir bieten „Liste dort anlegen“ an.
+  // 0.198.2 (ADR 0112): Provide only lists in the note area – otherwise the server will reject with `unsafe_target`.
+  // `areaId` of the page is the effective area (even for subpages) listId sending, which
+  // Server reports `no_safe_list` And we offer “create a list there.”
   const page = usePages(projectId).data?.items.find((p) => p.id === pageId);
   const lists: TaskListDto[] = (snap.data?.lists ?? []).filter((l) => !l.id.startsWith('tmp-') && (!page || l.areaId === page.areaId));
-  // 0.198.3: Keine Liste im Bereich → vorher sagen, was passiert, und die Liste mit anlegen (`safeList`), statt erst
-  // nach dem Klick mit einem Fehlerhinweis zu antworten. Nur mit Bereich – „Allgemein“ kann der Server nicht anlegen.
+  // 0.198.3: No list in the area → tell what happens beforehand and create the list (`safeList`), instead of first
+  // Answer an error after clicking. Only with area - "General" the server cannot create.
   const pageArea = page?.areaId ? (snap.data?.areas ?? []).find((a) => a.id === page.areaId) : undefined;
   const newList = page && lists.length === 0 && pageArea ? `Aufgaben ${pageArea.name}`.slice(0, 80) : null;
   const firstLine = sel.text.split(/\n/)[0]!.slice(0, 200);
@@ -140,13 +139,13 @@ export function TaskFromText({ editor, sel, projectId, pageId, onClose }: { edit
   const [listId, setListId] = useState('');
   const [linkHere, setLinkHere] = useState(true);
   const [busy, setBusy] = useState(false);
-  // W11: eine opId je Dialog – mehrfach senden legt höchstens eine Aufgabe an
+  // W11: one opId per dialogue – sending multiple times creates at most one task
   const [opId] = useState(newOpId);
-  // W11: bereits aus dieser Notiz entstandene Arbeit zeigen und öffnen lassen
+  // W11: Show and open work already resulting from this note
   const tools = snap.data?.project.tools ?? [];
   const already = useLinkedItems(projectId, { kind: 'page', id: pageId }, tools).items.filter((x) => x.kind === 'task' && x.relation === 'derived');
   const openHere = useOpen(projectId, 'page');
-  // Gemeinsames Schreiben: Hat sich die markierte Stelle verändert, zeigen wir den aktuellen Text
+  // Joint Writing: If the marked place has changed, we show the current text
   const [changed, setChanged] = useState<string | null>(null);
   const baseNow = () => {
     const size = editor.state.doc.content.size;
@@ -162,7 +161,7 @@ export function TaskFromText({ editor, sel, projectId, pageId, onClose }: { edit
     }
     setBusy(true);
     try {
-      // Anlegen über den Ausgangskorb: dieselbe opId bei Wiederholung – kein Doppel
+      // Creating over the starting basket: the same opId on repetition – no double
       const { task } = await taskFromText(projectId, pageId, opId, { title: title.trim(), listId: (listId && lists.some((l) => l.id === listId) ? listId : lists[0]?.id) || undefined, safeList: newList !== null, quote: changed ?? sel.text });
       if (linkHere && intact) editor.chain().setTextSelection({ from: sel.from, to: sel.to }).setLink({ href: `/p/${projectId}?aufgabe=${task.id}` }).run();
       onClose();
@@ -185,7 +184,7 @@ export function TaskFromText({ editor, sel, projectId, pageId, onClose }: { edit
             <ul>
               {already.slice(0, 5).map((x) => (
                 <li key={x.id}>
-                  {/* F01: über der Notiz öffnen – Schließen führt zurück an dieselbe Stelle */}
+                  {/* F01: Open above the note – Close leads back to the same place */}
                   <button type="button" onClick={() => (onClose(), openHere(x))} className={`inline-flex min-h-9 items-center gap-1 text-left text-[var(--color-accent-text)] hover:underline ${x.done ? 'line-through' : ''}`}>
                     <ListTodo className="size-4" aria-hidden /> {x.title}
                   </button>
@@ -234,7 +233,7 @@ export function TaskFromText({ editor, sel, projectId, pageId, onClose }: { edit
   );
 }
 
-/** Internes Ziel eines Links: Aufgabe oder Datei im selben Programm (externe Links: null – nie abrufen) */
+/** Internal goal of a link: task or file in the same program (external links: zero – never retrieve) */
 export function internalTarget(href: string): { kind: 'task' | 'file' | 'event'; projectId: string; id: string } | null {
   if (!href.startsWith('/') || href.startsWith('//')) return null;
   try {
@@ -246,15 +245,15 @@ export function internalTarget(href: string): { kind: 'task' | 'file' | 'event';
     const event = u.searchParams.get('termin');
     if (task) return { kind: 'task', projectId: m[1]!, id: task };
     if (file && m[2] === '/dateien') return { kind: 'file', projectId: m[1]!, id: file };
-    // ADR 0226: Termin-Links öffnen neben der Notiz wie Dateien
+    // ADR 0226: Open event links next to the note like files
     if (event && m[2] === '/termine') return { kind: 'event', projectId: m[1]!, id: event };
   } catch {
-    /* kein Link */
+    /* No link */
   }
   return null;
 }
 
-/** Kompakte Vorschau eines verlinkten Inhalts – nur mit Leserecht (sonst „nicht verfügbar“) */
+/** Compact preview of a linked content – only with reading rights (otherwise “not available”) */
 export function LinkPreview({ href }: { href: string }) {
   const target = internalTarget(href);
   const snap = useProjectSnapshot(target?.projectId ?? '', !!target);

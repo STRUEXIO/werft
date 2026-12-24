@@ -12,15 +12,15 @@ const project = {
   labels: [{ id: 'l1', name: 'Einkauf' }],
 };
 
-describe('Mehrere Aufgaben (0.63)', () => {
-  it('pastedTasks: eine Zeile bleibt eine Aufgabe, zwei Zeilen und Tabellen werden Liste', () => {
+describe('Multiple tasks (0.63)', () => {
+  it('pastedTasks: one row remains a task, two rows and tables become list', () => {
     expect(pastedTasks('Nur eine', now)).toBeNull();
     expect(pastedTasks('Plakat\n  [ ] A3\n  [ ] Logo', now)).toBeNull();
     expect(pastedTasks('- A\n- B', now)!.plan.tasks.map((t) => t.title)).toEqual(['A', 'B']);
     expect(pastedTasks('Titel\tFällig\nZelt\t3.11.2027\nBühne\t4.11.2027', now)!.plan.tasks.map((t) => t.dueDate)).toEqual(['2027-11-03', '2027-11-04']);
   });
 
-  it('Termine werden Tage, Uhrzeiten fallen mit Hinweis weg; Start nach Fälligkeit fällt weg', () => {
+  it('Dates are days, times are dropped with notice; start by maturity is dropped', () => {
     const p = parseTaskText('- Zelt @15.6.2027 14:30\n- Bühne @16.6.2027', now);
     expect(p.plan.tasks.map((t) => t.dueDate)).toEqual(['2027-06-15', '2027-06-16']);
     expect(p.warnings.some((w) => /Uhrzeit/.test(w))).toBe(true);
@@ -28,24 +28,24 @@ describe('Mehrere Aufgaben (0.63)', () => {
     expect(csv.plan.tasks[0]).toMatchObject({ startDate: null, dueDate: '2027-07-01' });
   });
 
-  it('Priorität: KaBa-Skala wird zu 1 (dringend) … 4 (niedrig)', () => {
+  it('Priority: KaBa scale becomes 1 (urgent)... 4 (low)', () => {
     const p = toTaskPlan(parseCsvImport('Titel;Priorität\nA;dringend\nB;hoch\nC;mittel\nD;\n', now));
     expect(p.plan.tasks.map((t) => t.priority)).toEqual([1, 2, 3, null]);
   });
 
-  it('hasColumns nur mit Überschriften oder Status-Spalte', () => {
+  it('hasColumns only with headings or status column', () => {
     expect(parseTaskText('- A\n- B', now).hasColumns).toBe(false);
     expect(parseTaskText('## Ideen\n- A\n## Später\n- B', now).hasColumns).toBe(true);
     expect(toTaskPlan(parseCsvImport('Titel;Status\nA;Offen\n', now)).hasColumns).toBe(true);
   });
 
-  it('Kategorie neuer Status aus dem Namen', () => {
+  it('Category of new status from the name', () => {
     expect(guessStatusCategory('Done')).toBe('done');
     expect(guessStatusCategory('in progress')).toBe('active');
     expect(guessStatusCategory('Abnahme')).toBe('open');
   });
 
-  it('Zuordnung: ohne Spaltenübernahme alles in den Zielstatus; mit Übernahme per Namen, fehlende neu', () => {
+  it('Assignment: without column transfer everything to the target status; with transfer by name, missing new', () => {
     const plain = parseTaskText('- A\n- B', now).plan;
     expect(matchImportTargets(plain, project, { statusId: 's2', useSourceColumns: false }).counts).toEqual([{ target: 's2', name: 'In Arbeit', isNew: false, tasks: 2 }]);
     expect(matchImportTargets(plain, project, { statusId: null, useSourceColumns: false }).counts[0]!.target).toBe('s1');
@@ -62,7 +62,7 @@ describe('Mehrere Aufgaben (0.63)', () => {
     ]);
   });
 
-  it('Abgehakte Aufgaben behalten ihre Spalte; eine vorhandene Erledigt-Spalte bleibt eindeutig', () => {
+  it('De-coded tasks keep their column; an existing completed column remains unique', () => {
     const p = parseTaskText('## Später\n[x] A\n[x] B\n## Offen\n- C\n[x] D', now).plan;
     const t = matchImportTargets(p, project, { statusId: null, useSourceColumns: true });
     expect(t.newStatuses).toEqual([{ name: 'Später', category: 'active' }]);
@@ -72,7 +72,7 @@ describe('Mehrere Aufgaben (0.63)', () => {
     ]);
   });
 
-  it('Labels per Namen, neue nur wenn benutzt', () => {
+  it('Labels by name, new only when used', () => {
     const p = parseTaskText('- A #einkauf #Neu\n- B #NEU', now).plan;
     const t = matchImportTargets(p, project, { statusId: null, useSourceColumns: false });
     expect(Object.values(t.labelFor)).toContainEqual({ id: 'l1' });

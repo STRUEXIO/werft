@@ -18,8 +18,8 @@ import { Button, Input, Select } from '../../ui/ui.js';
 import { plainClick, useNoteSide, type SideRef } from './noteSide.js';
 
 /**
- * ADR 0129 (Nachprüfung 0.111 U05): lebende Einbettungen in Notizen. Die Seite speichert nur Art und Verweis; die Daten
- * holt jede betrachtende Person mit ihren eigenen Rechten – wer etwas nicht sieht, sieht nur einen Hinweis.
+ * ADR 0129 (check 0.111 U05): living embedments in notes. The page stores only type and reference; the data
+ * fetches each viewing person with their own rights - who does not see something, sees only a hint.
  */
 type Kind = EmbedDto['kind'];
 const ICON = { tasks: CheckSquare, event: CalendarDays, budget: Wallet, file: FileText } as const;
@@ -29,18 +29,18 @@ export function EmbedView({ node, selected, projectId, editor, getPos }: NodeVie
   const kind = node.attrs.kind as Kind;
   const ref = node.attrs.ref as string | null;
   const filter = node.attrs.filter === 'all' ? 'all' : 'open';
-  // ADR 0229: optional nur eine Spalte der Liste
+  // ADR 0229: optional only one column of the list
   const status = kind === 'tasks' && typeof node.attrs.status === 'string' ? (node.attrs.status as string) : null;
   const url = kind === 'budget' ? `/api/projects/${projectId}/embeds/budget` : `/api/projects/${projectId}/embeds/${kind}/${ref}${kind === 'tasks' ? `?filter=${filter}${status ? `&status=${status}` : ''}` : ''}`;
   const q = useQuery({ queryKey: ['p', projectId, 'embed', kind, ref, filter, ...(status ? [status] : [])], queryFn: () => api.get<EmbedDto>(url), retry: false, staleTime: 15_000 });
   const Icon = ICON[kind] ?? LayoutPanelTop;
   const d = q.data;
-  // ADR 0226: in der Notiz öffnen Aufgaben darüber, Dateien und Termine daneben – die Stelle im Text bleibt
+  // ADR 0226: in the note open tasks about it, files and events next to it – the position in the text remains
   const side = useNoteSide();
   const beside = (r: SideRef) => (e: React.MouseEvent) => {
     if (side.projectId !== projectId || !plainClick(e)) return;
     e.preventDefault();
-    // Die Einbettung nicht markiert lassen – sonst ersetzte das nächste Tippen sie; Schreibmarke dahinter
+    // Do not leave the embedding marked – otherwise the next type replaced it; stamp behind it
     const pos = typeof getPos === 'function' ? getPos() : undefined;
     if (editor.isEditable && typeof pos === 'number') editor.commands.setTextSelection(Math.min(pos + node.nodeSize, editor.state.doc.content.size));
     side.open(r);
@@ -88,7 +88,7 @@ export function EmbedView({ node, selected, projectId, editor, getPos }: NodeVie
             {d.agenda ? ` · ${t('embed.agenda', { n: d.agenda })}` : ''}
             {d.state === 'cancelled' ? ` · ${t('embed.cancelled')}` : ''}
           </p>
-          {/* ADR 0231: in der Sitzung direkt beitreten */}
+          {/* ADR 0231: join directly in session */}
           {d.onlineUrl && <div className="mt-2"><OnlineJoin url={d.onlineUrl} /></div>}
         </div>
       )}
@@ -124,11 +124,11 @@ export function EmbedView({ node, selected, projectId, editor, getPos }: NodeVie
   );
 }
 
-/** Werkzeugleiste: „Einbetten“ – nur angebotene Arten, für die das Werkzeug sichtbar ist */
+/** Toolbar: “embedding” – only offered types for which the tool is visible */
 export function EmbedMenu({ editor, projectId }: { editor: Editor; projectId: string }) {
   const tools = useProjectSnapshot(projectId).data?.project.tools ?? [];
   const [pick, setPick] = useState<Kind | null>(null);
-  // eine markierte Einbettung nie ersetzen – dahinter einfügen
+  // Never replace a marked embedding – insert behind it
   const insert = (kind: Kind, ref: string | null, filter: 'open' | 'all' = 'open', status: string | null = null) => {
     const node = { type: 'werftEmbed', attrs: { kind, ref, filter, status } };
     const sel = editor.state.selection;
@@ -156,7 +156,7 @@ function EmbedPicker({ projectId, kind, onPick, onClose }: { projectId: string; 
   const found = useSearch(kind === 'file' ? q.trim() : '', projectId);
   const lists = snap?.lists ?? [];
   const listId = ref || (lists.length === 1 ? lists[0]!.id : '');
-  // ADR 0229: Wahlmöglichkeit „nur eine Spalte“ (Vorgabe: ganze Liste)
+  // ADR 0229: Option to select “only one column” (default: whole list)
   const [column, setColumn] = useState('');
   const columns = listId ? listStatuses(snap?.statuses ?? [], lists.find((l) => l.id === listId)) : [];
   const status = columns.some((s) => s.id === column) ? column : '';

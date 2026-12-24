@@ -20,13 +20,13 @@ async function send(e: OutboxEntry): Promise<unknown> {
     if (e.method === 'PUT') return await api.put(e.url, e.body);
     return await api.del(e.url, e.body);
   } catch (err) {
-    // Sitzung abgelaufen: Anmeldestatus prüfen; der Eintrag wartet, bis wieder angemeldet ist
+    // Session expired: Check login status; the entry waits until logged back in
     if (err instanceof ApiError && err.status === 401) void queryClient.invalidateQueries({ queryKey: keys.me });
     throw err;
   }
 }
 
-/** Der Ausgangskorb dieses Tabs (siehe `outbox.ts`) */
+/** The starting basket of this tab (see `outbox.ts`) */
 export const outbox = new Outbox({
   send,
   load: () => (storage.ok ? (storage.get<OutboxEntry[]>(KEY) ?? []) : undefined),
@@ -38,7 +38,7 @@ export const outbox = new Outbox({
   setTimer: (fn, ms) => setTimeout(fn, ms),
   clearTimer: (t) => clearTimeout(t as ReturnType<typeof setTimeout>),
 });
-// ADR 0175: objektbezogener Speicherstatus liest offene und abgeschlossene Einträge mit
+// ADR 0175: Object-related memory status reads open and closed entries with
 connectOutbox(outbox);
 
 // Register at startup so project-plan edits also finish after a reload in another tool.
@@ -51,7 +51,7 @@ outbox.register('plan.write', {
   fail(entry, error) { void queryClient.invalidateQueries({ queryKey: ['p', entry.projectId] }); toast((error as Error).message, { kind: 'error' }); },
 });
 
-// Textdateien bleiben auch nach Neuladen sendbar; Inhaltskonflikte niemals automatisch überschreiben.
+// Text files remain sendable even after reloading; content conflicts never automatically overwrite.
 outbox.register('file.text', {
   done(entry, result) {
     upsertFile(entry.projectId, (result as FileUploadResultDto).file);
@@ -90,19 +90,19 @@ if (typeof window !== 'undefined') {
   });
   outbox.heartbeat();
   setInterval(() => outbox.heartbeat(), 5_000);
-  // Nur wenn nicht dauerhaft gespeichert werden kann: vor dem Schließen mit offenen Änderungen warnen
+  // Only if it cannot be stored permanently: warn before closing with open changes
   window.addEventListener('beforeunload', (e) => {
-    // R04: auch Entwürfe, die nur im Arbeitsspeicher liegen (Beschreibung bei vollem Speicher) – Warnung als Rückfallebene
+    // R04: also designs that are only in memory (description with full memory) – warning as a fallback level
     if ((outbox.volatile && outbox.getStatus().pending > 0) || hasUnsafe()) e.preventDefault();
   });
 }
 
-// Live-Verbindung wieder da: offene Änderungen sofort senden
+// Live connection back: send open changes immediately
 realtime.subscribeStatus(() => {
   if (realtime.getStatus() === 'online') outbox.wake();
 });
 
-// Auch nach Neuladen bekannt: Verwaltungsänderungen dürfen nicht verworfen werden.
+// Also known after reloading: Administrative changes must not be discarded.
 outbox.register('settings.save', {
   done() {
     for (const queryKey of [['admin'], ['appearance'], keys.me, keys.config]) void queryClient.invalidateQueries({ queryKey });
@@ -110,7 +110,7 @@ outbox.register('settings.save', {
   fail(_entry, err) { toast((err as Error).message, { kind: 'error' }); },
 });
 
-// Auch nach einem Neuladen: Mandantenwechsel dürfen keine alten Offline-Schnappschüsse hinterlassen.
+// Even after a reload: change of tenant may not leave old offline snapshots.
 for (const kind of ['project.workspace', 'workspace.purge']) outbox.register(kind, {
   done(entry, result) {
     if (entry.kind === 'workspace.purge') {

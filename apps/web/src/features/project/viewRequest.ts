@@ -1,8 +1,8 @@
 import type { ViewFilters } from '@werft/contracts';
 
 /**
- * Gespeicherte Ansicht anfordern (Palette, Übersicht) – getrennt von `ViewsBar`, damit Startmodule nur diesen kleinen
- * Teil laden (0.158, Startpaket).
+ * Request Saved View (Palette, Overview) – separate from `ViewsBar`, so that starter modules load only this
+ * small part (0.158, starter package).
  */
 const requested = new Map<string, { id: string; filters: ViewFilters }>();
 export function requestView(projectId: string, id: string, filters: ViewFilters) {

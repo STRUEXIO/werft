@@ -9,9 +9,8 @@ import { api } from '../../platform/api.js';
 import { FirstStepHint } from './FirstStepHint.js';
 
 /**
- * ADR 0121 (Nachprüfung 0.111): Einrichtung eines Vorlagenprojekts als gezielte nächste Schritte – jeder führt direkt
- * dorthin (Stichtag/Rolle/Werkzeuge im Plan, Formular veröffentlichen, Regel einschalten). Erledigtes zählt mit und
- * verschwindet aus der Liste; ist alles erledigt, bleibt nur eine kurze Bestätigung, die man ausblendet.
+ * ADR 0121 (Review 0.111): Set up a template project as a targeted next step – each one leads directly there
+ * (date/role/tools in the plan, publish form, turn on rule).
  */
 export function SetupCard({ projectId, text, onPlan, onRules }: { projectId: string; text: string; onPlan: () => void; onRules: () => void }) {
   const navigate = useNavigate();
@@ -27,14 +26,14 @@ export function SetupCard({ projectId, text, onPlan, onRules }: { projectId: str
   const [details, setDetails] = useState(false);
   const steps = q.data?.setup ?? [];
   if (hidden || !q.data) return null;
-  // Vorlage ohne Einrichtungsschritte: der ruhige Hinweis wie für alle
+  // Template without furnishing steps: the quiet note as for everyone
   if (!steps.length) return <FirstStepHint projectId={projectId} text={text} />;
   const open = steps.filter((s) => !s.done);
   const hide = () => {
     try {
       localStorage.setItem(key, '1');
     } catch {
-      /* nur für diese Sitzung */
+      /* Only for this session */
     }
     setHidden(true);
   };
@@ -43,7 +42,7 @@ export function SetupCard({ projectId, text, onPlan, onRules }: { projectId: str
     try {
       localStorage.setItem(key, '1');
     } catch {
-      /* nur für diese Sitzung */
+      /* Only for this session */
     }
     return (
       <p role="status" data-setup={0} data-first-step="" className="mb-3 inline-flex items-center gap-2 rounded-full bg-green-50 py-1 pr-1 pl-3 text-sm text-green-800 dark:bg-green-950/60 dark:text-green-300">
@@ -67,15 +66,15 @@ export function SetupCard({ projectId, text, onPlan, onRules }: { projectId: str
         <p className="min-w-0 flex-1">
           <span className="font-medium">{open.length ? t('psetup.title') : t('psetup.done')}</span>
           <span className="text-zinc-600 dark:text-zinc-400"> · {t('psetup.progress', { done: steps.length - open.length, all: steps.length })}</span>
-          {/* statische Startanweisung nur, solange noch nichts erledigt ist */}
+          {/* Static start instruction only as long as nothing is done */}
           {open.length === steps.length && <span className={`${details ? 'block' : 'hidden sm:block'} text-zinc-600 dark:text-zinc-400`}>{text}</span>}
         </p>
-        {/* am Handy steht „Schließen“ in der Aktionszeile – die Karte bleibt kompakt, alle Ziele 44 px */}
+        {/* on the mobile phone says “Close” in the action line – the card remains compact, all targets 44 px */}
         <button type="button" onClick={hide} aria-label={t('firstStep.dismiss')} className={`${open.length > 0 ? 'hidden sm:grid' : 'grid'} size-11 shrink-0 place-items-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800`}>
           ×
         </button>
       </div>
-      {/* ADR 0132: am Handy kompakt – „Fortsetzen“ führt zum nächsten Schritt, Details aufklappbar */}
+      {/* ADR 0132: compact on mobile – “Continuation” leads to the next step, details can be folded up */}
       {open.length > 0 && (
         <div className="flex gap-2 sm:hidden">
           <button type="button" onClick={() => act(open[0]!)} data-setup-continue="" className="min-h-11 rounded-lg bg-[var(--color-accent)] px-3 font-medium text-on-accent">
@@ -94,7 +93,7 @@ export function SetupCard({ projectId, text, onPlan, onRules }: { projectId: str
           {open.slice(0, 4).map((s) => (
             <li key={`${s.kind}:${s.key}`}>
               <button type="button" onClick={() => act(s)} data-setup-step={s.kind} className="min-h-11 rounded-lg border border-zinc-200 bg-white px-3 text-left hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800">
-                {/* 0.131: Werkzeugnamen über die gemeinsame Übersetzung (der Server liefert Kennungen) */}
+                {/* 0.131: Tool names via the common translation (the server provides identifiers) */}
                 {t(`psetup.step.${s.kind}`, { label: s.kind === 'tools' ? s.label.split(', ').map((x) => t(`tools.${x}` as MessageKey)).join(', ') : s.label })}
               </button>
             </li>

@@ -15,8 +15,8 @@ const response = (body: unknown, status = 200) => ({
   body: typeof body === 'string' ? body : JSON.stringify(body),
 });
 beforeEach(() => vi.mocked(planHttp).mockReset());
-describe('Kalendernormalisierung', () => {
-  it('liest UTC und escapte Titel ohne HTML-Ausführung', () => {
+describe('Calendar normalization', () => {
+  it('Reads UTC and escapte titles without HTML execution', () => {
     const [e] = parseCalendar(
       calendar(event('UID:a', 'DTSTART:20261103T090000Z', 'DTEND:20261103T100000Z', 'SUMMARY:Hallo\\, <script>')),
       'Europe/Berlin',
@@ -26,7 +26,7 @@ describe('Kalendernormalisierung', () => {
     expect(e?.start).toBe('2026-11-03T09:00:00.000Z');
     expect(e?.title).toBe('Hallo, <script>');
   });
-  it('wertet Floating-Zeiten in der gewählten Kalenderzone aus', () => {
+  it('evaluates floating times in the selected calendar zone', () => {
     const [e] = parseCalendar(
       calendar(event('UID:a', 'DTSTART:20261103T090000', 'DTEND:20261103T100000')),
       'Europe/Berlin',
@@ -35,7 +35,7 @@ describe('Kalendernormalisierung', () => {
     );
     expect(e?.start).toBe('2026-11-03T08:00:00.000Z');
   });
-  it('erhält exklusive Ganztagsgrenzen', () => {
+  it('Gets exclusive full-time limits', () => {
     const [e] = parseCalendar(
       calendar(event('UID:a', 'DTSTART;VALUE=DATE:20261103', 'DTEND;VALUE=DATE:20261105')),
       'UTC',
@@ -44,7 +44,7 @@ describe('Kalendernormalisierung', () => {
     );
     expect(e).toMatchObject({ start: null, startDay: '2026-11-03', endDay: '2026-11-05' });
   });
-  it('expandiert RRULE, EXDATE und verschobene Ausnahmen genau einmal', () => {
+  it('Expands RRULE, EXDATE and postponed exceptions exactly once', () => {
     const data = calendar(
       event(
         'UID:a',
@@ -65,7 +65,7 @@ describe('Kalendernormalisierung', () => {
     expect(events).toHaveLength(2);
     expect(events.find((e) => e.title === 'Verschoben')?.start).toBe('2026-11-05T11:00:00.000Z');
   });
-  it('markiert transparente, abgesagte und abgelehnte Termine', () => {
+  it('Marks transparent, cancelled and rejected dates', () => {
     const [e] = parseCalendar(
       calendar(
         event(
@@ -84,7 +84,7 @@ describe('Kalendernormalisierung', () => {
     );
     expect(e).toMatchObject({ cancelled: true, busy: false, declined: true });
   });
-  it('bricht bei ungültigen Feeds und unbekannten Zeitzonen sichtbar ab', () => {
+  it('Visibly breaks off for invalid feeds and unknown time zones', () => {
     expect(() => parseCalendar('<html>login</html>', 'UTC', '2026-11-01', '2026-12-01')).toThrow();
     expect(() =>
       parseCalendar(
@@ -95,11 +95,11 @@ describe('Kalendernormalisierung', () => {
       ),
     ).toThrow();
   });
-  it('akzeptiert RFC-konforme Zeitpunkte ohne Endzeit', () => {
+  it('Accepts RFC-compliant time points without end time', () => {
     const [e] = parseCalendar(calendar(event('UID:a', 'DTSTART:20261103T090000Z')), 'UTC', '2026-11-01', '2026-12-01');
     expect(e).toMatchObject({ start: '2026-11-03T09:00:00.000Z', end: '2026-11-03T09:00:00.000Z', incomplete: false, busy: false });
   });
-  it('übernimmt Zeitpunkte mit Zeitzone und als Serie ohne Belegungsdauer', () => {
+  it('takes over times with time zone and as a series without occupancy period', () => {
     const entries = parseCalendar(calendar(event('UID:point', 'DTSTART;TZID=America/New_York:20261103T090000', 'RRULE:FREQ=DAILY;COUNT=2')), 'UTC', '2026-11-01', '2026-12-01');
     expect(entries).toHaveLength(2);
     expect(entries[0]?.start).toBe('2026-11-03T14:00:00.000Z');
@@ -109,21 +109,21 @@ describe('Kalendernormalisierung', () => {
       expect(e.incomplete).toBe(false);
     }
   });
-  it('berechnet DURATION in der DTSTART-Zeitzone statt in der Kalenderzone', () => {
+  it('calculates DURATION in the DTSTART time zone instead of in the calendar zone', () => {
     const [e] = parseCalendar(calendar(event('UID:duration', 'DTSTART;TZID=America/New_York:20261103T090000', 'DURATION:PT1H')), 'UTC', '2026-11-01', '2026-12-01');
     expect(e).toMatchObject({ start: '2026-11-03T14:00:00.000Z', end: '2026-11-03T15:00:00.000Z', busy: true, incomplete: false });
   });
-  it.each(['DTEND:20261103T090000Z', 'DURATION:PT0S'])('importiert explizite Nulldauer %s als Zeitpunkt', (end) => {
+  it.each(['DTEND:20261103T090000Z', 'DURATION:PT0S'])('Imports explicit zero duration %s as time', (end) => {
     const [e] = parseCalendar(calendar(event('UID:point', 'DTSTART:20261103T090000Z', end)), 'UTC', '2026-11-01', '2026-12-01');
     expect(e).toMatchObject({ start: '2026-11-03T09:00:00.000Z', end: '2026-11-03T09:00:00.000Z', incomplete: false, busy: false });
   });
-  it.each(['20261103T080000Z'])('meldet ein explizites Ende vor dem Beginn %s weiterhin', (end) => {
+  it.each(['20261103T080000Z'])('continues to report an explicit end before the start %s', (end) => {
     const [e] = parseCalendar(calendar(event('UID:invalid', 'DTSTART:20261103T090000Z', 'DTEND:' + end)), 'UTC', '2026-11-01', '2026-12-01');
     expect(e?.incomplete).toBe(true);
   });
-  it('interpretiert einen leeren gültigen Kalender als leer', () =>
+  it('interprets an empty valid calendar as empty', () =>
     expect(parseCalendar(calendar(), 'UTC', '2026-11-01', '2026-12-01')).toEqual([]));
-  it('erhält Google-Datum und Kennung und verwirft unsichere Links', () => {
+  it('Gets Google date and identifier and discards insecure links', () => {
     expect(
       googleOccurrence(
         {
@@ -137,7 +137,7 @@ describe('Kalendernormalisierung', () => {
       ),
     ).toMatchObject({ key: 'g', uid: 'u', startDay: '2026-11-03', url: null, incomplete: false });
   });
-  it('markiert Graph workingElsewhere als frei und abgelehnte Einladungen', () => {
+  it('Marks Graph workingElsewhere as free and rejected invitations', () => {
     expect(
       microsoftOccurrence(
         {
@@ -152,8 +152,8 @@ describe('Kalendernormalisierung', () => {
     ).toMatchObject({ busy: false, declined: true, start: '2026-11-03T09:00:00.000Z' });
   });
 });
-describe('Atomare Providerfenster', () => {
-  it('liest alle Google-Seiten und übernimmt erst das finale Sync-Token', async () => {
+describe('Atomic provider windows', () => {
+  it('Reads all Google pages and only takes over the final sync token', async () => {
     vi.mocked(planHttp)
       .mockResolvedValueOnce(
         response({
@@ -182,7 +182,7 @@ describe('Atomare Providerfenster', () => {
     expect(r.sync.token).toBe('done');
     expect(vi.mocked(planHttp).mock.calls[1]?.[0]).toContain('pageToken=next');
   });
-  it('behandelt Teilfehler nicht als leeres erfolgreiches Ergebnis', async () => {
+  it('does not treat partial errors as an empty successful result', async () => {
     vi.mocked(planHttp)
       .mockResolvedValueOnce(response({ items: [], nextPageToken: 'next' }))
       .mockResolvedValueOnce(response({}, 503));
@@ -200,7 +200,7 @@ describe('Atomare Providerfenster', () => {
       ),
     ).rejects.toThrow();
   });
-  it('entfernt abgesagte Vorkommen aus dem Delta', async () => {
+  it('Removes cancelled deposits from the delta', async () => {
     vi.mocked(planHttp).mockResolvedValue(
       response({ items: [{ id: 'a', status: 'cancelled' }], nextSyncToken: 'new' }),
     );
@@ -218,7 +218,7 @@ describe('Atomare Providerfenster', () => {
     );
     expect(r.items).toEqual([]);
   });
-  it('beginnt nach Google 410 mit vollständigem Abruf', async () => {
+  it('Starts after Google 410 with full retrieval', async () => {
     vi.mocked(planHttp)
       .mockResolvedValueOnce(response({}, 410))
       .mockResolvedValueOnce(response({ items: [], nextSyncToken: 'fresh' }));
@@ -236,7 +236,7 @@ describe('Atomare Providerfenster', () => {
     expect(r.sync.token).toBe('fresh');
     expect(vi.mocked(planHttp).mock.calls[1]?.[0]).toContain('timeMin=');
   });
-  it('verweigert Graph-Folgelinks an fremde Hosts', async () => {
+  it('denies graph follow-up links to foreign hosts', async () => {
     vi.mocked(planHttp).mockResolvedValue(response({ value: [], '@odata.nextLink': 'https://evil.example/steal' }));
     await expect(
       fetchCalendar(
@@ -253,14 +253,14 @@ describe('Atomare Providerfenster', () => {
     ).rejects.toThrow();
     expect(planHttp).toHaveBeenCalledTimes(1);
   });
-  it('liest alte ICS-Snapshots nach einer Parserkorrektur ohne Cache-Validator neu', async () => {
+  it('Reads old ICS snapshots after parser correction without cache validator', async () => {
     vi.mocked(planHttp).mockResolvedValue(response(calendar(event('UID:point', 'DTSTART:20261103T090000Z', 'DTEND:20261103T090000Z'))));
     const r = await fetchCalendar('ics', secret, runtime, { externalId: 'feed', zone: 'UTC' }, '2026-11-01', '2026-12-01', { etag: 'old', modified: 'old' }, [], '');
     expect(vi.mocked(planHttp).mock.calls[0]?.[1]?.headers).toEqual({});
     expect(r.items[0]).toMatchObject({ incomplete: false, busy: false });
     expect(r.sync.parser).toBe('2');
   });
-  it('erhält beim ICS-304 den geprüften Snapshot', async () => {
+  it('receives the tested snapshot on the ICS-304', async () => {
     vi.mocked(planHttp).mockResolvedValue(response('', 304));
     const previous = [googleOccurrence({ id: 'a', start: { date: '2026-11-03' }, end: { date: '2026-11-04' } }, 'UTC')];
     const r = await fetchCalendar(

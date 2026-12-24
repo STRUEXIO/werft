@@ -16,7 +16,7 @@ export default function AddListForm({ projectId, lists, areaId, onGuide, setAddi
           }}
         />
       </div>
-      {/* Audit 0.36 F03: beim Ausbauen kurz erklären, wann eine Liste hilft – und was es sonst gibt */}
+      {/* Audit 0.36 F03: briefly explain when a list helps – and what else is available */}
       {onGuide && (
         <p className="flex flex-wrap items-center gap-x-1 px-1 text-xs text-zinc-500">
           {t('structure.listTip')}

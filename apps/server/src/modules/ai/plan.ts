@@ -1,8 +1,8 @@
 /*
- * ADR 0329: project plan from a description – when creating a project („Mit KI planen“ next to the templates). The
- * AI drafts lists with tasks (due dates counted back from the key date), milestones and dates; the person picks what
- * fits and the browser creates it through the normal endpoints. Only the description, the name and the dates are
- * sent. Afterwards the plan can be noted in the AI journal, which may be switched on right here.
+ * ADR 0329: project plan from a description – when creating a project (“Plan with AI” next to the templates).
+ * The AI drafts lists with tasks (due dates counted back from the key date), milestones and dates; the person
+ * picks what fits and the browser creates it through the normal endpoints. Only the description, the name and
+ * the dates are sent. Afterwards the plan can be noted in the AI journal, which may be switched on right here.
  */
 import { and, count, eq, isNull } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';

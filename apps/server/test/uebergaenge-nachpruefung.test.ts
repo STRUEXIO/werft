@@ -6,11 +6,11 @@ type User = { cookie: string; id: string };
 type Task = { id: string; title: string; version: number; statusId: string; completedAt: string | null; transitionHint?: string };
 
 /**
- * ADR 0173 (Nachprüfung 01.11.2026, W-R04/W-R05): „Abnahme erteilt“ prüft den gültigen Inhaltsstand und einen
- * ausdrücklichen Bezug (Aufgabe, verknüpfte Datei, verknüpfte Seite); „Spalte entfernen“ prüft die Voraussetzungen
- * des Ziels je Aufgabe – Vorschau, Stopp, ausdrückliche Teilverarbeitung oder protokollierte Ausnahme der Leitung.
+ * ADR 0173 (Review 01.11.2026, W-R04/W-R05): "Approval granted" checks the valid content status and an explicit
+ * reference (task, linked file, linked page); "Remove column" checks the prerequisites of the target per task -
+ * preview, stop, explicit partial processing or logged exception of the line.
  */
-dbDescribe('Übergänge: Abnahmestand und Spalte entfernen', () => {
+dbDescribe('Transitions: remove removal status and column', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: User;
   let ben: User;
@@ -50,7 +50,7 @@ dbDescribe('Übergänge: Abnahmestand und Spalte entfernen', () => {
     open = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.statuses.find((s: { category: string }) => s.category === 'open').id;
   });
 
-  it('W-R04 Aufgabe: Abnahme gilt nur für den abgenommenen Inhalt; Verschieben/Status ändern sie nicht', async () => {
+  it('W-R04 Task: Approval applies only to the accepted content; Move/State do not change it', async () => {
     const signed = await status('Abgenommen');
     const ready = await status('Bereit');
     expect((await rule(signed, 'approval')).status).toBe(201);
@@ -58,29 +58,29 @@ dbDescribe('Übergänge: Abnahmestand und Spalte entfernen', () => {
     expect(rules.find((r: { statusId: string }) => r.statusId === signed).ref).toBe('task');
     const t = await mk('Startseite');
     await approve('task', t.id);
-    // Nur technische Änderungen (Status, Zuständige, Fälligkeit, Board) lassen die Abnahme gültig
+    // Only technical changes (status, responsible, due date, board) allow approval to be valid
     expect((await patch(ana, t.id, { statusId: ready })).status).toBe(200);
     await as(ana).patch(`/api/tasks/${t.id}/assignees`, { opId: op(), add: [ben.id], remove: [] });
     expect((await patch(ana, t.id, { dueDate: '2026-12-01' })).status).toBe(200);
     const g = await get(t.id);
     expect((await as(ana).post(`/api/tasks/${t.id}/board`, { opId: op(), expectedVersion: g.version, statusId: ready, afterId: null, beforeId: null })).status).toBe(200);
     expect((await patch(ana, t.id, { statusId: signed })).status).toBe(200);
-    // zurück, dann Inhalt ändern → Abnahme überholt
+    // back, then change content → approval obsolete
     expect((await patch(ana, t.id, { statusId: ready })).status).toBe(200);
     expect((await patch(ana, t.id, { description: 'Neuer Text nach der Abnahme' })).status).toBe(200);
     const r = await patch(ana, t.id, { statusId: signed });
     expect(r.status).toBe(409);
     expect(r.data.current.problems[0]).toMatchObject({ kind: 'approval', stale: true });
     expect(r.data.message).toContain('seit der Abnahme geändert');
-    // DTO und Regel rechnen gleich
+    // DTO and rule are the same
     const list = (await as(ana).get(`/api/projects/${pid}/approvals?kind=task&id=${t.id}`)).data.items;
     expect(list[0].changedSince).toBe(true);
-    // erneute Abnahme → gültig
+    // Renewed approval is valid
     await approve('task', t.id);
     expect((await patch(ana, t.id, { statusId: signed })).status).toBe(200);
   });
 
-  it('W-R04 Aufgabe: Checkliste und Anhang zählen als Inhalt; Abhaken eines Punkts nicht', async () => {
+  it('W-R04 Task: Checklist and attachment count as content; tick off a point', async () => {
     const signed = await status('Abgenommen 2');
     await rule(signed, 'approval', { ref: 'task' });
     const t = await mk('Druckvorlage');
@@ -94,14 +94,14 @@ dbDescribe('Übergänge: Abnahmestand und Spalte entfernen', () => {
     expect((await patch(ana, t.id, { statusId: signed })).status).toBe(409);
   });
 
-  it('W-R04 Datei: neue Fassung nach der Abnahme → erneut abnehmen; nicht verknüpfte Datei und Aufgaben-Abnahme zählen nicht', async () => {
+  it('W-R04 file: new version after approval → retake; unlinked file and task approval do not count', async () => {
     const delivered = await status('Geliefert');
     expect((await rule(delivered, 'approval', { ref: 'file' })).status).toBe(201);
     expect((await rule(delivered, 'approval', { ref: 'irgendwas' })).status).toBe(422);
     const t = await mk('Logo liefern');
     const linked = (await upload(ana, 'Logo.pdf', 'Fassung 1')).data.file.id as string;
     const other = (await upload(ana, 'Fremd.pdf', 'anderes')).data.file.id as string;
-    // falscher Bezug: Abnahme der Aufgabe selbst und einer NICHT verknüpften Datei
+    // Invalid reference to the task itself and an unrelated file
     await approve('task', t.id);
     await approve('file', other);
     expect((await patch(ana, t.id, { statusId: delivered })).status).toBe(409);
@@ -110,7 +110,7 @@ dbDescribe('Übergänge: Abnahmestand und Spalte entfernen', () => {
     await approve('file', linked);
     expect((await patch(ana, t.id, { statusId: delivered })).status).toBe(200);
     expect((await patch(ana, t.id, { statusId: open })).status).toBe(200);
-    // neue Fassung derselben Datei → die Abnahme gilt Fassung 1, nicht der aktuellen
+    // new version of the same file → approval applies version 1, not the current
     expect((await upload(ana, 'Logo.pdf', 'Fassung 2', 'version')).status).toBe(201);
     const r = await patch(ana, t.id, { statusId: delivered });
     expect(r.status).toBe(409);
@@ -119,7 +119,7 @@ dbDescribe('Übergänge: Abnahmestand und Spalte entfernen', () => {
     expect((await patch(ana, t.id, { statusId: delivered })).status).toBe(200);
   });
 
-  it('W-R04: zurückgezogene Anfrage und Seite als Bezug', async () => {
+  it('W-R04: withdrawn request and page as reference', async () => {
     const pub = await status('Veröffentlicht');
     await rule(pub, 'approval', { ref: 'page' });
     const t = await mk('Pressetext');
@@ -132,7 +132,7 @@ dbDescribe('Übergänge: Abnahmestand und Spalte entfernen', () => {
     expect((await patch(ana, t.id, { statusId: pub })).status).toBe(200);
   });
 
-  it('W-R05: Spalte entfernen – Vorschau, Stopp, Teilverarbeitung, Ausnahme der Leitung mit Protokoll', async () => {
+  it('W-R05: Remove column – preview, stop, partial processing, except for line with protocol', async () => {
     const src = await status('Entwurf');
     const dst = await status('Freigabe');
     await rule(dst, 'assignee', { exception: true });
@@ -143,23 +143,23 @@ dbDescribe('Übergänge: Abnahmestand und Spalte entfernen', () => {
     expect(pre).toMatchObject({ allowed: 1, exceptionAllowed: true });
     expect(pre.blocked.map((b: { title: string }) => b.title).sort()).toEqual(['Ohne Person A', 'Ohne Person B']);
     expect(pre.blocked[0].reason).toContain('zuständige Person');
-    // Stopp: nichts geändert
+    // Stop: Nothing Changed
     const stop = await as(ana).post(`/api/statuses/${src}/remove`, { opId: op(), targetStatusId: dst });
     expect(stop.status).toBe(409);
     expect(stop.data.code).toBe('transition_blocked');
     expect((await get(ok1.id)).statusId).toBe(src);
-    // Ausnahme nur Leitung (Ben ist Mitglied)
+    // Exception only management (Ben is a member)
     expect((await as(ben).post(`/api/statuses/${src}/remove`, { opId: op(), targetStatusId: dst, override: { reason: 'Kunde wartet' } })).status).toBe(403);
-    // veraltete Vorschau
+    // Obsolete preview
     expect((await as(ana).post(`/api/statuses/${src}/remove`, { opId: op(), targetStatusId: dst, mode: 'allowed', expectedPlan: 'alt' })).data.code).toBe('plan_changed');
-    // Teilverarbeitung: erlaubte wandern, gesperrte bleiben, Spalte bleibt
+    // Partial processing: allowed migration, remain locked, column remains
     const part = await as(ana).post(`/api/statuses/${src}/remove`, { opId: op(), targetStatusId: dst, mode: 'allowed', expectedPlan: pre.planKey });
     expect(part.data).toEqual({ moved: 1, kept: 2, removed: false });
     expect((await get(ok1.id)).statusId).toBe(dst);
     expect((await get(bad1.id)).statusId).toBe(src);
     const snap = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data;
     expect(snap.statuses.some((s: { id: string }) => s.id === src)).toBe(true);
-    // Ausnahme der Leitung: alle wandern, Spalte weg, Begründung im Verlauf je Aufgabe
+    // Exception of the line: all move, column away, justification in the course of each task
     const all = await as(ana).post(`/api/statuses/${src}/remove`, { opId: op(), targetStatusId: dst, override: { reason: 'Kunde wartet' } });
     expect(all.data).toEqual({ moved: 2, kept: 0, removed: true });
     expect((await get(bad2.id)).statusId).toBe(dst);
@@ -167,7 +167,7 @@ dbDescribe('Übergänge: Abnahmestand und Spalte entfernen', () => {
     expect(act.some((x) => x.meta.action === 'status-override' && x.meta.name === 'Kunde wartet')).toBe(true);
   });
 
-  it('W-R05: Ausnahme nicht erlaubt → nur Teilverarbeitung; ohne Regel wie bisher', async () => {
+  it('W-R05: Exception not allowed → only partial processing; without rule as before', async () => {
     const src = await status('Sammeln');
     const dst = await status('Geprüft');
     await rule(dst, 'field', { ref: 'dueDate' });
@@ -181,7 +181,7 @@ dbDescribe('Übergänge: Abnahmestand und Spalte entfernen', () => {
     expect((await as(ana).post(`/api/statuses/${loose}/remove`, { opId: op(), targetStatusId: free })).data).toEqual({ moved: 1, kept: 0, removed: true });
   });
 
-  it('W-R06: Hinweisregel sperrt nicht, die Antwort trägt den Text – Statuswahl, Haken, Board; ohne Hinweis kein Text', async () => {
+  it('W-R06: Notice rule does not lock, the answer has the text – status selection, tick, board; no text without a note', async () => {
     const review = await status('Review');
     await rule(review, 'field', { ref: 'description', mode: 'hint' });
     const t = await mk('Ohne Beschreibung');
@@ -198,7 +198,7 @@ dbDescribe('Übergänge: Abnahmestand und Spalte entfernen', () => {
     const plain = await patch(ana, t3.id, { statusId: review });
     expect(plain.status).toBe(200);
     expect(plain.data.transitionHint).toBeUndefined();
-    // Haken: Erledigt-Spalte mit Hinweis
+    // Catch: Filled column with note
     const done = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.statuses.find((s: { category: string }) => s.category === 'done').id;
 
     const rr = await rule(done, 'assignee', { mode: 'hint' });

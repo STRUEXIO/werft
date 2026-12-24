@@ -12,9 +12,8 @@ import { outbox } from '../../platform/sync.js';
 import { toast } from '../../platform/toast.js';
 
 /**
- * Schreibwege der Gespräche (Paket P13). Themen, Antworten und Chat-Nachrichten bekommen ihre ID im Browser und
- * erscheinen sofort (Overlay), auch offline; der Ausgangskorb sendet sie mit derselben opId. Lesemarken gehen direkt
- * (verlorene Lesemarken schaden nicht).
+ * Topics, answers and chat messages get their ID in the browser and appear immediately (overlay), also offline;
+ * the starting basket sends them with the same opId.
  */
 
 type ContentExtra = { bodyDoc?: DescriptionNode | null; attachments?: TalkAttachmentDto[]; attachmentIds?: string[] };
@@ -38,7 +37,7 @@ const reload = (pid: string) => {
 outbox.register('talk.topic', {
   done: (e, r) => {
     upsertTopic(e.projectId, r as TopicDto);
-    // Ein eben angelegtes Thema war offen, bevor der Server es kannte
+    // A topic that was just created was open before the server knew it
     void queryClient.invalidateQueries({ queryKey: keys.topic(e.projectId, (r as TopicDto).id), refetchType: 'active' });
   }, fail: (e, err) => (recover(e), reload(e.projectId), failed(err)) });
 outbox.register('talk.post', { done: (e, r) => upsertPost(e.projectId, r as PostDto), fail: (e, err) => (recover(e), reload(e.projectId), failed(err)) });
@@ -59,7 +58,7 @@ outbox.register('talk.task', {
   fail: (e, err) => (reload(e.projectId), void (safeListHandled(err, () => resendWithSafeList(e)) || failed(err))),
 });
 
-/** Briefing AF24: Ergebnis festhalten/zurücknehmen – Antwort ist das Thema; der Verlauf kommt mit dem Thema neu */
+/** Briefing AF24: Record/Retract Result – Answer is the topic; the course comes with the topic new */
 outbox.register('talk.result', {
   done: (e, r) => {
     upsertTopic(e.projectId, r as TopicDto);
@@ -68,7 +67,7 @@ outbox.register('talk.result', {
   fail: (e, err) => (reload(e.projectId), failed(err)),
 });
 
-/** Ergebnis festhalten: eigene Zusammenfassung oder eine Antwort (deren Text gilt als Stand) */
+/** Record the result: own summary or an answer (whose text is considered a stand) */
 export function setTopicResult(tp: TopicDto, input: { text?: string; postId?: string | null }) {
   const opId = newOpId();
   void outbox.enqueue({ opId, kind: 'talk.result', projectId: tp.projectId, method: 'PUT', url: `/api/topics/${tp.id}/result`, body: { opId, ...input } }).catch(() => {});
@@ -92,7 +91,7 @@ outbox.register('talk.decision', {
   fail: (e, err) => (reload(e.projectId), void (safeListHandled(err, () => resendWithSafeList(e, 'followUp')) || failed(err))),
 });
 
-/** Antwort einer Reaktion übernehmen, bevor das Overlay wegfällt (kein Flackern, falls das Ereignis später kommt) */
+/** Response to a reaction before the overlay is removed (no flicker if the event comes later) */
 function applyReactions(pid: string, o: OutboxEntry['overlay'], reactions: ReactionDto[]) {
   if (o?.type === 'talkTopicPatch') {
     const cur = queryClient.getQueryData<TopicDetailDto>(keys.topic(pid, o.topicId))?.topic ?? queryClient.getQueryData<{ items: TopicDto[] }>(keys.topics(pid, 'open'))?.items.find((x) => x.id === o.topicId);
@@ -106,7 +105,7 @@ function applyReactions(pid: string, o: OutboxEntry['overlay'], reactions: React
   }
 }
 
-/* ---------- Themen ---------- */
+/* ---------- Topics ---------- */
 
 export function createTopic(projectId: string, meId: string, title: string, body: string, areaId: string | null = null, decisionNeeded = false, extra: ContentExtra = {}): string {
   const opId = newOpId();
@@ -141,7 +140,7 @@ export function createTopic(projectId: string, meId: string, title: string, body
 
 export function editTopic(tp: TopicDto, patch: { title?: string; body?: string } & ContentExtra) {
   const opId = newOpId();
-  // Dateimetadaten gehören ins lokale Overlay; der Schreibvertrag nimmt nur attachmentIds an.
+  // File metadata belongs in the local overlay; the write contract accepts only attachmentIds.
   const { attachments: _attachments, ...serverPatch } = patch;
   void outbox
     .enqueue({
@@ -169,14 +168,14 @@ export function resolveTopic(tp: TopicDto, meId: string, resolved: boolean) {
       overlay: { type: 'talkTopicPatch', topicId: tp.id, fields: resolved ? { resolvedAt: new Date().toISOString(), resolvedBy: meId } : { resolvedAt: null, resolvedBy: null } },
     })
     .then((r) => {
-      // AF09: geklärt → „Entsteht daraus eine Aufgabe?“ (nach Bestätigung, nur aus diesem Tab)
+      // AF09: clarified → “Does this result in a task?” (after confirmation, only from this tab)
       if (r && resolved) void import('../hints/triggers.js').then((m) => m.afterResolve(tp.projectId, tp.id));
     })
     .catch(() => {});
   toast(resolved ? t('talk.resolved', { title: tp.title }) : t('talk.reopened', { title: tp.title }), resolved ? { action: { label: t('common.undo'), run: () => resolveTopic({ ...tp, version: tp.version + 1 }, meId, false) } } : undefined);
 }
 
-/** Audit 0.36 F09: „Entscheidung nötig“ an- oder abschalten */
+/** Audit 0.36 F09: “Decision Needed” to Switch on or Off */
 export function setDecisionNeeded(tp: TopicDto, on: boolean) {
   const opId = newOpId();
   void outbox
@@ -192,7 +191,7 @@ export function setDecisionNeeded(tp: TopicDto, on: boolean) {
     .catch(() => {});
 }
 
-/** Audit 0.36 F09: Entscheidung festhalten (Bezug und Folgeaufgabe optional); Ergebnis kommt nach dem Speichern */
+/** Audit 0.36 F09: Record decision (reference and follow-up optional); result comes after saving */
 export function recordDecision(tp: TopicDto, input: { text: string; ref: { kind: 'page' | 'file'; id: string } | null; followUp?: { title: string; listId?: string } }) {
   const opId = newOpId();
   const id = newUuid();
@@ -217,7 +216,7 @@ export function markTopicRead(projectId: string, topicId: string) {
   );
 }
 
-/* ---------- Antworten ---------- */
+/* ---------- Responses ---------- */
 
 export function addPost(projectId: string, topicId: string, meId: string, body: string, extra: ContentExtra = {}) {
   const opId = newOpId();
@@ -284,7 +283,7 @@ export function deleteMessage(m: ChatMessageDto) {
 }
 
 let readTimer: ReturnType<typeof setTimeout> | undefined;
-/** Chat bis hierhin gelesen (gebündelt) */
+/** Chat read up to here (bundled) */
 export function markChatRead(projectId: string, at: string) {
   queryClient.setQueryData(keys.talk(projectId), (old: { chatReadAt: string | null; chatUnread: number } | undefined) =>
     old ? { ...old, chatUnread: 0, chatReadAt: !old.chatReadAt || old.chatReadAt < at ? at : old.chatReadAt } : old,
@@ -293,12 +292,12 @@ export function markChatRead(projectId: string, at: string) {
   readTimer = setTimeout(() => void api.post(`/api/projects/${projectId}/talk/read`, { opId: newOpId(), at }).catch(() => {}), 800);
 }
 
-/* ---------- Gemeinsam ---------- */
+/* ---------- Together ---------- */
 
 export type TalkKind = 'topic' | 'post' | 'message';
 const base = { topic: '/api/topics', post: '/api/talk-posts', message: '/api/talk-messages' } as const;
 
-/** Reaktion umschalten; sichtbar sofort über das passende Overlay */
+/** Switch reaction; visible immediately via the appropriate overlay */
 export function react(kind: TalkKind, x: { id: string; projectId: string; reactions: ReactionDto[]; topicId?: string }, emoji: string, meId: string) {
   const mine = x.reactions.find((r) => r.emoji === emoji)?.userIds.includes(meId) ?? false;
   const reactions = toggled(x.reactions, emoji, meId, !mine);
@@ -324,7 +323,7 @@ function toggled(list: ReactionDto[], emoji: string, me: string, on: boolean): R
   return next.filter((r) => r.userIds.length);
 }
 
-/** Aus einer Nachricht eine Aufgabe machen (Titel frei, Liste wählbar) */
+/** Turning a message into a task (title free, list selectable) */
 export function toTask(kind: TalkKind, projectId: string, id: string, title: string, listId?: string, extra: { quote?: string; reply?: boolean } = {}) {
   const opId = newOpId();
   void outbox.enqueue({ opId, kind: 'talk.task', projectId, method: 'POST', url: `${base[kind]}/${id}/task`, body: { opId, title, ...(listId ? { listId } : {}), ...extra } }).catch(() => {});
@@ -336,7 +335,7 @@ export function setLevel(projectId: string, level: TalkLevel) {
   void outbox.enqueue({ opId, kind: 'talk.level', projectId, method: 'PUT', url: `/api/projects/${projectId}/talk/settings`, body: { opId, level } }).catch(() => {});
 }
 
-/** Erste Zeile als Vorschlag für den Aufgabentitel (Erwähnungen als Namen) */
+/** First line as a proposal for the task title (mentioned as a name) */
 export function suggestTitle(text: string): string {
   const line = text.split('\n').find((l) => l.trim()) ?? '';
   const s = line.trim();

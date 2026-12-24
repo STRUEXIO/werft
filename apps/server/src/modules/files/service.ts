@@ -21,11 +21,11 @@ const { folder, file, fileVersion, fileLink } = schema;
 const scopeOf = (projectId: string) => ({ type: 'project' as const, id: projectId });
 
 /**
- * Projektablage (Paket P11). Jede Änderung über `runOperation` mit Ereignis; Dateien liegen im Dateispeicher unter
- * `<workspace>/<fassungs-id>` und werden VOR der Zeile abgelegt (sichtbar heißt: vorhanden).
+ * Project filing (package P11) `runOperation` with event; files are stored in the file storage
+ * `<workspace>/<fassungs-id>` And before the line is placed (visible means: present).
  */
 
-/** Bereich eines Ordners (P15; ohne Ordner = Allgemein) – per Trigger auf allen Ebenen geführt */
+/** Area of a folder (P15; without folder = General) – guided by trigger on all levels */
 export async function folderArea(tx: Tx, folderId: string | null): Promise<string | null> {
   if (!folderId) return null;
   const [r] = await tx.select({ areaId: folder.areaId }).from(folder).where(eq(folder.id, folderId));
@@ -43,23 +43,22 @@ export async function emitFolder(tx: Tx, ctx: ProjectCtx, opId: string, dto: Fol
 
 const safeMime = (m: string) => (/^[\w.+-]+\/[\w.+-]+$/.test(m) ? m.toLowerCase() : 'application/octet-stream');
 
-/** Ziel-Ordner (oder oberste Ebene = Allgemein) – muss für die Person sichtbar sein (P15) */
+/** Target folder (or top level = General) – must be visible to the person (P15) */
 async function requireFolder(tx: Tx, ctx: ProjectCtx, folderId: string | null | undefined) {
   const f = folderId ? await repo.getFolder(tx, ctx.projectId, folderId) : null;
   if ((folderId && !f) || !ctxSees(ctx, f?.areaId ?? null)) throw unprocessable('Diesen Ordner gibt es in diesem Projekt nicht.', { folderId: ['unbekannt'] });
   return f;
 }
 
-/** Gleichzeitige Uploads mit gleichem Namen im selben Ordner nacheinander (sonst entstünden zwei Dateien) */
+/** Simultaneous uploads with the same name in the same folder one after the other (otherwise two files would be created) */
 async function lockName(tx: Tx, projectId: string, folderId: string | null, name: string) {
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`${projectId}/${folderId ?? '-'}/${name.toLowerCase()}`}))`);
 }
 
 /**
- * Hochladen in einen Ordner. Mit `fileId` gezielt eine neue Fassung einer bestimmten Datei. Gibt es im Ordner schon
- * eine Datei mit diesem Namen, entscheidet `same` (Briefing AF21 – gleicher Name allein ist kein Auftrag zum Ersetzen):
- * `version` = neue Fassung davon (alte bleiben abrufbar), `new` = eigene Datei „Name (2)“, ohne Angabe 409
- * `same_name` mit der vorhandenen Datei.
+ * Upload to a folder `fileId` If there is already a file in the folder with this name, then it will be decided
+ * `same` (Briefing AF21 – same name alone is not an order to replace): `version` = new version of it (remain
+ * old), `new` = own file “Name (2)”, without indication 409 `same_name` with the existing file.
  */
 export async function upload(ctx: ProjectCtx, input: { opId: string; folderId: string | null; fileId?: string; expectedVersion?: number; same?: 'version' | 'new'; name: string; mime: string; upload: files.Upload; external?: { linkId: string; authorize: (tx: Tx) => Promise<void> }; /** ADR 0306 */ linkUrl?: string; /** ADR 0363 */ remote?: RemoteRef }) {
   let name = cleanName(input.name);
@@ -128,13 +127,13 @@ export async function upload(ctx: ProjectCtx, input: { opId: string; folderId: s
           .where(eq(file.id, fileId));
         const dto = (await repo.fileDto(tx, ctx.projectId, fileId))!;
         await emitFile(tx, ctx, input.opId, dto, { action: newVersion ? 'file-version' : 'file-added', name: dto.name, excerpt: input.external ? 'Über Freigabelink hochgeladen' : newVersion ? `Fassung ${number}` : undefined }, !!input.external);
-        // ADR 0066: neue Fassung (A05) – gebunden an genau diese Fassung
+        // ADR 0066: new version (A05) – tied to exactly this version
         await signal(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, trigger: 'file.version', target: { kind: 'file', id: fileId }, key: versionId, actorId: input.external ? null : ctx.actor.id });
         return { file: dto, newVersion };
       },
     );
     if (r.replayed) await files.discard(input.upload.tmpPath);
-    // ADR 0130: Office-Vorschau gleich vorbereiten (außerhalb der Transaktion, eigene Warteschlange)
+    // ADR 0130: Prepare Office Preview immediately (outside of the transaction, own queue)
     if (!r.replayed) await afterUpload(ctx.projectId, versionId, input.name).catch(() => {});
     return r;
   } catch (err) {
@@ -144,7 +143,7 @@ export async function upload(ctx: ProjectCtx, input: { opId: string; folderId: s
   }
 }
 
-/** Ältere Fassung wieder zur aktuellen machen – keine Kopie, die Fassungsliste bleibt vollständig */
+/** Make older version back to current – no copy, the version list remains complete */
 export async function restoreVersion(ctx: ProjectCtx, fileId: string, versionId: string, opId: string) {
   return runOperation<FileDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'file.version.restore', request: { fileId, versionId } }, 200, async (tx) => {
     await repo.lockTree(tx, ctx.projectId);
@@ -159,7 +158,7 @@ export async function restoreVersion(ctx: ProjectCtx, fileId: string, versionId:
   });
 }
 
-/** Umbenennen und verschieben (mit Versionsprüfung); im Ziel darf es den Namen nicht schon geben */
+/** Rename and move (with version check); in the target it must not already be named */
 export async function update(ctx: ProjectCtx, id: string, input: { opId: string; expectedVersion: number; patch: { name?: string; folderId?: string | null } }) {
   const { opId, ...request } = input;
   return runOperation<FileDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'file.update', request: { id, ...request } }, 200, async (tx) => {
@@ -217,7 +216,7 @@ export async function moveFileArea(ctx: ProjectCtx, id: string, input: { opId: s
   });
 }
 
-/** In den Papierkorb bzw. zurück. Beim Zurückholen weicht ein inzwischen gleichnamiger Eintrag nicht – der Name bekommt einen Zusatz. */
+/** When you bring back, an entry of the same name does not give way – the name gets an addition. */
 export async function trash(ctx: ProjectCtx, id: string, opId: string, restore = false) {
   return runOperation<FileDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: restore ? 'file.restore' : 'file.trash', request: { id } }, 200, async (tx) => {
     await repo.lockTree(tx, ctx.projectId);
@@ -226,7 +225,7 @@ export async function trash(ctx: ProjectCtx, id: string, opId: string, restore =
     let name = row.name;
     let folderId = row.folderId;
     if (restore && row.deletedAt) {
-      // Ordner inzwischen aufgelöst? Dann in die oberste Ebene
+      // Folders now closed? Then to the top level
       if (folderId && !(await repo.getFolder(tx, ctx.projectId, folderId))) folderId = null;
       await lockName(tx, ctx.projectId, folderId, name);
       for (let i = 2; await repo.sameName(tx, ctx.projectId, folderId, name, id); i++) name = withSuffix(row.name, i);
@@ -242,15 +241,15 @@ export async function trash(ctx: ProjectCtx, id: string, opId: string, restore =
   });
 }
 
-/** „Bericht.pdf“ → „Bericht (2).pdf“ */
+/** ‘Report.pdf’ → ‘Report (2).pdf’ */
 function withSuffix(name: string, n: number): string {
   const dot = name.lastIndexOf('.');
   return dot > 0 ? `${name.slice(0, dot)} (${n})${name.slice(dot)}` : `${name} (${n})`;
 }
 
 /**
- * ADR 0220: Anhänge einer Mail-Antwort in die Ablage – Ordner „Per Mail“ auf oberster Ebene im Bereich des Inhalts
- * (wird bei Bedarf angelegt). Dateien sind bereits abgelegt; gleiche Namen bekommen „(2)“.
+ * ADR 0220: Attachments of a mail response to the shelf – folder “Per mail” at the top level in the area of the
+ * content (created as needed). Files are already stored; same names get “(2)”.
  */
 export async function insertMailFiles(tx: Tx, ctx: ProjectCtx, opId: string, areaId: string | null, items: { versionId: string; name: string; mime: string; size: number; sha256: string; storageKey: string }[]): Promise<{ id: string; name: string }[]> {
   if (!items.length) return [];
@@ -296,14 +295,14 @@ export async function checkFolder(tx: Tx, ctx: ProjectCtx, folderId: string | nu
   return requireFolder(tx, ctx, folderId);
 }
 
-/* ---------- Ordner ---------- */
+/* ---------- Folders ---------- */
 
 export async function createFolder(ctx: ProjectCtx, input: { opId: string; name: string; parentId?: string | null; areaId?: string | null }) {
   const { opId, ...request } = input;
   return runOperation<FolderDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'folder.create', request }, 201, async (tx) => {
     await repo.lockTree(tx, ctx.projectId);
     if (input.parentId) await requireFolder(tx, ctx, input.parentId);
-    // Bereich nur auf oberster Ebene; Unterordner gehören zum Bereich ihres Ordners
+    // Top level area only; subfolders belong to the area of their folder
     const areaId = input.parentId ? null : await assertArea(tx, ctx, input.areaId);
     const [row] = await tx
       .insert(folder)
@@ -315,7 +314,7 @@ export async function createFolder(ctx: ProjectCtx, input: { opId: string; name:
   });
 }
 
-/** Ordner der obersten Ebene einem Bereich zuordnen (P14; null = Allgemein) */
+/** Assign top level folders to a range (P14; zero = General) */
 export async function assignFolderArea(ctx: ProjectCtx, id: string, input: { opId: string; areaId: string | null; expectedVersion?: number; sourceAreaId?: string | null; moveRoot?: boolean; parentId?: string | null }) {
   const { opId, ...request } = input;
   return runOperation<FolderDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'folder.area', request: { id, ...request } }, 200, async (tx) => {
@@ -343,7 +342,7 @@ export async function assignFolderArea(ctx: ProjectCtx, id: string, input: { opI
   });
 }
 
-/** Ordner (mit Unterordnern und Dateien) in einem anderen Bereich: Verlauf mitnehmen, Clients neu laden lassen */
+/** Folders (with subfolders and files) in another area: Take history, reload clients */
 export async function movedTree(tx: Tx, ctx: ProjectCtx, opId: string, rootId: string, areaId: string | null) {
   const all = await tx.select({ id: folder.id, parentId: folder.parentId }).from(folder).where(eq(folder.projectId, ctx.projectId));
   const ids = [rootId];
@@ -353,12 +352,12 @@ export async function movedTree(tx: Tx, ctx: ProjectCtx, opId: string, rootId: s
   await emitAccessChanged(tx, ctx, opId);
 }
 
-/** Bereich aufgelöst: Ordner eine Ebene nach oben (in der Operation des Bereichs) */
+/** Area resolved: folder one level up (in the area operation) */
 export async function reassignArea(tx: Tx, projectId: string, from: string, to: string | null) {
   await tx.update(folder).set({ areaId: to, version: sql`${folder.version} + 1` }).where(and(eq(folder.projectId, projectId), eq(folder.areaId, from)));
 }
 
-/** Umbenennen und verschieben; ein Ordner kann nicht in sich selbst oder einen seiner Unterordner */
+/** Rename and move; a folder cannot be in itself or one of its subfolders */
 export async function updateFolder(ctx: ProjectCtx, id: string, input: { opId: string; expectedVersion: number; patch: { name?: string; parentId?: string | null } }) {
   const { opId, ...request } = input;
   return runOperation<FolderDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'folder.update', request: { id, ...request } }, 200, async (tx) => {
@@ -388,15 +387,15 @@ export async function updateFolder(ctx: ProjectCtx, id: string, input: { opId: s
 }
 
 /**
- * Ordner auflösen (Rückweg, nichts wird gelöscht): Unterordner und Dateien wandern eine Ebene nach oben; gleichnamige
- * Dateien bekommen dort einen Zusatz. Ein Ereignis für den Ordner, Clients laden die Ablage neu.
+ * Resolve folders (return, nothing is deleted): Subfolders and files move up one level; files of the same name
+ * get an addition there. An event for the folder, clients reload the shelf.
  */
 export async function dissolveFolder(ctx: ProjectCtx, id: string, opId: string) {
   return runOperation<{ moved: number }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'folder.dissolve', request: { id } }, 200, async (tx) => {
     await repo.lockTree(tx, ctx.projectId);
     const row = await repo.getFolder(tx, ctx.projectId, id, true);
     if (!row) throw notFound('Diesen Ordner gibt es nicht mehr.');
-    // Unterordner rücken nach oben; auf oberster Ebene behalten sie den Bereich des aufgelösten Ordners (P14)
+    // Subfolders move up; at top level they keep the area of the resolved folder (P14)
     await tx
       .update(folder)
       .set({ parentId: row.parentId, ...(row.parentId ? {} : { areaId: row.areaId }), version: sql`${folder.version} + 1` })
@@ -422,7 +421,7 @@ export async function dissolveFolder(ctx: ProjectCtx, id: string, opId: string) 
   });
 }
 
-/* ---------- Verknüpfung mit Aufgaben ---------- */
+/* ---------- Linking to tasks ---------- */
 
 export async function setLink(ctx: ProjectCtx, fileId: string, input: { opId: string; taskId: string; on: boolean }) {
   const { opId, ...request } = input;
@@ -440,7 +439,7 @@ export async function setLink(ctx: ProjectCtx, fileId: string, input: { opId: st
   });
 }
 
-/* ---------- Herunterladen und Aufräumen ---------- */
+/* ---------- Download and clean up ---------- */
 
 export async function forDownload(projectId: string, fileId: string, versionId?: string) {
   const row = await repo.getFile(db, projectId, fileId);
@@ -452,7 +451,7 @@ export async function forDownload(projectId: string, fileId: string, versionId?:
   return v ? { name: row.name, mime: v.mime, storageKey: v.storageKey, deleted: !!row.deletedAt, remote: v.remote ?? null } : null;
 }
 
-/** Dateien, die länger als `days` Tage im Papierkorb liegen, endgültig entfernen – alle Fassungen */
+/** files longer than `days` Days in the trash, finally remove – all versions */
 export async function purgeTrash(days: number, batch = 100): Promise<number> {
   const rows = await db
     .select({ id: file.id, workspaceId: file.workspaceId, projectId: file.projectId, folderId: file.folderId })

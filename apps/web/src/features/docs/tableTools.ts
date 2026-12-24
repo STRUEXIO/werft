@@ -2,13 +2,13 @@ import type { Editor } from '@tiptap/react';
 import { CellSelection, findTable, TableMap } from '@tiptap/pm/tables';
 
 /**
- * ADR 0128 (Nachprüfung 0.111 U05): Tabellenbedienung ohne Ziehen – Spaltenbreite per Menü, Breiten zurücksetzen
- * (volle Breite), Ausrichtung und Hervorhebung für die gewählten Zellen. Alles als EINE Änderung im Dokument.
+ * ADR 0128 (Review 0.111 U05): Table operation without dragging – column width per menu, reset widths (full
+ * width), alignment and highlighting for the selected cells one Change in the document.
  */
 const STEP = 40;
 const MIN = 90;
 
-/** Spalte, in der die Auswahl steht (bei Zellauswahl: die erste) */
+/** Column in which the selection is made (for cell selection: the first) */
 function columnAt(editor: Editor) {
   const { state } = editor;
   const table = findTable(state.selection.$from);
@@ -25,7 +25,7 @@ function columnAt(editor: Editor) {
   return { table, map, col: rect.left };
 }
 
-/** Breite der Spalte ändern (alle Zellen der Spalte); ohne bisherige Breite ab der gemessenen Breite */
+/** Change the width of the column (all cells of the column); without previous width from the measured width */
 export function resizeColumn(editor: Editor, dir: 1 | -1) {
   const at = columnAt(editor);
   if (!at) return;
@@ -57,7 +57,7 @@ export function resizeColumn(editor: Editor, dir: 1 | -1) {
   editor.view.dispatch(tr);
 }
 
-/** Alle Spaltenbreiten zurücksetzen – die Tabelle nimmt wieder die volle Breite ein */
+/** Reset all column widths – the table takes up the full width again */
 export function resetWidths(editor: Editor) {
   const table = findTable(editor.state.selection.$from);
   if (!table) return;

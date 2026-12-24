@@ -24,9 +24,9 @@ type Pick = { lists: Set<number>; tasks: Set<string>; events: Set<number> };
 const tk = (l: number, i: number) => `${l}:${i}`;
 
 /**
- * ADR 0329: „Mit KI planen“ next to the templates – name, description and key date; the AI drafts lists, tasks with
- * due dates (milestones marked) and dates. The person picks what fits; Werft creates the project through the normal
- * endpoints and – if wanted – switches on the AI journal and notes the plan there.
+ * ADR 0329: “Plan with AI” next to the templates – name, description and key date; the AI drafts lists, tasks
+ * with due dates (milestones marked) and dates. The person picks what fits; Werft creates the project through
+ * the normal endpoints and – if wanted – switches on the AI journal and notes the plan there.
  */
 export function AiPlan({ workspaceId, journalAllowed, onDone }: { workspaceId: string; journalAllowed: boolean; onDone: () => void }) {
   const navigate = useNavigate();

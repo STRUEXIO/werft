@@ -1,4 +1,4 @@
-/** In Browser und Server identisch halten. Feste Typen statt frei importierbarer CSS-Werte. */
+/** Keep the same in browser and server. Fixed types instead of freely importable CSS values. */
 import { Node } from '@tiptap/core';
 
 export const CALLOUTS = {

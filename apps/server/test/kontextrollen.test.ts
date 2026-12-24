@@ -7,11 +7,11 @@ type Role = { id: string; contactId: string | null; role: string; contribution: 
 type Item = { kind: string; id: string; title: string; relation?: string | null; roles?: Role[] };
 
 /**
- * ADR 0135 (Briefing Paket D): Rolle und Beitrag einer Person am Anlass. An der Beziehung gespeichert, mehrere Rollen je
- * Paar, freie Bezeichnung; Rechte unverändert (nur mit Personendaten-Recht, Gäste nie); Rückverweise, Suche, Export,
- * CSV und Duplizieren (offene Rollen) lesen dieselbe Bedeutung.
+ * ADR 0135 (briefing package D): role and contribution of a person on the occasion. saved to the relationship,
+ * multiple roles per couple, free designation; rights unchanged (only with personal data right, guests never);
+ * referral, search, export, CSV and duplication (open roles) read the same meaning.
  */
-dbDescribe('Kontextrollen', () => {
+dbDescribe('Contextual roles', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -44,7 +44,7 @@ dbDescribe('Kontextrollen', () => {
     task = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Technik aufbauen' })).data.id;
   });
 
-  it('Rolle und Beitrag am Paar, mehrere Rollen, frei benennbar; doppelte Bezeichnung abgelehnt; Wiederholung gleich', async () => {
+  it('Role and contribution to the pair, several roles, freely recognisable; double designation rejected; repetition equal', async () => {
     const target = { kind: 'task', id: task };
     const opId = op();
     const rid = randomUUID();
@@ -55,19 +55,19 @@ dbDescribe('Kontextrollen', () => {
     expect((await role(ana, { contactId: alex, target, role: 'prüft' })).status).toBe(201);
     expect((await role(ana, { contactId: alex, target, role: 'Liefert' })).status).toBe(422);
     expect((await role(ana, { contactId: mira, target, role: 'Technik-Patin' })).status).toBe(201);
-    // Anlass: Personen mit ihren Rollen (die Beziehung entstand mit)
+    // Reason: people with their roles (the relationship arose with)
     const t = await links(ana, 'task', task);
     const a = t.items.find((x) => x.id === alex)!;
     expect(a.relation).toBe('contact');
     expect(a.roles!.map((x) => x.role)).toEqual(['liefert', 'prüft']);
     expect(a.roles![0]!.contribution).toContain('Beamer');
     expect(t.items.find((x) => x.id === mira)!.roles!.map((x) => x.role)).toEqual(['Technik-Patin']);
-    // Person: dieselbe Information am Anlass
+    // Person: same information on the occasion
     const c = await links(ana, 'contact', alex);
     expect(c.items.find((x) => x.id === task)!.roles!.map((x) => x.role)).toEqual(['liefert', 'prüft']);
   });
 
-  it('Rechte unverändert: ohne Personendaten-Recht nichts (auch nicht über Suche), Gäste nie; Freischaltung zeigt', async () => {
+  it('Rights unchanged: without personal data right nothing (even not about search), guests never; activation shows', async () => {
     const t = await links(ben, 'task', task);
     expect(JSON.stringify(t)).not.toContain('Alex');
     expect(JSON.stringify(t)).not.toContain('Beamer');
@@ -80,7 +80,7 @@ dbDescribe('Kontextrollen', () => {
     await as(ana).put(`/api/projects/${pid}/people/access`, { opId: op(), userIds: [] });
   });
 
-  it('Bearbeiten mit Version, Konflikt liefert den Stand; Löschen; Beziehung lösen nimmt die Rollen mit', async () => {
+  it('Edit with version, conflict delivers the stand; delete; relationship resolve takes the roles with', async () => {
     const r = (await links(ana, 'task', task)).items.find((x) => x.id === mira)!.roles![0]!;
     const ok = await as(ana).patch(`/api/projects/${pid}/link-roles/${r.id}`, { opId: op(), expectedVersion: r.version, patch: { role: 'koordiniert', contribution: 'Stimmt Zugang und Aufbau ab.' } });
     expect(ok.status).toBe(200);
@@ -93,7 +93,7 @@ dbDescribe('Kontextrollen', () => {
     expect((await links(ana, 'task', task)).items.find((x) => x.id === mira)!.roles!.map((x) => x.role)).toEqual(['koordiniert']);
   });
 
-  it('Export ohne Namen, CSV mit Mitwirkung; Duplizieren übernimmt offene Rollen, die einer Person zugeordnet werden', async () => {
+  it('Export without name, CSV with participation; duplication takes on open roles assigned to a person', async () => {
     const exp = (await as(ana).get(`/api/projects/${pid}/export.json`)).data;
     expect(exp.participation.map((x: { role: string }) => x.role).sort()).toEqual(['koordiniert', 'liefert', 'prüft']);
     expect(JSON.stringify(exp)).not.toContain('Alex Extern');
@@ -105,7 +105,7 @@ dbDescribe('Kontextrollen', () => {
     const open = (await links(ana, 'task', newTask, copy)).openRoles;
     expect(open.map((x) => x.role).sort()).toEqual(['koordiniert', 'liefert', 'prüft']);
     expect(open.every((x) => x.contactId === null)).toBe(true);
-    // offene Rolle einer neuen Person zuordnen → echte Beteiligung (keine Einladung, kein Konto)
+    // Assign an open role to a new person → real involvement (no invitation, no account)
     const sam = (await as(ana).post(`/api/projects/${copy}/people`, { opId: op(), id: randomUUID(), name: 'Sam Beispiel' })).data.contact.id;
     const liefert = open.find((x) => x.role === 'liefert')!;
     const assigned = await as(ana).patch(`/api/projects/${copy}/link-roles/${liefert.id}`, { opId: op(), expectedVersion: liefert.version, patch: { contactId: sam } });
@@ -115,7 +115,7 @@ dbDescribe('Kontextrollen', () => {
     expect(after.openRoles.map((x) => x.role).sort()).toEqual(['koordiniert', 'prüft']);
   });
 
-  it('Beziehung lösen nimmt deren Rollen mit', async () => {
+  it('Resolving a relationship takes their roles with', async () => {
     await as(ana).put(`/api/projects/${pid}/links`, { opId: op(), from: { kind: 'contact', id: alex }, to: { kind: 'task', id: task }, on: false });
     const t = await links(ana, 'task', task);
     expect(t.items.find((x) => x.id === alex)).toBeUndefined();

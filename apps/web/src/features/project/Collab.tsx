@@ -25,8 +25,8 @@ import { Link } from '@tanstack/react-router';
 import { touchOnly } from '../../platform/pointer.js';
 
 /**
- * Zusammenarbeit an einer Aufgabe (Paket P6): Anhänge, Kommentare mit Erwähnungen und Reaktionen, Folgen, Verlauf.
- * Regel R5: alles direkt an der Aufgabe, ohne Zusatzwerkzeug.
+ * Collaborating on a task (package P6): attachments, comments with mentions and reactions, episodes,
+ * progression.
  */
 
 interface Ctx {
@@ -35,21 +35,21 @@ interface Ctx {
   members: ProjectMemberDto[];
   isLead: boolean;
   taskTitle?: string;
-  /** ADR 0215: Aufgabe ist selbst Unteraufgabe – „als Unteraufgabe“ wird nicht angeboten */
+  /** ADR 0215: Task is itself subtask – “as subtask” is not offered */
   isSubtask?: boolean;
 }
 
-/* ---------- Text mit Erwähnungen ---------- */
+/* ---------- Text with mentions ---------- */
 
 const memberNames = (members: ProjectMemberDto[]) => new Map(members.map((m) => [m.userId, m.name]));
 
-/** Gespeicherter Text (`<@id>`) → Eingabetext (`@Name`) */
+/** Saved text (`<@id>`) → input text (`@Name`) */
 export function toEditable(body: string, members: ProjectMemberDto[]): string {
   const names = memberNames(members);
   return body.replace(/<@([A-Za-z0-9_-]{1,100})>/g, (m, id: string) => (names.has(id) ? `@${names.get(id)}` : m));
 }
 
-/** Eingabetext → gespeicherter Text: `@Vollständiger Name` eines Projektmitglieds wird zur Erwähnung */
+/** Resolve a project member mention such as `@Full Name` before saving. */
 export function toBody(text: string, members: ProjectMemberDto[]): string {
   let out = text;
   for (const m of [...members].sort((a, b) => b.name.length - a.name.length)) {
@@ -62,7 +62,7 @@ export function toBody(text: string, members: ProjectMemberDto[]): string {
 export function RichText({ body, members }: { body: string; members: ProjectMemberDto[] }) {
   const names = memberNames(members);
   const parts = splitFences(body);
-  // ADR 0367: ``` im Klartext wird als Codeblock mit Kopierknopf gezeigt (Inline-Elemente, damit es in jedem Umfeld passt)
+  // ADR 0367: ``` in plain text is shown as a code block with a copy button (inline elements so that it fits in any environment)
   if (parts.length === 1 && parts[0]!.kind === 'text') return <PlainRichText body={body} members={members} />;
   return <span className="break-words whitespace-pre-wrap">{parts.map((p, i) => {
     if (p.kind === 'text') return <PlainRichText key={i} body={p.text} members={members} />;
@@ -80,7 +80,7 @@ function PlainRichText({ body, members }: { body: string; members: ProjectMember
         p.kind === 'text' ? (
           <span key={i}>{p.text}</span>
         ) : p.kind === 'task' ? (
-          // P25: Aufgaben-Schlüssel (KURS-42) als Link
+          // P25: Task Keys (course-42) as a link
           <Link key={i} to="/a/$key" params={{ key: p.key }} className="font-mono text-[0.95em] text-[var(--color-accent-text)] underline underline-offset-2">
             {p.key}
           </Link>
@@ -98,7 +98,7 @@ function PlainRichText({ body, members }: { body: string; members: ProjectMember
   );
 }
 
-/* ---------- Folgen ---------- */
+/* ---------- Consequences ---------- */
 
 export function FollowButton({ projectId, taskId }: { projectId: string; taskId: string }) {
   const q = useFollow(projectId, taskId);
@@ -112,7 +112,7 @@ export function FollowButton({ projectId, taskId }: { projectId: string; taskId:
   );
 }
 
-/* ---------- Anhänge ---------- */
+/* ---------- Annexes ---------- */
 
 const AttachmentPreview = lazy(() => import('./AttachmentPreview.js').then(m => ({ default: m.AttachmentPreview })));
 
@@ -145,7 +145,7 @@ export function Attachments({ projectId, taskId, members, isLead }: Ctx) {
     );
   }
 
-  // Regel R2: ohne Anhänge keine leere Überschrift – nur der Knopf (Gäste ohne „Bearbeiten“: gar nichts)
+  // Rule R2: without attachments, no empty heading – only the button (guests without “edit”: nothing)
   if (items.length === 0 && uploads.length === 0) {
     if (!rights.edit) return null;
     return (
@@ -250,7 +250,7 @@ export function Attachments({ projectId, taskId, members, isLead }: Ctx) {
   );
 }
 
-/* ---------- Kommentare ---------- */
+/* ---------- Comments ---------- */
 
 const TaskComments = lazy(() => import('./TaskComments.js'));
 export function Comments(p: Ctx) {
@@ -259,9 +259,9 @@ export function Comments(p: Ctx) {
 
 export function MentionArea(p: {
   value: string;
-  /** Zeilen des Feldes (Standard 3) */
+  /** Rows of the field (standard 3) */
   rows?: number;
-  /** Chat: Enter sendet, Umschalt+Enter macht eine neue Zeile */
+  /** Chat: Enter sends, Shift+Enter makes a new line */
   enterSends?: boolean;
   className?: string;
   onChange: (v: string) => void;
@@ -276,7 +276,7 @@ export function MentionArea(p: {
   const ref = useRef<HTMLTextAreaElement>(null);
   const [query, setQuery] = useState<{ q: string; start: number } | null>(null);
   const [sel, setSel] = useState(0);
-  // Treffer am Wortanfang (Vor- oder Nachname); wer mit dem Gesuchten beginnt, steht oben
+  // The first or last name of the person who is seeking the name is the first.
   const matches = useMemo(() => {
     if (!query) return [];
     const q = query.q.toLocaleLowerCase(locale);
@@ -285,7 +285,7 @@ export function MentionArea(p: {
       .sort((a, b) => Number(!a.name.toLocaleLowerCase(locale).startsWith(q)) - Number(!b.name.toLocaleLowerCase(locale).startsWith(q)))
       .slice(0, 6);
   }, [query, p.members]);
-  // Cursor nach dem Einfügen einer Erwähnung sofort (vor dem nächsten Tastendruck) setzen
+  // Set cursor immediately after inserting a mention (before the next keystroke)
   const caretTarget = useRef<number | null>(null);
   useLayoutEffect(() => {
     if (caretTarget.current !== null && ref.current) {
@@ -386,7 +386,7 @@ export function MentionArea(p: {
   );
 }
 
-/* ---------- Verlauf ---------- */
+/* ---------- History ---------- */
 
 export function ActivityList({
   projectId,
@@ -400,9 +400,9 @@ export function ActivityList({
   taskId?: string;
   members: ProjectMemberDto[];
   onOpenTask?: (id: string) => void;
-  /** Nur die neuesten n Einträge (Projektübersicht), ohne „Ältere laden“ */
+  /** Only the latest n entries (project overview), without “Load older” */
   limit?: number;
-  /** Audit 0.36 F01: nur Inhalte des gewählten Bereichs */
+  /** Audit 0.36 F01: contents of the selected area only */
   area?: string;
 }) {
   const q = useActivity(projectId, taskId, true, area);

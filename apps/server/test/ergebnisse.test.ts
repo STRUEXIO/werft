@@ -5,10 +5,10 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * Briefing „Arbeitsfreude“ Etappe C4: Ergebnis eines Themas festhalten (AF24) – Rechte, Verlauf, Bezug auf eine
- * Antwort samt „seitdem bearbeitet“; Benachrichtigungen kennen den aktuellen Zustand der Aufgabe (AF25).
+ * Stage C4: Record the result of a topic (AF24) – rights, history, reference to an answer and “since
+ * processed”; notifications know the current status of the task (AF25).
  */
-dbDescribe('Ergebnisse und direkte Hinweisaktionen', () => {
+dbDescribe('Results and direct indication actions', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -29,7 +29,7 @@ dbDescribe('Ergebnisse und direkte Hinweisaktionen', () => {
     for (const u of [ben, cara]) await as(ana).post(`/api/projects/${pid}/members`, { opId: op(), userId: u.id });
   });
 
-  it('Ergebnis: Leitung und Autor dürfen, andere nicht; Verlauf; Antwort als Ergebnis; zurücknehmen', async () => {
+  it('Result: lead and author may not; history; response as result; take back', async () => {
     const topic = randomUUID();
     await as(ben).post(`/api/projects/${pid}/topics`, { opId: op(), id: topic, title: 'Standgröße', body: 'Wie groß?' });
     const post = randomUUID();
@@ -42,19 +42,19 @@ dbDescribe('Ergebnisse und direkte Hinweisaktionen', () => {
     expect(r1.data.result).toMatchObject({ text: '20 qm reichen.', postId: post, setBy: ben.id, postEdited: false });
     expect((await as(ana).put(`/api/topics/${topic}/result`, { opId: op(), postId: randomUUID() })).status).toBe(404);
 
-    // Antwort später bearbeitet → Ergebnis bleibt, markiert „seitdem bearbeitet“
+    // Answer edited later → Result remains, marked “edited since”
     await as(cara).patch(`/api/talk-posts/${post}`, { opId: op(), expectedVersion: p.version, body: '30 qm.' });
     let d = (await as(ana).get(`/api/topics/${topic}`)).data;
     expect(d.topic.result).toMatchObject({ text: '20 qm reichen.', postEdited: true });
 
-    // Leitung ändert; Verlauf neueste zuerst
+    // Changes of management; history latest first
     await as(ana).put(`/api/topics/${topic}/result`, { opId: op(), text: '30 qm, Ecke Halle 2.' });
     d = (await as(ben).get(`/api/topics/${topic}`)).data;
     expect(d.topic.result.text).toBe('30 qm, Ecke Halle 2.');
     expect(d.results.map((x: { text: string }) => x.text)).toEqual(['30 qm, Ecke Halle 2.', '20 qm reichen.']);
     expect((await as(cara).get(`/api/projects/${pid}/topics`)).data.items[0].result.text).toBe('30 qm, Ecke Halle 2.');
 
-    // zurücknehmen: aktuelles weg, Verlauf bleibt
+    // Take back: current away, course remains
     expect((await as(cara).del(`/api/topics/${topic}/result`, { opId: op() })).status).toBe(403);
     const c = await as(ben).del(`/api/topics/${topic}/result`, { opId: op() });
     expect(c.status).toBe(200);
@@ -64,7 +64,7 @@ dbDescribe('Ergebnisse und direkte Hinweisaktionen', () => {
     expect(d.results[0].cleared).toBe(true);
   });
 
-  it('Hinweise kennen den Zustand der Aufgabe jetzt', async () => {
+  it('Notes know the state of the task now', async () => {
     const t = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Strom bestellen' })).data;
     await as(ana).patch(`/api/tasks/${t.id}/assignees`, { opId: op(), add: [ben.id], remove: [] });
     const state = async () => ((await as(ben).get('/api/notifications')).data.items as { taskId: string | null; task: unknown }[]).find((n) => n.taskId === t.id)!.task;

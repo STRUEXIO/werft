@@ -3,7 +3,7 @@ import type { TaskDto, TaskStatusDto } from '@werft/contracts';
 import { ApiError } from './api.js';
 import { applyOverlays, applyStatusOverlays, MAX_AGE_MS, Outbox, type OutboxDeps, type OutboxEntry } from './outbox.js';
 
-/** Gemeinsamer „localStorage“ und steuerbare Zeit/Timer für mehrere Tabs */
+/** Common “localStorage” and controllable time/timer for several tabs */
 function world() {
   const store: { entries?: OutboxEntry[]; tabs?: Record<string, number> } = {};
   let now = 1_000_000;
@@ -67,15 +67,15 @@ function box(w: ReturnType<typeof world>, tab = 'A', user = 'u1') {
   return { b, done, failed };
 }
 
-describe('Ausgangskorb', () => {
-  it('sendet auch ohne registrierte Aktion (Modul noch nicht geladen) – nichts geht verloren', async () => {
+describe('Outbox', () => {
+  it('sends even without registered action (module not yet loaded) – nothing is lost', async () => {
     const w = world();
     const { b } = box(w);
     await b.enqueue(entry('x', { kind: 'nicht-geladen' }));
     expect(w.sent).toEqual(['x']);
     expect(w.store.entries).toEqual([]);
   });
-  it('sendet nacheinander in Eingabe-Reihenfolge und entfernt bestätigte Einträge', async () => {
+  it('sends consecutively in input order and removed confirmed entries', async () => {
     const w = world();
     const { b, done } = box(w);
     const p = Promise.all([b.enqueue(entry('1')), b.enqueue(entry('2')), b.enqueue(entry('3'))]);
@@ -86,7 +86,7 @@ describe('Ausgangskorb', () => {
     expect(b.getStatus().pending).toBe(0);
   });
 
-  it('Netz weg: Eintrag bleibt, wartet und wird mit derselben opId erneut gesendet', async () => {
+  it('Net away: Entry remains, waits and is resent with the same opId', async () => {
     const w = world();
     let down = true;
     w.respondWith(async (e) => {
@@ -98,7 +98,7 @@ describe('Ausgangskorb', () => {
     await flush();
     expect(b.getStatus()).toEqual({ pending: 1, waiting: true });
     expect(w.store.entries).toHaveLength(1);
-    await w.runTimers(); // immer noch offline
+    await w.runTimers(); // Still offline
     down = false;
     await w.runTimers();
     await expect(p).resolves.toBe('1');
@@ -106,7 +106,7 @@ describe('Ausgangskorb', () => {
     expect(b.getStatus()).toEqual({ pending: 0, waiting: false });
   });
 
-  it('überlebt Neuladen: ein neuer Korb im selben Tab sendet die gespeicherten Einträge', async () => {
+  it('Survives reloading: a new basket in the same tab sends the saved entries', async () => {
     const w = world();
     w.respondWith(async () => {
       throw offline();
@@ -116,7 +116,7 @@ describe('Ausgangskorb', () => {
     void b.enqueue(entry('2')).catch(() => {});
     await flush();
     w.respondWith(async (e) => e.opId);
-    const reloaded = box(w); // derselbe Tab (sessionStorage) nach Neuladen
+    const reloaded = box(w); // same tab (sessionStorage) after reloading
     expect(reloaded.b.entries().map((e) => e.opId)).toEqual(['1', '2']);
     await flush();
     await flush();
@@ -124,7 +124,7 @@ describe('Ausgangskorb', () => {
     expect(w.store.entries).toEqual([]);
   });
 
-  it('Ablehnung mit Ersatz: neu aufgesetzt senden; ohne Ersatz: verwerfen und melden', async () => {
+  it('Rejection with replacement: re-set; without replacement: reject and report', async () => {
     const w = world();
     w.respondWith(async (e) => {
       if (e.opId === '1') throw new ApiError(409, { code: 'version_conflict', message: 'x' });
@@ -140,7 +140,7 @@ describe('Ausgangskorb', () => {
     expect(w.sent).toEqual(['1', '1-r', '2']);
   });
 
-  it('Rückgängig vor dem Senden nimmt die Änderung zurück', async () => {
+  it('Undoing before sending the change back', async () => {
     const w = world();
     w.respondWith(async () => {
       throw offline();
@@ -154,7 +154,7 @@ describe('Ausgangskorb', () => {
     expect(b.entries().map((e) => e.opId)).toEqual(['1']);
   });
 
-  it('sendet nichts für eine andere Person; Einträge bleiben für die eigentliche Person erhalten', async () => {
+  it('does not send anything to another person; entries remain for the actual person', async () => {
     const w = world();
     w.respondWith(async () => {
       throw offline();
@@ -173,7 +173,7 @@ describe('Ausgangskorb', () => {
     expect(w.sent).toEqual(['1']);
   });
 
-  it('übernimmt Einträge eines geschlossenen Tabs, aber nicht die eines lebenden', async () => {
+  it('takes entries from a closed tab, but not those of a living', async () => {
     const w = world();
     w.respondWith(async () => {
       throw offline();
@@ -187,14 +187,14 @@ describe('Ausgangskorb', () => {
     const bTab = box(w, 'B');
     bTab.b.heartbeat();
     await flush();
-    expect(w.sent).toEqual([]); // A lebt noch
+    expect(w.sent).toEqual([]); // A is still alive
     w.tick(30_000);
-    bTab.b.heartbeat(); // A schweigt seit 30 s
+    bTab.b.heartbeat(); // A silent since 30 s
     await flush();
     expect(bTab.done).toEqual(['1']);
   });
 
-  it('zu alte Einträge werden nicht mehr gesendet, sondern gemeldet', async () => {
+  it('Entries too old are no longer sent, but reported', async () => {
     const w = world();
     w.respondWith(async () => {
       throw offline();
@@ -216,7 +216,7 @@ describe('Overlays', () => {
   const task = (id: string, extra: Partial<TaskDto> = {}) => ({ id, title: id, completedAt: null, listId: 'l', position: 'a' }) as TaskDto & typeof extra;
   const e = (overlay: OutboxEntry['overlay']) => ({ ...entry('x'), userId: 'u', tab: 'A', createdAt: 0, overlay }) as OutboxEntry;
 
-  it('legt vorläufige Aufgaben an, ändert Felder und blendet Gelöschtes aus', () => {
+  it('creates preliminary tasks, changes fields and hides deleted', () => {
     const out = applyOverlays(
       [task('a'), task('b')],
       [e({ type: 'create', tasks: [task('tmp-1')] }), e({ type: 'patch', taskId: 'a', fields: { title: 'neu' } }), e({ type: 'remove', taskId: 'b' })],
@@ -224,11 +224,11 @@ describe('Overlays', () => {
     expect(out.map((x) => `${x.id}:${x.title}`)).toEqual(['a:neu', 'tmp-1:tmp-1']);
   });
 
-  it('eine bestätigte Aufgabe erscheint nicht doppelt', () => {
+  it('A confirmed task does not appear double', () => {
     expect(applyOverlays([task('a')], [e({ type: 'create', tasks: [task('a')] })])).toHaveLength(1);
   });
 
-  it('offene Spaltenänderungen bleiben nach Neuladen sichtbar und verändern den Serverstand nicht', () => {
+  it('Open column changes remain visible after reloading and do not change the server status', () => {
     const statuses = [{ id: 'a', position: 'a0', color: null }, { id: 'b', position: 'a1', color: null }] as TaskStatusDto[];
     const pending = JSON.parse(JSON.stringify([
       e({ type: 'statusPatch', statusId: 'a', fields: { position: 'a2' } }),

@@ -8,15 +8,15 @@ import { toast } from '../platform/toast.js';
 import { useMedia } from './useMedia.js';
 
 /**
- * ADR 0359/0360: Detailansichten als Seitenleiste oder Vollbild. Eine Wahl für alle (`all`), Abweichungen je Art, im
- * Konto gespeichert (alle Geräte). Wer nichts gewählt hat, bekommt die Vorgabe der Instanz. Vollbild gibt es ab 1024 px
- * Breite; darunter sind Seitenleisten ohnehin bildschirmfüllend.
+ * ADR 0359/0360: Detailed views as a sidebar or full screen`all`, deviations of each type, stored in the
+ * account (all devices). If you have chosen nothing, gets the default of the instance. Full screen is available
+ * from 1024 px width; under sidebars are screen-full anyway.
  */
 export const FULL_QUERY = '(min-width: 1024px)';
 
 type Details = NonNullable<DisplayPrefs['details']>;
 
-/** Wirksame Wahl einer Art: eigene Abweichung → eigene Wahl für alle → Vorgabe der Instanz → Seitenleiste */
+/** Effective choice of a type: own deviation → own choice for all → default of the instance → sidebar */
 export function detailModeOf(details: Details | undefined, kind: DetailKind, instance: 'full' | undefined): DetailMode {
   return details?.[kind] ?? details?.all ?? instance ?? 'sheet';
 }
@@ -38,7 +38,7 @@ function save(details: Details) {
   saveDisplay(next, true).catch(() => toast(t('look.savedLocal'), { kind: 'error' }));
 }
 
-/** Setzt die Wahl einer Art; deckt sie sich mit der Wahl für alle, entfällt die Abweichung */
+/** If the choice of a species is made; if it is the choice for all, then the difference is eliminated. */
 export function setDetailMode(kind: DetailKind, full: boolean) {
   const details: Details = { ...(currentDisplay().details ?? {}) };
   const mode: DetailMode = full ? 'full' : 'sheet';
@@ -48,14 +48,14 @@ export function setDetailMode(kind: DetailKind, full: boolean) {
   save(details);
 }
 
-/** Eine Wahl für alle Arten – Abweichungen entfallen */
+/** One choice for all species – deviations are eliminated */
 export function setAllDetailModes(full: boolean) {
   save({ all: full ? 'full' : 'sheet' });
 }
 
 const ASKED = 'werft.detailMode.asked';
 
-/** Knopf im Kopf einer Detailansicht: Vollbild ↔ Seitenleiste für diese Art; beim ersten Mal das Angebot „für alle“ */
+/** Button in the head of a detail view: full screen ↔ sidebar for this type; the first time the offer "for everyone" */
 export function DetailModeToggle({ kind }: { kind: DetailKind }) {
   const wide = useMedia(FULL_QUERY);
   const full = useDetailFull(kind);

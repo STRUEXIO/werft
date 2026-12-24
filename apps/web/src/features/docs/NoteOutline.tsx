@@ -10,7 +10,7 @@ import { Sheet } from '../../ui/Sheet.js';
 
 export type NotePanel = 'outline' | 'comments' | 'material' | null;
 
-/** Persönliche Ansicht je Konto und Projekt, ohne Änderungen am gemeinsamen Dokument. */
+/** Personal view per account and project, without any changes to the common document. */
 export function useNotePanel(userId: string, projectId: string) {
   const key = `werft.docs.panel:${userId}:${projectId}`;
   const read = (): NotePanel => {
@@ -25,12 +25,12 @@ export function useNotePanel(userId: string, projectId: string) {
     setState({ key, panel });
     try {
       if (userId) localStorage.setItem(key, panel ?? 'closed');
-    } catch { /* Ohne Browserspeicher bleibt die Ansicht für diese Sitzung erhalten. */ }
+    } catch { /* Without browser memory, the view for this session is retained. */ }
   }, [key, userId]);
   return [state.panel, change] as const;
 }
 
-/** Die verfügbare Schreibfläche entscheidet, nicht die gesamte Fensterbreite. */
+/** The available writing surface decides, not the entire window width. */
 export function useWidePage() {
   const [wide, setWide] = useState<boolean | null>(null);
   const ref = useCallback((el: HTMLDivElement | null) => {
@@ -48,7 +48,7 @@ const slugOf = (s: string) => s.toLowerCase().normalize('NFKD').replace(/[\u0300
   .replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 60) || 'abschnitt';
 type Heading = { level: number; text: string; slug: string; pos: number };
 
-/** Abschnittslinks funktionieren auch bei geschlossener Leiste. */
+/** Section links work even when the bar is closed. */
 export function useNoteOutline(editor: Editor | null, pageId: string) {
   const [heads, setHeads] = useState<Heading[]>([]);
   const handledHash = useRef('');
@@ -76,11 +76,11 @@ export function useNoteOutline(editor: Editor | null, pageId: string) {
   }, [editor]);
   const jump = useCallback((heading: Heading, smooth = true) => {
     if (!editor || editor.isDestroyed) return;
-    // Dokumentposition statt Listenindex: leere Überschriften verschieben sonst das Sprungziel.
+    // Document position instead of list index: empty headings otherwise move the jump target.
     const el = editor.view.nodeDOM(heading.pos);
     if (!(el instanceof HTMLElement)) return;
     handledHash.current = `${pageId}:${window.location.hash}`;
-    // Keine DOM-Attribute an ProseMirror-Knoten ändern: dessen Observer würde den Knoten neu aufbauen.
+    // No change in DOM attributes to ProseMirror nodes: its Observer would rebuild the node.
     editor.commands.setTextSelection(heading.pos + 1);
     editor.view.focus();
     el.scrollIntoView({ behavior: smooth && !matchMedia('(prefers-reduced-motion: reduce)').matches ? 'smooth' : 'instant', block: 'start' });
@@ -93,7 +93,7 @@ export function useNoteOutline(editor: Editor | null, pageId: string) {
       try { hash = decodeURIComponent(window.location.hash.slice(1)); } catch { return; }
       const head = heads.find(h => h.slug === hash);
       if (head) { clearTimeout(timer); timer = setTimeout(() => jump(head, false), 50); return; }
-      // 0.292 (ADR 0298): jump mark at a text passage (`#m-…`)
+      // 0.292 (ADR 0298: Jump mark at a text passage`#m-…`)
       if (hash.startsWith('m-') && editor && !editor.isDestroyed) {
         const id = hash.slice(2);
         let pos = -1;
@@ -157,11 +157,11 @@ function Outline({ outline, onNavigate }: { outline: ReturnType<typeof useNoteOu
   </div>;
 }
 
-/** Ein Platz für Inhalt oder Kommentare; mobil ein Fenster mit Rückkehr zum gewählten Abschnitt. */
+/** A space for content or comments; mobile a window with return to the selected section. */
 export function NoteSidebar({ panel, wide, onChange, outline, comments, material, onClose }: {
   panel: NotePanel; wide: boolean | null; onChange: (panel: NotePanel) => void;
   outline: ReturnType<typeof useNoteOutline>; comments: ReactNode;
-  /** ADR 0226: Reiter „Material“ – bekommt denselben Weg „erst Fenster schließen, dann springen“ */
+  /** ADR 0226: Rider “Material” – gets the same way “Close windows first, then jump” */
   material: (onNavigate: (run: () => void) => void) => ReactNode;
   onClose: () => void;
 }) {

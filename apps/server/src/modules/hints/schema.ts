@@ -4,9 +4,9 @@ import { user } from '../../platform/db/authSchema.js';
 import { ts } from '../../platform/db/types.js';
 
 /**
- * Hinweise und Einführungen je Person (Briefing „Arbeitsfreude“ AF08/AF10): was schon erledigt oder bewusst abgelehnt
- * ist, damit es nicht bei jedem Besuch wiederkommt – geräteübergreifend. Kein Verhaltensprotokoll: nur Schlüssel und
- * Zustand, keine Zeitreihen. Schlüssel `_tips` = Produkttipps aus.
+ * Notes and introductions per person (briefing “Jobby at Work” AF08/AF10): what has already been done or
+ * deliberately rejected, so that it does not come back on every visit – across devices. No behavior protocol:
+ * only keys and status, no time series. Key `_tips` = product tips from.
  */
 export const userHint = pgTable(
   'user_hint',
@@ -23,8 +23,8 @@ export const userHint = pgTable(
 );
 
 /**
- * 0.151 (ADR 0153): persönliche Darstellung (Hell/Dunkel/System, Dichte, Bewegung) – geräteübergreifend. Der Browser
- * merkt sich den Wert zusätzlich lokal, damit er schon vor dem ersten Zeichnen gilt.
+ * 0.151 (ADR 0153): personal representation (light/dark/system, density, movement) – across devices. The
+ * browser also remembers the value locally so that it applies before the first drawing.
  */
 export const userDisplay = pgTable('user_display', {
   userId: text('user_id')

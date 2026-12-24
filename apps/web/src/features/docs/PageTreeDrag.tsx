@@ -51,7 +51,7 @@ export function PageTreeDrag({ pages, enabled, onMove, onExpand, children }: {
   </DndContext>;
 }
 
-/** Nur der Titel aktiviert das Ziehen; Aufklappen und Menü bleiben normale Schaltflächen. */
+/** Only the title activates the drag; unfolding and menu remain normal buttons. */
 export function PageDragRow({ page, className, depth, children }: {
   page: PageDto; className: string; depth: number; children: (handle: HTMLAttributes<HTMLElement>) => ReactNode;
 }) {

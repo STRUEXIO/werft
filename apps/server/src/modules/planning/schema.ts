@@ -95,7 +95,7 @@ export const planSource = pgTable(
     toDay: text('to_day'),
     requestedFrom: text('requested_from'),
     requestedTo: text('requested_to'),
-    /** Atomarer normalisierter Fenstersnapshot; niemals rohe Providerantworten speichern. */
+    /** Atomic normalized window snapshot; never store raw provider responses. */
     occurrences: jsonb('occurrences').$type<PlanOccurrence[]>().notNull().default([]),
     syncState: jsonb('sync_state').$type<Record<string, string>>().notNull().default({}),
   },

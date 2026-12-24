@@ -12,15 +12,15 @@ import { Button, Input, Notice } from '../../ui/ui.js';
 import { copyText } from '../../platform/clipboard.js';
 import { JiraImport, useJiraStatus } from '../jira/JiraImport.js';
 
-/** Werte gespiegelt (keine Laufzeit-Importe aus contracts in Lazy-Teilen, ADR 0076) */
+/** Values mirrored (no maturity imports from contracts in lazy parts, ADR 0076) */
 const GROUPS: WebhookGroup[] = ['tasks', 'files', 'pages', 'events', 'intake', 'approvals'];
 /** F10 (ADR 0290): what a Teams channel can receive */
 const TEAMS: WebhookGroup[] = ['tasks', 'events', 'approvals'];
 const fail = (x: unknown) => toast(x instanceof ApiError ? x.message : t('error.generic'), { kind: 'error' });
 
 /**
- * Webhooks des Projekts (G12, ADR 0095) – nur Projektleitung. Gemeldet wird nur, DASS sich etwas geändert hat (Art,
- * Kennung, Zeitpunkt); Inhalte holt das Zielsystem mit einem API-Zugang und dessen Rechten.
+ * Project webhooks (G12), ADR 0095 – only project management that Something has changed (type, identifier,
+ * time); content fetches the target system with an API access and its rights.
  */
 export function WebhooksSheet({ projectId, onClose, members = [] }: { projectId: string; onClose: () => void; members?: { userId: string; name: string; role: string }[] }) {
   const jira = useJiraStatus();

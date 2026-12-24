@@ -241,7 +241,7 @@ export async function importKaba(ctx: ProjectCtx & { role: string }, pkg: KabaPa
                 memberKeys: c.memberKeys,
                 dueDate: c.dueDate,
                 startDate: c.startDate,
-                // KaBa 1 low … 4 urgent; Werft 1 urgent … 4 low
+                // KaBa 1 low... 4 urgent; Werft 1 urgent... 4 low
                 priority: c.priority >= 1 && c.priority <= 4 ? ((5 - c.priority) as Priority) : null,
                 completed: !!c.completedAt,
                 checklist: c.checklist

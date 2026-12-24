@@ -8,8 +8,8 @@ import {
   subtractPlanIntervals,
   type PlanItem,
 } from './planning.js';
-describe('Persönliche Planung', () => {
-  it('vereinigt Überschneidungen und erhält halboffene Grenzen', () => {
+describe('Personal planning', () => {
+  it('combines overlaps and maintains semi-open borders', () => {
     expect(
       mergePlanIntervals([
         { start: 0, end: 30 },
@@ -31,7 +31,7 @@ describe('Persönliche Planung', () => {
       { start: 120, end: 180 },
     ]);
   });
-  it('weist Zeitlücken ab und bietet beide Herbstzeiten', () => {
+  it('rejects time gaps and offers both autumn times', () => {
     expect(planZonedTimes('2026-03-29', '02:30', 'Europe/Berlin')).toEqual([]);
     expect(planZonedTimes('2026-10-25', '02:30', 'Europe/Berlin')).toEqual([
       '2026-10-25T00:30:00.000Z',
@@ -41,11 +41,11 @@ describe('Persönliche Planung', () => {
       23,
     );
   });
-  it('zeigt bei fehlenden Quellen niemals freie Lücken', () => {
+  it('never shows free gaps in the case of missing sources', () => {
     const prefs = { ...defaultPlanPrefs(), confirmed: true };
     expect(calculatePlanDay('2026-11-03', prefs, [], false, Date.parse('2026-11-02')).gaps).toEqual([]);
   });
-  it('rechnet verborgene Belegung mit, ohne Fristen zu erfinden', () => {
+  it('calculates hidden occupation without inventing deadlines', () => {
     const prefs = { ...defaultPlanPrefs('UTC'), confirmed: true, windows: { '2': [{ start: '09:00', end: '12:00' }] } };
     const event = (id: string, start: string, end: string): PlanItem => ({
       id,
@@ -71,7 +71,7 @@ describe('Persönliche Planung', () => {
     expect(d.freeMinutes).toBe(90);
     expect(d.gaps.map((g) => g.minutes)).toEqual([30, 60]);
   });
-  it('bietet heute keine vergangenen Minuten an', () => {
+  it('Don\'t offer past minutes today', () => {
     const prefs = { ...defaultPlanPrefs('UTC'), confirmed: true };
     const d = calculatePlanDay('2026-11-03', prefs, [], true, Date.parse('2026-11-03T09:12:00Z'));
     expect(d.gaps[0]?.start).toBe('2026-11-03T09:15:00.000Z');

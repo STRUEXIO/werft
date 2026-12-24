@@ -13,7 +13,7 @@ import { fillBoard } from './service.js';
 const { task, taskList, taskStatus, section, taskAssignee } = schema;
 const shift = (run: CopyRun, day: string | null) => (day && run.shiftDays ? addDays(day, run.shiftDays) : day);
 
-/** Status (Struktur – immer, in Reihenfolge) */
+/** Status (structure – always, in order) */
 export async function copyStatuses(run: CopyRun) {
   const rows = (await run.tx.select().from(taskStatus).where(eq(taskStatus.projectId, run.from))).filter(s => !s.listId || run.maps.list.has(s.listId));
   for (const r of rows) run.maps.status.set(r.id, randomUUID());
@@ -22,7 +22,7 @@ export async function copyStatuses(run: CopyRun) {
   );
 }
 
-/** Listen und Abschnitte (sichtbare, nicht archivierte) */
+/** Lists and sections (visible, unarchived) */
 export async function copyLists(run: CopyRun) {
   const lists = (await run.tx.select().from(taskList).where(and(eq(taskList.projectId, run.from), isNull(taskList.archivedAt)))).filter((l) => seesStructure(run.access, l.areaId));
   for (const l of lists) run.maps.list.set(l.id, randomUUID());
@@ -34,16 +34,16 @@ export async function copyLists(run: CopyRun) {
     await run.tx.insert(section).values(secs.map((x) => ({ id: run.maps.section.get(x.id)!, workspaceId: run.workspaceId, projectId: run.to, listId: run.maps.list.get(x.listId)!, name: x.name, position: x.position })));
 }
 
-/** Kopierbare Aufgaben (sichtbar, nicht gelöscht, in kopierten Listen; Erledigtes je nach Wahl) */
+/** Copiable tasks (visible, not deleted, in copied lists; done as desired) */
 export async function sourceTasks(run: Pick<CopyRun, 'tx' | 'from' | 'access' | 'include'>) {
   const rows = (await run.tx.select().from(task).where(and(eq(task.projectId, run.from), isNull(task.archivedAt))).orderBy(asc(task.position), asc(task.id))).filter((t) => run.access.sees(t.areaId));
-  // Erledigte Vorgänger einer Wiederholung sind Verlauf – die Serie trägt die offene Nachfolgerin weiter (P19)
+  // Completed predecessors of a repetition are progress – the series continues the open successor (P19)
   if (run.include.done !== 'skip') return rows.filter((t) => !(t.completedAt && t.repeatSpawned));
   const skipped = new Set(rows.filter((t) => t.completedAt && !t.parentId).map((t) => t.id));
   return rows.filter((t) => !t.completedAt && !(t.parentId && skipped.has(t.parentId)));
 }
 
-/** Aufgaben mit Unteraufgaben; Erledigtes wieder offen, Termine verschoben, Kommentare/Anhänge/Verlauf nie */
+/** Tasks with subtasks; completed open again, dates postponed, comments/attachments/history never */
 export async function copyTasks(run: CopyRun) {
   if (!run.include.tasks) return;
   const rows = (await sourceTasks(run)).filter((t) => run.maps.list.has(t.listId));
@@ -80,23 +80,23 @@ export async function copyTasks(run: CopyRun) {
         priority: t.priority,
         milestone: t.milestone,
         repeat,
-        // W03: Akzentfarbe mit; Titelbild nur über copyCovers (wenn die Quelldatei mitkommt)
+        // W03: Accent color with; cover image only via copyCovers (if the source file comes along)
         accent: t.accent,
         fields: mapFieldValues(run, t.fields),
-        // Vorlagen G05: Fachrolle und Stichtag-Regel wandern mit (Termine selbst verschiebt `shift`)
+        // Templates G05: Specialist role and deadline rule migrate with (dates themselves shifts `shift`)
         roleKey: t.roleKey,
         anchorRule: t.anchorRule,
-        // ADR 0114: Terminbindung – Termin-ID bildet `copyEvents` danach ab (`remapBindings`)
+        // ADR 0114: Schedule binding – Schedule ID maps `copyEvents` afterwards (`remapBindings`)
         eventBinding: t.eventBinding,
         position: t.position,
-        // ADR 0172: Boardposition bleibt in derselben Spalte; wer zurück nach „offen“ fällt, reiht sich nach Liste ein
+        // ADR 0172: Board position remains in the same column; who falls back to “open” ranks by list
         boardPosition: t.parentId || status !== t.statusId ? null : t.boardPosition,
         createdBy: run.actorId,
       };
     });
   await chunked(values(tops), 500, (part) => run.tx.insert(task).values(part));
   await chunked(values(subs), 500, (part) => run.tx.insert(task).values(part));
-  // ADR 0172: wer in eine andere Spalte fiel, reiht sich nach Listenreihenfolge ein
+  // ADR 0172: whoever fell into another column ranks by list order
   await fillBoard(run.tx, run.to);
   if (run.include.assignees) {
     const rowsA = await run.tx.select({ taskId: taskAssignee.taskId, userId: taskAssignee.userId }).from(taskAssignee).where(eq(taskAssignee.projectId, run.from));
@@ -105,14 +105,14 @@ export async function copyTasks(run: CopyRun) {
   }
 }
 
-/** Frühester Beginn bzw. Termin der Aufgaben, die mitkämen – Bezug für „Termine verschieben“ */
+/** Early start or date of the tasks that would come along – reference for “postpone dates” */
 export async function anchorDay(run: Pick<CopyRun, 'tx' | 'from' | 'access' | 'include'>): Promise<string | null> {
   let min: string | null = null;
   for (const t of await sourceTasks(run)) for (const d of [t.startDate, t.dueDate]) if (d && (!min || d < min)) min = d;
   return min;
 }
 
-/** P26: Abhängigkeiten zwischen mitkopierten Aufgaben kommen mit (andere entfallen) */
+/** P26: Dependencies between copied tasks come with (others omitted) */
 export async function copyDependencies(run: CopyRun) {
   if (!run.maps.task.size) return;
   const rows = await run.tx.select({ taskId: schema.taskDependency.taskId, on: schema.taskDependency.dependsOnId }).from(schema.taskDependency).where(eq(schema.taskDependency.projectId, run.from));

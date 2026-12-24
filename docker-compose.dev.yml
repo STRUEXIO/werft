@@ -1,5 +1,5 @@
-# Nur die Datenbank für die Entwicklung (pnpm dev): docker compose -f docker-compose.dev.yml up -d
-# Tests: WERFT_TEST_DATABASE_URL=postgres://werft:werft@localhost:5433/werft_test pnpm test
+# Start the development database with docker compose -f docker-compose.dev.yml up -d
+# Use a separate database for tests. Never set WERFT_TEST_DATABASE_URL to your development or production database.
 services:
   postgres:
     image: postgres:16-bookworm

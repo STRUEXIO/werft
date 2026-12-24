@@ -7,14 +7,14 @@ import { Button } from '../../ui/ui.js';
 
 const Editor = lazy(() => import('./ProjectStatusEditor.js'));
 
-/** Kleine Schilder (Bearbeiten, Lobby-Karten) */
+/** Small signs (edit, lobby cards) */
 export const HEALTH_STYLE: Record<ProjectHealth, string> = {
   on_track: 'bg-green-100 text-green-800 dark:bg-green-950 dark:text-green-300',
   at_risk: 'bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-300',
   critical: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300',
 };
 
-/** 0.322.1: große Statuskarte – zurückhaltend getönte Fläche, Symbol mit leichtem Leuchten in der Statusfarbe */
+/** 0.322.1: large status card – low-key tinted area, icon with light glow in status color */
 const TONE: Record<ProjectHealth, { icon: LucideIcon; card: string; badge: string; glow: string; shadow: string }> = {
   on_track: {
     icon: CircleCheckBig,
@@ -39,7 +39,7 @@ const TONE: Record<ProjectHealth, { icon: LucideIcon; card: string; badge: strin
   },
 };
 
-/** Ab hier wird die Notiz gekürzt angezeigt („Mehr anzeigen“) */
+/** From here, the note is shown shortened ("Show more") */
 export const longNote = (note: string) => note.length > 480 || note.split('\n').length > 8;
 export const focusStyle = (x = 50, y = 50): CSSProperties => ({ objectPosition: `${x}% ${y}%` });
 
@@ -54,9 +54,9 @@ export function StatusBadge({ kind, size = 'lg' }: { kind: ProjectHealth; size?:
 }
 
 /**
- * ADR 0322: Projektstand über die volle Breite – links eine große Statuskarte (Farbe und Symbol je Status), in der
- * Mitte die Notiz mit Absätzen (lange gekürzt mit „Mehr anzeigen“), rechts optional ein Bild als Blickfang. Ohne Bild
- * zweigeteilt; mittlere Breite: Bild unter der Karte; Handy: Karte, Bild, Text untereinander. Ändern: Projektleitung.
+ * ADR 0322: Project status over the full width – on the left a large status card (color and icon per status),
+ * in the middle the note with paragraphs (long abbreviated with “Show more”), on the right an image as an
+ * eye-catcher.
  */
 export function ProjectStatus({ snapshot, meId, projectWide }: { snapshot: ProjectSnapshotDto; meId: string; projectWide?: boolean }) {
   const { project, members } = snapshot;
@@ -128,7 +128,7 @@ export function ProjectStatus({ snapshot, meId, projectWide }: { snapshot: Proje
   );
 }
 
-/** ADR 0334: Rahmen, Leuchten und Symbol in derselben Statusfarbe (rgb ohne Alpha) */
+/** ADR 0334: Frames, lamps and symbol in the same status colour (rgb without alpha) */
 const RING: Record<ProjectHealth, { border: string; rgb: string }> = {
   on_track: { border: 'border-emerald-400', rgb: '16 185 129' },
   at_risk: { border: 'border-amber-400', rgb: '245 158 11' },
@@ -136,9 +136,9 @@ const RING: Record<ProjectHealth, { border: string; rgb: string }> = {
 };
 
 /**
- * ADR 0334: Projektstand als Widget der Übersicht – wie die anderen Widgets auf dunklem Bild (Widget-Bild, sonst das
- * Bild des Status), aber auffälliger: Rahmen in der Statusfarbe, Symbol mit Leuchten in dieselbe Farbe Richtung Rand,
- * daneben (breit) oder darunter (schmal) die Notiz.
+ * ADR 0334: Project status as a widget of the overview – like the other widgets on dark image (widget image,
+ * otherwise the image of the status), but more striking: frame in the status color, icon with lights in the
+ * same color direction edge, next to it (wide) or below (narrow) the note.
  */
 export function StatusWidget({ snapshot, meId, projectWide, title, image, className = '' }: { snapshot: ProjectSnapshotDto; meId: string; projectWide?: boolean; title: string; image?: string | null; className?: string }) {
   const { project, members } = snapshot;
@@ -166,7 +166,7 @@ export function StatusWidget({ snapshot, meId, projectWide, title, image, classN
   const ring = RING[h.kind];
   const by = h.by ? (members.find((m) => m.userId === h.by)?.name ?? '?') : '?';
   const long = !!h.note && longNote(h.note);
-  // 0.337.2: das Bild des Status geht vor – das Widget-Bild ist nur der Rückfall ohne Statusbild
+  // 0.337.2: the status image precedes – the widget image is only the relapse without status image
   const own = !!h.imageUrl;
   const img = h.imageUrl || image;
   return (

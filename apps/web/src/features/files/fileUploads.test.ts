@@ -43,8 +43,8 @@ beforeEach(() => {
   Upload.sent = []; Upload.active = 0; Upload.peak = 0;
   vi.stubGlobal('XMLHttpRequest', Upload);
 });
-describe('Upload-Warteschlange der Ablage', () => {
-  it('arbeitet 50 Dateien mit höchstens drei gleichzeitigen Uploads vollständig ab', async () => {
+describe('Upload queue of the storage device', () => {
+  it('Completely processes 50 files with a maximum of three simultaneous uploads', async () => {
     const m = await import('./fileActions.js');
     m.uploadFiles('p', null, files(50));
     expect(Upload.sent).toHaveLength(3);
@@ -55,7 +55,7 @@ describe('Upload-Warteschlange der Ablage', () => {
     expect(mocks.upsert).toHaveBeenCalledTimes(50);
     expect(m.useFileUploads('p')).toEqual([]);
   });
-  it('begrenzt auch zusätzliche Stapel, Wiederholungen und Konfliktantworten; Fehler geben Plätze frei', async () => {
+  it('also limits additional stacks, repetitions and conflict responses; errors free up places', async () => {
     const m = await import('./fileActions.js');
     m.uploadFiles('p', null, files(5));
     m.uploadFiles('other', 'folder', files(2));
@@ -75,7 +75,7 @@ describe('Upload-Warteschlange der Ablage', () => {
     expect(m.useFileUploads('p')).toEqual([]);
     expect(m.useFileUploads('other')).toEqual([]);
   });
-  it('wartende Dateien lassen sich entfernen; Größenlimit und vorhandene Namen starten keinen Request', async () => {
+  it('Remove waiting files; size limit and existing names do not start a request', async () => {
     const m = await import('./fileActions.js');
     mocks.get.mockImplementation((key: unknown[]) => key[0] === 'config' ? { maxUploadBytes: 200 } : { files: [] });
     m.uploadFiles('p', null, files(5));

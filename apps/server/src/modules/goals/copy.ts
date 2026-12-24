@@ -6,9 +6,9 @@ import { mapArea } from '../areas/copy.js';
 import type { CopyRun } from '../templates/types.js';
 
 /**
- * ADR 0093: Ziele und Risiken kommen als Ausgangslage mit – Ziele offen ohne Messwerte, Risiken offen ohne Prüfungen,
- * Freigabe für Gäste zurückgesetzt (gilt je Ausgabe). Zielwerte bleiben, ohne Vorlage-Beträge zu berühren.
- * Maßnahmen bleiben über die Verknüpfungen erhalten (`copyLinks`, Maps `goal`/`risk`).
+ * ADR 0093: Objectives and risks come as a starting point with – goals open without measured values, risks open
+ * without checks, approval for guests reset (applies per output). Target values remain without touching
+ * template amounts. Actions are maintained via the links (`copyLinks`, Maps `goal`/`risk`).
  */
 export async function copyGoals(run: CopyRun) {
   if (!run.include.structure || run.access.guest) return;

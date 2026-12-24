@@ -4,8 +4,8 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 
 type User = { cookie: string; id: string };
 
-/** ADR 0239: Personenfeld mit mehreren Personen, Feldart „Termin“, Felder auf Karten */
-dbDescribe('Eigene Felder: mehrere Personen, Termin, auf Karten (ADR 0239)', () => {
+/** ADR 0239: multi-person field, field type “Termin”, fields on cards */
+dbDescribe('Custom fields: several people, event, on cards (ADR 0239)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: User;
   let ben: User;
@@ -40,26 +40,26 @@ dbDescribe('Eigene Felder: mehrere Personen, Termin, auf Karten (ADR 0239)', () 
     hosts = f.data;
   });
 
-  it('mehrere Personen: Liste aus Mitgliedern und Personen ohne Konto; Rollen je Kontakt; Filter findet jede', async () => {
+  it('multiple people: list of members and people without an account; roles per contact; filters can be found each', async () => {
     expect(hosts).toMatchObject({ multiple: true, showOnCard: true, source: 'both' });
     const r = await set({ [hosts.id]: [lena, ben.id, max, lena] });
     expect(r.status).toBe(200);
     expect(r.data.fields[hosts.id]).toEqual([lena, ben.id, max]);
     expect(await roles()).toEqual([lena, max].sort());
-    // eine Person entfernen → ihre Rolle geht
+    // Removing a person → their role goes
     expect((await set({ [hosts.id]: [ben.id, max] })).data.fields[hosts.id]).toEqual([ben.id, max]);
     expect(await roles()).toEqual([max]);
-    // Tabelle filtert nach jeder Person in der Liste
+    // Filters table for each person in the list
     const tbl = (await as(ana).get(`/api/projects/${pid}/table?field=${hosts.id}:${max}`)).data;
     expect(tbl.items.map((x: { id: string }) => x.id)).toEqual([taskId]);
     const none = (await as(ana).get(`/api/projects/${pid}/table?field=${hosts.id}:${lena}`)).data;
     expect(none.items).toEqual([]);
-    // leere Liste = kein Wert
+    // empty list = no value
     expect((await set({ [hosts.id]: [] })).data.fields[hosts.id]).toBeUndefined();
     expect(await roles()).toEqual([]);
   });
 
-  it('Mehrfachauswahl aus: je Aufgabe bleibt die erste Person; Listen in Einzelfeldern werden abgelehnt', async () => {
+  it('Multiple selections: first person remains for each task; lists in individual fields are rejected', async () => {
     await set({ [hosts.id]: [max, lena] });
     hosts = (await as(ana).patch(`/api/fields/${hosts.id}`, { opId: op(), expectedVersion: hosts.version, patch: { multiple: false } })).data;
     expect(hosts.multiple).toBeUndefined();
@@ -70,7 +70,7 @@ dbDescribe('Eigene Felder: mehrere Personen, Termin, auf Karten (ADR 0239)', () 
     expect(text).toBe(422);
   });
 
-  it('Feldart Termin: Verweis auf einen Termin, sortiert nach dessen Tag; gelöschter Entwurf leert das Feld', async () => {
+  it('Field type event: reference to an event sorted by its day; deleted draft emptys the field', async () => {
     const f = (await as(ana).post(`/api/projects/${pid}/fields`, { opId: op(), name: 'Digilog-Termin', kind: 'event' })).data;
     const e1 = randomUUID();
     const e2 = randomUUID();
@@ -82,7 +82,7 @@ dbDescribe('Eigene Felder: mehrere Personen, Termin, auf Karten (ADR 0239)', () 
     expect((await set({ [f.id]: randomUUID() })).status).toBe(422);
     const sorted = (await as(ana).get(`/api/projects/${pid}/table?sort=f:${f.id}&dir=asc`)).data.items.map((x: { title: string }) => x.title);
     expect(sorted.slice(0, 2)).toEqual(['Thema: Robotik', 'Thema: KI im Unterricht']);
-    // Entwurf ohne Datum anlegen, zuordnen, löschen → Feld leer
+    // Create draft without date, assign, delete → field empty
     const draft = randomUUID();
     await as(ana).post(`/api/projects/${pid}/events`, { opId: op(), id: draft, title: 'Digilog offen' });
     await as(ana).patch(`/api/tasks/${t2}/fields`, { opId: op(), set: { [f.id]: draft } });
@@ -90,7 +90,7 @@ dbDescribe('Eigene Felder: mehrere Personen, Termin, auf Karten (ADR 0239)', () 
     expect((await as(ana).get(`/api/tasks/${t2}`)).data.fields[f.id]).toBeUndefined();
   });
 
-  it('Projekt duplizieren: Terminfeld zeigt auf den kopierten Termin; „mehrere“ und „auf Karten“ kommen mit', async () => {
+  it('Duplicate project: Date field points to the copied event; “several” and “on cards” come with', async () => {
     const copy = (await as(ana).post(`/api/projects/${pid}/duplicate`, { opId: op(), name: 'Digilog 2028', include: {} })).data.id as string;
     const snap = (await as(ana).get(`/api/projects/${copy}/snapshot`)).data;
     const f = snap.fields.find((x: { name: string }) => x.name === 'Digilog-Termin');
@@ -102,7 +102,7 @@ dbDescribe('Eigene Felder: mehrere Personen, Termin, auf Karten (ADR 0239)', () 
     expect(ev.find((e) => e.id === ki.fields[f.id])?.title).toBe('Digilog März');
   });
 
-  it('ADR 0240: Serie jeden 2. Mittwoch um 16 Uhr; Terminfeld zeigt, welche Termine vergeben sind', async () => {
+  it('ADR 0240: Series every 2nd Wednesday at 4 pm; Date field shows which dates are assigned', async () => {
     const sid = randomUUID();
     const r = await as(ana).post(`/api/projects/${pid}/events`, { opId: op(), id: sid, title: 'Digilog', when: { allDay: false, startDay: '2026-12-09', startTime: '16:00', endTime: '17:00' }, series: { unit: 'month', interval: 1, count: 4, by: 'nth' } });
     expect(r.status).toBe(201);
@@ -111,11 +111,11 @@ dbDescribe('Eigene Felder: mehrere Personen, Termin, auf Karten (ADR 0239)', () 
       .sort((a, b) => a.startDay.localeCompare(b.startDay));
     expect(days.map((e) => e.startDay)).toEqual(['2026-12-09', '2027-01-13', '2027-02-10', '2027-03-10']);
     expect(days.every((e) => e.startTime === '16:00' && e.series?.rule.by === 'nth')).toBe(true);
-    // 30.12. liegt in der fünften Woche: „n-ter“ geht nicht, „letzter“ schon
+    // 30/12 is in the fifth week: “n-ter” is not possible, “last” already
     const bad = await as(ana).post(`/api/projects/${pid}/events`, { opId: op(), id: randomUUID(), title: 'X', when: { allDay: true, startDay: '2026-12-30' }, series: { unit: 'month', interval: 1, count: 2, by: 'nth' } });
     expect(bad.status).toBe(422);
     expect((await as(ana).post(`/api/projects/${pid}/events`, { opId: op(), id: randomUUID(), title: 'X', when: { allDay: true, startDay: '2026-12-30' }, series: { unit: 'week', interval: 1, count: 2, by: 'nth' } })).status).toBe(400);
-    // Belegung
+    // Occupation
     const f = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.fields.find((x: { name: string }) => x.name === 'Digilog-Termin');
     await set({ [f.id]: days[1]!.id });
     const usage = (await as(ana).get(`/api/fields/${f.id}/event-usage`)).data.items as { eventId: string; title: string }[];
@@ -123,7 +123,7 @@ dbDescribe('Eigene Felder: mehrere Personen, Termin, auf Karten (ADR 0239)', () 
     expect(usage.some((u) => u.eventId === days[0]!.id)).toBe(false);
   });
 
-  it('ADR 0241: Termin zeigt die Aufgaben aus Terminfeldern mit ihren Personen; die Aufgabe zeigt den Termin', async () => {
+  it('ADR 0241: Event shows the tasks from event fields with their people; the task shows the event', async () => {
     const ev = ((await as(ana).get(`/api/projects/${pid}/events`)).data.items as { id: string; title: string; startDay: string }[]).find((e) => e.title === 'Digilog' && e.startDay === '2027-01-13')!;
     const links = (await as(ana).get(`/api/projects/${pid}/links?kind=event&id=${ev.id}`)).data.items as { kind: string; id: string; relation: string; fieldName?: string; fixed?: boolean; fieldValues?: { name: string; value: string }[] }[];
     const t = links.find((x) => x.id === taskId)!;
@@ -133,7 +133,7 @@ dbDescribe('Eigene Felder: mehrere Personen, Termin, auf Karten (ADR 0239)', () 
     expect(back.find((x) => x.id === ev.id)).toMatchObject({ kind: 'event', relation: 'field', fieldName: 'Digilog-Termin' });
   });
 
-  it('ADR 0243: zusätzlich verknüpft – Bezug trägt Feld-ID und „linked“; lösen = Verknüpfung weg und Feld leeren', async () => {
+  it('ADR 0243: additionally linked – reference carries field ID and “linked”; solve = link away and field empty', async () => {
     const ev = ((await as(ana).get(`/api/projects/${pid}/events`)).data.items as { id: string; title: string; startDay: string }[]).find((e) => e.title === 'Digilog' && e.startDay === '2027-01-13')!;
     const f = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.fields.find((x: { name: string }) => x.name === 'Digilog-Termin');
     expect((await as(ana).put(`/api/projects/${pid}/links`, { opId: op(), from: { kind: 'task', id: taskId }, to: { kind: 'event', id: ev.id }, on: true })).status).toBe(200);
@@ -146,7 +146,7 @@ dbDescribe('Eigene Felder: mehrere Personen, Termin, auf Karten (ADR 0239)', () 
     expect(await get()).toEqual([]);
   });
 
-  it('Termin-Feld braucht das Werkzeug Termine', async () => {
+  it('Date field needs the tool Dates', async () => {
     const p = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.project;
     await as(ana).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['people'] } });
     expect((await as(ana).post(`/api/projects/${pid}/fields`, { opId: op(), name: 'Termin 2', kind: 'event' })).status).toBe(422);

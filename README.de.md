@@ -48,6 +48,8 @@ docker compose up -d --build
 docker compose logs app
 ```
 
+Der Server verwendet für E-Mails und Nachrichten ohne persönliche Sprachwahl standardmäßig Englisch. Mit `WERFT_LANGUAGE=de` in `.env` stellst du den Server auf Deutsch. Die Oberfläche verwendet die gespeicherte Sprache oder die erste unterstützte Browsersprache und fällt sonst auf Englisch zurück.
+
 Öffne http://localhost:8080 und nutze den Einrichtungsschlüssel aus dem privaten Protokoll für das erste Konto. Das Skript erzeugt eigene Zufallswerte und überschreibt keine vorhandene .env. Bewahre diese Datei vertraulich und gesichert auf.
 
 Vor dem öffentlichen Betrieb WERFT_URL auf die externe HTTPS-Adresse setzen. Der lokale Port ist auf 127.0.0.1 beschränkt. Der Reverse-Proxy muss HTTP und WebSockets weiterleiten. Datenbank, Dateien und Schlüssel getrennt vom Server sichern und die Wiederherstellung testen. Weitere Einstellungen stehen in [.env.example](.env.example).

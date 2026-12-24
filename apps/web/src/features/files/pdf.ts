@@ -1,6 +1,6 @@
 /**
- * PDF-Vorschau (Paket P11) – erst beim Öffnen eines PDFs geladen (eigenes Paket, eigener Worker). pdf.js zeichnet
- * aus den Bytes auf Canvas; der Browser öffnet das PDF nie als eigenes Dokument (Sandbox-Regel für Downloads).
+ * PDF preview (package P11) – loaded only when a PDF is opened (own package, own worker). pdf.js draws from the
+ * bytes on Canvas; the browser never opens the PDF as its own document (sandbox rule for downloads).
  */
 import * as pdfjs from 'pdfjs-dist';
 import workerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
@@ -14,7 +14,7 @@ export interface PdfDoc {
 }
 
 export async function openPdf(bytes: ArrayBuffer, signal?: AbortSignal): Promise<PdfDoc> {
-  // Keine XFA-Formulare (aktive Inhalte); pdf.js führt seit Version 5 keine PDF-Skripte über eval aus
+  // No XFA forms (active content); pdf.js does not run PDF scripts via eval since version 5
   const task = pdfjs.getDocument({ data: new Uint8Array(bytes), enableXfa: false });
   const abort = () => void task.destroy();
   signal?.addEventListener('abort', abort, { once: true });
@@ -38,8 +38,8 @@ export async function openPdf(bytes: ArrayBuffer, signal?: AbortSignal): Promise
       canvas.width = viewport.width;
       canvas.height = viewport.height;
       canvas.style.width = `${viewport.width / ratio}px`;
-      // 0.206.1: schmaler werdender Platz (Fenster verkleinert, Leiste angedockt) – Seite schrumpft mit, statt unter
-      // die Nebenspalte zu laufen; Höhe folgt dem Seitenverhältnis
+      // 0.206.1: narrower and narrower space (window reduced, strip docked) – side shrinks with, instead of under
+      // The side columns are to be run; height follows the aspect ratio
       canvas.style.height = 'auto';
       canvas.style.maxWidth = '100%';
       await page.render({ canvas, viewport }).promise;

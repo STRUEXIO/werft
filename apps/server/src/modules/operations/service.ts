@@ -9,9 +9,9 @@ import { pollMailbox, pollStatus } from '../intake/mail.js';
 import { automationRule, automationRun } from '../automations/schema.js';
 
 /**
- * Betriebsansicht (ADR 0068): Zustand von Mail-Abruf, Quarantäne, Regeln und Aufträgen für Instanz-Admins. Grundsatz
- * „Instanz-Admins sehen ohne Mitgliedschaft keine Inhalte“: nur Zähler, Zeiten, Gründe aus festen Texten,
- * Arbeitsgruppen-Namen und Absender-Domains – nie Betreff, Adressen, Projekt-, Regel- oder Aufgabentitel.
+ * Operation view (ADR 0068): Status of mail retrieval, quarantine, rules and orders for instance admins.
+ * principle “instance admins see no content without membership”: only counters, times, reasons from fixed
+ * texts, workgroup names and sender domains – never subject, addresses, project, rule or task title.
  */
 const REASONS: QuarantineReason[] = ['unrouted', 'paused', 'archived', 'reply', 'error'];
 export const pollSeconds = () => Number(process.env.IMAP_POLL_SECONDS ?? 60);
@@ -83,7 +83,7 @@ export async function overview(): Promise<OperationsDto> {
       retentionDays: config.quarantineDays,
       total: qCounts.reduce((a, r) => a + r.n, 0),
       byReason,
-      // Detail nur bei technischen Fehlern (Parser-/Datenbankmeldung), nie bei Zuordnungsgründen
+      // Detail only in case of technical errors (parser/database message), never in case of assignment reasons
       items: qItems.map((q) => ({ id: q.id, at: q.at.toISOString(), reason: q.reason, senderDomain: domainOf(q.from), detail: q.reason === 'error' ? (q.detail ?? '').slice(0, 200) || null : null })),
     },
     automations: {
@@ -100,7 +100,7 @@ export async function overview(): Promise<OperationsDto> {
   };
 }
 
-/** Quarantäne-Eintrag verwerfen (die Mail bleibt im Postfach; nur der Vermerk verschwindet) */
+/** Discard quarantine entry (the mail remains in the post office box; only the note disappears) */
 export async function discardQuarantine(user: SessionUser, id: string, opId: string) {
   return runOperation({ scope: 'instance', actorId: user.id, opId, kind: 'admin.quarantine.discard', request: { id } }, 200, async (tx) => {
     const gone = await tx.delete(intakeQuarantine).where(eq(intakeQuarantine.id, id)).returning({ id: intakeQuarantine.id });
@@ -108,7 +108,7 @@ export async function discardQuarantine(user: SessionUser, id: string, opId: str
   });
 }
 
-/** Sofort abrufen (statt auf das Intervall zu warten) – Ergebnis wie im regulären Abruf */
+/** Get immediately (instead of waiting for the interval) – result as in the regular call */
 export async function pollNow(): Promise<MailPollResultDto> {
   try {
     const r = await pollMailbox();
@@ -123,7 +123,7 @@ export async function pollNow(): Promise<MailPollResultDto> {
   }
 }
 
-/** Aufbewahrung: Quarantäne-Vermerke (mit Absender und Betreff) nach `WERFT_QUARANTINE_DAYS` Tagen löschen */
+/** Storage: Quarantine note (with sender and subject) deleted after `WERFT_QUARANTINE_DAYS` days */
 export async function purgeQuarantine(days = config.quarantineDays): Promise<number> {
   const gone = await db.delete(intakeQuarantine).where(lt(intakeQuarantine.createdAt, new Date(Date.now() - days * 86_400_000))).returning({ id: intakeQuarantine.id });
   return gone.length;

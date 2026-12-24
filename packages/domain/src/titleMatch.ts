@@ -1,7 +1,7 @@
 /**
- * ADR 0369: does a suggested task already exist? A plain comparison of titles – no AI, nothing leaves Werft.
- * It finds the same task worded alike ("Busse buchen" / "Bus buchen", "Zelte und Planen besorgen" / "Planen und Zelte
- * besorgen"), not paraphrases ("Reisebus reservieren"). Short titles only match exactly.
+ * ADR 0369: does a suggested task already exist? A plain comparison of titles – no AI, nothing leaves Werft. It
+ * finds the same task worded alike (“book buses” / “book bus”, “get tents and tarpaulins” / “get tarpaulins and
+ * tents”), not paraphrases (“book coaches”).
  */
 
 const STOP = new Set([
@@ -19,7 +19,7 @@ function stem(w: string): string {
 export function titleWords(title: string): string[] {
   const plain = title
     .toLowerCase()
-    // umlauts as plain vowels: plural "Stände" and singular "Stand" meet
+    // umlauts as plain vowels: plural "Stands" and singular "Stand" meet
     .replace(/ß/g, 'ss')
     .normalize('NFKD')
     .replace(/[\u0300-\u036f]/g, '');
@@ -36,7 +36,7 @@ export function sameTitle(a: string, b: string): boolean {
   const shared = x.filter((w) => ys.has(w)).length;
   if (shared === x.length && shared === y.length) return true;
   if (shared < 2) return false;
-  // one title contains the other completely ("Busse buchen" in "Busse für Ausflug buchen")
+  // one title contains the other completely ("book buses" in "book buses for excursion")
   if (shared === Math.min(x.length, y.length)) return true;
   return (2 * shared) / (x.length + y.length) >= 0.75;
 }

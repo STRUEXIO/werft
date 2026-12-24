@@ -1,12 +1,12 @@
 /**
- * Grobe Zeiger (Finger) ohne Maus: Tastaturhinweise wie „Strg+Enter“ sind dort Ballast (Audit F03). Bewusst ohne
- * Abo auf Änderungen – ein Gerät wechselt das selten, und die Hinweise sind nur Text.
+ * Coarse pointers (fingers) without mouse: Keyboard hints like “Ctrl+Enter” are ballast there (Audit F03).
+ * consciously without subscription to changes – a device rarely changes this, and the hints are only text.
  */
 export const touchOnly = (): boolean => typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
 
 /**
- * Etappe D (Leistung): Fensterhöhe zwischengespeichert – `innerHeight` im Rendern erzwingt sonst ein Layout (am Handy
- * ≈ 40 ms je Lesen bei einer frisch geänderten Seite).
+ * Stage D (performance): Window height cached – `innerHeight` in rendering otherwise enforces a layout (on
+ * mobile phone ≈ 40 ms per read for a freshly changed page).
  */
 let height = typeof window === 'undefined' ? 900 : window.innerHeight;
 if (typeof window !== 'undefined') window.addEventListener('resize', () => (height = window.innerHeight), { passive: true });

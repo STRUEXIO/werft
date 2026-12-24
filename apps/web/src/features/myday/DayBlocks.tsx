@@ -16,9 +16,9 @@ import type { TaskDetailTab } from '../project/detailTabs.js';
 import { dayDecisionSearch, dayFileSearch, dayTaskSearch } from './dayTaskLink.js';
 
 /**
- * 0.156 (ADR 0158): Bausteine von Mein Tag – Heute eingeplant, Wartet auf mich, Weiterarbeiten – und „Mein Tag
- * anpassen“ (Ein/Aus, Reihenfolge, kompakt, Projektfilter; je Konto). Nur gefüllte Bausteine erscheinen. Termine haben
- * keinen Aufgaben-Haken: „Für heute ausblenden“ erledigt nichts fachlich.
+ * 0.156 (ADR 0158): Building blocks from My Day – Scheduled Today, Wait for me, Continue working – and
+ * Adjusting My Day (On/Off, Order, Compact, Project Filter; Per Account). Only filled building blocks appear.
+ * Events have no task hook: Hiding for today does nothing technically.
  */
 const zone = () => Intl.DateTimeFormat().resolvedOptions().timeZone;
 export const blocksKey = (day: string) => ['inbox', 'day', 'blocks', day] as const;
@@ -28,13 +28,13 @@ export const useDayBlocks = (day: string) =>
     queryKey: blocksKey(day),
     queryFn: ({ signal }) => api.get<MyDayBlocksDto>(`/api/me/day/blocks?today=${day}&tz=${encodeURIComponent(zone())}`, { signal }),
     staleTime: 15_000,
-    // Rückkehr in die App aktualisiert den Tag
+    // Return to the app updates the day
     refetchOnWindowFocus: true,
-    // nach kurzer Netzunterbrechung wieder auf aktuellen Stand
+    // After a short interruption of the network back to current status
     refetchOnReconnect: true,
   });
 
-/** Kalendertag, der um Mitternacht und bei Rückkehr in die App neu gelesen wird (Tageswechsel ohne Neuladen) */
+/** Calendar day, which is read again at midnight and when returning to the app (day change without reloading) */
 export function useToday(): string {
   const [, setTick] = useState(0);
   useEffect(() => {
@@ -56,7 +56,7 @@ export function useToday(): string {
   return today();
 }
 
-/* ---------- „Für heute ausblenden“ (nur dieses Gerät, nur heute, ändert nichts im Projekt) ---------- */
+/* ---------- "Hide for today" (only this device, only today, does not change anything in the project) ---------- */
 
 const listeners = new Set<() => void>();
 let version = 0;
@@ -75,7 +75,7 @@ export function hideToday(me: string, key: string) {
   try {
     localStorage.setItem(hideKey(me), JSON.stringify(all));
   } catch {
-    /* ohne Speicher: nur für diese Sitzung */
+    /* without memory: only for this session */
   }
   version++;
   for (const l of listeners) l();
@@ -88,7 +88,7 @@ export function useHiddenToday(me: string, day: string): Set<string> {
   return new Set(Object.entries(readHidden(me)).filter(([, d]) => d === day).map(([k]) => k));
 }
 
-/* ---------- Einstellungen ---------- */
+/* ---------- Settlements ---------- */
 
 export async function saveDayPrefs(prefs: MyDayPrefs, day: string) {
   queryClient.setQueryData<MyDayBlocksDto>(blocksKey(day), (old) => (old ? { ...old, prefs } : old));
@@ -177,7 +177,7 @@ export function CustomizeDay({ prefs, projects, day, onClose }: { prefs: MyDayPr
   );
 }
 
-/** Ausgefilterte Projekte klar nennen – fehlende Arbeit darf nicht wie „alles erledigt“ aussehen */
+/** Calling filtered projects clearly – missing work must not look like “everything done” */
 export function FilterNotice({ names, hiddenCount, onClear }: { names: string[]; hiddenCount: number; onClear: () => void }) {
   if (!names.length) return null;
   return (
@@ -205,7 +205,7 @@ const HideButton = ({ title, onHide }: { title: string; onHide: () => void }) =>
 
 const Chip = ({ name }: { name: string }) => <span className="max-w-[40%] shrink-0 truncate rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{name}</span>;
 
-/** Heute eingeplant: Ganztägiges getrennt, dann nach Uhrzeit. Kein Haken – Termine erledigt man nicht hier. */
+/** Now scheduled: all-day separately, then by time. No catch -- events are not done here. */
 export function AgendaBlock({ items, compact, onHide }: { items: MyDayAgendaItemDto[]; compact: boolean; onHide: (x: MyDayAgendaItemDto) => void }) {
   const allDay = items.filter((x) => x.allDay), timed = items.filter((x) => !x.allDay);
   const row = (x: MyDayAgendaItemDto) => (
@@ -234,8 +234,8 @@ export function AgendaBlock({ items, compact, onHide }: { items: MyDayAgendaItem
 }
 
 /**
- * Wartet auf mich: eigene Abnahmen und Entscheidungen. 0.205.0 (ADR 0212): Aufgaben, Dateien und Entscheidungen öffnen
- * sich in Mein Tag; Abnahmen lassen sich gleich hier erteilen oder mit Änderungswunsch zurückgeben.
+ * Wait for me: own approvals and decisions. 0.205.0 (ADR 0212): Tasks, files and decisions open in My Day;
+ * approvals can be issued right here or returned with change request.
  */
 export function WaitingBlock({ items, onHide }: { items: MyDayWaitingDto[]; onHide: (x: MyDayWaitingDto) => void }) {
   const navigate = useNavigate();
@@ -257,7 +257,7 @@ export function WaitingBlock({ items, onHide }: { items: MyDayWaitingDto[]; onHi
       setDecided((d) => new Set(d).add(x.id));
       setChanges(null);
       setComment('');
-      // „Wartet auf mich“ neu laden, sobald der Ausgangskorb die Entscheidung abgegeben hat
+      // Reload “wait for me” as soon as the starting basket has made the decision
       setTimeout(() => void queryClient.invalidateQueries({ queryKey: ['inbox', 'day', 'blocks'] }), 1500);
     });
   };
@@ -322,7 +322,7 @@ export function WaitingBlock({ items, onHide }: { items: MyDayWaitingDto[]; onHi
 
 const RECENT_ICON = { task: CheckSquare, page: NotebookText, file: FileText, topic: MessagesSquare } as const;
 
-/** Weiterarbeiten: zuletzt geöffnete Inhalte (Rechte prüft der Server bei jedem Lesen) */
+/** Continue working: last opened content (the server checks rights every time it reads) */
 export function RecentBlock({ items }: { items: RecentItemDto[] }) {
   const target = (x: RecentItemDto) =>
     x.kind === 'task'
@@ -354,7 +354,7 @@ export function RecentBlock({ items }: { items: RecentItemDto[] }) {
   );
 }
 
-/** Freiwilliger Einstieg: „Du hast zwei Termine. Was möchtest du dazwischen schaffen?“ – nie automatisch vormerken */
+/** Volunteer entry: “You have two dates. What do you want to create in between?” – never automatically remember */
 export function PlanPrompt({ events, onPick, onDismiss }: { events: number; onPick: () => void; onDismiss: () => void }) {
   return (
     <section role="status" data-day-plan="" className="rounded-xl border border-zinc-200 p-3 text-sm dark:border-zinc-800">

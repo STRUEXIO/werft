@@ -5,18 +5,18 @@ import type { TaskDto } from './projects.js';
 import type { AiActionDto, AssistantSourceDto } from './ai.js';
 import { opIdSchema, patchOf, uuidSchema } from './common.js';
 
-/* ---------- Paket P13: Gespräche (Diskussionen und Projektchat) ---------- */
+/* ---------- Package P13: Conversations (discussions and project chat) ---------- */
 
-/** Benachrichtigungen je Projekt: alles, nur Erwähnungen, stumm */
+/** Notifications per project: everything, just mentions, mute */
 export const TALK_LEVELS = ['all', 'mentions', 'mute'] as const;
 export type TalkLevel = (typeof TALK_LEVELS)[number];
 
-/** Diskussion: Thema mit Eröffnungsbeitrag; autorengebunden (bearbeiten nur Autorin oder Projektleitung) */
+/** Discussion: topic with opening contribution; author-related (edit only author or project management) */
 export interface TopicDto {
   id: string;
   projectId: string;
   title: string;
-  /** Klartext; Erwähnungen als `<@nutzer-id>` */
+  /** plain text; mentions as `<@nutzer-id>` */
   body: string;
   bodyDoc?: DescriptionNode | null;
   attachments?: TalkAttachmentDto[];
@@ -27,29 +27,29 @@ export interface TopicDto {
   lastAuthorId: string | null;
   resolvedAt: string | null;
   resolvedBy: string | null;
-  /** daraus angelegte Aufgabe */
+  /** The task of this */
   taskId: string | null;
-  /** Bereich (P14), null = Allgemein */
+  /** Range (P14), zero = General */
   areaId: string | null;
-  /** Audit 0.36 F09: Entscheidung nötig – offen, solange `decision` fehlt */
+  /** Audit 0.36 F09: Decision necessary – open as long as `decision` is missing */
   decisionNeeded: boolean;
-  /** jüngste festgehaltene Entscheidung (frühere stehen im Thema) */
+  /** recent recorded decision (former ones are in the subject) */
   decision: DecisionDto | null;
-  /** Briefing AF24: aktuelles Ergebnis (null = keins oder zurückgenommen) */
+  /** Briefing AF24: current result (zero = none or withdrawn) */
   result: TopicResultDto | null;
   createdAt: string;
   editedAt: string | null;
   version: number;
 }
 
-/** Thema in der Liste, mit „neu für mich“ */
+/** Topic in the list, with “new for me” */
 export interface TopicListItemDto extends TopicDto {
   unread: boolean;
-  /** ADR 0250: wer mitredet (jüngste zuerst, höchstens 8; Verfasser:in des Themas eingeschlossen) */
+  /** ADR 0250: who has a say (youngest first, maximum 8; author:included in the topic) */
   participants?: string[];
-  /** ADR 0250: Antworten seit dem letzten Lesen, nicht von mir */
+  /** ADR 0250: Answers since last reading, not from me */
   newReplies?: number;
-  /** ADR 0250: Anfang der jüngsten Antwort (Erwähnungen aufgelöst), null = noch keine Antwort */
+  /** ADR 0250: Start of the most recent answer (mentions resolved), zero = no answer yet */
   lastPreview?: string | null;
 }
 
@@ -75,21 +75,21 @@ export interface PostDto {
   actions?: AiActionDto[];
 }
 
-/** Audit 0.36 F09: Bezug einer Entscheidung – Notiz oder Datei, mit fester Fassung, sofern es eine gibt */
+/** Audit 0.36 F09: reference of a decision – note or file, with fixed version, if there is one */
 export interface DecisionRefDto {
   kind: 'page' | 'file';
   id: string;
-  /** Titel bzw. Dateiname zum Zeitpunkt der Entscheidung */
+  /** Title or file name at the time of decision */
   title: string;
   versionId: string | null;
   versionNumber: number | null;
-  /** gibt es den Inhalt noch und sehe ich ihn? */
+  /** Is there still content and do I see it? */
   available: boolean;
-  /** Ordner der Datei (für den Link in die Ablage) */
+  /** Folder of the file (for the link to the shelf) */
   folderId: string | null;
 }
 
-/** Audit 0.36 F09: festgehaltene Entscheidung – unveränderlich; eine neue löst sie ab */
+/** Audit 0.36 F09: Recorded decision – immutable; a new one replaces it */
 export interface DecisionDto {
   id: string;
   topicId: string;
@@ -97,41 +97,41 @@ export interface DecisionDto {
   decidedBy: string | null;
   decidedAt: string;
   ref: DecisionRefDto | null;
-  /** daraus angelegte Folgeaufgabe */
+  /** Subsequent task created therefrom */
   taskId: string | null;
-  /** abgelöst durch eine spätere Entscheidung */
+  /** Replaced by a later decision */
   superseded: boolean;
 }
 
-/** Briefing AF24: Ergebnis eines Themas (aktuell bzw. Verlauf) */
+/** Briefing AF24: Result of a topic (current or course) */
 export interface TopicResultDto {
   text: string;
-  /** Bezug auf eine Antwort (deren Text zum Zeitpunkt des Festhaltens) */
+  /** Reference to a reply (the text of which is at the time of detention) */
   postId: string | null;
   setBy: string | null;
   setAt: string;
-  /** zurückgenommen (nur im Verlauf) */
+  /** Withdrawn (only in the course of) */
   cleared: boolean;
-  /** die Antwort wurde danach bearbeitet bzw. gelöscht */
+  /** The response was then processed or deleted. */
   postEdited: boolean;
   postGone: boolean;
 }
 
 export const setResultInput = z.object({
   opId: opIdSchema,
-  /** eigene Zusammenfassung – oder leer lassen und `postId` angeben (dann zählt der Text der Antwort) */
+  /** own summary – or leave blank and specify `postId` (then the text of the answer counts) */
   text: z.string().trim().max(5000).optional(),
   postId: uuidSchema.nullable().optional(),
 });
 
 export interface TopicDetailDto {
   topic: TopicDto;
-  /** Briefing AF24: Verlauf der Ergebnisse, neueste zuerst (die erste ist die aktuelle, wenn nicht `cleared`) */
+  /** Briefing AF24: progression of results, latest first (the first is the current, if not `cleared`) */
   results: TopicResultDto[];
-  /** alle Entscheidungen, neueste zuerst */
+  /** all decisions, latest first */
   decisions: DecisionDto[];
   posts: PostDto[];
-  /** bis wann ich das Thema gelesen hatte (vor diesem Aufruf) – „neu“-Linie */
+  /** until when I had read the topic (before this call) – “new” line */
   readAt: string | null;
 }
 
@@ -157,12 +157,12 @@ export interface ChatMessageDto {
 }
 
 export interface ChatPageDto {
-  /** alt → neu */
+  /** Old → New */
   items: ChatMessageDto[];
   before: string | null;
 }
 
-/** Mein Stand in den Gesprächen eines Projekts */
+/** My stand in the talks of a project */
 export interface TalkStateDto {
   level: TalkLevel;
   chatReadAt: string | null;
@@ -185,12 +185,12 @@ export const createPostInput = z.object({ opId: opIdSchema, id: uuidSchema, body
 export const createMessageInput = z.object({ opId: opIdSchema, id: uuidSchema, body, bodyDoc, attachmentIds });
 export const updateTalkBodyInput = z.object({ opId: opIdSchema, expectedVersion: version, body, bodyDoc, attachmentIds });
 export const talkReactInput = z.object({ opId: opIdSchema, emoji: z.enum(REACTIONS), on: z.boolean() });
-/** ADR 0215: `quote` = markierte Stelle (sonst der ganze Beitrag), `reply` = Hinweis im Gespräch */
+/** ADR 0215: `quote` = marked place (otherwise the whole post), `reply` = message in conversation */
 export const talkToTaskInput = z.object({ opId: opIdSchema, title: z.string().trim().min(1).max(500), listId: uuidSchema.optional(), safeList: z.boolean().optional(), quote: z.string().trim().min(1).max(5000).optional(), reply: z.boolean().optional() });
 export const talkSettingsInput = z.object({ opId: opIdSchema, level: z.enum(TALK_LEVELS) });
 export const talkReadInput = z.object({ opId: opIdSchema, at: z.iso.datetime({ offset: true }).optional() });
 
-/** Audit 0.36 F09: Entscheidung festhalten – mit Bezug und optional einer Folgeaufgabe */
+/** Audit 0.36 F09: Recording a decision – with reference to and optionally a follow-up task */
 export const DECISION_MAX = 4000;
 export const recordDecisionInput = z.object({
   opId: opIdSchema,

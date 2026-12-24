@@ -15,17 +15,17 @@ const m: ExportModel = {
 };
 const meta = { project: 'Gremien & Sitzungen', stamp: '17.11.2026, 14:00' };
 
-describe('Export-Formate (0.201.0)', () => {
-  it('zählt Zeilen über Gruppen', () => expect(rowCount(m)).toBe(2));
+describe('Export formats (0.201.0)', () => {
+  it('Counts rows about groups', () => expect(rowCount(m)).toBe(2));
 
-  it('CSV: Gruppe als Spalte, Semikolon, Formeln entschärft, negative Zahlen bleiben', () => {
+  it('CSV: group as column, semicolon, formulas defused, negative numbers remain', () => {
     const csv = toCsv(m);
     expect(csv.startsWith('﻿"Gruppe";"Aufgabe";"Betrag"')).toBe(true);
     expect(csv).toContain(`"Sitzungen";"'=HYPERLINK(""x"")";"-3,00 €"`);
     expect(csv).toContain('"Protokoll <schreiben>"');
   });
 
-  it('Excel: gültiges Paket mit Kopf, Gruppenspalte und Exportstand', () => {
+  it('Excel: valid package with header, group column and export status', () => {
     const files = unzipSync(toXlsx(m, meta));
     const sheet = strFromU8(files['xl/worksheets/sheet1.xml']!);
     expect(sheet).toContain('<autoFilter ref="A1:C3"/>');
@@ -36,7 +36,7 @@ describe('Export-Formate (0.201.0)', () => {
     expect(info).toContain('Bereich: Vorstand');
   });
 
-  it('Druck: escapt Inhalte, zeigt Gruppen, leere Gruppe mit Hinweis, Zahlen rechtsbündig', () => {
+  it('Print: escapt content, shows groups, empty group with hint, numbers right aligned', () => {
     const html = toHtml(m, meta);
     expect(html).toContain('Protokoll &lt;schreiben&gt;');
     expect(html).not.toContain('<schreiben>');

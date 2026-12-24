@@ -7,7 +7,7 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 const W = { id: '00000000-0000-4000-8000-000000000001', zone: 'above', width: 'half', kind: 'tasks', who: 'me', when: 'week', limit: 8 } as const;
 
-/** ADR 0332: Lobby-Widgets – Anordnung, Vorgabe der Arbeitsgruppe, Aufgaben/Termine nur mit eigener Sicht, Begrüßung, Ablage-Vorschlag */
+/** ADR 0332: Lobby widgets – arrangement, specification of the workspace, tasks/dates only with own view, greeting, filing proposal */
 dbDescribe('Lobby-Widgets', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let admin: string, ws: string, ana: User, ben: User, pid: string, other: string;
@@ -49,7 +49,7 @@ dbDescribe('Lobby-Widgets', () => {
   });
   afterAll(() => server?.close());
 
-  it('Anordnung: ohne alles leer; eigene speichern, ungültige Bilder abgelehnt; Vorgabe der Arbeitsgruppe nur durch die Verwaltung', async () => {
+  it('Arrangement: without everything empty; own save, invalid images rejected; specification of the workspace only by the administration', async () => {
     expect((await as(ana).get(`/api/workspaces/${ws}/lobby`)).data).toMatchObject({ layout: { widgets: [], aiGreeting: false }, source: 'none', canSetDefault: false, ai: false });
     expect((await as(ana).put(`/api/workspaces/${ws}/lobby`, { layout: { widgets: [{ ...W, image: 'https://evil.example/x.jpg' }], aiGreeting: false } })).status).toBe(400);
     const ok = await as(ana).put(`/api/workspaces/${ws}/lobby`, { layout: { widgets: [W, { id: '00000000-0000-4000-8000-000000000002', zone: 'below', width: 'third', kind: 'clock', zone2: 'America/New_York', image: PROJECT_PHOTOS[0]!.url }], aiGreeting: true } });
@@ -57,7 +57,7 @@ dbDescribe('Lobby-Widgets', () => {
     const own = (await as(ana).get(`/api/workspaces/${ws}/lobby`)).data;
     expect(own.source).toBe('own');
     expect(own.layout.widgets).toHaveLength(2);
-    expect(own.layout.aiGreeting).toBe(false); // keine KI eingerichtet
+    expect(own.layout.aiGreeting).toBe(false); // No AI set up
     expect((await as(ben).put(`/api/workspaces/${ws}/lobby/default`, { layout: { widgets: [W], aiGreeting: false } })).status).toBe(403);
     expect((await as(admin).put(`/api/workspaces/${ws}/lobby/default`, { layout: { widgets: [W], aiGreeting: false } })).status).toBe(200);
     expect((await as(ben).get(`/api/workspaces/${ws}/lobby`)).data).toMatchObject({ source: 'workspace', hasDefault: true });
@@ -67,7 +67,7 @@ dbDescribe('Lobby-Widgets', () => {
     expect((await as(ben).get(`/api/workspaces/${ws}/lobby`)).data.source).toBe('none');
   });
 
-  it('Aufgaben und Termine: nur Sichtbares, nach Fälligkeit; Meilensteine bei den Terminen', async () => {
+  it('Tasks and dates: only visible, by due date; milestones in the dates', async () => {
     const titles = async (qs: string) => ((await as(ana).get(`/api/workspaces/${ws}/lobby/tasks?${qs}`)).data.items as { title: string }[]).map((x) => x.title);
     expect(await titles('who=me&when=overdue')).toEqual(['Zelt bestellen']);
     expect(await titles('who=me&when=today')).toEqual(['Zelt bestellen', 'Getränke zählen']);
@@ -80,11 +80,11 @@ dbDescribe('Lobby-Widgets', () => {
     expect((await as(ana).get(`/api/workspaces/00000000-0000-4000-8000-00000000ffff/lobby/tasks`)).status).toBe(404);
   });
 
-  it('Begrüßung: ohne KI nach Regeln, mit KI einmal am Tag aus den eigenen Fakten; Ablage-Vorschlag', async () => {
+  it('Welcome: without AI by rules, with AI once a day from your own facts; filing proposal', async () => {
     const plain = (await as(ana).get(`/api/workspaces/${ws}/lobby/greeting`)).data;
     expect(plain.ai).toBe(false);
     expect(plain.text).toBe('Eine Aufgabe ist überfällig, heute ist „Getränke zählen“ fällig, morgen steht „Treffen Helfer“ an.');
-    // ohne KI: Vorschlag nach Wortüberschneidung
+    // without AI: proposal after word overlap
     expect((await as(ana).post(`/api/workspaces/${ws}/lobby/drop-suggest`, { names: ['Sommerfest-Flyer.pdf'] })).data.projectId).toBe(pid);
     expect((await as(ana).post(`/api/workspaces/${ws}/lobby/drop-suggest`, { names: ['Rechnung.pdf'] })).data.projectId).toBeNull();
     const base = `http://127.0.0.1:${(server.address() as { port: number }).port}/v1`;
@@ -98,13 +98,13 @@ dbDescribe('Lobby-Widgets', () => {
     expect(sent).not.toMatch(/Darf Ana nicht sehen|Geheimprojekt/);
     const n = prompts.length;
     await as(ana).get(`/api/workspaces/${ws}/lobby/greeting`);
-    expect(prompts.length).toBe(n); // einmal am Tag
+    expect(prompts.length).toBe(n); // Once a day
     const s = (await as(ana).post(`/api/workspaces/${ws}/lobby/drop-suggest`, { names: ['Rechnung.pdf'] })).data;
     expect(s).toMatchObject({ projectId: pid, reason: 'Passt zum Fest.' });
     expect(prompts.at(-1)).not.toMatch(/Geheimprojekt/);
   });
 
-  it('ADR 0333: wartet auf dich – offene Entscheidung, Abstimmung ohne eigene Stimme; Neuigkeiten mit KI; gemeinsamer Notizzettel', async () => {
+  it('ADR 0333: waiting for you – open decision, vote without your own voice; news with AI; shared notebooks', async () => {
     await as(ana).post(`/api/projects/${pid}/members`, { opId: op(), userId: ben.id });
     const dq = crypto.randomUUID();
     expect((await as(ben).post(`/api/projects/${pid}/decisions`, { opId: op(), id: dq, question: 'Zelt oder Halle?', responsibleId: ana.id, dueDate: addDays(day, 4) })).status).toBe(201);
@@ -114,20 +114,20 @@ dbDescribe('Lobby-Widgets', () => {
     const w = (await as(ana).get(`/api/workspaces/${ws}/lobby/waiting`)).data.items as { kind: string; title: string }[];
     expect(w.map((x) => `${x.kind}:${x.title}`)).toEqual(['decision:Zelt oder Halle?', 'poll:Welche Band?']);
     expect((await as(ben).get(`/api/workspaces/${ws}/lobby/waiting`)).data.items.map((x: { kind: string }) => x.kind)).toEqual(['poll']);
-    // Neuigkeiten von anderen (Ben) mit KI zusammengefasst
+    // News from Others (Ben) Summarized with AI
     const sum = (await as(ana).post(`/api/workspaces/${ws}/lobby/news/summary`, { days: 7 })).data;
     expect(sum).toMatchObject({ text: 'Ben hat Getränke organisiert.' });
     expect(sum.count).toBeGreaterThan(0);
     expect(prompts.at(-1)).toMatch(/Welche Band\?/);
     expect(prompts.at(-1)).not.toMatch(/Darf Ana nicht sehen/);
-    // Notizzettel: gemeinsam, mit Versionsprüfung
+    // Notes: together, with version check
     expect((await as(ana).get(`/api/workspaces/${ws}/lobby/note`)).data).toMatchObject({ text: '', version: 0 });
     const n1 = (await as(ana).put(`/api/workspaces/${ws}/lobby/note`, { text: 'Schlüssel bei Ben', expectedVersion: 0 })).data;
     expect(n1).toMatchObject({ text: 'Schlüssel bei Ben', version: 1, updatedBy: 'ana' });
     expect((await as(ben).get(`/api/workspaces/${ws}/lobby/note`)).data.text).toBe('Schlüssel bei Ben');
     expect((await as(ben).put(`/api/workspaces/${ws}/lobby/note`, { text: 'alt', expectedVersion: 0 })).status).toBe(409);
     expect((await as(ben).put(`/api/workspaces/${ws}/lobby/note`, { text: 'Schlüssel liegt im Büro', expectedVersion: 1 })).data).toMatchObject({ version: 2, updatedBy: 'ben' });
-    // persönlicher Zettel und neue Arten in der Anordnung
+    // Personal slips and new types in the arrangement
     const lay = await as(ana).put(`/api/workspaces/${ws}/lobby`, { layout: { aiGreeting: false, widgets: [
       { id: crypto.randomUUID(), zone: 'above', width: 'third', kind: 'note', shared: false, text: 'Nur für mich' },
       { id: crypto.randomUUID(), zone: 'above', width: 'third', kind: 'news', days: 7 },
@@ -140,7 +140,7 @@ dbDescribe('Lobby-Widgets', () => {
     expect(lay.data.layout.widgets[0].text).toBe('Nur für mich');
   });
 
-  it('ADR 0334: Widgets der Projektübersicht – nur die Leitung speichert, alle lesen; Termine und Wartendes je Projekt', async () => {
+  it('ADR 0334: Project Overview Widgets – saves only the line, read all; dates and waiting per project', async () => {
     const p0 = (await as(ana).get(`/api/projects/${pid}`)).data;
     expect(p0.overviewWidgets).toBeNull();
     const widgets = [
@@ -155,7 +155,7 @@ dbDescribe('Lobby-Widgets', () => {
     expect(r.status).toBe(200);
     expect((await as(ben).get(`/api/projects/${pid}`)).data.overviewWidgets).toEqual(widgets);
     const ev = (await as(ana).get(`/api/workspaces/${ws}/lobby/events?days=7&project=${other}`)).data.items;
-    expect(ev).toEqual([]); // Ana ist im Geheimprojekt nicht Mitglied
+    expect(ev).toEqual([]); // Ana is not a member of the secret project
     expect((await as(ana).get(`/api/workspaces/${ws}/lobby/events?days=7&project=${pid}`)).data.items.length).toBeGreaterThan(0);
     expect((await as(ana).get(`/api/workspaces/${ws}/lobby/waiting?project=${other}`)).data.items).toEqual([]);
     const back = (await as(ana).get(`/api/projects/${pid}`)).data;

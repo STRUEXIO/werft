@@ -7,17 +7,17 @@ const fixture = (name: string) => readFileSync(new URL(`../../../tests/e2e/fixtu
 const hasOffice = !!converter();
 
 /**
- * ADR 0130 (Nachprüfung 0.111 U06): Office-Vorschau – DOCX/XLSX/PPTX als PDF je Fassung, Blattnamen, klare Gründe für
- * Kaputtes/Verschlüsseltes; das Original bleibt herunterladbar. Ohne LibreOffice (Build-Stufe) nur die Grenzfälle.
+ * ADR 0130 (check 0.111 U06): Office preview – DOCX/XLSX/PPTX as PDF per version, sheet name, clear reasons for
+ * the broken/encrypted; the original remains downloadable.
  */
-describe('Office-Umwandlung', () => {
-  it('Blattnamen aus XLSX; verschlüsselt/kaputt wird benannt', async () => {
+describe('Office conversion', () => {
+  it('Sheet names from XLSX; encrypted/broken is named', async () => {
     expect(sheetNames(fixture('budget.xlsx'), 'xlsx')).toEqual(['Kosten', 'Personal']);
     if (!hasOffice) return;
     expect(await toPdf(Buffer.from([0xd0, 0xcf, 0x11, 0xe0, 1, 2, 3]), 'docx')).toEqual({ ok: false, reason: 'encrypted' });
     expect(await toPdf(Buffer.from('kein zip'), 'docx')).toEqual({ ok: false, reason: 'damaged' });
   });
-  it.skipIf(!hasOffice)('DOCX (zwei Seiten), PPTX (drei Folien) als PDF', async () => {
+  it.skipIf(!hasOffice)('DOCX (two pages), PPTX (three slides) as PDF', async () => {
     const d = await toPdf(fixture('ablauf.docx'), 'docx');
     expect(d).toMatchObject({ ok: true, pages: 2 });
     const p = await toPdf(fixture('praesentation.pptx'), 'pptx');
@@ -25,7 +25,7 @@ describe('Office-Umwandlung', () => {
   }, 120_000);
 });
 
-dbDescribe('Office-Vorschau an Dateien', () => {
+dbDescribe('Office preview of files', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: { cookie: string; id: string };
   let pid: string;
@@ -43,7 +43,7 @@ dbDescribe('Office-Vorschau an Dateien', () => {
     await client(app, ana.cookie).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['files'] } });
   });
 
-  it('Hochladen stößt die Vorschau an; Stand je Fassung; keine Office-Datei → none', async () => {
+  it('Upload triggers the preview; status per version; no Office file → none', async () => {
     const { idle } = await import('../src/modules/files/preview.js');
     const doc = (await upload('Ablauf.docx', fixture('ablauf.docx'))).file;
     const first = (await client(app, ana.cookie).get(`/api/files/${doc.id}/preview`)).data;
@@ -56,14 +56,14 @@ dbDescribe('Office-Vorschau an Dateien', () => {
       expect(pdf.headers.get('content-disposition')).toMatch(/attachment/);
       expect(Buffer.from(await pdf.arrayBuffer()).subarray(0, 5).toString()).toBe('%PDF-');
     } else expect(st).toMatchObject({ state: 'failed', reason: 'unavailable' });
-    // Original bleibt unverändert herunterladbar
+    // Original remains unchanged downloadable
     const orig = await app.request(`/api/files/${doc.id}/download`, { headers: { cookie: ana.cookie } });
     expect(Buffer.from(await orig.arrayBuffer()).equals(fixture('ablauf.docx'))).toBe(true);
     const txt = (await upload('Notiz.txt', new TextEncoder().encode('Hallo'))).file;
     expect((await client(app, ana.cookie).get(`/api/files/${txt.id}/preview`)).data.state).toBe('none');
   }, 120_000);
 
-  it.skipIf(!hasOffice)('Kaputte Datei: klarer Grund, erneuter Versuch möglich; Tabellen mit Blattnamen', async () => {
+  it.skipIf(!hasOffice)('Broken file: clear reason, re-try possible; tables with sheet names', async () => {
     const { idle } = await import('../src/modules/files/preview.js');
     const bad = (await upload('Kaputt.docx', fixture('kaputt.docx'))).file;
     const xls = (await upload('Budget.xlsx', fixture('budget.xlsx'))).file;
@@ -75,7 +75,7 @@ dbDescribe('Office-Vorschau an Dateien', () => {
     await idle();
   }, 120_000);
 
-  it('Office-Anhang: Vorschau ohne Ablage-Datei, Original bleibt erhalten und Löschen sperrt auch den Cache', async () => {
+  it('Office attachment: Preview without filing file, original remains and deletion also locks the cache', async () => {
     const c = client(app, ana.cookie);
     const task = (await c.post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Unterlage prüfen' })).data;
     const body = fixture('ablauf.docx');

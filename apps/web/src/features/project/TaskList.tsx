@@ -17,9 +17,9 @@ import { useRights } from '../../platform/rights.js';
 import { useDraftText } from '../../platform/drafts.js';
 import { ConfirmDialog } from '../../ui/Dialog.js';
 import { Menu, MenuGroups, MenuItem, MenuSeparator } from '../../ui/Menu.js';
-// 0.150: Zielwähler erst beim Öffnen laden
+// 0.150: Loading the target selector only when it is opened
 const TargetPicker = lazy(() => import('../../ui/TargetPicker.js').then((m) => ({ default: m.TargetPicker })));
-// 0.151: Inhalt der Zeilenmenüs getrennt geladen (Startpaket F13); im Leerlauf vorgeladen
+// 0.151: Contents of the line menus loaded separately (start packet F 13); precharged in idle
 export const loadRowMenus = () => import('./RowMenus.js');
 const TaskRowMenuItems = lazy(() => loadRowMenus().then((m) => ({ default: m.TaskRowMenuItems })));
 import { isPreview, TaskMeta, type DetailOpen, type PickerKind } from './Pickers.js';
@@ -36,27 +36,26 @@ import { StatusContext, StatusBadge, TaskStatusBadge } from './StatusBadge.js';
 import { toast } from '../../platform/toast.js';
 import { maybeSeveral, openTaskImport } from '../import/store.js';
 
-/** 0.63: Rückfrage nach dem Einfügen mehrerer Aufgaben – nachgeladen, samt Leser */
+/** 0.63: Ask for the insertion of several tasks – reloaded, including readers */
 const PastePrompt = lazy(() => import('../import/PastePrompt.js').then((m) => ({ default: m.PastePrompt })));
 import { createSection, dissolveSection, moveSection, renameSection } from './detailActions.js';
 import { selection, useSelected, useSelectionMode } from './selection.js';
 import { overviewEnabled, setTaskPinned } from './projectActions.js';
 
 /**
- * Aufgabenlisten (Pakete P2/P4): erfassen per Enter und Einfügen, abhaken, Titel direkt bearbeiten, Termin und
- * Zuständige direkt an der Zeile, Reihenfolge per Ziehen (auch zwischen Listen), per Tastatur (Alt+Pfeil) und per
- * Menü – jede Ziehaktion hat einen Weg ohne Ziehen. Tastatur: eine Zeile ist fokussierbar (roving tabindex).
+ * Task lists (packages P2/P4): enter and paste, tick off, edit titles directly, event and person responsible
+ * directly on the line, order by drag (also between lists), by keyboard (Alt+arrow) and by menu – each drag
+ * action has a path without drag.
  */
 
-/** Maus sofort (ab 6 px), Touch nach langem Drücken – kollidiert nicht mit dem Scrollen */
+/** Mouse immediately (from 6 px), touch after long pressing – does not collide with scrolling */
 export function useDragSensors() {
   return useSensors(useSensor(MouseSensor, { activationConstraint: { distance: 6 } }), useSensor(TouchSensor, { activationConstraint: { delay: 250, tolerance: 6 } }));
 }
 
 /**
- * Ende eines Ziehvorgangs in der Listenansicht: über einer Aufgabe → an ihre Stelle (auch in einer anderen Liste oder
- * einem anderen Abschnitt), über einer (leeren) Liste bzw. einem Abschnitt → ans Ende. Positionen rechnet `moveTask`
- * aus den Nachbarn.
+ * End of a drag in the list view: above a task → in its place (also in another list or another section), above
+ * an (empty) list or a section → at the end `moveTask` from the neighbors.
  */
 export function handleListDragEnd(e: DragEndEvent, tasks: TaskDto[], sections: SectionDto[] = []) {
   noteDragEnd();
@@ -71,7 +70,7 @@ export function handleListDragEnd(e: DragEndEvent, tasks: TaskDto[], sections: S
   const sectionOf = (x: TaskDto) => (x.sectionId && known.has(x.sectionId) ? x.sectionId : null);
   const targetSection = overTask ? sectionOf(overTask) : (data?.sectionId ?? null);
   const target = tasks.filter((x) => x.listId === targetListId && sectionOf(x) === targetSection);
-  // AF12: vorherige Nachbarn merken – „Rückgängig“ stellt die alte Stelle wieder her, solange sie noch gilt
+  // AF12: remember previous neighbors – “undo” restores the old place as long as it still applies
   const before = neighbours(tasks.filter((x) => x.listId === task.listId && sectionOf(x) === sectionOf(task)), task);
   const move = (prev: TaskDto | null, next: TaskDto | null) => void loadUndo().then((m) => m.moveTaskUndoable(task, targetListId, prev, next, targetSection, before, t('feedback.reordered', { title: task.title })));
   if (targetListId === task.listId && sectionOf(task) === targetSection) {
@@ -87,10 +86,10 @@ export function handleListDragEnd(e: DragEndEvent, tasks: TaskDto[], sections: S
   move(rest[i - 1] ?? null, overTask);
 }
 
-/** Rückmeldung und Rückgängig (AF11/AF12) liegen nachgeladen; ProjectPage lädt sie im Leerlauf vor */
+/** Feedback and undo (AF11/AF12) are recharged; ProjectPage charges them idle */
 export const loadUndo = () => import('./taskUndo.js');
 
-/** Nachbarn einer Aufgabe in ihrer Gruppe (für den Rückweg beim Verschieben) */
+/** Neighbors of a task in their group (for the return journey when moving) */
 function neighbours(group: TaskDto[], task: TaskDto) {
   const i = group.findIndex((x) => x.id === task.id);
   return { prevId: group[i - 1]?.id ?? null, nextId: group[i + 1]?.id ?? null };
@@ -100,30 +99,30 @@ export interface ListSectionProps {
   projectId: string;
   list: TaskListDto;
   lists: TaskListDto[];
-  /** Abschnitte dieser Liste (Paket P8), nach Position */
+  /** Sections of this list (package P8), by item */
   sections: SectionDto[];
   labels: LabelDto[];
   showHeading: boolean;
-  /** Projekt hat Bereiche (P14): Liste lässt sich einem Bereich zuordnen */
+  /** Project has areas (P14): List can be assigned to an area */
   hasAreas?: boolean;
   tasks: TaskDto[];
   members: ProjectMemberDto[];
   autoFocus: boolean;
-  /** Fortschritt (Paket P8): erledigt / gesamt laut Snapshot */
+  /** Progress (package P8): done / total according to snapshot */
   doneCount?: number;
   totalCount?: number;
-  /** „Abschnitt hinzufügen“ wurde außerhalb der Liste gewählt (eine einzige, unsichtbare Liste) */
+  /** “Add section” was selected outside the list (a single, invisible list) */
   addingSection?: boolean;
   onSectionAddDone?: () => void;
   onOpen: DetailOpen;
-  /** Etappe D (Leistung): erste Stufe – Zeilen ohne Zieh-Registrierung, die kommt im nächsten Schritt */
+  /** Stage D (Performance): first stage – lines without drag registration, which comes in the next step */
   staged?: boolean;
   fixedOrder?: boolean;
 }
 
 /**
- * Handlungen einer Zeile – EIN stabiles Objekt je Liste, damit Zeilen per `memo` nur neu zeichnen, wenn sich ihre
- * Aufgabe ändert (P5-Messung: sonst zeichnet jede Eingabe alle Zeilen neu). Aktueller Stand kommt über Refs.
+ * Actions of a line – ONE stable object per list, so that lines per `memo` Redraw only when their task changes
+ * (P5 measurement: otherwise, every input redraws all lines).
  */
 export interface RowActions {
   edit(id: string): void;
@@ -135,12 +134,12 @@ export interface RowActions {
   moveToList(task: TaskDto, list: TaskListDto): void;
   picker(id: string, kind: PickerKind | null): void;
   position(task: TaskDto): { index: number; count: number };
-  /** Abschnitte der Liste (für „In Abschnitt verschieben“) */
+  /** Sections of the list (for “Move to Section”) */
   sections(): SectionDto[];
   moveToSection(task: TaskDto, sectionId: string | null): void;
 }
 
-/** Aufgaben einer Liste nach Abschnitt: erst ohne Abschnitt, dann je Abschnitt in dessen Reihenfolge */
+/** Tasks of a list by section: first without section, then by section in its order */
 function groupBySection(tasks: TaskDto[], sections: SectionDto[]) {
   const known = new Set(sections.map((x) => x.id));
   const loose: TaskDto[] = [];
@@ -154,7 +153,7 @@ export const ListSection = memo(function ListSection(props: ListSectionProps) {
   const rightsRef = useRef(rights);
   rightsRef.current = rights;
   const { projectId, list, sections } = props;
-  // AF02: eben abgehakte Aufgaben bleiben stehen, bis der Zeiger die Liste verlässt
+  // AF02: tasks just checked off stop until the pointer leaves the list
   const lingering = useLingering(list.id);
   const tasks = useMemo(() => withLingering(props.tasks, lingering), [props.tasks, lingering]);
   const [activeId, setActiveId] = useState<string | null>(null);
@@ -166,15 +165,15 @@ export const ListSection = memo(function ListSection(props: ListSectionProps) {
   const input = useRef<HTMLInputElement>(null);
   const pendingList = list.id.startsWith('tmp-');
   const { loose, by } = useMemo(() => groupBySection(tasks, sections), [tasks, sections]);
-  // Anzeige-Reihenfolge (für Tastatur und Verschieben): ohne Abschnitt, dann die Abschnitte
+  // Display order (for keyboard and move): without section, then the sections
   const display = useMemo(() => (sections.length ? [...loose, ...sections.flatMap((x) => by.get(x.id) ?? [])] : tasks), [tasks, sections, loose, by]);
   const lastLooseId = loose.at(-1)?.id;
-  // Leere Listen sind Ablageziel beim Ziehen zwischen Listen
+  // Empty lists are a storage target when dragging between lists
   const drop = useDroppable({ id: `list:${list.id}`, data: { listId: list.id, sectionId: null }, disabled: pendingList });
   const latest = useRef({ tasks: display, list, sections, onOpen: props.onOpen, fixedOrder: props.fixedOrder });
   latest.current = { tasks: display, list, sections, onOpen: props.onOpen, fixedOrder: props.fixedOrder };
 
-  // Fokus nach Verschieben/Löschen auf die richtige Zeile setzen
+  // Focus after moving/delete to the correct line
   useEffect(() => {
     if (!focusId) return;
     const el = root.current?.querySelector<HTMLElement>(`[data-task-id="${CSS.escape(focusId)}"]`);
@@ -185,7 +184,7 @@ export const ListSection = memo(function ListSection(props: ListSectionProps) {
   }, [focusId, tasks]);
 
   const tabbableId = activeId && tasks.some((x) => x.id === activeId) ? activeId : display[0]?.id;
-  // Gleiche IDs → gleiches Array: sonst zeichnet dnd-kit bei jeder Änderung alle Zeilen der Liste neu
+  // Same IDs → Same array: otherwise, dnd-kit re-records all rows of the list every time it changes
   const idKey = display.map((x) => x.id).join(',');
   const itemIds = useMemo(() => (idKey ? idKey.split(',') : []), [idKey]);
 
@@ -193,8 +192,8 @@ export const ListSection = memo(function ListSection(props: ListSectionProps) {
     const known = () => new Set(latest.current.sections.map((x) => x.id));
     const sectionOf = (x: TaskDto | undefined) => (x?.sectionId && known().has(x.sectionId) ? x.sectionId : null);
     /**
-     * Verschieben an einen Index der Anzeige (Ziehen, Tastatur, Menü teilen sich diesen Weg). Über eine
-     * Abschnittsgrenze hinweg wechselt die Aufgabe in den Abschnitt ihres neuen Vorgängers.
+     * Move to an index of the display (drawing, keyboard, menu share this path) and across a section boundary, the
+     * task changes to the section of its new predecessor.
      */
     const moveToIndex = (task: TaskDto, to: number) => {
       if (latest.current.fixedOrder) return;
@@ -204,7 +203,7 @@ export const ListSection = memo(function ListSection(props: ListSectionProps) {
       const ordered = arrayMove(tasks, from, to);
       const prev = ordered[to - 1];
       const next = ordered[to + 1];
-      // Nach unten: Abschnitt des übersprungenen Vorgängers; nach oben: des übersprungenen Nachfolgers
+      // Down: section of the skipped predecessor; up: the skipped successor
       const section = to > from ? sectionOf(prev) : sectionOf(next);
       void moveTask(task, list.id, prev && sectionOf(prev) === section ? prev : null, next && sectionOf(next) === section ? next : null, section);
       setFocusId(task.id);
@@ -247,7 +246,7 @@ export const ListSection = memo(function ListSection(props: ListSectionProps) {
         };
         const key = e.key;
         const pending = task.id.startsWith('tmp-');
-        // Gäste (P15): ohne „Bearbeiten“ nur ansehen und vormerken (mit „Ausführen“ auch erledigen); löschen nie
+        // Guests (P15): without "editing" only view and note (with "do it"); never delete
         const r = rightsRef.current;
         if (!r.edit && (e.altKey || e.shiftKey || ![...['ArrowDown', 'ArrowUp', 'j', 'k', 'Home', 'End', 'Enter', 'h'], ...(r.execute ? [' ', 'x'] : [])].includes(key))) return;
         if (!r.remove && (key === 'Delete' || key === 'Backspace')) return;
@@ -255,7 +254,7 @@ export const ListSection = memo(function ListSection(props: ListSectionProps) {
         if (e.altKey && key === 'ArrowUp') moveToIndex(task, index - 1);
         else if (e.altKey && key === 'ArrowDown') moveToIndex(task, index + 1);
         else if (e.shiftKey && (key === 'ArrowDown' || key === 'ArrowUp')) {
-          // Auswahl per Tastatur erweitern (Paket P8)
+          // Extend selection by keyboard (package P8)
           const target = go(index + (key === 'ArrowDown' ? 1 : -1));
           if (!pending) selection.add(task.id, ...(target && !target.id.startsWith('tmp-') ? [target.id] : []));
         } else if (key === 'ArrowDown' || key === 'j') go(index + 1);
@@ -264,7 +263,7 @@ export const ListSection = memo(function ListSection(props: ListSectionProps) {
         else if (key === 'End') go(tasks.length - 1);
         else if (pending) handled = false;
         else if (key === ' ' || key === 'x') {
-          // Erledigt verschwindet aus der offenen Liste: Fokus auf die Nachbarzeile, damit die Tastatur weiterarbeitet
+          // Done disappears from the open list: focus on the neighbor line so that the keyboard continues to work
           if (!task.completedAt) go(index + 1 < tasks.length ? index + 1 : index - 1);
           void setCompleted(task, !task.completedAt).catch(() => {});
         } else if (key === 'Enter') latest.current.onOpen(task.id);
@@ -273,8 +272,8 @@ export const ListSection = memo(function ListSection(props: ListSectionProps) {
         else if (key === 'z') setPicker({ id: task.id, kind: 'people' });
         else if (key === 'p') setPicker({ id: task.id, kind: 'priority' });
         else if (key === 'l') setPicker({ id: task.id, kind: 'labels' });
-        // AF04/AF05: kleine Arbeitsräume per Tastatur
-        // Abnahme 0.49 F04: auch ohne vorhandene Einträge – dann öffnet das kleine Fenster mit leerem Eingabefeld
+        // AF04/AF05: small workspaces by keyboard
+        // Approval 0.49 F04: even without existing entries – then opens the small window with an empty input field
         else if (key === 'u' && !task.parentId) setPicker({ id: task.id, kind: 'subtasks' });
         else if (key === 'c') setPicker({ id: task.id, kind: 'checklist' });
         else if (key === 'h') pinForToday(task);
@@ -313,7 +312,7 @@ export const ListSection = memo(function ListSection(props: ListSectionProps) {
     setAddingSection(false);
     props.onSectionAddDone?.();
   };
-  // Gesamtabnahme 0.58: wer nichts anlegen darf, sieht keine leere Liste (leere Strukturen nicht anzeigen)
+  // Total approval 0.58: who is not allowed to create, does not see an empty list (do not display empty structures)
   if (!rights.edit && props.showHeading && props.tasks.length === 0 && !(props.doneCount ?? 0) && !sections.length) return null;
 
   return (
@@ -367,8 +366,8 @@ export const ListSection = memo(function ListSection(props: ListSectionProps) {
 const NO_TASKS: TaskDto[] = [];
 
 /**
- * Abschnitt in einer Liste (Paket P8): Überschrift (antippen benennt um), Menü (verschieben, auflösen), eigene
- * Eingabezeile. Leere Abschnitte sind Ablageziel beim Ziehen. Auflösen ist der Rückweg: Aufgaben bleiben.
+ * Section in a list (package P8): heading (tap name renamed), menu (move, resolve), own input line. Empty
+ * sections are the placement destination when dragged. Resolution is the way back: tasks remain.
  */
 function SectionBlock(p: { projectId: string; list: TaskListDto; section: SectionDto; sections: SectionDto[]; index: number; tasks: TaskDto[]; onFocusRow: (id: string) => void; children: ReactNode }) {
   const rights = useRights();
@@ -425,8 +424,8 @@ function SectionBlock(p: { projectId: string; list: TaskListDto; section: Sectio
 }
 
 /**
- * Überschrift einer Liste – nur sichtbar, wenn es mehr als eine gibt (Regel R6). Name antippen benennt um; das Menü
- * sortiert und führt zusammen (Rückweg für „Liste hinzufügen“, mit Rückfrage). Rechts der Fortschritt (Paket P8).
+ * Heading of a list – only visible if there is more than one (Rule R6). Tap name renames; sorts and merges the
+ * menu (return for “Add list” with query).
  */
 const ListAppearance = lazy(() => import('./ListAppearance.js'));
 function ListHeading(p: { list: TaskListDto; lists: TaskListDto[]; hasAreas?: boolean; openCount: number; done: number; total: number; onAddSection: () => void }) {
@@ -463,7 +462,7 @@ function ListHeading(p: { list: TaskListDto; lists: TaskListDto[]; hasAreas?: bo
       <ListProgress done={p.done} total={p.total} name={listName(list)} />
       {!pending && rights.manage && (
         <Menu label={t('list.menu', { name: listName(list) })} trigger={<MoreHorizontal className="size-5" aria-hidden />}>
-          {/* 0.150 (ADR 0152): 1 Bearbeiten · 2 Organisieren · 5 Entfernen (Zusammenführen löst die Liste auf) */}
+          {/* 0.150 (ADR 0152): 1 Edit · 2 Organize · 5 Remove (Merge resolves the list) */}
           <MenuGroups
             groups={[
               {
@@ -530,11 +529,11 @@ function ListHeading(p: { list: TaskListDto; lists: TaskListDto[]; hasAreas?: bo
   );
 }
 
-/** Fortschritt einer Liste: erledigt von gesamt (Zähler kommen mit dem Snapshot), nur wenn es Aufgaben gibt */
+/** Progress of a list: done by total (counters come with the snapshot), only if there are tasks */
 function ListProgress({ done, total, name }: { done: number; total: number; name: string }) {
   const rings = useInsights('tasks');
   const lively = useLively();
-  // ADR 0248: eine Liste wird ganz erledigt – einmal ruhig zeigen (Ring leuchtet kurz, Hinweis); nur beim Übergang
+  // ADR 0248: a list is completely done – show calmly once (ring lights up short, note); only at the transition
   const prev = useRef({ done, total });
   const [cheer, setCheer] = useState(false);
   useEffect(() => {
@@ -566,13 +565,13 @@ function ListProgress({ done, total, name }: { done: number; total: number; name
   );
 }
 
-/** Aus dem Projekt heraus für Mein Tag vormerken (persönlich, für andere unsichtbar) */
+/** Marking out My Day from the Project (personally, invisible to others) */
 function pinForToday(task: TaskDto) {
   setPinned(task, true);
   toast(t('myday.pinnedToast', { title: task.title }));
 }
 
-/** Name direkt bearbeiten: Enter/Verlassen speichert, Esc verwirft */
+/** Edit name directly: Enter/Leave saves, Esc discards */
 export function InlineName({ value, label, className, onDone }: { value: string; label: string; className?: string; onDone: (v: string | null) => void }) {
   const [v, setV] = useState(value);
   const finished = useRef(false);
@@ -602,7 +601,7 @@ export function InlineName({ value, label, className, onDone }: { value: string;
 }
 
 /**
- * Eingabefeld mit eigenem Zustand: Tippen zeichnet nur dieses Feld neu, nicht die ganze Liste.
+ * Enter field with its own state: Tap only redraws this field, not the entire list.
  */
 export function AddTaskInput(props: {
   projectId: string;
@@ -614,24 +613,24 @@ export function AddTaskInput(props: {
   onArrowUp?: () => void;
   placeholder?: string;
   draftKey?: string;
-  /** Abschnitt in der Liste (Paket P8) */
+  /** Section in the list (package P8) */
   sectionId?: string;
-  /** Audit F04: vor dem ersten Anlegen die (noch fehlende) Liste anlegen – läuft im Ausgangskorb davor */
+  /** Audit F04: Create the (still missing) list before the first creation – runs in the starting basket before */
   ensureList?: () => void;
 }) {
-  // Entwurf: halb Getipptes überlebt Neuladen; abgelehnte Titel kommen hierher zurück
+  // Draft: Half Typed Survives Reload; Rejected Titles Come Back Here
   const [draft, setDraft] = useDraftText(props.draftKey ?? `add.${props.listId}`);
 
   function submit(titles: string[], dueDate?: string) {
     props.ensureList?.();
-    // Fehler meldet der Ausgangskorb selbst und gibt den Text zurück ins Feld
+    // Error is reported by the starting basket itself and returns the text to the field
     if (titles.length === 1 || props.statusId) {
       for (const title of titles) void createTask(props.projectId, props.listId, title, { statusId: props.statusId, completed: props.completed, sectionId: props.sectionId, dueDate }).catch(() => {});
     } else void createTasks(props.projectId, props.listId, titles, props.sectionId).catch(() => {});
   }
 
-  // 0.313: „… bis Freitag“, „… am 5.3.“, „… @morgen“ am Titelende wird zur Fälligkeit – immer mit sichtbarer Vorschau;
-  // „Als Text lassen“ gilt für genau diesen Text
+  // 0.313: “... until Friday”, “... on 5.3.”, “... @ tomorrow” at the end of the title becomes due – always with visible preview;
+  // “Leave as text” applies to this very text
   const calendar = useWorkCalendar(props.projectId);
   const [keepText, setKeepText] = useState<string | null>(null);
   const due = draft.trim() && keepText !== draft ? splitDueSuffix(draft, calendar.today, calendar.isHoliday) : null;
@@ -646,19 +645,19 @@ export function AddTaskInput(props: {
     e.preventDefault();
     const title = draft.trim();
     if (!title) return;
-    setDraft(''); // sofort leeren: weiterschreiben ohne Warten
+    setDraft(''); // Empty immediately: continue writing without waiting
     setKeepText(null);
     if (due) submit([due.title], due.dueDate);
     else submit([title]);
   }
 
   /**
-   * 0.63 (ADR 0057): Mehrere Zeilen eingefügt → erst nachfragen („n Aufgaben anlegen“, „Prüfen …“, „Als eine
-   * Aufgabe“). Labels, Termine und Checklisten im Text werden dabei erkannt.
+   * 0.63 (ADR 0057): Several lines are inserted → ask first (“create tasks”, “check...”, “as a task”). Labels,
+   * events and checklists in the text are recognized.
    */
   const [pasted, setPasted] = useState<string | null>(null);
   function onPaste(e: ClipboardEvent<HTMLInputElement>) {
-    if (draft.trim()) return; // in angefangenen Text normal einfügen
+    if (draft.trim()) return; // Insert normal in the started text
     const text = e.clipboardData.getData('text');
     if (!maybeSeveral(text)) return;
     e.preventDefault();
@@ -708,7 +707,7 @@ export function AddTaskInput(props: {
               submit([title.slice(0, TASK_TITLE_MAX)]);
             }}
             onCancel={() => {
-              // Zurück ins Feld (ein Eingabefeld hat keine Zeilen: Zeilen werden zu „ · “)
+              // Back to the field (an input field has no rows: rows become " · ")
               setDraft(pasted.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).join(' · '));
               setPasted(null);
               props.inputRef?.current?.focus();
@@ -730,11 +729,11 @@ export interface RowProps {
   editing: boolean;
   picker: PickerKind | null;
   actions: RowActions;
-  /** Erledigte: keine Reihenfolge, kein Ziehen */
+  /** Done: no order, no pulling */
   fixedOrder?: boolean;
-  /** AF02: eben erledigt, bleibt kurz an seinem Platz */
+  /** AF02: just done, stays short in his place */
   lingering?: boolean;
-  /** Etappe D: ohne `useSortable` (erste Stufe des Aufbaus) */
+  /** Stage D: without `useSortable` (first stage of construction) */
   staged?: boolean;
 }
 
@@ -742,9 +741,10 @@ type SortableBits = Pick<ReturnType<typeof useSortable>, 'setNodeRef' | 'listene
 const NO_SORT: SortableBits = { setNodeRef: () => {}, listeners: undefined, transform: null, transition: undefined, isDragging: false };
 
 /**
- * Etappe D (Leistung am Handy): `useSortable` kostet je Zeile spürbar Zeit (Registrierung bei dnd-kit). Die erste,
- * sichtbare Stufe einer Liste baut Zeilen ohne Zieh-Registrierung; im nächsten, unterbrechbaren Schritt kommen alle
- * Zeilen mit Registrierung. Ziehen ist so erst nach dem ersten Bild möglich – wenige Millisekunden später.
+ * Stage D (performance on mobile phone): `useSortable` costs per line noticeable time (registration on
+ * dnd-kit). The first visible level of a list builds lines without drag registration; in the next,
+ * interruptible step, all lines are registered. Drag is only possible after the first image – a few
+ * milliseconds later.
  */
 export const TaskRow = memo(function TaskRow(p: RowProps) {
   return p.staged ? <RowShell p={p} sort={NO_SORT} draggable={false} /> : <SortableRow {...p} />;
@@ -758,16 +758,16 @@ function SortableRow(p: RowProps) {
   return <RowShell p={p} sort={sort} draggable={!still} />;
 }
 
-/** Reines Touchgerät? Einmal je Sitzung bestimmen (nicht je Zeile `matchMedia` aufrufen) */
+/** Pure touch device? Determine once per session (not call `matchMedia` per line) */
 let touchCache: boolean | null = null;
 const isTouch = () => (touchCache ??= touchOnly());
 
-/** Nach einem Ziehvorgang keinen Klick auswerten (AF02: „Ein Drag öffnet nach dem Loslassen kein Detailfenster“) */
+/** After a drag, do not evaluate a click (AF02: “A drag does not open a detail window after letting go”) */
 let draggedAt = 0;
 export const noteDragEnd = () => {
   draggedAt = Date.now();
 };
-/** Klick auf eine freie Fläche der Zeile (nicht auf Knöpfe, Felder, Links, Menüs) */
+/** Click on a free area of the line (not on buttons, fields, links, menus) */
 const isFreeArea = (target: EventTarget | null, row: HTMLElement) => {
   const el = target as HTMLElement | null;
   return !!el && row.contains(el) && !el.closest('button, a, input, textarea, select, label, [role="menu"], [role="menuitem"], [role="dialog"]');
@@ -784,17 +784,17 @@ function RowShell({ p, sort: sortable, draggable }: { p: RowProps; sort: Sortabl
   const rowColor = display.rowColor === 'status' ? statuses.find(s=>s.id===task.statusId)?.color : display.rowColor === 'list' ? p.currentList.color : null;
   const style = { transform: DndCSS.Transform.toString(sortable.transform), transition: sortable.transition, backgroundColor: rowColor ? `color-mix(in srgb, ${rowColor} 10%, transparent)` : undefined };
   const selected = useSelected(task.id);
-  // U02: im Auswahlmodus trägt jede Zeile ein eigenes Auswahlkästchen (getrennt vom Erledigt-Haken)
+  // U02: in selection mode, each line has its own selection box (separate from the completed hook)
   const selecting = useSelectionMode() && !pending && (!p.fixedOrder || !done) && !rights.guest;
-  // Die Zeile zeichnet bei jeder Listenänderung neu (dnd-kit) – Beschriftung nur bei geändertem Titel neu bilden
+  // The line redraws with each list change (dnd-kit) – re-form caption only with a changed title
   const label = useMemo(() => t('task.row', { title: task.title, state: done ? t('task.rowDone') : '' }), [task.title, done]);
-  // AF02: am Desktop zieht nur der Griff (Titel und Fläche öffnen, Text lässt sich markieren); am Touchgerät die
-  // ganze Zeile nach langem Drücken – ohne Hover gäbe es den Griff sonst nicht
+  // AF02: on the desktop only the handle pulls (open title and area, text can be marked); on the touch device the
+  // whole line after long pressing – without Hover there would not be a grip
   const touch = isTouch();
-  // Leistung: den Griff erst zeigen, wenn die Zeile „heiß“ ist (Hover/Fokus) – nicht 200 Knöpfe auf Vorrat
+  // Performance: showing the grip only when the line is “hot” (hover/focus) – not 200 buttons in stock
   const [hot, setHot] = useState(false);
-  // Zeiger über der Zeile – per Ereignis statt CSS-`hover`: Tailwind 4 schaltet `hover:` nur bei `(hover: hover)`,
-  // Geräte mit Touchscreen und Maus/Stift melden das oft nicht – Griff und Stift blieben dort unsichtbar.
+  // Pointer above the line – by event instead of CSS-`hover`: Tailwind 4 switches `hover:` only at `(hover: hover)`,
+  // Devices with touchscreen and mouse/pen often do not report this – the handle and pen remained invisible there.
   const [over, setOver] = useState(false);
 
   return (
@@ -817,7 +817,7 @@ function RowShell({ p, sort: sortable, draggable }: { p: RowProps; sort: Sortabl
       }}
       onPointerLeave={touch ? undefined : () => setOver(false)}
       onKeyDown={(e) => actions.keyDown(e, task)}
-      // Mehrfachauswahl (Paket P8): Strg/⌘+Klick, Umschalt+Klick, im Auswahlmodus jedes Antippen – hat Vorrang vor Öffnen
+      // Multiple selection (package P8): Ctrl/➳+Click, Switch+Click, in the selection mode of each tap – has priority over opening
       onClickCapture={(e) => {
         if (pending || p.fixedOrder || rights.guest || !e.currentTarget.contains(e.target as Node)) return;
         const mod = e.ctrlKey || e.metaKey;
@@ -827,10 +827,10 @@ function RowShell({ p, sort: sortable, draggable }: { p: RowProps; sort: Sortabl
         if (e.shiftKey && selection.size) selection.range(task.id);
         else selection.toggle(task.id);
       }}
-      // AF02: freie Zeilenfläche öffnet wie der Titel – keine unsichtbare Fläche über anderen Knöpfen
+      // AF02: free line area opens like the title – no invisible area above other buttons
       onClick={(e) => {
         if (pending || p.editing || Date.now() - draggedAt < 400 || !isFreeArea(e.target, e.currentTarget)) return;
-        if (window.getSelection()?.toString()) return; // Text markiert: nicht öffnen
+        if (window.getSelection()?.toString()) return; // Text marked: do not open
         actions.open(task.id);
       }}
       aria-label={label}
@@ -839,7 +839,7 @@ function RowShell({ p, sort: sortable, draggable }: { p: RowProps; sort: Sortabl
         sortable.isDragging ? 'z-10 bg-white shadow-lg dark:bg-zinc-900' : selected ? 'bg-[var(--color-accent)]/10 shadow-[inset_3px_0_0_var(--color-accent)] dark:bg-[var(--color-accent)]/20' : 'hover:bg-zinc-50 focus-within:bg-zinc-50 focus-visible:bg-zinc-100 dark:hover:bg-zinc-900/60 dark:focus-within:bg-zinc-900/60 dark:focus-visible:bg-zinc-900'
       } ${p.lingering ? 'opacity-70' : ''} ${pending ? 'row-in' : ''}`}
     >
-      {/* AF02: Griff zum Ziehen – erscheint bei Hover/Fokus links außerhalb der Zeile, verschiebt nichts */}
+      {/* AF02: Handle to pull – appears on Hover/Focus left outside the line, does not postpone anything */}
       {!touch && !still && (hot || sortable.isDragging) && (
         <button
           type="button"
@@ -866,21 +866,22 @@ function RowShell({ p, sort: sortable, draggable }: { p: RowProps; sort: Sortabl
 }
 
 /**
- * Inhalt der Zeile (Leistung, Audit F13): `useSortable` zeichnet bei jeder Änderung der Liste alle Zeilen neu (Kontext
- * von dnd-kit). Der Inhalt hängt nur an stabilen Props und bleibt dabei unberührt – nur `<li>` mit Verschiebung ändert sich.
+ * Contents of the line (performance, audit F13): `useSortable` re-creates all lines (context of dnd-kit) with
+ * each change of the list. The content is dependent only on stable props and remains unaffected – only `<li>`
+ * changes with shift.
  */
 const RowBody = memo(function RowBody(p: Omit<RowProps, 'tabbable'> & { touch: boolean; hot: boolean; over: boolean }) {
   const { task, actions, touch, hot, over } = p;
   const rights = useRights();
   const pending = task.id.startsWith('tmp-');
   const done = !!task.completedAt;
-  // W04: Dichte, Titelumbruch und sichtbare Angaben der gewählten Darstellung
+  // W04: Density, title break and visible information of the selected presentation
   const shown = useShown();
   const compact = shown.density === 'compact';
   const [moving, setMoving] = useState(false);
   return (
     <>
-      {/* W02: ohne Bearbeitungsrecht nur Anzeige des Zustands, keine gesperrte Checkbox */}
+      {/* W02: without processing right only display of the state, no locked checkbox */}
       {!rights.execute && !pending ? <DoneMark task={task} className={compact ? 'size-11 pointer-fine:size-9' : 'size-11'} /> : (
       <label className={`flex size-11 shrink-0 cursor-pointer items-center justify-center ${compact ? 'pointer-fine:size-9' : ''}`} onPointerDown={(e) => e.stopPropagation()}>
         <input
@@ -889,9 +890,9 @@ const RowBody = memo(function RowBody(p: Omit<RowProps, 'tabbable'> & { touch: b
           checked={done}
           disabled={pending}
           onChange={(e) => {
-            // AF13: Häkchen kurz bestätigen (nur bei eigener Bedienung, nicht beim Anzeigen)
+            // AF13: Check marks briefly confirm (only on own use, not when displaying)
             e.currentTarget.dataset.pop = '';
-            // AF02: eben Erledigtes bleibt stehen (die nächste Checkbox rutscht nicht unter den Zeiger)
+            // AF02: just finished stops (the next checkbox does not slip under the pointer)
             if (!done) {
               if (!p.fixedOrder) linger(task);
               const r = setCompleted(task, true);
@@ -899,7 +900,7 @@ const RowBody = memo(function RowBody(p: Omit<RowProps, 'tabbable'> & { touch: b
               void r.catch(() => {});
             } else {
               release([task.id]);
-              // Etappe D: eben Abgehaktes zurücknehmen – gegen den bestätigten Stand, nicht den Schnappschuss der Zeile
+              // Stage D: just take back the ticked off – against the confirmed status, not the snapshot of the line
               void latestDone(task).then((fresh) => setCompleted(fresh, false)).catch(() => {});
             }
           }}
@@ -909,8 +910,8 @@ const RowBody = memo(function RowBody(p: Omit<RowProps, 'tabbable'> & { touch: b
       </label>
       )}
       {shown.props.has('cover') && task.cover && <TaskCover task={task} decorative className="size-8 shrink-0 rounded" />}
-      {/* Audit F03: am Handy Titel zuerst (bis zwei Zeilen), Angaben darunter; ab sm in einer Zeile */}
-      {/* 0.338.0: am Handy kompakt – Titel oben über die volle Breite, Status, Felder und Angaben gemeinsam in einer Zeile darunter */}
+      {/* Audit F03: on mobile phone title first (up to two lines), information below; from sm on a line */}
+      {/* 0.338.0: compact on mobile – title above over full width, status, fields and data together in one line below */}
       <div className="flex min-w-0 flex-1 max-sm:flex-wrap max-sm:items-center max-sm:gap-x-2 max-sm:py-1 sm:flex-row sm:items-center">
         {shown.status && shown.status !== 'none' && <span className="mr-1 max-sm:order-1 sm:self-auto"><TaskStatusBadge id={task.statusId} mode={shown.status} /></span>}
         {p.editing ? (
@@ -919,7 +920,7 @@ const RowBody = memo(function RowBody(p: Omit<RowProps, 'tabbable'> & { touch: b
           <button
             type="button"
             tabIndex={-1}
-            // Audit 0.36 F06: Titel öffnet; Umbenennen über F2, Alt-Klick, Stift oder Menü
+            // Audit 0.36 F06: Title opens; renaming via F2, alt-click, pen or menu
             onClick={(e) => (e.altKey && rights.edit ? actions.edit(task.id) : actions.open(task.id))}
             disabled={pending}
             data-task-title=""
@@ -928,7 +929,7 @@ const RowBody = memo(function RowBody(p: Omit<RowProps, 'tabbable'> & { touch: b
             {task.title}
           </button>
         )}
-        {/* Schnell umbenennen mit Maus: Stift direkt neben dem Titel, nur bei Hover/Fokus der Zeile */}
+        {/* Quickly renam with mouse: pen right next to the title, only at hover/focus of the line */}
         {!touch && hot && !pending && !p.editing && rights.edit && (
           <button
             type="button"
@@ -942,9 +943,9 @@ const RowBody = memo(function RowBody(p: Omit<RowProps, 'tabbable'> & { touch: b
             <Pencil className="size-3.5" aria-hidden />
           </button>
         )}
-        {/* freie Fläche (öffnet über die Zeile) */}
+        {/* free area (open over the line) */}
         <span className="hidden min-h-11 flex-1 sm:block" aria-hidden />
-        {/* ADR 0239: eigene Felder mit Namen (im Feld „Auf Karten zeigen“) */}
+        {/* ADR 0239: custom fields with names (in the field “Show on cards”) */}
         <CardFields task={task} className="max-sm:order-2 max-sm:pb-1 sm:max-w-[45%] sm:flex-nowrap sm:overflow-hidden" />
         {!pending && (
           <TaskMeta
@@ -960,7 +961,7 @@ const RowBody = memo(function RowBody(p: Omit<RowProps, 'tabbable'> & { touch: b
         )}
       </div>
       {touch && !pending && !p.editing && rights.edit && (
-        // Schnell umbenennen am Touchgerät: kein Hover – Stift immer da, neben dem Menü (44 px)
+        // Quickly renam on the touch device: no hover – pen always there, next to the menu (44 px)
         <button
           type="button"
           tabIndex={-1}
@@ -974,7 +975,7 @@ const RowBody = memo(function RowBody(p: Omit<RowProps, 'tabbable'> & { touch: b
       )}
       {!pending && (
         <>
-          {/* ADR 0248: im lebendigen Stil erscheinen Menü und Pfeil am Desktop erst beim Darüberfahren/Fokus (CSS) */}
+          {/* ADR 0248: in a lively style, menu and arrow appear on the desktop only when driving over/focusing (CSS) */}
           <span className="contents" data-row-tool="">
           <Menu label={t('task.menu', { title: task.title })} trigger={<MoreHorizontal className="size-5" aria-hidden />}>
             {() => (
@@ -1032,8 +1033,8 @@ const RowBody = memo(function RowBody(p: Omit<RowProps, 'tabbable'> & { touch: b
 });
 
 /**
- * Titel direkt in der Zeile: Enter speichert, Esc verwirft. Gespeichert wird über den Ausgangskorb – die Zeile ist
- * sofort wieder frei. Bei einem echten Konflikt bietet der Hinweis „Meine Fassung übernehmen“ an.
+ * Title directly in the line: Enter saves, Esc discards. Saves from the starting basket - the line is
+ * immediately free again. In case of a real conflict, the note "Take over my version" offers.
  */
 function TitleEditor({ task, onDone }: { task: TaskDto; onDone: () => void }) {
   const [value, setValue] = useState(task.title);

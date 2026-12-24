@@ -3,7 +3,7 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { complete, converse, providerReason } from '../src/modules/ai/client.js';
 
 /** 0.306.1: newer OpenAI models refuse `max_tokens`/`temperature` – Werft retries once with `max_completion_tokens` */
-describe('KI-Schnittstelle (Parameter)', () => {
+describe('AI interface (parameters)', () => {
   let server: Server;
   let base = '';
   const bodies: Record<string, unknown>[] = [];
@@ -53,7 +53,7 @@ describe('KI-Schnittstelle (Parameter)', () => {
   });
   afterAll(() => server?.close());
 
-  it('wiederholt mit max_completion_tokens und ohne temperature', async () => {
+  it('Repeated with max_completion_tokens and without temperature', async () => {
     const c = { kind: 'openai' as const, baseUrl: base, model: 'gpt-6.1-terra', key: 'sk-test' };
     expect(await complete('sys', 'text', 900, c)).toBe('Hallo');
     expect(bodies.at(-2)).toMatchObject({ max_tokens: 900, temperature: 0.2 });
@@ -62,7 +62,7 @@ describe('KI-Schnittstelle (Parameter)', () => {
     expect(bodies.at(-1)).not.toHaveProperty('max_tokens');
   });
 
-  it('Claude: wiederholt ohne temperature, behält max_tokens', async () => {
+  it('Claude: repeated without temperature, retains max_tokens', async () => {
     mode = 'claude';
     const c = { kind: 'anthropic' as const, baseUrl: base, model: 'claude-opus-5-5', key: 'sk-ant-test' };
     expect(await complete('sys', 'text', 900, c)).toBe('Hallo Claude');
@@ -72,7 +72,7 @@ describe('KI-Schnittstelle (Parameter)', () => {
     mode = 'modern';
   });
 
-  it('0.371.5: Claude sucht bis zur letzten Runde – dann Werkzeuge definiert, aber gesperrt, und ein Hinweis zum Antworten', async () => {
+  it('0.371.5: Claude searches until the last round – then tools defined but locked, and a hint to answer', async () => {
     mode = 'searcher';
     const before = bodies.length;
     const c = { kind: 'anthropic' as const, baseUrl: base, model: 'claude-opus-5-5', key: 'sk-ant-test' };
@@ -87,7 +87,7 @@ describe('KI-Schnittstelle (Parameter)', () => {
     mode = 'modern';
   });
 
-  it('zeigt den Grund des Dienstes (ohne Schlüssel) und erkennt aufgebrauchtes Guthaben', async () => {
+  it('Shows the reason of the service (without key) and recognizes depleted credit', async () => {
     const c = { kind: 'openai' as const, baseUrl: base, model: 'gpt-x', key: 'sk-test' };
     mode = 'bad';
     await expect(complete('sys', 'text', 900, c)).rejects.toThrow(/Fehler 400: The model `gpt-x` does not exist\. Key sk-…$/);

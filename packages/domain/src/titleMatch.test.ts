@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { findSameTitle, sameTitle, titleWords } from './titleMatch.js';
 
-describe('Aufgabentitel vergleichen (ADR 0369)', () => {
-  it('Wörter ohne Füllwörter, Umlaute und Endungen', () => {
+describe('Compare task titles (ADR 0369)', () => {
+  it('Words without filler words, surrounds and endings', () => {
     expect(titleWords('Zelte und Planen für das Camp besorgen')).toEqual(['zelt', 'plan', 'camp', 'besorg']);
     expect(titleWords('Getränke')).toEqual(['getrank']);
   });
 
-  it('gleich formuliert, andere Reihenfolge, Ein- und Mehrzahl', () => {
+  it('formulated in the same way, different order, one and plurality', () => {
     expect(sameTitle('Busse buchen', 'Busse buchen')).toBe(true);
     expect(sameTitle('Bus buchen', 'Busse buchen')).toBe(true);
     expect(sameTitle('Zelte und Planen besorgen', 'Planen und Zelte besorgen')).toBe(true);
@@ -16,14 +16,14 @@ describe('Aufgabentitel vergleichen (ADR 0369)', () => {
     expect(sameTitle('Busse buchen', 'Busse für den Ausflug buchen')).toBe(true);
   });
 
-  it('nicht gleich: anderes Thema, nur ein gemeinsames Wort, Umschreibung', () => {
+  it('not the same: another topic, just a common word, rewriting', () => {
     expect(sameTitle('Busse buchen', 'Hotel buchen')).toBe(false);
     expect(sameTitle('Getränke', 'Getränke kalt stellen und Gläser spülen')).toBe(false);
     expect(sameTitle('Busse buchen', 'Reisebus reservieren')).toBe(false);
     expect(sameTitle('Einladung an Eltern schreiben', 'Einladung an Presse schreiben und Fotos auswählen')).toBe(false);
   });
 
-  it('offene Aufgaben vor erledigten', () => {
+  it('Open tasks before completed', () => {
     const list = [
       { id: 'a', title: 'Busse buchen', done: true },
       { id: 'b', title: 'Busse buchen', done: false },

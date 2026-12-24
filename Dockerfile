@@ -1,5 +1,5 @@
-# Werft – ein Image mit API, Echtzeit und Frontend.
-# Die Build-Stufe prüft Typen und Tests; das Laufzeit-Image enthält nur Produktionsabhängigkeiten.
+# Werft bundles the API, real-time services and web app in a single image.
+# The build checks types and runs tests. The final image uses production dependencies only.
 
 FROM node:22-bookworm-slim AS source
 WORKDIR /source
@@ -11,7 +11,7 @@ WORKDIR /src
 ENV CI=true
 RUN corepack enable
 
-# Abhängigkeiten zuerst (Layer-Cache)
+# Install dependencies first to reuse the layer cache.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml tsconfig.base.json ./
 COPY apps/server/package.json apps/server/
 COPY apps/web/package.json apps/web/
@@ -50,9 +50,9 @@ ENV NODE_ENV=production \
     WERFT_DATA_DIR=/data \
     WERFT_PUBLIC_DIR=/app/public
 WORKDIR /app
-# ADR 0130: Office-Vorschau (DOCX/XLSX/PPTX, ODF) über LibreOffice ohne Oberfläche; Schriften mit passenden Maßen.
-# Abschalten: WERFT_OFFICE_PREVIEW=off
-# ADR 0329: poppler-utils (pdftotext) für „Dateien verstehen“ der KI
+# Headless LibreOffice and compatible fonts for Office previews (DOCX, XLSX, PPTX and ODF).
+# Disable conversion with WERFT_OFFICE_PREVIEW=off
+# Use pdftotext from poppler-utils to extract document text for AI features.
 RUN apt-get update \
  && apt-get install -y --no-install-recommends libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui poppler-utils \
     fonts-dejavu-core fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea \

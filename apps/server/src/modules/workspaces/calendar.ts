@@ -4,8 +4,8 @@ import { config } from '../../app/config.js';
 import { db, schema } from '../../platform/db/index.js';
 
 /**
- * Kalender der Arbeitsgruppe (ADR 0102): Zeitzone (Vorgabe für Termine) und Feiertage für Werktage – überall, wo
- * „Werktage“ gerechnet werden (Stichtage, Regeln, Erinnerungen). Kurz zwischengespeichert; Ändern verwirft den Eintrag.
+ * Workspace calendar (ADR 0102): Time zone (determination for dates) and holidays for workdays – anywhere where
+ * “workdays” are counted (determination days, rules, reminders).
  */
 export interface WorkCalendar {
   zone: string;
@@ -29,7 +29,7 @@ export async function calendarOf(workspaceId: string): Promise<WorkCalendar> {
   return cal;
 }
 
-/** Kalender über das Projekt (für Dienste, die nur die Projekt-ID kennen) */
+/** Calendar about the project (for services that only know the project ID) */
 export async function calendarOfProject(projectId: string): Promise<WorkCalendar> {
   const [p] = await db.select({ w: schema.project.workspaceId }).from(schema.project).where(eq(schema.project.id, projectId));
   return calendarOf(p?.w ?? '00000000-0000-4000-8000-000000000000');

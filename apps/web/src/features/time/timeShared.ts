@@ -1,6 +1,6 @@
 import { queryClient } from '../../platform/queries.js';
 
-/** Dauer-Eingabe: „1:30“ (h:mm), „1,5“ (Stunden) oder „45 min“ → Minuten; sonst null */
+/** Continuous input: “1:30” (h:mm), “1.5” (hours) or “45 min” → minutes; otherwise zero */
 export function parseDuration(raw: string): number | null {
   const s = raw.trim().toLowerCase().replace(/\s+/g, ' ');
   if (!s) return null;

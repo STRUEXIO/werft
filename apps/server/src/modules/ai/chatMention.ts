@@ -1,9 +1,10 @@
 /*
- * ADR 0323: „@KI“ in group and direct chats. Someone writes „@KI …“; the assistant answers as its own message in the
- * chat. It works with the asking person's tools, limited to what EVERY participant may see: only projects all of them
- * share (no guest projects, no workspace whose AI policy is off), and each hit is checked once more against every other
- * participant's rights (areas, private items). The last chat messages go to the AI endpoint as context. Switched on in
- * the instance administration („auch in Chats“), only for people who may use the assistant at all.
+ * ADR 0323: ‘@AI’ in group and direct chats. Someone writes ‘@AI...’; the assistant answers as its own message
+ * in the chat. It works with the asking person's tools, limited to what EVERY participant may see: only
+ * projects all of them share (no guest projects, no workspace whose AI policy is off), and each hit is checked
+ * once more against every other participant's rights (areas, private items). The last chat messages go to the
+ * AI endpoint as context. Switched on in the instance administration (also in Chats), only for people who may
+ * use the assistant at all.
  */
 import { randomUUID } from 'node:crypto';
 import { and, eq, isNull, lte, sql } from 'drizzle-orm';

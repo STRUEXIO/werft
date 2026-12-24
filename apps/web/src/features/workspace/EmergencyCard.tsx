@@ -12,10 +12,9 @@ import { Sheet } from '../../ui/Sheet.js';
 import { Button, Card, Notice } from '../../ui/ui.js';
 
 /**
- * Projekte des Workspaces und Notfallzugriff (Paket P10, ADR 0013). Admins sehen hier nur Namen und Leitung – keine
- * Inhalte. Beitreten ohne Einladung geht nur mit Begründung; das steht im Protokoll unten, im Projektverlauf und in
- * einer Benachrichtigung an die bisherige Projektleitung. Bewusst ohne Ausgangskorb: ein Notfallzugriff soll nicht
- * unbemerkt später nachgesendet werden.
+ * Workspace and Emergency Access projects (package P10, ADR 0013). Admins see only name and management – no
+ * content. Joining without invitation is only possible with justification; this is written in the protocol
+ * below, in the course of the project and in a notification to the previous project management.
  */
 export function EmergencyCard({ workspaceId }: { workspaceId: string }) {
   const navigate = useNavigate();

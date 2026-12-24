@@ -7,14 +7,14 @@ import { t } from '../../i18n/index.js';
 import { Button, Notice } from '../../ui/ui.js';
 import { FileDrop } from '../../ui/FileDrop.js';
 
-/** Formulare bleiben bei Fehlern offen; Konflikte übernehmen nur die neue Basisversion. */
+/** Forms remain open in the event of errors; conflicts only take over the new basic version. */
 export function useSettingsSave(url: string, version: number | string, sensitive = false, onConflict?: (current: unknown) => void) {
   const [base, setBase] = useState(version),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState(''),
     [error, setError] = useState(false);
   const retry = useRef<{ body: string; opId: string } | null>(null);
-  // Mehrere Formulare auf derselben Einstellung (SMTP, IMAP): neuer Stand nach dem Speichern des anderen übernehmen
+  // Multiple forms on the same setting (SMTP, IMAP): new status after saving the other
   useEffect(() => { setBase(version); }, [version]);
   async function save<T extends { version?: number; updatedAt?: string }>(fields: Record<string, unknown>): Promise<T | undefined> {
     setBusy(true);
@@ -24,7 +24,7 @@ export function useSettingsSave(url: string, version: number | string, sensitive
     const opId = retry.current?.body === bodyKey ? retry.current.opId : newOpId();
     retry.current = { body: bodyKey, opId };
     try {
-      // SMTP-Zugangsdaten bleiben ausschließlich im Arbeitsspeicher, nie im lokalen Ausgangskorb.
+      // SMTP access data remains exclusively in memory, never in the local source basket.
       const result = sensitive
         ? await api.put<T>(url, { opId, ...content })
         : await outbox.enqueue<T>({ opId, kind: 'settings.save', projectId: 'settings', method: 'PUT', url, body: { opId, ...content } });

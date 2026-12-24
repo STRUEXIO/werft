@@ -1,8 +1,9 @@
 /**
- * Vorlagenpaket 7 (0.227.0, ADR 0233): mehrtägige Wettbewerbsveranstaltung nach dem Muster eines Landeswettbewerbs
- * (z. B. Jugend forscht) – drei Tage: Anreise und Aufbau mit Abendprogramm, Jurierung mit Nebenprogramm und
- * Abschlussabend, Feierstunde mit Preisverleihung. Gliederung und Fristen aus der Planung eines echten Landeswettbewerbs
- * abgeleitet (Masterplan, Tagesabläufe, Raumprogramm, Rückmeldungen), ohne Personen, Orte oder Partner.
+ * Template package 7 (0.227.0, ADR 0233): multi-day competition event based on the model of a national
+ * competition (e.g. Jugend forscht) – three days: arrival and set-up with evening programme, jury with side
+ * programme and final evening, celebration with award ceremony. Structure and deadlines derived from the
+ * planning of a real national competition (master plan, daily routines, spatial programme, feedback), without
+ * persons, places or partners.
  */
 const NAME = { key: 'name', label: 'Name', kind: 'text', required: true, role: 'name' } as const;
 const EMAIL = { key: 'email', label: 'E-Mail-Adresse', kind: 'email', required: true, role: 'email' } as const;
@@ -110,7 +111,7 @@ export const PAKET_7: unknown[] = [
       { key: 'vertraege', name: 'Verträge und Angebote', area: 'leitung-intern' },
     ],
     tasks: [
-      /* ---------- Gesamtplanung: Vorlauf ---------- */
+      /* ---------- Overall planning: preliminary ---------- */
       { key: 'grundsatz', title: 'Patenschaft und Ausrichtung für die neue Runde bestätigen', list: 'gesamt', role: 'paten', milestone: true, due: W(-370) },
       { key: 'ort', title: 'Austragungsort und Termin festlegen', list: 'gesamt', role: 'paten', dependsOn: ['grundsatz'], due: W(-250), description: 'Termin mit anderen Wettbewerben, Ferien und Prüfungszeiten (z. B. Abitur an beruflichen Schulen) und religiösen Festzeiten abstimmen.' },
       { key: 'begehung', title: 'Austragungsort besichtigen und Abstimmungstreffen durchführen', list: 'gesamt', role: 'leitung', dependsOn: ['ort'], due: W(-230), checklist: ['Ausstellungsfläche', 'Saal für die Feierstunde', 'Juryräume', 'Orga-Büro und Lager', 'Anlieferung und Parken', 'Unterkunft und Wege', 'Barrierefreiheit und Toiletten'] },
@@ -131,7 +132,7 @@ export const PAKET_7: unknown[] = [
       { key: 'nachbesprechung', title: 'Interne Nachbesprechung und Dokumentation', list: 'gesamt', role: 'leitung', due: W(9), fields: { tag: 'nach' }, description: 'Rückmeldungen aller Bereiche sammeln und in „Gelernt aus dem Vorjahr“ für die nächste Ausgabe übernehmen.' },
       { key: 'naechste-runde', title: 'Termin und Ort der nächsten Runde vorklären', list: 'gesamt', role: 'paten', due: W(60), fields: { tag: 'nach' }, description: 'Ausrichtungspartner für die nächsten Jahre ansprechen; eine Absichtserklärung lässt sich in der Feierstunde ankündigen.' },
 
-      /* ---------- Verträge und Budget (intern) ---------- */
+      /* ---------- Contracts and budget (internal) ---------- */
       { key: 'vertrag-ort', title: 'Vertrag mit dem Gastgeber abschließen', list: 'leitung-liste', role: 'paten', dependsOn: ['ort'], due: W(-200), labels: ['vertrag'] },
       { key: 'budget', title: 'Budget aufstellen und Unterstützer klären', list: 'leitung-liste', role: 'paten', due: W(-200), description: 'Positionen im Werkzeug „Budget“; Kostenzusagen dort festhalten.' },
       { key: 'raeume', title: 'Räume für Ausstellung, Feierstunde und Jury buchen', list: 'leitung-liste', role: 'leitung', dependsOn: ['begehung'], due: W(-155), labels: ['vertrag'] },
@@ -139,7 +140,7 @@ export const PAKET_7: unknown[] = [
       { key: 'reisekosten', title: 'Reisekostenregelung für Teilnehmende und Jury festlegen', list: 'leitung-liste', role: 'paten', due: W(-60), description: 'Erstattung, Parkregelung und Formular – digital zustellen und digital zurück.' },
       { key: 'abrechnung', title: 'Rechnungen prüfen und Veranstaltung abrechnen', list: 'leitung-liste', role: 'paten', due: W(30), fields: { tag: 'nach' } },
 
-      /* ---------- Ausstellung und Räume ---------- */
+      /* ---------- Exhibition and premises ---------- */
       { key: 'raumprogramm', title: 'Raumprogramm und Raumbelegung je Tag festlegen', list: 'ausstellung', role: 'leitung', dependsOn: ['begehung'], due: W(-120), description: 'Flächen und Ausstattung siehe Notiz „Raumprogramm“; Räume als Ressourcen buchen.' },
       { key: 'messebau', title: 'Angebot für Messebau einholen und vergeben', list: 'ausstellung', role: 'ausstellung', due: W(-78), labels: ['vertrag'], checklist: ['Anzahl Stände plus Puffer', 'Standgröße und Sondergrößen', 'Brandschutzklasse klären', 'Strom je Stand', 'Nachbestellung vor Ort möglich', 'Zeitplan Auf- und Abbau', 'Besichtigung mit dem Messebauer'] },
       { key: 'standplan', title: 'Standplan nach Fachgebieten erstellen', list: 'ausstellung', role: 'ausstellung', due: J(1), description: 'Nach der Juryvorbesprechung – dort werden oft noch Projekte umgruppiert. Standnummern einheitlich (Buchstabe plus zwei Ziffern).' },
@@ -152,12 +153,12 @@ export const PAKET_7: unknown[] = [
       { key: 'standaufbau', title: 'Standaufbau der Teilnehmenden begleiten', list: 'ausstellung', role: 'ausstellung', due: W(0), fields: { tag: 't1' } },
       { key: 'abbau', title: 'Ausstellung abbauen und Räume übergeben', list: 'ausstellung', role: 'leitung', due: W(2), fields: { tag: 't3' }, checklist: ['Standabbau der Teilnehmenden', 'Fundsachen sammeln', 'Büro räumen', 'Rücktransport', 'Übergabe an den Gastgeber'] },
 
-      /* ---------- Sicherheit ---------- */
+      /* ---------- Security ---------- */
       { key: 'sicherheitskonzept', title: 'Sicherheitskonzept und Hausordnung abstimmen', list: 'ausstellung', role: 'sicherheit', due: W(-30), description: 'Siehe Notiz „Sicherheit und Aufsicht“.' },
       { key: 'gefaehrdung', title: 'Projekte auf Gefährdungen prüfen', list: 'ausstellung', role: 'sicherheit', dependsOn: ['tn-angaben'], due: W(-21), description: 'Angaben aus dem Formular der Teilnehmenden (Strom, Chemikalien, Laser, offene Flammen) – eine Ansprechperson, die bei Bedarf Rat einholt.' },
       { key: 'sicherheitsrundgang', title: 'Sicherheitsrundgang und Elektroprüfung durchführen', list: 'ausstellung', role: 'sicherheit', bind: 'sicherheitspruefung', due: W(0), fields: { tag: 't1' }, description: 'Kurzprotokoll je Stand; geprüfte Stände mit Aufkleber kennzeichnen.' },
 
-      /* ---------- Teilnehmende ---------- */
+      /* ---------- Participants ---------- */
       { key: 'regionalwettbewerbe', title: 'Regionalwettbewerbe besuchen und Einladungen übergeben', list: 'teilnehmende-liste', role: 'teilnehmende', due: R(0), checklist: ['Glückwunsch und Einladung an die Qualifizierten übergeben', 'Standfotos machen', 'Besonderen Platz- und Technikbedarf erfragen', 'Plakate aushängen', 'Erkenntnisse für den eigenen Ablauf notieren'] },
       { key: 'geschenke-tn', title: 'Teilnehmergeschenke auswählen und bestellen', list: 'teilnehmende-liste', role: 'teilnehmende', due: W(-62), labels: ['bestellung'], description: 'Wettbewerbsmarke gut sichtbar, Partnerlogos dezent. Lehrkräfte und Jury dürfen oft nur Kleinigkeiten annehmen – Wertgrenzen prüfen.' },
       { key: 'tn-info-1', title: 'Teilnehmende erstmals benachrichtigen', list: 'teilnehmende-liste', role: 'teilnehmende', due: R(3), labels: ['info-tn'], checklist: ['Termin, Ort und Anreise', 'Unterkunft', 'Programm', 'Einwilligung der Erziehungsberechtigten', 'Verhaltensregeln und Aufsicht', 'Link zum Angabenformular'] },
@@ -170,7 +171,7 @@ export const PAKET_7: unknown[] = [
       { key: 'fahrtkosten', title: 'Fahrtkostenerstattung einsammeln', list: 'teilnehmende-liste', role: 'teilnehmende', due: W(1), fields: { tag: 't2' } },
       { key: 'tn-dank', title: 'Dank und Glückwunsch an Teilnehmende, Schulen und Betreuende verschicken', list: 'teilnehmende-liste', role: 'teilnehmende', due: W(14), fields: { tag: 'nach' }, labels: ['info-tn'] },
 
-      /* ---------- Jury und Preise (vertraulich) ---------- */
+      /* ---------- Jury and prizes (confidential) ---------- */
       { key: 'jury-zusammenstellen', title: 'Jury je Fachgebiet zusammenstellen', list: 'jury-liste', role: 'wettbewerb', due: W(-115), description: 'Ein Jurysprecher je Fachgebiet; Engpässe (z. B. Elektrotechnik) früh erkennen; ggf. Gastjuroren für Sonderthemen.' },
       { key: 'jury-einladen', title: 'Jury einladen und Daten für den Katalog abfragen', list: 'jury-liste', role: 'teilnehmende', dependsOn: ['jury-zusammenstellen'], due: W(-78) },
       { key: 'juryvorbesprechung-ort', title: 'Termin, Ort und Raum der Juryvorbesprechung festlegen', list: 'jury-liste', role: 'leitung', due: W(-155), description: 'Möglichst am Austragungsort; acht Tischgruppen à sechs Plätze, Beamer, Abendessen.' },
@@ -190,7 +191,7 @@ export const PAKET_7: unknown[] = [
       { key: 'abschluss-verwaltung', title: 'Wettbewerb in der Wettbewerbsverwaltung abschließen', list: 'jury-liste', role: 'wettbewerb', due: W(14), fields: { tag: 'nach' }, description: 'Spätestens 14 Tage nach der Veranstaltung alle Preise zugeordnet.' },
       { key: 'jury-dank', title: 'Dankschreiben an die Jury verschicken', list: 'jury-liste', role: 'wettbewerb', due: W(25), fields: { tag: 'nach' } },
 
-      /* ---------- Feierstunde und Gäste ---------- */
+      /* ---------- Celebration and guests ---------- */
       { key: 'feierstunde-planen', title: 'Feierstunde planen und Moderation sowie Showact buchen', list: 'feierstunde-liste', role: 'paten', due: W(-125), labels: ['vertrag'], description: 'Ziel: höchstens zwei Stunden. Musik zu Beginn und Ende; Interviews statt langer Reden.' },
       { key: 'gaesteliste', title: 'Gästeliste für Ausstellung und Feierstunde erstellen', list: 'feierstunde-liste', role: 'paten', due: W(-78), description: 'Schirmherrschaft, Ministerien, Kommune, Schulämter und Schulleitungen, Hochschulen, Unternehmen, ehemalige Teilnehmende.' },
       { key: 'save-the-date', title: 'Save the Date an Ehrengäste verschicken', list: 'feierstunde-liste', role: 'paten', due: W(-70) },
@@ -271,7 +272,7 @@ export const PAKET_7: unknown[] = [
     events: [
       { key: 'wettbewerbstage', title: 'Wettbewerb (drei Tage)', start: W(0), end: W(2) },
       { key: 'aufbau-messebau', title: 'Aufbau Ausstellungsstände (Messebau)', start: W(-2), end: W(-1), area: 'ausstellung-bereich' },
-      /* Tag 1 */
+      /* Day 1 */
       { key: 'einweisung-termin', title: 'Einweisung Orga-Team und Helfende', start: W(0), startTime: '09:15', endTime: '09:45' },
       { key: 'checkin-termin', title: 'Check-in der Teilnehmenden', start: W(0), startTime: '10:00', endTime: '14:00', location: 'Infocounter' },
       { key: 'standaufbau-termin', title: 'Standaufbau der Teilnehmenden', start: W(0), startTime: '10:00', endTime: '15:00', location: 'Ausstellung', area: 'ausstellung-bereich' },
@@ -280,7 +281,7 @@ export const PAKET_7: unknown[] = [
       { key: 'begruessung', title: 'Offizielle Begrüßung der Teilnehmenden', start: W(0), startTime: '15:00', endTime: '15:20' },
       { key: 'exkursion', title: 'Rahmenprogramm oder Exkursion', start: W(0), startTime: '15:30', endTime: '18:00' },
       { key: 'kennenlernabend', title: 'Kennenlernabend', start: W(0), startTime: '20:00', endTime: '21:30', location: 'Unterkunft' },
-      /* Tag 2 */
+      /* Day 2 */
       { key: 'jury-morgen', title: 'Tagesbesprechung der Jury', start: W(1), startTime: '08:00', endTime: '08:30', location: 'Juryraum', area: 'jury-bereich' },
       { key: 'jury-vorstellung', title: 'Vorstellung der Jury', start: W(1), startTime: '08:40', endTime: '08:50' },
       { key: 'jurierung', title: 'Jurierung an den Ständen', start: W(1), startTime: '09:00', endTime: '17:00', location: 'Ausstellung' },
@@ -289,7 +290,7 @@ export const PAKET_7: unknown[] = [
       { key: 'jurysitzung', title: 'Jurysitzung und Preisvergabe', start: W(1), startTime: '17:00', endTime: '19:00', location: 'Juryraum', area: 'jury-bereich' },
       { key: 'unterhaltung', title: 'Unterhaltungsprogramm für Teilnehmende', start: W(1), startTime: '17:00', endTime: '19:00' },
       { key: 'abschlussabend', title: 'Abschlussabend mit Abendessen', start: W(1), startTime: '19:00', endTime: '22:00' },
-      /* Tag 3 */
+      /* Day 3 */
       { key: 'feedback', title: 'Feedbackgespräche der Jury an den Ständen', start: W(2), startTime: '08:00', endTime: '11:00', location: 'Ausstellung' },
       { key: 'oeffentlich', title: 'Öffentliche Projektausstellung', start: W(2), startTime: '10:00', endTime: '13:30', location: 'Ausstellung' },
       { key: 'stellprobe', title: 'Stellprobe der Teilnehmenden', start: W(2), startTime: '13:30', endTime: '13:45', location: 'Saal Feierstunde', area: 'feierstunde-bereich' },
@@ -297,7 +298,7 @@ export const PAKET_7: unknown[] = [
       { key: 'empfang', title: 'Empfang', start: W(2), startTime: '16:00', endTime: '17:30', area: 'feierstunde-bereich' },
       { key: 'standabbau', title: 'Standabbau der Teilnehmenden', start: W(2), startTime: '16:30', endTime: '18:00', location: 'Ausstellung', area: 'ausstellung-bereich' },
       { key: 'abbau-messebau', title: 'Abbau Ausstellungsstände (Messebau)', start: W(2), end: W(3), area: 'ausstellung-bereich' },
-      /* Vor- und Nachlauf */
+      /* Pre- and post-run */
       { key: 'juryvorbesprechung-termin', title: 'Juryvorbesprechung', start: J(0), startTime: '15:30', endTime: '18:00', area: 'jury-bereich' },
       { key: 'nachbesprechung-termin', title: 'Interne Nachbesprechung', start: W(9), startTime: '10:00', endTime: '12:00' },
     ],

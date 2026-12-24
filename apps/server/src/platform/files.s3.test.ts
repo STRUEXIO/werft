@@ -63,8 +63,8 @@ afterAll(async () => {
 const key = () => `${randomUUID()}/${randomUUID()}`;
 const text = async (s: ReadableStream) => Buffer.from(await new Response(s).arrayBuffer()).toString();
 
-describe('S3-Speicher (ADR 0276)', () => {
-  it('legt ab, liest ganz und in Bereichen, kennt die Größe', async () => {
+describe('S3 memory (ADR 0276)', () => {
+  it('puts down, reads whole and in areas, knows the size', async () => {
     expect(files.storageKind()).toBe('s3');
     const k = key();
     const r = await files.storeBuffer(Buffer.from('Hallo Werft aus S3'), k);
@@ -79,7 +79,7 @@ describe('S3-Speicher (ADR 0276)', () => {
     expect(seen.every((s) => s.auth.includes('/eu-central-1/s3/aws4_request'))).toBe(true);
   });
 
-  it('übernimmt Uploads, kopiert und löscht; Fehlendes verhält sich wie beim Volume', async () => {
+  it('takes over uploads, copies and deletes; missing acts as if it were a volume', async () => {
     const k = key();
     const up = await files.receive(new Response('Upload-Inhalt').body);
     await files.commit(up.tmpPath, k);
@@ -94,7 +94,7 @@ describe('S3-Speicher (ADR 0276)', () => {
     expect(await files.copy(k, key())).toBe(false);
   });
 
-  it('lehnt fremde Schlüssel ab', async () => {
+  it('Rejects foreign keys', async () => {
     await expect(files.storeBuffer(Buffer.from('x'), '../ausbruch')).rejects.toThrow(/Ungültiger Dateischlüssel/);
   });
 });

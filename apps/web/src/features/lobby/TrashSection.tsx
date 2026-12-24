@@ -11,8 +11,8 @@ import { Sheet } from '../../ui/Sheet.js';
 import { Button, Input, Notice } from '../../ui/ui.js';
 
 /**
- * ADR 0125 (Nachprüfung 0.111 U03 Stufe 3): Papierkorb der Lobby – nur Projekte, die man leitet. Wiederherstellen,
- * Export, und gesondert „Endgültig löschen …“ mit Vorschau der Folgen und eingetipptem Namen.
+ * ADR 0125 (Review 0.111 U03 Level 3): Lobby Recycle Bin – only projects you manage. Restore, export, and
+ * separately “Delete Final...” with preview of the episodes and typed name.
  */
 const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'long', year: 'numeric' });
 const fail = (err: unknown) => toast(err instanceof ApiError ? err.message : t('error.generic'), { kind: 'error' });

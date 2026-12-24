@@ -4,9 +4,9 @@ import * as rooms from '../docs/rooms.js';
 import { linkAccess, recordEditor } from './service.js';
 
 /**
- * P22: Mitschreiben über einen Freigabelink (ADR 0025). Eine eigene WebSocket-Verbindung je Tab, ohne Konto: der
- * Link (und ggf. der Passwort-Ausweis) ist der Zugang, der angegebene Name die Zuordnung („Name (über Link)“). Nur
- * genau die geteilte Seite; jede Nachricht geht über dieselben Räume wie bei Mitgliedern (Speichern, Versionen).
+ * P22: Co-writing via a sharing link (ADR 0025). A separate WebSocket connection per tab, without account: the
+ * link (and if applicable the password ID) is the access, the specified name the assignment ("name (via
+ * link)").
  */
 const MAX_PER_10S = 300;
 
@@ -14,7 +14,7 @@ function send(ws: WSContext, msg: ServerMessage) {
   try {
     ws.send(JSON.stringify(msg));
   } catch {
-    /* Verbindung schon zu */
+    /* Connection already to */
   }
 }
 
@@ -25,7 +25,7 @@ export function linkCollabHandlers(token: string, pass: string | undefined, rawN
   return {
     async onOpen(_evt: Event, ws: WSContext) {
       const name = linkEditorName.safeParse(rawName ?? '');
-      // Nur von der eigenen Oberfläche (keine fremde Seite, die im Namen anderer schreibt)
+      // Only from your own surface (no foreign page writing on behalf of others)
       if (!name.success || (origin && origin !== new URL(publicUrl).origin)) {
         send(ws, { type: 'error', message: 'Ungültige Anfrage' });
         return ws.close(4400, 'bad request');
@@ -34,7 +34,7 @@ export function linkCollabHandlers(token: string, pass: string | undefined, rawN
     },
     async onMessage(evt: MessageEvent, ws: WSContext) {
       if (!peer) return;
-      // Bremse gegen Fluten (ein Mensch tippt nicht 30 Änderungen je Sekunde)
+      // Brake against floods (a human does not type 30 changes per second)
       if (Date.now() - window.start > 10_000) window = { start: Date.now(), n: 0 };
       if (++window.n > MAX_PER_10S) {
         send(ws, { type: 'error', message: 'Zu viele Änderungen – bitte kurz warten.' });
@@ -51,7 +51,7 @@ export function linkCollabHandlers(token: string, pass: string | undefined, rawN
       if (msg.type === 'y-join') {
         const may = await linkAccess(token, pass, msg.pageId);
         if (!may) return send(ws, { type: 'y-error', pageId: msg.pageId, message: 'Dieser Link gilt nicht (mehr).', fatal: true });
-        if (pageId && pageId !== msg.pageId) return; // je Verbindung genau eine Seite
+        if (pageId && pageId !== msg.pageId) return; // Exactly one side for each connection
         if (!pageId) await recordEditor(may.shareId, peer.link!.name);
         peer.link!.shareId = may.shareId;
         const docId = typeof msg.docId === 'string' && /^[0-9a-f-]{36}$/.test(msg.docId) ? msg.docId : null;

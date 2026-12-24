@@ -4,7 +4,7 @@ import { user } from '../../platform/db/authSchema.js';
 import { ts } from '../../platform/db/types.js';
 import { project } from '../projects/schema.js';
 
-/** P25: gespeicherte Ansicht der Tabelle – persönlich oder für alle im Projekt (`shared`) */
+/** P25: saved view of the table – personally or for everyone in the project (`shared`) */
 export const savedView = pgTable(
   'saved_view',
   {

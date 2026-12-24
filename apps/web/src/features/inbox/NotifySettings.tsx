@@ -12,8 +12,8 @@ import { NotificationRules } from './NotificationRules.js';
 import { setNotifyPrefs } from './notifyActions.js';
 
 /**
- * „Benachrichtigungen einstellen“ (P23) – im Eingang, kein eigener Ort (Insel-Prinzip): E-Mail-Zusammenfassung,
- * Push auf diesem Gerät und Liste der Geräte.
+ * “Set notifications” (P23) – in the entrance, no own location (island principle): email summary, push on this
+ * device and list of devices.
  */
 export function NotifySettings() {
   const q = useNotifyPrefs();
@@ -61,7 +61,7 @@ function ThisDevice({ prefs }: { prefs: NotifyPrefsDto }) {
   if (support === 'install') return <Notice>{t('notify.install')}</Notice>;
   if (support === 'unsupported') return <p className="text-sm text-zinc-500">{t('notify.unsupported')}</p>;
   if (endpoint === undefined) return null;
-  // Auf diesem Gerät an, wenn das Abo besteht (der Server kennt den Endpunkt; wir zeigen ihn nicht)
+  // On this device if the subscription is in place (the server knows the endpoint; we do not show it)
   const on = !!endpoint && prefs.devices.length > 0;
   async function enable() {
     setBusy(true);

@@ -6,10 +6,9 @@ import { project } from '../projects/schema.js';
 import { area } from '../areas/schema.js';
 
 /**
- * Notizen und Dokumente (Paket P12). Seiten bilden je Projekt einen Baum. Der Inhalt ist ein Yjs-Dokument
- * (gemeinsames Live-Schreiben); daneben liegen daraus erzeugtes HTML und reiner Text (Suche, Export, Versionen).
- * `doc_id` wechselt, wenn der Inhalt als Ganzes ersetzt wird (Version wiederhergestellt) – dann beginnen alle
- * Browser mit dem neuen Dokument.
+ * Notes and documents (package P12). Pages form a tree for each project. The content is a Yjs document (joint
+ * live writing); next to it are generated HTML and plain text (search, export, versions). `doc_id` changes when
+ * the content is replaced as a whole (recovered version) – then all browsers start with the new document.
  */
 export const docPage = pgTable(
   'doc_page',
@@ -21,7 +20,7 @@ export const docPage = pgTable(
     title: text('title').notNull(),
     noteDate: date('note_date', { mode: 'string' }),
     tags: text('tags').array().notNull().default([]),
-    /** Bereich (P14), null = Allgemein */
+    /** Range (P14), zero = General */
     areaId: uuid('area_id').references(() => area.id, { onDelete: 'set null' }),
     position: positionText('position').notNull(),
     version: integer('version').notNull().default(1),
@@ -29,14 +28,14 @@ export const docPage = pgTable(
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
     updatedBy: text('updated_by').references(() => user.id, { onDelete: 'set null' }),
-    /** P22: zuletzt über einen Freigabelink bearbeitet (angegebener Name) */
+    /** P22: last processed via a release link (name specified) */
     updatedByLink: text('updated_by_link'),
     archivedAt: ts('archived_at'),
-    /** ADR 0136: optionale Wissenspflege (verantwortlich, zuletzt geprüft, nächste Prüfung) */
+    /** ADR 0136: optional knowledge maintenance (responsible, last checked, next check) */
     reviewOwnerId: text('review_owner_id').references(() => user.id, { onDelete: 'set null' }),
     reviewedOn: date('reviewed_on', { mode: 'string' }),
     reviewDue: date('review_due', { mode: 'string' }),
-    /** ADR 0137: Herkunft aus einem Wiki-Paket (`paket:seite`) – erneuter Import erzeugt keine unbemerkten Duplikate */
+    /** ADR 0137: Origin from a wiki package ()`paket:seite` – re-import does not produce unnoticed duplicates */
     importKey: text('import_key'),
     /** 0.291 (ADR 0297): optional symbol and colour in the page tree, like areas */
     icon: text('icon').$type<import('@werft/domain').SymbolId>(),
@@ -64,7 +63,7 @@ export const docContent = pgTable(
   (t) => [foreignKey({ columns: [t.projectId, t.pageId], foreignColumns: [docPage.projectId, docPage.id] }).onDelete('cascade').onUpdate('cascade')],
 );
 
-/** Versionen: automatisch (spätestens alle 10 Minuten aktiver Bearbeitung), von Hand gesichert, vor Wiederherstellen */
+/** Versions: automatic (at least every 10 minutes of active editing), hand-secured, before recovery */
 export const docVersion = pgTable(
   'doc_version',
   {
@@ -77,7 +76,7 @@ export const docVersion = pgTable(
     state: bytea('state').notNull(),
     html: text('html').notNull(),
     text: text('text').notNull(),
-    /** wer seit der vorigen Version mitgeschrieben hat (bzw. gesichert hat) */
+    /** who has co-written (or saved) since the previous version */
     authors: text('authors').array().notNull().default([]),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -88,7 +87,7 @@ export const docVersion = pgTable(
   ],
 );
 
-/** Wer an einer Seite mitgeschrieben hat (Konzept: „Autor*in und Mitbearbeitende“) */
+/** Who has co-written on one side (concept: “Author and editor”) */
 export const docContributor = pgTable(
   'doc_contributor',
   {
@@ -106,8 +105,8 @@ export const docContributor = pgTable(
 );
 
 /**
- * Kommentare an Textstellen. Die Stelle trägt im Dokument eine Markierung mit der Thread-ID (`thread_id` = ID des
- * ersten Kommentars); Antworten hängen am selben Thread. Kommentare bleiben personengebunden.
+ * Comments at text points. The position in the document bears a mark with the thread ID (`thread_id` = ID of
+ * the first comment); replies are attached to the same thread. Comments remain personal.
  */
 export const docComment = pgTable(
   'doc_comment',
@@ -119,7 +118,7 @@ export const docComment = pgTable(
     threadId: uuid('thread_id').notNull(),
     authorId: text('author_id').references(() => user.id, { onDelete: 'set null' }),
     body: text('body').notNull(),
-    /** ADR 0230: formatierter Kommentar (wie an Aufgaben); `body` bleibt der Klartext für Suche, Mail und Hinweise */
+    /** ADR 0230: formatted comment (as to tasks); `body` remains the plain text for search, mail and hints */
     bodyDoc: jsonb('body_doc').$type<DescriptionNode>(),
     quote: text('quote'),
     resolvedAt: ts('resolved_at'),
@@ -136,7 +135,7 @@ export const docComment = pgTable(
   ],
 );
 
-/** Bilder in Dokumenten (nur Rasterbilder, eingebettet ausgeliefert) */
+/** Images in documents (only raster images, embedded shipped) */
 export const docAsset = pgTable(
   'doc_asset',
   {
@@ -153,7 +152,7 @@ export const docAsset = pgTable(
   (t) => [index('doc_asset_page_idx').on(t.pageId), foreignKey({ columns: [t.projectId, t.pageId], foreignColumns: [docPage.projectId, docPage.id] }).onDelete('cascade').onUpdate('cascade')],
 );
 
-/** P22: wer ohne Konto über einen Freigabelink mitgeschrieben hat (angegebener Name, je Seite) */
+/** P22: who has co-written without an account via a share link (name, per page) */
 export const docLinkContributor = pgTable(
   'doc_link_contributor',
   {
@@ -169,8 +168,8 @@ export const docLinkContributor = pgTable(
 );
 
 /**
- * ADR 0136: Seitenverweise (Knoten `werftPageLink` mit stabiler Seiten-ID) – beim Speichern aus dem Inhalt abgeleitet,
- * für automatische Rückverweise. Gelesen wird nur, was die betrachtende Person sieht.
+ * ADR 0136: Side references (nodes) `werftPageLink` with stable page ID - derived from the contents when
+ * stored, for automatic referrals, read only what the viewing person sees.
  */
 export const pageRef = pgTable(
   'page_ref',

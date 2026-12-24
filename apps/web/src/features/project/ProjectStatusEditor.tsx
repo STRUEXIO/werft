@@ -14,12 +14,12 @@ import { useAiStatus } from '../ai/useAi.js';
 import { noteInJournal } from '../ai/aiJournalNote.js';
 import { focusStyle, HEALTH_STYLE } from './ProjectStatus.js';
 
-/** 0.322 (ADR 0322): Projektstand bearbeiten – Status, Notiz mit Absätzen, Bild aus der Bibliothek oder eigenes */
+/** 0.322 (ADR 0322): Editing the project status – status, note with paragraphs, image from the library or your own */
 export default function ProjectStatusEditor({ project, meId, onClose }: { project: ProjectDto; meId: string; onClose: () => void }) {
   const h = project.health;
   const [kind, setKind] = useState<ProjectHealth>(h?.kind ?? 'on_track');
   const [note, setNote] = useState(h?.note ?? '');
-  /** undefined = Bild unverändert lassen */
+  /** undefined = leave unchanged image */
   const [image, setImage] = useState<string | null | undefined>(undefined);
   const [focus, setFocus] = useState({ x: h?.imageFocusX ?? 50, y: h?.imageFocus ?? 50 });
   const shown = image !== undefined ? image : (h?.imageUrl ?? null);
@@ -107,8 +107,8 @@ type Focus = { x: number; y: number };
 const clamp = (n: number) => Math.max(0, Math.min(100, Math.round(n)));
 
 /**
- * 0.322.1: Bildpunkt wählen – das ganze Bild mit Fadenkreuz; Klicken oder Ziehen setzt den Punkt, der in jedem Ausschnitt
- * sichtbar bleibt (Pfeiltasten: 5 %, mit Umschalt 1 %). Daneben die Ausschnitte für Desktop und Handy.
+ * 0.322.1: Select pixel – the whole image with crosshairs; click or drag sets the point that remains visible in
+ * each section (arrow keys: 5%, with switch 1%).
  */
 function FocusPicker({ src, value, onChange }: { src: string; value: Focus; onChange: (f: Focus) => void }) {
   const box = useRef<HTMLDivElement>(null);

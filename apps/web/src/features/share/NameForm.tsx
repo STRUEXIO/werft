@@ -4,8 +4,8 @@ import { t } from '../../i18n/index.js';
 import { Button, Field, Input } from '../../ui/ui.js';
 
 /**
- * Name für das Mitschreiben über einen Link. Eigene Datei, damit die Freigabeseite den Editor (Tiptap, Yjs) erst lädt,
- * wenn wirklich mitgeschrieben wird (Audit F13).
+ * Name for the co-writing via a link. Own file so that the share page does not load the editor (Tiptap, Yjs)
+ * until it is actually co-written (Audit F13).
  */
 const NAME_KEY = 'werft.share.name';
 const readName = () => {
@@ -16,7 +16,7 @@ const readName = () => {
   }
 };
 
-/** Name erfragen (einmal je Browser gemerkt) */
+/** Ask for a name (once a browser has been remembered) */
 export function NameForm({ onName }: { onName: (name: string) => void }) {
   const [name, setName] = useState(readName());
   function submit(e: FormEvent) {
@@ -26,7 +26,7 @@ export function NameForm({ onName }: { onName: (name: string) => void }) {
     try {
       localStorage.setItem(NAME_KEY, n);
     } catch {
-      /* dann eben jedes Mal */
+      /* Then every time */
     }
     onName(n);
   }

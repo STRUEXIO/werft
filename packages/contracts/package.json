@@ -4,7 +4,7 @@
   "private": true,
   "type": "module",
   "sideEffects": false,
-  "description": "Transportfähige Verträge (Zod-Schemas, DTOs, Ereignisse) für Web und Server",
+  "description": "Shared web and server contracts (Zod schemas, DTOs and events)",
   "exports": {
     ".": {
       "types": "./src/index.ts",

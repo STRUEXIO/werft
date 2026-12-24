@@ -65,10 +65,10 @@ CREATE INDEX "time_entry_project_idx" ON "time_entry" USING btree ("project_id",
 CREATE INDEX "time_entry_user_idx" ON "time_entry" USING btree ("user_id","day");--> statement-breakpoint
 CREATE INDEX "time_entry_change_entry_idx" ON "time_entry_change" USING btree ("entry_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "time_report_number_idx" ON "time_report" USING btree ("project_id","number");--> statement-breakpoint
--- ADR 0085: freigegebene Nachweise sind eingefroren (Korrekturen ändern die Auswertung, nie die Fassung)
+-- ADR 0085: Freeze approved records. Corrections affect reports but never change the approved version.
 CREATE OR REPLACE FUNCTION time_report_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  -- Ausnahme: gelöschte Konten (Fremdschlüssel ON DELETE SET NULL)
+  -- Allow account deletion (foreign key with ON DELETE SET NULL)
   IF (NEW.id, NEW.project_id, NEW.number, NEW.from_day, NEW.to_day, NEW.snapshot, NEW.note, NEW.supersedes_id, NEW.released_at) IS NOT DISTINCT FROM (OLD.id, OLD.project_id, OLD.number, OLD.from_day, OLD.to_day, OLD.snapshot, OLD.note, OLD.supersedes_id, OLD.released_at)
      AND (NEW.user_id IS NOT DISTINCT FROM OLD.user_id OR NEW.user_id IS NULL)
      AND (NEW.released_by IS NOT DISTINCT FROM OLD.released_by OR NEW.released_by IS NULL) THEN

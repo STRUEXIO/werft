@@ -1,9 +1,9 @@
 import type { PlanPreset } from '@werft/domain';
 
 /**
- * ADR 0357: templates that bring a plan (seating, room or site plan) – merged after the second pass (catalog-plans.ts):
- * the tool „Pläne“ is switched on, the plans are appended, tasks get a hint where the plan is, and the template gets a
- * new content version with a change note.
+ * ADR 0357: templates that bring a plan (seating, room or site plan) – merged after the second pass
+ * (catalog-plans.ts): the tool “Plans” is switched on, the plans are appended, tasks get a hint where the plan
+ * is, and the template gets a new content version with a change note.
  */
 export interface FloorPlanAddition {
   floorPlans: { key: string; title: string; preset: PlanPreset; event?: string; notes?: string }[];

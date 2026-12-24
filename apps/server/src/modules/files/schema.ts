@@ -24,9 +24,9 @@ import { area } from '../areas/schema.js';
 import { task } from '../tasks/schema.js';
 
 /**
- * Projektablage (Paket P11). Ordner bilden einen Baum (parent_id), Dateien haben Fassungen (file_version); die
- * aktuelle Fassung zeigt `current_version_id`. Gelöscht = im Papierkorb (deleted_at), nach WERFT_TRASH_DAYS endgültig
- * entfernt. Ordner werden nicht gelöscht, sondern aufgelöst (Inhalt wandert eine Ebene nach oben).
+ * Project filing (package P11). Folders form a tree (parent_id), files have versions (file_version); the
+ * current version shows `current_version_id`. Deleted = in the trash (deleted_at), finally removed after
+ * WERFT_TRASH_DAYS. Folders are not deleted, but resolved (content moves up a level).
  */
 export const folder = pgTable(
   'folder',
@@ -36,7 +36,7 @@ export const folder = pgTable(
     projectId: uuid('project_id').notNull(),
     parentId: uuid('parent_id'),
     name: text('name').notNull(),
-    /** Bereich (P14), null = Allgemein */
+    /** Range (P14), zero = General */
     areaId: uuid('area_id').references(() => area.id, { onDelete: 'set null' }),
     version: integer('version').notNull().default(1),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
@@ -99,7 +99,7 @@ export const fileVersion = pgTable(
   ],
 );
 
-/** Verknüpfung Datei ↔ Aufgabe (beliebig viele in beide Richtungen, nur innerhalb eines Projekts) */
+/** Link file ↔ task (any number in both directions, only within a project) */
 export const fileLink = pgTable(
   'file_link',
   {
@@ -117,10 +117,10 @@ export const fileLink = pgTable(
 );
 
 /**
- * Projektinsel W08: Rückmeldungen direkt an der Datei. Jede bezieht sich auf die betrachtete, unveränderliche Fassung
- * (`versionId` + Nummer als Schnappschuss) – eine neue Fassung überschreibt den Bezug nie. Antworten hängen an ihrer
- * Wurzel (`parentId`); offen/geklärt gilt für die Wurzel. `anchor` ist für spätere Markierungen auf PDF-Seiten/Bildern
- * vorbereitet (Seite, normierte Koordinaten). `taskId`: aus dieser Rückmeldung abgeleitete Aufgabe (Rückverweis).
+ * Project Island W08: Feedback directly on the file. Each refers to the considered, immutable version
+ * (`versionId` + number as snapshot) – a new version never overwrites the reference. Answers are attached to
+ * its root (`parentId`); open/cleared applies to the root. `anchor` is prepared for later markings on PDF
+ * pages/images (page, standardized coordinates). `taskId`: task derived from this feedback (reference).
  */
 export interface FileCommentAnchor {
   page?: number;
@@ -149,7 +149,7 @@ export const fileComment = pgTable(
     resolvedBy: text('resolved_by').references(() => user.id, { onDelete: 'set null' }),
     resolvedAt: ts('resolved_at'),
     taskId: uuid('task_id'),
-    /** Gesamtabnahme 0.58: true = einer bestehenden Aufgabe zugeordnet (F02), false = Aufgabe daraus entstanden */
+    /** Total approval 0.58: true = assigned to an existing task (F02), false = task resulted from this */
     taskAssigned: boolean('task_assigned').notNull().default(false),
     version: integer('version').notNull().default(1),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -163,7 +163,7 @@ export const fileComment = pgTable(
   ],
 );
 
-/** W08: persönlicher Lesestand je Datei – „neu“ heißt: seit meinem letzten Öffnen neue Fassung oder fremde Rückmeldung */
+/** W08: personal reading status per file – “new” means: new version or third-party feedback since my last opening */
 export const fileSeen = pgTable(
   'file_seen',
   {
@@ -178,8 +178,8 @@ export const fileSeen = pgTable(
 );
 
 /**
- * ADR 0130 (Nachprüfung 0.111 U06): Vorschau einer Office-Fassung als PDF – je Fassung genau eine, das Original bleibt
- * unverändert. Zustand `pending` → `ready` | `failed` (mit festem Grund) | `unsupported`.
+ * ADR 0130 (review 0.111 U06): Preview of an Office version as PDF – one version, the original remains
+ * unchanged. State `pending` → `ready` | `failed` (with fixed reason) | `unsupported`.
  */
 export const filePreview = pgTable('file_preview', {
   versionId: uuid('version_id')
@@ -197,10 +197,10 @@ export const filePreview = pgTable('file_preview', {
 });
 
 /**
- * 0.152 (ADR 0154): Tags an Dateien – projektweite Begriffe („Presse“, „Vertrag“), mehrere je Datei, an der Datei
- * (nicht an einer Fassung). Tags ändern weder Ordner noch Sichtbarkeit und sind keine Berechtigungsgruppen.
- * `curated` = von der Projektleitung gepflegter, öffentlicher Projektbegriff (immer sichtbar); andere Begriffe erscheint
- * nur, wer sie angelegt hat oder wer eine damit markierte Datei sehen darf.
+ * 0.152 (ADR 0154): Tags on files – project-wide terms (“press”, “contract”), several per file, on the file
+ * (not on a version). Tags do not change folders, nor are they permission groups. `curated` = public project
+ * term maintained by the project management (always visible); other terms appear only who created them or who
+ * is allowed to see a file marked with them.
  */
 export const fileTag = pgTable(
   'file_tag',
@@ -239,9 +239,9 @@ export const fileTagLink = pgTable(
 );
 
 /**
- * 0.152 (ADR 0154): gespeicherte Datei-Ansicht – Filter, Sortierung, Geltungsbereich und Darstellungsart. Persönlich
- * ist Standard; geteilte Ansichten legt nur die Projektleitung an. Beim Öffnen filtert der Server immer für die
- * aktuelle Person – eine Ansicht verleiht keine Rechte.
+ * 0.152 (ADR 0154): Stored file view – filter, sort, scope and display type. Personal is default; split views
+ * create only the project lead. When opened, the server always filters for the current person – a view does not
+ * grant rights.
  */
 export const fileView = pgTable(
   'file_view',

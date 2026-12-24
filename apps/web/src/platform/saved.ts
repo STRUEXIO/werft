@@ -1,12 +1,11 @@
 /**
- * Briefing „Arbeitsfreude“ AF18: Eine eigene Änderung ist vom Server bestätigt – Ansichten können den gespeicherten
- * Wert kurz hervorheben (Tabelle). Nur eigene Änderungen, nie Live-Ereignisse anderer (keine Bewegung durch fremde
- * Updates, AF13).
+ * Briefing “Joy of Work” AF18: A change is confirmed by the server – views can highlight the stored value
+ * briefly (table).Only own changes, never live events of others (no movement by external updates, AF13).
  */
 export const SAVED_EVENT = 'werft:saved';
 export interface SavedDetail {
   taskId: string;
-  /** DTO-Felder, z. B. `dueDate`, `assigneeIds` */
+  /** DTO fields, e.g. `dueDate`, `assigneeIds` */
   fields: string[];
 }
 export function notifySaved(taskId: string, fields: string[]) {

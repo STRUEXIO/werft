@@ -6,9 +6,9 @@ import path from 'node:path';
 import { inflateRawSync } from 'node:zlib';
 
 /**
- * ADR 0130 (Nachprüfung 0.111 U06): Office-Dateien (DOCX, XLSX, PPTX, danach ODT/ODS/ODP) als PDF-Vorschau. Begrenzter
- * Lauf: Größe, Laufzeit, Seitenzahl; eigenes, wegwerfbares LibreOffice-Profil; Netz über einen toten Proxy gesperrt
- * (kein Nachladen externer Inhalte); Makros laufen beim Umwandeln nicht. Kein Versprechen „alle Formate“.
+ * ADR 0130 (check 0.111 U06): Office files (DOCX, XLSX, PPTX, then ODT/ODS/ODP) as PDF preview. Limited run:
+ * size, runtime, number of pages; own, disposable LibreOffice profile; network locked via a dead proxy (no
+ * reloading of external content); macros do not run when converted. No promise “all formats”.
  */
 export const OFFICE_EXT = ['docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp'] as const;
 export type OfficeFailure = 'unavailable' | 'too_large' | 'encrypted' | 'damaged' | 'timeout' | 'too_many_pages';
@@ -24,7 +24,7 @@ export const officeExt = (name: string) => {
 };
 
 let version: string | null | undefined;
-/** Umwandler vorhanden? (einmal geprüft) – `WERFT_OFFICE_PREVIEW=off` schaltet die Vorschau ab */
+/** Converter available? (once checked) – `WERFT_OFFICE_PREVIEW=off` turns off the preview */
 export function converter(): string | null {
   if (process.env.WERFT_OFFICE_PREVIEW === 'off') return null;
   if (version === undefined) {
@@ -34,7 +34,7 @@ export function converter(): string | null {
   return version;
 }
 
-/** Blätter einer Tabellenmappe (XLSX: xl/workbook.xml, ODS: content.xml) – für eine verständliche Blattliste */
+/** Sheets of a spreadsheet (XLSX: xl/workbook.xml, ODS: content.xml) – for an understandable sheet list */
 export function sheetNames(data: Uint8Array, ext: string): string[] | null {
   const entry = ext === 'xlsx' ? 'xl/workbook.xml' : ext === 'ods' ? 'content.xml' : null;
   if (!entry) return null;
@@ -45,7 +45,7 @@ export function sheetNames(data: Uint8Array, ext: string): string[] | null {
   return [...xml.matchAll(re)].map((m) => dec(m[1]!)).slice(0, 200);
 }
 
-/** Einen Eintrag aus einem ZIP lesen (Zentralverzeichnis; nur „stored“ und „deflate“) */
+/** Read an entry from a ZIP (central directory; only “stored” and “deflate”) */
 function zipEntry(buf: Buffer, name: string): string | null {
   const eocd = buf.lastIndexOf(Buffer.from([0x50, 0x4b, 0x05, 0x06]));
   if (eocd < 0) return null;
@@ -77,7 +77,7 @@ function zipEntry(buf: Buffer, name: string): string | null {
 export async function toPdf(data: Uint8Array, ext: string): Promise<{ ok: true; pdf: Buffer; pages: number } | { ok: false; reason: OfficeFailure }> {
   if (!converter()) return { ok: false, reason: 'unavailable' };
   if (data.byteLength > maxBytes()) return { ok: false, reason: 'too_large' };
-  // Verschlüsselte OOXML-Dateien sind OLE-Container, keine ZIP-Archive
+  // Encrypted OOXML files are OLE containers, not ZIP archives
   if (data[0] === 0xd0 && data[1] === 0xcf && data[2] === 0x11 && data[3] === 0xe0) return { ok: false, reason: 'encrypted' };
   if (!(data[0] === 0x50 && data[1] === 0x4b)) return { ok: false, reason: 'damaged' };
   const dir = path.join(os.tmpdir(), `werft-office-${randomUUID()}`);
@@ -87,7 +87,7 @@ export async function toPdf(data: Uint8Array, ext: string): Promise<{ ok: true; 
     await writeFile(input, data);
     const code = await new Promise<number | 'timeout'>((resolve) => {
       const child = spawn(bin(), ['--headless', '--norestore', '--nolockcheck', '--nodefault', `-env:UserInstallation=file://${dir}/profile`, '--convert-to', 'pdf', '--outdir', path.join(dir, 'out'), input], {
-        // kein Nachladen externer Inhalte: alle Verbindungen laufen gegen einen toten Proxy
+        // no reloading of external content: all connections run against a dead proxy
         env: { PATH: process.env.PATH ?? '/usr/bin:/bin', HOME: dir, http_proxy: 'http://127.0.0.1:9', https_proxy: 'http://127.0.0.1:9', HTTP_PROXY: 'http://127.0.0.1:9', HTTPS_PROXY: 'http://127.0.0.1:9', no_proxy: '', SAL_USE_VCLPLUGIN: 'svp' },
         stdio: 'ignore',
         detached: true,
@@ -96,7 +96,7 @@ export async function toPdf(data: Uint8Array, ext: string): Promise<{ ok: true; 
         try {
           process.kill(-child.pid!, 'SIGKILL');
         } catch {
-          /* schon beendet */
+          /* Already finished */
         }
         resolve('timeout');
       }, TIMEOUT());
@@ -114,7 +114,7 @@ export async function toPdf(data: Uint8Array, ext: string): Promise<{ ok: true; 
   }
 }
 
-/* ---------- ADR 0329: plain text of a file for the AI („Dateien verstehen“) ---------- */
+/* ---------- ADR 0329: plain text of a file for the AI (understand files) ---------- */
 
 export type TextFailure = OfficeFailure | 'unsupported' | 'empty';
 const PLAIN = ['txt', 'md', 'csv', 'json', 'xml', 'html', 'htm', 'ics', 'vtt', 'srt'];
@@ -135,7 +135,7 @@ function run(cmd: string, args: string[], dir: string, capture = false): Promise
       try {
         process.kill(-child.pid!, 'SIGKILL');
       } catch {
-        /* schon beendet */
+        /* Already finished */
       }
       resolve({ code: 'timeout', out });
     }, TIMEOUT());

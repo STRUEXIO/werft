@@ -136,7 +136,7 @@ dbDescribe('Polls', () => {
     expect((await as(lead).del(`/api/projects/${pid}/polls/${body.id}`, { opId: op() })).status).toBe(200);
     expect((await as(lead).get(`/api/projects/${pid}/polls/${body.id}`)).status).toBe(404);
   });
-  it('0.308: Erinnerung vor Fristende – einmal, nur wer nicht abgestimmt hat und die Abstimmung sieht', async () => {
+  it('0.308: Remembering the end of deadlines – once, only those who did not vote and see the vote', async () => {
     const { reminderDue, runPollReminders, dayBefore } = await import('../src/modules/polls/reminders.js');
     expect(dayBefore('2027-03-01')).toBe('2027-02-28');
     expect(reminderDue('2027-03-01', '2027-02-28', '08:59')).toBe(false);
@@ -168,7 +168,7 @@ dbDescribe('Polls', () => {
     expect(await inbox(member)).toHaveLength(0);
   });
 
-  it('0.315: Abstimmungen in der Suche – Volltext, Palette und Verlauf, nur für wer sie sieht', async () => {
+  it('0.315: Votes in the search – full text, palette and history, only for those who see them', async () => {
     const id = randomUUID();
     expect((await as(member).post(`/api/projects/${pid}/polls`, { opId: op(), id, kind: 'choice', title: 'Ort fürs Grillfest', description: 'Bitte bis Freitag', multiple: false, allowMaybe: false, hideVotes: false, options: [{ id: randomUUID(), label: 'Garten' }, { id: randomUUID(), label: 'Halle' }] })).status).toBe(201);
     const full = (await as(guest).get(`/api/search/full?mode=contents&q=Grillfest`)).data;
@@ -181,7 +181,7 @@ dbDescribe('Polls', () => {
     const act = (await as(lead).get(`/api/search/full?mode=activities&kind=poll`)).data.items;
     expect(act.length).toBeGreaterThan(0);
     expect(act.every((x: { tool: string; kind: string }) => x.tool === 'polls' && x.kind === 'poll')).toBe(true);
-    // Werkzeug aus → nicht mehr gefunden
+    // Tools from → no longer found
     const p = (await as(lead).get(`/api/projects/${pid}`)).data;
     await as(lead).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['events'] } });
     expect((await as(member).get(`/api/search/full?mode=contents&q=Grillfest`)).data.items).toEqual([]);
@@ -190,7 +190,7 @@ dbDescribe('Polls', () => {
     await as(lead).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p2.version, patch: { tools: ['polls', 'events'] } });
   });
 
-  it('0.315: Duplizieren/Vorlage – Abstimmungen kommen offen und leer mit', async () => {
+  it('0.315: Duplicate/template – Votes come open and empty with', async () => {
     const { db, schema } = await import('../src/platform/db/index.js');
     const { eq } = await import('drizzle-orm');
     const { ids, body } = datesPoll({ title: 'Kickoff-Termin', deadline: day(20), hideVotes: true });

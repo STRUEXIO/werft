@@ -8,7 +8,7 @@ import { api, newOpId } from '../../platform/api.js';
 import { keys, queryClient, useProjectCards } from '../../platform/queries.js';
 import { Button } from '../../ui/ui.js';
 
-/** ADR 0122: archivierte Projekte – aufklappbar, mit „Wiederherstellen“ für die Leitung */
+/** ADR 0122: archived projects – foldable, with “restore” for the management */
 export function ArchiveSection({ workspaceId }: { workspaceId: string }) {
   const [open, setOpen] = useState(false);
   const archived = useProjectCards(workspaceId, true);

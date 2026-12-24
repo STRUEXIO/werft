@@ -5,11 +5,11 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * 0.141 (Nachprüfung 0.139.1 N03–N07): Zeitkosten über Korrekturen hinweg verlässlich – Gegenbuchung entfernter
- * Zeiten, Tag/Satz im Abgleich, Ausgaben aus Zeit nur über die Zeit korrigierbar, ältere Nachweise drehen nichts
- * zurück, Stundensätze auch bei gleichzeitigen Anfragen eindeutig.
+ * 0.141 (check 0.139.1 N03–N07): Time costs over corrections reliably – offsetting of distant times, day/set in
+ * comparison, expenditures from time can only be corrected over time, older proofs do not turn back anything,
+ * hourly rates also clearly for simultaneous requests.
  */
-dbDescribe('Zeitkosten: Korrekturen', () => {
+dbDescribe('Time Costs: Corrections', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -47,7 +47,7 @@ dbDescribe('Zeitkosten: Korrekturen', () => {
     ben = await inviteNewUser(app, admin, ws, 'ben@werft.test');
   });
 
-  it('N03: entfernte Buchung wird gegengebucht – 90 € → 30 € genau einmal, vollständiges Entfernen ergibt 0 €', async () => {
+  it('N03: Removed booking is booked in return – 90 € → 30 € exactly once, complete removal will result in 0 €', async () => {
     const x = await project('N03');
     await x.rate(6000, '2026-01-01');
     const a = await x.entry(ben, '2026-10-05', 60);
@@ -61,30 +61,30 @@ dbDescribe('Zeitkosten: Korrekturen', () => {
     expect(p2.rows).toEqual([expect.objectContaining({ reason: 'removed', cents: -6000, minutes: -60 })]);
     expect((await x.take(r2.id)).status).toBe(201);
     expect(await x.actual()).toBe(3000);
-    // Wiederholung ändert nichts
+    // Repetition does not change anything
     expect((await x.take(r2.id)).status).toBe(422);
     expect(await x.actual()).toBe(3000);
-    // letzte Buchung entfernt: leerer Nachweis ist zulässig und bucht gegen
+    // last booking removed: empty proof is allowed and booked against
     expect((await as(ben).del(`/api/projects/${x.pid}/time/${b.id}`, { opId: op(), reason: 'nicht angefallen' })).status).toBe(200);
     const r3 = await x.release();
     expect((await x.plan(r3.id)).totalCents).toBe(-3000);
     expect((await x.take(r3.id)).status).toBe(201);
     expect(await x.actual()).toBe(0);
-    // nachvollziehbar: drei Ausgaben mit Herkunft
+    // comprehensible: three expenses with origin
     const titles = ((await as(ana).get(`/api/projects/${x.pid}/budget`)).data.lines[0].expenses as { title: string; amountCents: number; origin: string }[]).map((e) => `${e.title}:${e.amountCents}:${e.origin}`);
     expect(titles.sort()).toEqual([`Arbeitszeit (Nachweis Nr. 1):9000:time`, `Korrektur Arbeitszeit (Nachweis Nr. 2):-6000:time`, `Korrektur Arbeitszeit (Nachweis Nr. 3):-3000:time`].sort());
-    // ein leerer Nachweis ohne Bezug bleibt unzulässig
+    // An empty proof without reference remains inadmissible
     expect((await as(ana).post(`/api/projects/${x.pid}/time-reports`, { opId: op(), id: randomUUID(), from: '2026-12-01', to: '2026-12-31' })).status).toBe(422);
   });
 
-  it('N03: Rücknahme in den Entwurf bucht gegen – aber nie Buchungen anderer Personen', async () => {
+  it('N03: Take back in the draft booked against – but never bookings of other people', async () => {
     const x = await project('N03b');
     await x.rate(6000, '2026-01-01');
     const a = await x.entry(ben, '2026-10-05', 60);
     await x.entry(ana, '2026-10-05', 60);
     expect((await x.take((await x.release()).id)).status).toBe(201);
     expect(await x.actual()).toBe(12000);
-    // Ben nimmt seine Buchung zurück in den Entwurf; ein Personen-Nachweis für Ana storniert Bens Buchung nicht
+    // Ben takes his booking back into the draft; a proof of person for Ana does not cancel Ben's booking
     expect((await as(ben).patch(`/api/projects/${x.pid}/time/${a.id}`, { opId: op(), expectedVersion: a.version, patch: { state: 'draft' }, reason: 'noch offen' })).status).toBe(200);
     const anaOnly = await x.release('2026-10-01', '2026-10-31', ana.id);
     expect((await x.plan(anaOnly.id)).totalCents).toBe(0);
@@ -92,14 +92,14 @@ dbDescribe('Zeitkosten: Korrekturen', () => {
     expect((await x.plan(all.id)).totalCents).toBe(-6000);
   });
 
-  it('N04: anderer Tag mit anderem Satz ergibt die Differenz; Tag ohne Satzwechsel 0 €; Satzänderung allein bewertet nichts neu', async () => {
+  it('N04: other day with different set gives the difference; day without set change 0 €; set change alone does not revalue anything', async () => {
     const x = await project('N04');
     await x.rate(6000, '2026-01-01', '2026-10-15');
     const r90 = (await x.rate(9000, '2026-10-16')).data;
     let e = await x.entry(ben, '2026-10-05', 60);
     expect((await x.take((await x.release()).id)).status).toBe(201);
     expect(await x.actual()).toBe(6000);
-    // Tag über die Satzgrenze
+    // Day over the sentence limit
     e = (await as(ben).patch(`/api/projects/${x.pid}/time/${e.id}`, { opId: op(), expectedVersion: e.version, patch: { day: '2026-10-20' }, reason: 'falscher Tag' })).data;
     const r2 = await x.release();
     const p2 = await x.plan(r2.id);
@@ -107,24 +107,24 @@ dbDescribe('Zeitkosten: Korrekturen', () => {
     expect(p2.rows).toEqual([expect.objectContaining({ reason: 'day', cents: 3000, minutes: 0 })]);
     expect((await x.take(r2.id)).status).toBe(201);
     expect(await x.actual()).toBe(9000);
-    // Tag ohne Satzwechsel: Fassung wird nachgeführt, keine Ausgabe
+    // Day without exchange of sentences: version is updated, no edition
     e = (await as(ben).patch(`/api/projects/${x.pid}/time/${e.id}`, { opId: op(), expectedVersion: e.version, patch: { day: '2026-10-21' }, reason: 'Tag' })).data;
     const r3 = await x.release();
     expect((await x.plan(r3.id)).totalCents).toBe(0);
     const t3 = await x.take(r3.id);
     expect(t3.status).toBe(201);
     expect(t3.data.expenseId).toBeNull();
-    // geänderte Satzdefinition allein: nichts neu bewertet
+    // Changed sentence definition alone: nothing re-evaluated
     await as(ana).patch(`/api/projects/${x.pid}/time-rates/${r90.id}`, { opId: op(), expectedVersion: r90.version, patch: { cents: 12000 } });
     const r4 = await x.release();
     expect(await x.plan(r4.id)).toMatchObject({ totalCents: 0, skipped: 1, rows: [] });
-    // Minutenkorrektur danach: neuer Satz für die geänderte Fassung
+    // Minutes after that: new sentence for the amended version
     e = (await as(ben).patch(`/api/projects/${x.pid}/time/${e.id}`, { opId: op(), expectedVersion: e.version, patch: { minutes: 30 }, reason: 'Pause' })).data;
     const r5 = await x.release();
     expect((await x.plan(r5.id)).rows).toEqual([expect.objectContaining({ reason: 'minutes', cents: 6000 - 9000 })]);
   });
 
-  it('N05: Ausgabe aus Zeitkosten nur über die Zeit korrigierbar – keine doppelte Entlastung', async () => {
+  it('N05: Time cost expenditure can only be corrected over time – no double discharge', async () => {
     const x = await project('N05');
     await x.rate(6000, '2026-01-01');
     let e = await x.entry(ben, '2026-10-05', 60);
@@ -133,7 +133,7 @@ dbDescribe('Zeitkosten: Korrekturen', () => {
     expect(exp.origin).toBe('time');
     const fix = await as(ana).patch(`/api/projects/${x.pid}/budget/expenses/${exp.id}`, { opId: op(), expectedVersion: exp.version, patch: { amountCents: 3000 }, reason: 'halbe Stunde' });
     expect(fix.status).toBe(422);
-    // Titel/Datum bleiben änderbar
+    // Title/date remain changeable
     expect((await as(ana).patch(`/api/projects/${x.pid}/budget/expenses/${exp.id}`, { opId: op(), expectedVersion: exp.version, patch: { title: 'Arbeitszeit Oktober' }, reason: 'Titel' })).status).toBe(200);
     e = (await as(ben).patch(`/api/projects/${x.pid}/time/${e.id}`, { opId: op(), expectedVersion: e.version, patch: { minutes: 30 }, reason: 'Pause' })).data;
     expect((await x.take((await x.release()).id)).status).toBe(201);
@@ -141,7 +141,7 @@ dbDescribe('Zeitkosten: Korrekturen', () => {
     expect((await x.plan((await x.release()).id)).mismatchCents).toBe(0);
   });
 
-  it('N06: älterer überlappender Nachweis dreht die Korrektur nicht zurück (Monat → Woche → Monat; Gesamt → Person)', async () => {
+  it('N06: older overlapping proof does not turn back the correction (month → week → month; total → person)', async () => {
     const x = await project('N06');
     await x.rate(6000, '2026-01-01');
     let e = await x.entry(ben, '2026-10-05', 60);
@@ -156,7 +156,7 @@ dbDescribe('Zeitkosten: Korrekturen', () => {
     expect((await x.take(month.id)).status).toBe(422);
     expect(await x.actual()).toBe(3000);
 
-    // Gesamtbericht → Personenbericht: der neuere Personenbericht ist maßgeblich
+    // General report → Person report: the newer person report is decisive
     const y = await project('N06b');
     await y.rate(6000, '2026-01-01');
     let f = await y.entry(ben, '2026-10-05', 60);
@@ -169,7 +169,7 @@ dbDescribe('Zeitkosten: Korrekturen', () => {
     expect(await y.plan(total.id)).toMatchObject({ stale: 1, totalCents: 0 });
   });
 
-  it('N07: gleichzeitiges Anlegen ergibt genau einen Satz; nahtlose Folgezeiträume sind erlaubt', async () => {
+  it('N07: simultaneous creation gives exactly one set; seamless subsequent periods are allowed', async () => {
     const x = await project('N07');
     const res = await Promise.all(Array.from({ length: 8 }, () => x.rate(6000, '2026-01-01')));
     expect(res.filter((r) => r.status === 201).length).toBe(1);
@@ -179,14 +179,14 @@ dbDescribe('Zeitkosten: Korrekturen', () => {
     const items = (await as(ana).get(`/api/projects/${x.pid}/time-rates`)).data.items as { id: string; version: number; userId: string | null; conflict: boolean }[];
     expect(items.length).toBe(2);
     expect(items.every((r) => !r.conflict)).toBe(true);
-    // nahtlos: Standard bis 15.10., neuer ab 16.10.
+    // Seamless: Standard until 15.10., newer from 16.10.
     const std = items.find((r) => r.userId === null)!;
     expect((await as(ana).patch(`/api/projects/${x.pid}/time-rates/${std.id}`, { opId: op(), expectedVersion: std.version, patch: { validTo: '2026-10-15' } })).status).toBe(200);
     expect((await x.rate(9000, '2026-10-16')).status).toBe(201);
     expect((await x.rate(9500, '2026-10-15')).status).toBe(422);
   });
 
-  it('0.144: offene Übernahmen auffindbar; Ist-Zeitkosten je Aufgabe aus derselben Herkunft wie im Budget', async () => {
+  it('0.144: open takeovers can be found; actual time costs per task from the same origin as in the budget', async () => {
     const x = await project('Ist je Aufgabe');
     await x.rate(6000, '2026-01-01');
     const t1 = (await as(ana).post(`/api/projects/${x.pid}/tasks`, { opId: op(), title: 'Aufbau' })).data.id as string;
@@ -205,7 +205,7 @@ dbDescribe('Zeitkosten: Korrekturen', () => {
     const br = (await as(ana).get(`/api/projects/${x.pid}/budget/expenses/${exp.id}/time`)).data;
     expect(br.rows.map((r: { title: string | null; cents: number }) => `${r.title ?? '–'}:${r.cents}`)).toEqual(['Aufbau:9000', 'Abbau:3000', '–:2000']);
     expect(br.rows.reduce((n: number, r: { cents: number }) => n + r.cents, 0)).toBe(br.amountCents);
-    // Korrektur: Aufgabe zeigt den neuen Stand, die Korrektur-Ausgabe schlüsselt nur die Differenz auf
+    // Correction: task shows the new status, the correction output only breaks down the difference
     await as(ben).patch(`/api/projects/${x.pid}/time/${e1.id}`, { opId: op(), expectedVersion: e1.version, patch: { minutes: 60 }, reason: 'Pause' });
     const r2 = await x.release();
     expect((await x.take(r2.id)).status).toBe(201);
@@ -214,7 +214,7 @@ dbDescribe('Zeitkosten: Korrekturen', () => {
     expect((await as(ana).get(`/api/projects/${x.pid}/budget/expenses/${corr.id}/time`)).data.rows).toEqual([{ taskId: t1, title: 'Aufbau', hidden: false, minutes: 60, cents: -3000 }]);
   });
 
-  it('R146-01: Zeitkosten an der Aufgabe nur aus sichtbaren Budgetpositionen – auch gemischt, nach Korrektur und Rechteentzug', async () => {
+  it('R146-01: Time costs at the task only from visible budget positions – even mixed, after correction and deprivation of rights', async () => {
     const x = await project('Vertraulich');
     await x.rate(9000, '2026-01-01');
     const area = (await as(ana).post(`/api/projects/${x.pid}/areas`, { opId: op(), name: 'Vertrauliches Budget' })).data;
@@ -228,23 +228,23 @@ dbDescribe('Zeitkosten: Korrekturen', () => {
       return as(ana).post(`/api/projects/${x.pid}/time-reports/${r.id}/costs`, { opId: op(), lineId: line, expectedPlan: p.planKey });
     };
     expect((await take(hidden)).status).toBe(201);
-    // nur verborgene Herkunft: Ben sieht die Aufgabe, aber keine Kosten/Minuten; Ana alles
+    // only hidden origin: Ben sees the task, but no cost/minutes; Ana everything
     expect((await as(ben).get(`/api/tasks/${task}/costs`)).data).toMatchObject({ lines: [], time: null });
     expect((await as(ana).get(`/api/tasks/${task}/costs`)).data.time).toEqual({ cents: 9000, minutes: 60 });
-    // gemischt: Korrektur (+30 min) landet in einer sichtbaren Position – Ben sieht nur diesen Beitrag
+    // mixed: correction (+30 min) lands in a visible position – Ben only sees this post
     e = (await as(ana).patch(`/api/projects/${x.pid}/time/${e.id}`, { opId: op(), expectedVersion: e.version, patch: { minutes: 90 }, reason: 'Nachtrag' })).data;
     expect((await take(x.line)).status).toBe(201);
-    // Dauer nur bei vollständig sichtbarer Herkunft – sonst ließe sich der verborgene Teil ableiten
+    // Duration only if completely visible origin – otherwise the hidden part could be derived
     expect((await as(ben).get(`/api/tasks/${task}/costs`)).data.time).toEqual({ cents: 4500, minutes: 0 });
     expect((await as(ana).get(`/api/tasks/${task}/costs`)).data.time).toEqual({ cents: 13500, minutes: 90 });
-    // Rechte erteilt → alles; entzogen → wieder nur der sichtbare Beitrag
+    // Rights granted → everything; withdrawn → again only the visible contribution
     expect((await as(ana).put(`/api/areas/${area.id}/members/${ben.id}`, { opId: op(), role: 'member' })).status).toBe(200);
     expect((await as(ben).get(`/api/tasks/${task}/costs`)).data.time).toEqual({ cents: 13500, minutes: 90 });
     expect((await as(ana).del(`/api/areas/${area.id}/members/${ben.id}`, { opId: op() })).status).toBe(200);
     expect((await as(ben).get(`/api/tasks/${task}/costs`)).data.time).toEqual({ cents: 4500, minutes: 0 });
   });
 
-  it('R146-02: Aufgabenwechsel als Umbuchung – A → B, A → ohne, ohne → B, mit Minutenänderung; Wiederholung, ältere Nachweise', async () => {
+  it('R146-02: Change of tasks as a change of booking – A → B, A → without, without → B, with change of minutes; repetition, older proofs', async () => {
     const x = await project('Umbuchung');
     await x.rate(6000, '2026-01-01');
     const mk = async (title: string) => (await as(ana).post(`/api/projects/${x.pid}/tasks`, { opId: op(), title })).data.id as string;
@@ -255,7 +255,7 @@ dbDescribe('Zeitkosten: Korrekturen', () => {
     expect((await x.take((await x.release()).id)).status).toBe(201);
     expect(await timeOf(a)).toEqual({ cents: 6000, minutes: 60 });
     const sumBefore = await x.actual();
-    // nur die Aufgabe ändern: Vorschau nennt die Umordnung, keine neue Ausgabe, Projektsumme gleich
+    // change only the task: preview calls the reorder, no new output, project sum equal
     e = (await as(ana).patch(`/api/projects/${x.pid}/time/${e.id}`, { opId: op(), expectedVersion: e.version, patch: { taskId: b }, reason: 'falsche Aufgabe' })).data;
     const r2 = await x.release();
     const p2 = await x.plan(r2.id);
@@ -264,34 +264,34 @@ dbDescribe('Zeitkosten: Korrekturen', () => {
     const t2 = await as(ana).post(`/api/projects/${x.pid}/time-reports/${r2.id}/costs`, { opId, lineId: x.line, expectedPlan: p2.planKey });
     expect(t2.status).toBe(201);
     expect(t2.data.expenseId).toBeNull();
-    // Wiederholung (gleiche Operation) ohne Doppelbuchung
+    // Repeat (same operation) without double booking
     expect((await as(ana).post(`/api/projects/${x.pid}/time-reports/${r2.id}/costs`, { opId, lineId: x.line, expectedPlan: p2.planKey })).data.expenseId).toBeNull();
     expect(await timeOf(a)).toEqual({ cents: 0, minutes: 0 });
     expect(await timeOf(b)).toEqual({ cents: 6000, minutes: 60 });
     expect(await x.actual()).toBe(sumBefore);
-    // neue Operation: nichts mehr zu tun
+    // New operation: nothing more to do
     expect((await x.take(r2.id)).status).toBe(422);
-    // danach Minuten ändern: A bleibt 0, B 30 €
+    // change after minutes: A remains 0, B 30 €
     e = (await as(ana).patch(`/api/projects/${x.pid}/time/${e.id}`, { opId: op(), expectedVersion: e.version, patch: { minutes: 30 }, reason: 'Pause' })).data;
     expect((await x.take((await x.release()).id)).status).toBe(201);
     expect(await timeOf(a)).toEqual({ cents: 0, minutes: 0 });
     expect(await timeOf(b)).toEqual({ cents: 3000, minutes: 30 });
-    // ältere Nachweise setzen die Zuordnung nicht zurück
+    // Older evidence does not reset the assignment
     expect((await as(ana).get(`/api/projects/${x.pid}/time-reports/${r2.id}/costs`)).status).toBe(422);
-    // B → ohne Aufgabe und gleichzeitig Minuten: Ausgleich an B, gültiger Betrag ohne Aufgabe
+    // B → without task and at the same time minutes: compensation to B, valid amount without task
     e = (await as(ana).patch(`/api/projects/${x.pid}/time/${e.id}`, { opId: op(), expectedVersion: e.version, patch: { taskId: null, minutes: 45 }, reason: 'allgemein' })).data;
     const r4 = await x.release();
     expect((await x.plan(r4.id)).moves).toEqual([{ from: 'Abbau', to: null, fromCents: 3000, toCents: 4500 }]);
     expect((await x.take(r4.id)).status).toBe(201);
     expect(await timeOf(b)).toEqual({ cents: 0, minutes: 0 });
     expect(await x.actual()).toBe(4500);
-    // ohne → A
+    // without A
     e = (await as(ana).patch(`/api/projects/${x.pid}/time/${e.id}`, { opId: op(), expectedVersion: e.version, patch: { taskId: a }, reason: 'doch Aufbau' })).data;
     expect((await x.take((await x.release()).id)).status).toBe(201);
     expect(await timeOf(a)).toEqual({ cents: 4500, minutes: 45 });
     const last = await x.plan((await x.release()).id);
     expect(last).toMatchObject({ taskMismatch: 0, mismatchCents: 0 });
-    // Altbestand vor 0.148 (Betrag hing an der alten Aufgabe): wird gemeldet, nicht umverteilt
+    // Old stock before 0.148 (amount hanging on the old task): is reported, not redistributed
     const { db, schema } = await import('../src/platform/db/index.js');
     const [tc] = await db.select().from(schema.timeCost).where((await import('drizzle-orm')).eq(schema.timeCost.entryId, e.id));
     await db.insert(schema.timeCostLine).values([
@@ -299,7 +299,7 @@ dbDescribe('Zeitkosten: Korrekturen', () => {
       { id: randomUUID(), projectId: x.pid, entryId: e.id, reportId: tc!.reportId, reportNumber: 0, expenseId: tc!.expenseId, taskId: a, day: '2026-10-05', minutes: 0, cents: -1000, reason: 'minutes' },
     ]);
     expect((await x.plan((await x.release()).id)).taskMismatch).toBe(1);
-    // Aufschlüsselung je Ausgabe bleibt = Betrag
+    // Breakdown per expenditure remains = amount
     for (const ex of (await as(ana).get(`/api/projects/${x.pid}/budget`)).data.lines[0].expenses as { id: string; amountCents: number }[]) {
       const br = (await as(ana).get(`/api/projects/${x.pid}/budget/expenses/${ex.id}/time`)).data;
       expect(br.rows.reduce((n: number, r: { cents: number }) => n + r.cents, 0)).toBe(ex.amountCents);

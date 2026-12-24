@@ -12,7 +12,7 @@ export function rememberedFilters(projectId: string, viewer: string): FileFilter
   const parsed = filterSchema.safeParse(storage.get(key('filters', projectId, viewer)) ?? {});
   if (!parsed.success) return {};
   const { layout, ...filters } = parsed.data;
-  // Adressen verwenden für die Standard-Liste keinen Parameter.
+  // Addresses do not use a parameter for the standard list.
   return { ...filters, ...(layout === 'raster' ? { layout } : {}) };
 }
 
@@ -24,7 +24,7 @@ export function urlFilters(raw: Record<string, unknown>): FileFilters {
   return Object.fromEntries(FILTER_KEYS.filter(k => typeof raw[k] === 'string' && raw[k]).map(k => [k, raw[k]])) as FileFilters;
 }
 
-/** Ein Link mit eigenen Einstellungen ist eine vollständige Ansicht, keine Ergänzung zu alten Filtern. */
+/** A link with its own settings is a complete view, not an addition to old filters. */
 export function entryFilters(raw: Record<string, unknown>, saved: FileFilters, mode: string): FileFilters {
   const fromUrl = urlFilters(raw);
   return mode !== 'ablage' || raw.datei || raw.ordner || Object.keys(fromUrl).length ? fromUrl : saved;
@@ -32,7 +32,7 @@ export function entryFilters(raw: Record<string, unknown>, saved: FileFilters, m
 
 export function rememberedSort(projectId: string, viewer: string): SortState {
   const saved = storage.get(key('sort', projectId, viewer));
-  // Die bisherige Sortierung einmal übernehmen; künftig getrennt je Konto/Gast-Sicht.
+  // Take over the previous sorting once; in future separately per account/guest view.
   const legacyKey = `werft.files.sort.${projectId}`;
   const old = saved === undefined ? storage.get<SortState>(legacyKey) : undefined;
   const parsed = sortSchema.safeParse(saved ?? (old ? { sort: old.key, dir: old.dir } : {}));
@@ -45,6 +45,6 @@ export function rememberedSort(projectId: string, viewer: string): SortState {
 }
 
 export function rememberSort(projectId: string, viewer: string, sort: SortState) {
-  // Auch den Standard speichern: kein späteres Wiederbeleben einer alten Sortierung.
+  // Also save the standard: no later revival of an old sorting.
   storage.set(key('sort', projectId, viewer), { sort: sort.key, dir: sort.dir });
 }

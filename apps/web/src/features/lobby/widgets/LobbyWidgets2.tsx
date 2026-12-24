@@ -16,7 +16,7 @@ import { resultHref } from '../../search/resultLinks.js';
 import { saveLobby, useLobbyLayout } from './lobbyLayout.js';
 import { ContrastToggle, LwInput, LwSelect, LwTextarea } from './fields.js';
 
-/** ADR 0333: Stufe 2 der Lobby-Widgets – Neuigkeiten, wartet auf dich, Frag Werft, Notizzettel, Projektlage, Schnelleingabe */
+/** ADR 0333: Level 2 of Lobby Widgets – News, Waits for You, Ask Werft, Notes, Project Location, Quick Entry */
 
 const go = (navigate: ReturnType<typeof useNavigate>, href: string) => (e: React.MouseEvent) => {
   if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
@@ -24,7 +24,7 @@ const go = (navigate: ReturnType<typeof useNavigate>, href: string) => (e: React
   void navigate({ href });
 };
 
-/* ---------- Was ist neu ---------- */
+/* ---------- What is new ---------- */
 
 export function NewsWidget({ workspaceId, w, ai, projectId }: { workspaceId: string; w: { days: number }; ai: boolean; projectId?: string }) {
   const me = useMe();
@@ -85,7 +85,7 @@ export function NewsWidget({ workspaceId, w, ai, projectId }: { workspaceId: str
   );
 }
 
-/* ---------- Wartet auf dich ---------- */
+/* ---------- Waiting for you ---------- */
 
 const WAIT_ICON = { decision: Gavel, poll: Vote, approval: ClipboardCheck } as const;
 
@@ -123,7 +123,7 @@ export function WaitingWidget({ workspaceId, projectId }: { workspaceId: string;
   );
 }
 
-/* ---------- Frag Werft ---------- */
+/* ---------- Question: Werft ---------- */
 
 export function AskWidget({ workspaceId, projectId }: { workspaceId: string; projectId?: string }) {
   const me = useMe();
@@ -171,7 +171,7 @@ export function AskWidget({ workspaceId, projectId }: { workspaceId: string; pro
   );
 }
 
-/* ---------- Notizzettel ---------- */
+/* ---------- Note sheets ---------- */
 
 export function NoteWidget({ workspaceId, w }: { workspaceId: string; w: Extract<LobbyWidget, { kind: 'note' }> }) {
   return w.shared ? <SharedNote workspaceId={workspaceId} /> : <PersonalNote workspaceId={workspaceId} w={w} />;
@@ -236,7 +236,7 @@ function PersonalNote({ workspaceId, w }: { workspaceId: string; w: Extract<Lobb
   return <NoteArea value={value} onChange={(v) => setText(v.slice(0, 2000))} onSave={() => void save()} dirty={text !== null && text !== (w.text ?? '')} busy={busy} meta={t('lw.note.personalHint')} />;
 }
 
-/* ---------- Projektlage ---------- */
+/* ---------- Project location ---------- */
 
 const RANK = { critical: 0, at_risk: 1, on_track: 2 } as const;
 const DOT = { critical: 'bg-red-600', at_risk: 'bg-amber-500', on_track: 'bg-emerald-600' } as const;
@@ -279,9 +279,9 @@ export function HealthWidget({ workspaceId, w }: { workspaceId: string; w: Extra
   );
 }
 
-/* ---------- Schnelleingabe ---------- */
+/* ---------- Quick input ---------- */
 
-export function QuickWidget({ workspaceId, w, locked = false }: { workspaceId: string; w: { projectId?: string | null }; /** ADR 0334: Projekt fest (Übersicht) */ locked?: boolean }) {
+export function QuickWidget({ workspaceId, w, locked = false }: { workspaceId: string; w: { projectId?: string | null }; /** ADR 0334: Project fixed (overview) */ locked?: boolean }) {
   const me = useMe();
   const navigate = useNavigate();
   const cards = useProjectCards(workspaceId);

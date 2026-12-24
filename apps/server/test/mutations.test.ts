@@ -1,8 +1,8 @@
 import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-/** Abnahmeszenarien der Leitlinie (Seite 12) für den ersten Schreibweg */
-dbDescribe('Änderungen: Idempotenz, Versionen, Regeln', () => {
+/** Approval scenarios of the guideline (page 12) for the first writing path */
+dbDescribe('Changes: Idempotency, Versions, Rules', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let admin: string;
   let ws: string;
@@ -15,7 +15,7 @@ dbDescribe('Änderungen: Idempotenz, Versionen, Regeln', () => {
     member = await inviteNewUser(app, admin, ws, 'mia@werft.test');
   });
 
-  it('Server speichert, Antwort geht verloren: Wiederholung mit gleicher opId wirkt nur einmal', async () => {
+  it('Server stores, response is lost: repetition with the same opId only works once', async () => {
     const id = op();
     const first = await client(app, admin).post('/api/workspaces', { opId: id, name: 'Doppelt?' });
     const again = await client(app, admin).post('/api/workspaces', { opId: id, name: 'Doppelt?' });
@@ -26,7 +26,7 @@ dbDescribe('Änderungen: Idempotenz, Versionen, Regeln', () => {
     expect(all.data.items.filter((w: { name: string }) => w.name === 'Doppelt?')).toHaveLength(1);
   });
 
-  it('zwei identische Anfragen parallel erzeugen genau ein Ergebnis', async () => {
+  it('Two identical requests in parallel produce exactly one result', async () => {
     const id = op();
     const [a, b] = await Promise.all([
       client(app, admin).post('/api/workspaces', { opId: id, name: 'Parallel' }),
@@ -38,7 +38,7 @@ dbDescribe('Änderungen: Idempotenz, Versionen, Regeln', () => {
     expect(all.data.items.filter((w: { name: string }) => w.name === 'Parallel')).toHaveLength(1);
   });
 
-  it('gleiche opId mit anderem Inhalt wird abgelehnt', async () => {
+  it('same opId with different content is rejected', async () => {
     const id = op();
     await client(app, admin).post('/api/workspaces', { opId: id, name: 'Erst' });
     const r = await client(app, admin).post('/api/workspaces', { opId: id, name: 'Anders' });
@@ -46,7 +46,7 @@ dbDescribe('Änderungen: Idempotenz, Versionen, Regeln', () => {
     expect(r.data.code).toBe('op_conflict');
   });
 
-  it('einmalige Einladungslinks werden nicht gespeichert und bei Wiederholung nicht erneut ausgegeben', async () => {
+  it('one-time invitation links are not saved and are not re-issued if repeated', async () => {
     const id = op();
     const first = await client(app, admin).post(`/api/workspaces/${ws}/invitations`, { opId: id, email: 'einmal@werft.test' });
     const again = await client(app, admin).post(`/api/workspaces/${ws}/invitations`, { opId: id, email: 'einmal@werft.test' });
@@ -58,7 +58,7 @@ dbDescribe('Änderungen: Idempotenz, Versionen, Regeln', () => {
     expect(JSON.stringify(rows)).not.toContain('/einladung/');
   });
 
-  it('zwei Bearbeiter ändern denselben Namen: die veraltete Version wird abgelehnt', async () => {
+  it('two editors change the same name: the outdated version is rejected', async () => {
     const w = await client(app, admin).get(`/api/workspaces/${ws}`);
     const v = w.data.version;
     const a = await client(app, admin).patch(`/api/workspaces/${ws}`, { opId: op(), expectedVersion: v, patch: { name: 'natec LV' } });
@@ -70,14 +70,14 @@ dbDescribe('Änderungen: Idempotenz, Versionen, Regeln', () => {
     expect(b.data.current.name).toBe('natec LV');
   });
 
-  it('PATCH ohne Änderung oder mit unbekanntem Feld ist ungültig', async () => {
+  it('PATCH without modification or with unknown field is invalid', async () => {
     const r1 = await client(app, admin).patch(`/api/workspaces/${ws}`, { opId: op(), expectedVersion: 1, patch: {} });
     const r2 = await client(app, admin).patch(`/api/workspaces/${ws}`, { opId: op(), expectedVersion: 1, patch: { slug: 'x' } });
     expect(r1.status).toBe(400);
     expect(r2.status).toBe(400);
   });
 
-  it('Mitglieder dürfen nicht verwalten', async () => {
+  it('Members shall not administer', async () => {
     const r = await client(app, member.cookie).post(`/api/workspaces/${ws}/invitations`, { opId: op(), email: 'x@werft.test' });
     expect(r.status).toBe(403);
     const m = await client(app, member.cookie).get(`/api/workspaces/${ws}/members`);
@@ -85,7 +85,7 @@ dbDescribe('Änderungen: Idempotenz, Versionen, Regeln', () => {
     expect(m.data.cursor).toBeGreaterThan(0);
   });
 
-  it('die letzte Administration lässt sich weder herabstufen, sperren noch entfernen', async () => {
+  it('The last administration cannot be downgraded, blocked or removed', async () => {
     const list = await client(app, admin).get(`/api/workspaces/${ws}/members`);
     const me = list.data.items.find((m: { role: string }) => m.role === 'admin');
     const demote = await client(app, admin).patch(`/api/workspaces/${ws}/members/${me.userId}`, { opId: op(), expectedVersion: me.version, patch: { role: 'member' } });
@@ -94,7 +94,7 @@ dbDescribe('Änderungen: Idempotenz, Versionen, Regeln', () => {
     expect(leave.status).toBe(422);
   });
 
-  it('Sperren entzieht sofort den Zugriff, Entsperren gibt ihn zurück', async () => {
+  it('Lock immediately withdraws access, unlock returns it', async () => {
     const list = await client(app, admin).get(`/api/workspaces/${ws}/members`);
     const m = list.data.items.find((x: { userId: string }) => x.userId === member.id);
     const s = await client(app, admin).patch(`/api/workspaces/${ws}/members/${member.id}`, { opId: op(), expectedVersion: m.version, patch: { suspended: true } });
@@ -106,14 +106,14 @@ dbDescribe('Änderungen: Idempotenz, Versionen, Regeln', () => {
     expect((await client(app, member.cookie).get(`/api/workspaces/${ws}/members`)).status).toBe(200);
   });
 
-  it('Mitglieder können einen Workspace selbst verlassen', async () => {
+  it('Members can leave a workspace themselves', async () => {
     const extra = await inviteNewUser(app, admin, ws, 'geht@werft.test');
     const r = await client(app, extra.cookie).del(`/api/workspaces/${ws}/members/${extra.id}`, { opId: op() });
     expect(r.status).toBe(200);
     expect((await client(app, extra.cookie).get('/api/me')).data.workspaces).toEqual([]);
   });
 
-  it('Fehler folgen dem einheitlichen Vertrag', async () => {
+  it('Mistakes follow the single contract', async () => {
     const r = await client(app).get('/api/me');
     expect(r.status).toBe(401);
     expect(r.data).toMatchObject({ code: 'unauthorized', message: expect.any(String) });

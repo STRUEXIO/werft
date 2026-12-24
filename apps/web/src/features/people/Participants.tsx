@@ -13,15 +13,15 @@ import { Button, Field, Input } from '../../ui/ui.js';
 import { setContentLink } from '../project/Linked.js';
 import { track } from '../../platform/saveStatus.js';
 
-/** Nachprüfung 0.167.1: Kontextrollen sind Eigenschaften des Anlasses – Speicherstatus im Kopf des Anlasses */
+/** Check 0.167.1: Context roles are properties of the event – memory status in the event head */
 const roleTrack = <T,>(projectId: string, target: { kind: string; id: string }, p: Promise<T>) =>
-  // ADR 0227: Zeilenhinweis/Filter „Beteiligte“ gleich nachziehen
+  // ADR 0227: Follow the line note/filter “Participants”
   track(`${target.kind}:${target.id}`, 'roles', t('roles.op'), p, { projectId }).finally(() => void queryClient.invalidateQueries({ queryKey: ['p', projectId, 'taskContacts'] }));
 
 /**
- * ADR 0135 (Briefing Paket D): Beteiligte an einem Anlass – Person, „Rolle hier“ und konkreter Beitrag. Ohne Rolle bleibt
- * die bekannte Ansprechperson. Rein beschreibend: keine Einladung, kein Konto, kein Zugriff. Nur mit Personendaten-Recht
- * (sonst liefert der Server keine Kontakte und keine Rollen).
+ * ADR 0135 (briefing package D): Person involved in an event, role here and specific contribution. Without
+ * role, the known contact remains. Purely descriptive: no invitation, no account, no access. Only with personal
+ * data rights (otherwise the server does not provide contacts and no roles).
  */
 type Target = { kind: RoleTargetKind; id: string };
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t('error.generic'), { kind: 'error' });
@@ -53,7 +53,7 @@ export function RoleChips({ roles }: { roles: LinkRoleDto[] }) {
   );
 }
 
-/** Beteiligte an einer Aufgabe (bzw. einem anderen Anlass) – unter der internen Zuständigkeit, kompakt */
+/** Participants in a task (or another occasion) – under internal responsibility, compact */
 export function Participants({ projectId, target, canEdit, adding, onAddingDone }: { projectId: string; target: Target; canEdit: boolean; adding?: boolean; onAddingDone?: () => void }) {
   const q = useLinks(projectId, target.kind, target.id, !target.id.startsWith('tmp-'));
   const navigate = useNavigate();
@@ -110,7 +110,7 @@ function useContacts(projectId: string, q: string) {
   return useQuery({ queryKey: ['p', projectId, 'people', 'list', q], queryFn: () => api.get<{ items: ContactDto[] }>(`/api/projects/${projectId}/people${q ? `?q=${encodeURIComponent(q)}` : ''}`) });
 }
 
-/** „Person hinzufügen“: Kontakt suchen, optional Rolle hier und Beitrag */
+/** “Add person”: Find contact, optional role here and post */
 function AddPersonSheet({ projectId, target, exclude, onClose }: { projectId: string; target: Target; exclude: string[]; onClose: () => void }) {
   const [q, setQ] = useState('');
   const [pick, setPick] = useState<ContactDto | null>(null);
@@ -185,9 +185,9 @@ function AddPersonSheet({ projectId, target, exclude, onClose }: { projectId: st
   );
 }
 
-/** Rollen einer Person an diesem Anlass bearbeiten (mehrere je Paar), hinzufügen, löschen */
+/** Editing roles of a person on this occasion (several per pair), adding, deleting */
 export function RoleSheet({ projectId, contact, target, roles: initial, onClose }: { projectId: string; contact: { id: string; name: string }; target: Target & { title?: string }; roles: LinkRoleDto[]; onClose: () => void }) {
-  // immer den aktuellen Stand des Paars zeigen (nach Speichern, Löschen oder fremder Änderung)
+  // always show the current status of the pair (after saving, deleting or external change)
   const live = useLinks(projectId, 'contact', contact.id);
   const roles = live.data ? (live.data.items.find((x) => x.id === target.id)?.roles ?? []) : initial;
   const [role, setRole] = useState('');
@@ -257,7 +257,7 @@ function RoleRow({ projectId, role: r }: { projectId: string; role: LinkRoleDto 
       await roleTrack(projectId, r.target, api.patch(`/api/projects/${projectId}/link-roles/${r.id}`, { opId: newOpId(), expectedVersion: r.version, patch: { role: role.trim(), contribution: contribution.trim() || null } }));
       reload(projectId);
     } catch (e) {
-      // Versionskonflikt: aktuellen Stand zeigen statt still zu überschreiben
+      // Version conflict: Show current status instead of silently overwriting
       if (e instanceof ApiError && e.status === 409) toast(t('roles.conflict'), { kind: 'error' });
       else fail(e);
       reload(projectId);
@@ -293,7 +293,7 @@ function RoleRow({ projectId, role: r }: { projectId: string; role: LinkRoleDto 
   );
 }
 
-/** Offene Rolle (aus einer Vorlage) einer Person zuordnen – echte Beteiligung, keine Einladung */
+/** Assigning an open role (from a template) to a person – real participation, no invitation */
 function AssignSheet({ projectId, role, onClose }: { projectId: string; role: LinkRoleDto; onClose: () => void }) {
   const [q, setQ] = useState('');
   const list = useContacts(projectId, q.trim());

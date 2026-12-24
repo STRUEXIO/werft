@@ -4,10 +4,10 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * Audit 0.36 F01: Die Übersicht folgt der Bereichsleiste. Zahlen, Termine, Angeheftetes und Aktivität beziehen sich auf
- * den gewählten Bereich (samt Unterbereichen); „alle“ zeigt das ganze Projekt. Rechte gelten unverändert zusätzlich.
+ * Audit 0.36 F01: The overview follows the area bar. Numbers, dates, tacked items and activity refer to the
+ * selected area (including sub-areas); “all” shows the entire project. Rights apply unchanged in addition.
  */
-dbDescribe('Übersicht je Bereich', () => {
+dbDescribe('Overview per area', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -54,7 +54,7 @@ dbDescribe('Übersicht je Bereich', () => {
     });
   });
 
-  it('ganzes Projekt: alle Zahlen', async () => {
+  it('Entire project: all numbers', async () => {
     const o = await overview(ana);
     expect(o.open).toBe(5);
     expect(o.overdue).toBe(2);
@@ -62,7 +62,7 @@ dbDescribe('Übersicht je Bereich', () => {
     expect((await overview(ana, 'alle')).open).toBe(5);
   });
 
-  it('0.199.0: nur diese Ebene (`<id>!`) ohne Unterbereiche', async () => {
+  it('0.199.0: only this level (`<id>!`) without sub-areas', async () => {
     const o = await overview(ana, `${area.programm}!`);
     expect(o.open).toBe(1);
     expect(o.overdue).toBe(0);
@@ -71,7 +71,7 @@ dbDescribe('Übersicht je Bereich', () => {
     expect((await overview(ana, '00000000-0000-0000-0000-000000000000!')).open).toBe(0);
   });
 
-  it('Bereich samt Unterbereichen: Zahlen, Termine, Angeheftetes', async () => {
+  it('Area including sub-areas: numbers, dates, attached', async () => {
     const o = await overview(ana, area.programm);
     expect(o.open).toBe(2);
     expect(o.overdue).toBe(1);
@@ -85,11 +85,11 @@ dbDescribe('Übersicht je Bereich', () => {
     const allg = await overview(ana, 'allgemein');
     expect(allg.open).toBe(1);
     expect(allg.upcoming.map((x: { title: string }) => x.title)).toEqual(['Nachbereiten']);
-    // unbekannter Bereich: nichts (kein Rückfall aufs ganze Projekt)
+    // unknown area: nothing (no relapse to the whole project)
     expect((await overview(ana, '00000000-0000-0000-0000-000000000000')).open).toBe(0);
   });
 
-  it('Aktivität je Bereich: nur Inhalte des Bereichs', async () => {
+  it('Activity per area: only content of the area', async () => {
     const titles = async (a?: string) =>
       ((await as(ana).get(`/api/projects/${pid}/activity?limit=100${a ? `&area=${a}` : ''}`)).data.items as { meta: { title?: string; action?: string } }[]).map((x) => x.meta.title ?? x.meta.action);
     const orga = await titles(area.orga);
@@ -102,7 +102,7 @@ dbDescribe('Übersicht je Bereich', () => {
     expect(all).toContain('Raum reservieren');
   });
 
-  it('Rechte gelten zusätzlich: verborgener Bereich bleibt leer', async () => {
+  it('Rights apply additionally: hidden area remains empty', async () => {
     const a = (await as(ana).get(`/api/projects/${pid}/areas`)).data.items.find((x: { id: string }) => x.id === area.orga);
     await as(ana).patch(`/api/areas/${area.orga}`, { opId: op(), expectedVersion: a.version, patch: { visibility: 'team' } });
     expect((await overview(ben, area.orga)).open).toBe(0);

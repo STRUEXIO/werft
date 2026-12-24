@@ -8,8 +8,8 @@ import { currentDisplay, saveDisplay, useDisplayPrefs } from '../../platform/dis
 import { toast } from '../../platform/toast.js';
 
 /**
- * 0.150 (ADR 0152): Inhalt von Projektmenü und Werkzeugmenü „Aufgaben einrichten“ – getrennt geladen (erst beim Öffnen
- * bzw. im Leerlauf), damit das Startpaket klein bleibt (F13).
+ * 0.150 (ADR 0152): Contents of the project menu and the tool menu “Set up tasks” – loaded separately (only
+ * when opening or when idling) to keep the starter package small (F13).
  */
 type Open = Record<'settings' | 'people' | 'sharing' | 'external' | 'tools' | 'area' | 'mine' | 'plan' | 'auto' | 'hooks' | 'dup' | 'report' | 'activity' | 'help' | 'archive' | 'unarchive' | 'trash' | 'workspace', () => void>;
 
@@ -18,9 +18,9 @@ export function ProjectMenuItems({ project, members, hasAreas, hasPrivate = fals
   const canMove = me.data?.workspaces.some(w => w.id === project.workspaceId && w.role === 'admin');
   const fullWidth = useDisplayPrefs().width === 'full';
 
-              // 0.150 (ADR 0152): nach Arbeitszweck gegliedert und unabhängig vom Werkzeug – Projekt, Einrichten,
-              // Weiterverwenden, Überblick, Hilfe, Abschluss (Papierkorb immer zuletzt). Aufgabenstruktur steht im
-              // Werkzeugmenü „Aufgaben“; Suche und Mein Tag stehen im Kopf (auch am Handy) und fehlen hier.
+              // 0.150 (ADR 0152): structured by purpose and independent of tool – project, setup,
+              // Continue using, overview, help, conclusion (paper basket always last).
+              // Tool menu “Tasks”; Search and My Day are in the head (also on the mobile phone) and are missing here.
               const lead = project.role === 'lead';
               const wide = typeof window !== 'undefined' && window.matchMedia?.('(min-width: 640px)').matches;
               return (
@@ -44,7 +44,7 @@ export function ProjectMenuItems({ project, members, hasAreas, hasPrivate = fals
                               <Share2 className="size-4" aria-hidden /> {t('share.menu')}
                             </MenuItem>
                           )}
-                          {/* W10: externe Zugriffe dieses Projekts überblicken, einzeln beenden, Notfallsperre */}
+                          {/* W10: Overview external accesses of this project, individually terminate, emergency block */}
                           {lead && (
                             <MenuItem onSelect={() => open.external()}>
                               <ShieldCheck className="size-4" aria-hidden /> {t('ext.menu')}
@@ -68,31 +68,31 @@ export function ProjectMenuItems({ project, members, hasAreas, hasPrivate = fals
                               <Layers className="size-4" aria-hidden /> {t('areas.addFirst')}
                             </MenuItem>
                           )}
-                          {/* ADR 0210: eigener privater Bereich – auch ohne Bereiche im Projekt */}
+                          {/* ADR 0210: own private area – even without areas in the project */}
                           {edit && !hasPrivate && (
                             <MenuItem onSelect={() => setTimeout(open.mine, 0)}>
                               <UserLock className="size-4" aria-hidden /> {t('areas.private.add')}
                             </MenuItem>
                           )}
-                          {/* ADR 0062: Stichtage, Rollen und Bausteine aus einer Vorlage */}
+                          {/* ADR 0062: Deadlines, reels and building blocks from a template */}
                           {lead && (
                             <MenuItem onSelect={() => setTimeout(open.plan, 0)}>
                               <CalendarDays className="size-4" aria-hidden /> {t('plan.menu')}
                             </MenuItem>
                           )}
-                          {/* ADR 0066: Abläufe (Knöpfe) und – für die Leitung – Regeln */}
+                          {/* ADR 0066: Procedures (buttons) and – for the line – rules */}
                           {edit && (
                             <MenuItem onSelect={() => setTimeout(open.auto, 0)}>
                               <Workflow className="size-4" aria-hidden /> {t('auto.menu')}
                             </MenuItem>
                           )}
-                          {/* F15 (ADR 0294): KI-Assistent, wenn die Instanz eine Schnittstelle hat */}
+                          {/* F15 (ADR 0294): AI assistant if the instance has an interface */}
                           {onAi && (
                             <MenuItem onSelect={() => setTimeout(onAi, 0)}>
                               <Sparkles className="size-4" aria-hidden /> {t('ai.menu')}
                             </MenuItem>
                           )}
-                          {/* ADR 0095: Integrationen (Webhooks) nur für die Projektleitung */}
+                          {/* ADR 0095: Integrations (webhooks) for project management only */}
                           {lead && (
                             <MenuItem onSelect={() => setTimeout(open.hooks, 0)}>
                               <Webhook className="size-4" aria-hidden /> {t('pmenu.integrations')}
@@ -115,7 +115,7 @@ export function ProjectMenuItems({ project, members, hasAreas, hasPrivate = fals
                       label: t('pmenu.overview'),
                       items: (
                         <>
-                          {/* ADR 0091: Statusbericht (für alle, gefiltert nach Sicht) */}
+                          {/* ADR 0091: Status report (for all, filtered by view) */}
                           <MenuItem onSelect={() => setTimeout(open.report, 0)}>
                             <ClipboardList className="size-4" aria-hidden /> {t('report.menu')}
                           </MenuItem>
@@ -132,7 +132,7 @@ export function ProjectMenuItems({ project, members, hasAreas, hasPrivate = fals
                     {
                       key: 'help',
                       label: t('pmenu.help'),
-                      // AF10: ab sm steht die Hilfe als Knopf im Kopf – hier nur am Handy (keine doppelten Wege)
+                      // AF10: from sm the help is in the head as a button – here only on the mobile phone (no double ways)
                       items: !wide && (
                         <MenuItem onSelect={() => setTimeout(open.help, 0)}>
                           <CircleHelp className="size-4" aria-hidden /> {t('help.button')}
@@ -148,7 +148,7 @@ export function ProjectMenuItems({ project, members, hasAreas, hasPrivate = fals
                               <ArrowRightLeft className="size-4" aria-hidden /> {t('workspaceMove.menu')}
                             </MenuItem>
                           )}
-                          {/* ADR 0122: Archivieren mit klarer Wirkung (nicht rot); archiviert: Wiederherstellen */}
+                          {/* ADR 0122: Archiving with clear effect (not red); Archived: Restore */}
                           {project.archived ? (
                             <MenuItem onSelect={() => open.unarchive()} data-menu-action="unarchive">
                               <ArchiveRestore className="size-4" aria-hidden /> {t('pmenu.unarchive')}
@@ -158,7 +158,7 @@ export function ProjectMenuItems({ project, members, hasAreas, hasPrivate = fals
                               <Archive className="size-4" aria-hidden /> {t('archive.menu')}
                             </MenuItem>
                           )}
-                          {/* ADR 0125: Papierkorb – immer der letzte Eintrag */}
+                          {/* ADR 0125: Trash – always the last entry */}
                           <MenuItem danger onSelect={() => setTimeout(open.trash, 0)} data-menu-action="trash">
                             <Trash2 className="size-4" aria-hidden /> {t('trash.menu')}
                           </MenuItem>
@@ -180,12 +180,12 @@ export interface TasksToolProps {
   onFields: () => void;
   onImport: () => void;
   onSelect: () => void;
-  /** 0.201.0: Import nur mit Bearbeitungsrecht; Export für alle, die die Ansicht sehen */
+  /** 0.201.0: Import only with processing right; export for all who see the view */
   canEdit: boolean;
   onExport: () => void;
 }
 
-/** Werkzeugmenü „Aufgaben einrichten“: Arbeiten (Auswählen, Import) · Einrichten (Gliedern, Abschnitt, Labels, Felder) */
+/** Tool menu “Set up tasks”: Work (Select, Import) · Set up (Longs, section, labels, fields) */
 export function TasksToolItems(p: TasksToolProps) {
   return (
         <MenuGroups
@@ -200,7 +200,7 @@ export function TasksToolItems(p: TasksToolProps) {
                       <ListChecks className="size-4" aria-hidden /> {t('tmenu.select')}
                     </MenuItem>
                   )}
-                  {/* 0.63: mehrere Aufgaben auf einmal (auch für Gäste mit Bearbeiten – ohne neue Status/Labels) */}
+                  {/* 0.63: several tasks at once (also for guests with editing – without new statuses/labels) */}
                   {p.canEdit && (
                     <MenuItem onSelect={() => setTimeout(p.onImport, 0)}>
                       <Upload className="size-4" aria-hidden /> {t('import.menu')}
@@ -228,7 +228,7 @@ export function TasksToolItems(p: TasksToolProps) {
                   <MenuItem onSelect={() => setTimeout(p.onLabels, 0)}>
                     <Tag className="size-4" aria-hidden /> {t('tmenu.labels')}
                   </MenuItem>
-                  {/* P18: eigene Felder – verwalten wie Labels */}
+                  {/* P18: custom fields – manage like labels */}
                   <MenuItem onSelect={() => setTimeout(p.onFields, 0)}>
                     <SlidersHorizontal className="size-4" aria-hidden /> {t('fields.menu')}
                   </MenuItem>

@@ -11,9 +11,9 @@ import * as projectRepo from '../projects/repository.js';
 const { project, projectMember, user, emergencyAccess } = schema;
 
 /**
- * Notfallzugriff (Paket P10, ADR 0013). Workspace-Admins sehen ohne Mitgliedschaft nur Namen und Leitung der
- * Projekte – keine Inhalte (ADR 0003). Fällt eine Projektleitung aus, können sie mit Begründung beitreten: als
- * Projektleitung, protokolliert, sichtbar im Projektverlauf und gemeldet an die bisherige Leitung.
+ * Emergency access (package P10, ADR 0013). Workspace admins see only names and management of the projects
+ * without membership – no content (ADR 0003). If a project management is out, they can join with justification:
+ * as project management, logged, visible in the course of the project and reported to the previous management.
  */
 export async function allProjects(workspaceId: string, me: string): Promise<AdminProjectDto[]> {
   const rows = await db
@@ -58,7 +58,7 @@ export async function enter(actor: SessionUser, workspaceId: string, projectId: 
     await tx.insert(emergencyAccess).values({ workspaceId, projectId, userId: actor.id, userName: actor.name, reason: input.reason });
     await tx.insert(projectMember).values({ workspaceId, projectId, userId: actor.id, role: 'lead' });
     const dto = (await projectRepo.getMemberDto(tx, projectId, actor.id))!;
-    // Im Verlauf des Projekts für alle sichtbar – niemand tritt unbemerkt ein
+    // In the course of the project visible to everyone – no one enters unnoticed
     await emitEvent(tx, {
       scope: { type: 'project', id: projectId },
       workspaceId,

@@ -5,15 +5,15 @@ import { notFound } from '../../app/errors.js';
 import { db, schema } from '../../platform/db/index.js';
 
 /**
- * ADR 0103: „Warum hat diese Person Zugriff?“ – erklärt jede Zugriffsquelle (Projektrolle, Team eines Bereichs,
- * Koordination, Zugangsprofil, Freigaben, Befristung, Projektlink) und was verborgen bleibt. Fachrollen werden genannt,
- * ändern aber keine Rechte. Liest nur; dieselben Tabellen wie `accessFor`, damit Erklärung und Prüfung übereinstimmen.
+ * ADR 0103: “Why does this person have access?” – explains each source of access (project role, area team,
+ * coordination, access profile, releases, time limit, project link) and what remains hidden `accessFor`, so
+ * that explanation and examination are in accordance.
  */
-/** ADR 0235: Namen der wählbaren Werkzeuge */
+/** ADR 0235: Names of the Selectable Tools */
 const TOOL_NAME: Record<string, string> = { overview: 'Übersicht', docs: 'Notizen', files: 'Dateien', talk: 'Gespräche', journal: 'Projektjournal', events: 'Termine', approvals: 'Freigaben', goals: 'Ziele & Risiken', time: 'Zeit', intake: 'Eingang', budget: 'Budget', people: 'Personen', resources: 'Einsätze' };
 const STAGE: Record<string, string> = { view: 'nur ansehen', comment: 'ansehen und kommentieren', execute: 'zugewiesene Arbeit ausführen', edit: 'bearbeiten' };
 
-/** `forLead`: Namen verborgener Teambereiche nur für die Projektleitung – wer sie nicht sieht, erfährt sie auch hier nicht */
+/** `forLead`: Names of hidden team areas only for project management – who does not see them, does not find out here either */
 export async function explainAccess(projectId: string, userId: string, forLead = true): Promise<AccessExplanationDto> {
   const [m] = await db
     .select({ pm: schema.projectMember, name: schema.user.name, email: schema.user.email })
@@ -55,7 +55,7 @@ export async function explainAccess(projectId: string, userId: string, forLead =
     if (pm.guestAccess && (pm.role === 'guest' || pm.guestAccess !== 'edit')) reasons.push({ kind: 'profile', text: `Stufe: ${STAGE[pm.guestAccess]}.` });
     if (pm.guestOnlyAssigned) reasons.push({ kind: 'profile', text: pm.scopeCreated ? 'Nur eigene Aufgaben: zugewiesene und selbst angelegte.' : 'Nur eigene Aufgaben: zugewiesene.' });
     if (!pm.scopeMaterial) reasons.push({ kind: 'profile', text: 'Ohne Material: keine Dateien, Notizen und Gespräche – nur Aufgaben.' });
-    // ADR 0235/0236: Werkzeugauswahl (Gäste bzw. Zugangsprofil)
+    // ADR 0235/0236: Selection of tools (guests or access profile)
     const all: readonly string[] = pm.role === 'guest' ? GUEST_TOOLS : MEMBER_TOOLS;
     const tools: readonly string[] | null = pm.role === 'guest' ? normalizeGuestTools(pm.guestTools) : normalizeMemberTools(pm.guestTools);
     if (tools) {
@@ -65,12 +65,12 @@ export async function explainAccess(projectId: string, userId: string, forLead =
     if (pm.scopeIntake === 'assigned') reasons.push({ kind: 'profile', text: 'Eingang: nur Vorgänge, die dieser Person zugewiesen sind.' });
     const granted = await db.select({ id: schema.taskGrant.taskId }).from(schema.taskGrant).where(and(eq(schema.taskGrant.projectId, projectId), eq(schema.taskGrant.userId, userId)));
     if (granted.length) reasons.push({ kind: 'tasks', text: granted.length === 1 ? 'Eine Aufgabe ist einzeln freigegeben.' : `${granted.length} Aufgaben sind einzeln freigegeben.` });
-    // verborgen: Bereiche „nur fürs Team“ ohne Teamzugehörigkeit (für Gäste immer)
+    // hidden: areas "only for the team" without team membership (always for guests)
     const inTeam = new Set(teams.map((t) => t.areaId));
     const hidden = areas.filter((a) => a.visibility === 'team' && (pm.role === 'guest' || !inTeam.has(a.id)));
     if (hidden.length) reasons.push({ kind: 'hidden', text: forLead ? `Nicht sichtbar: ${hidden.map((a) => `„${a.name}“`).join(', ')} (nur fürs Team).` : 'Bereiche „nur fürs Team“ ohne dich bleiben verborgen.' });
   }
-  // Fachrollen aus Vorlagen (Person oder Team, ADR 0103): genannt, aber ohne Rechtewirkung
+  // Specialist roles from templates (person or team, ADR 0103): named, but without legal effect
   const roles = project?.settings?.roles ?? [];
   const teamIds = roles.map((r) => r.teamId).filter((x): x is string => !!x);
   const teamRows = teamIds.length ? await db.select({ id: schema.team.id, name: schema.team.name, memberIds: schema.team.memberIds }).from(schema.team).where(inArray(schema.team.id, teamIds)) : [];

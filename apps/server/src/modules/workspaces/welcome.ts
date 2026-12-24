@@ -4,7 +4,7 @@ import { notifyInbox } from '../../platform/events.js';
 import { queuePush } from '../notifications/push.js';
 import { rulesFor } from '../notifications/preferences.js';
 
-/** Verwaltungsbestätigung in derselben Transaktion wie die Annahme; nie bei bloßem Linkaufruf. */
+/** Management confirmation in the same transaction as acceptance; never in case of mere link call. */
 export async function notifyInvitationAccepted(tx: Tx, input: { workspaceId: string; workspaceName: string; userId: string; invitedBy: string | null; registered: boolean }) {
   const { user, workspaceMember: wm } = schema;
   const [joined] = await tx.select().from(user).where(eq(user.id, input.userId));

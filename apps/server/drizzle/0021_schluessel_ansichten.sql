@@ -16,7 +16,7 @@ CREATE TABLE "saved_view" (
 );
 --> statement-breakpoint
 ALTER TABLE "project" ADD COLUMN "key" text;--> statement-breakpoint
--- P25: Kürzel aus dem Namen (Umlaute umschreiben, erste vier Zeichen, Buchstabe am Anfang), im Workspace eindeutig
+-- P25: Derive a workspace-unique code from the first four characters of the name after transliterating umlauts. Start with a letter.
 WITH base AS (
   SELECT id, workspace_id, created_at,
     coalesce(nullif(left(regexp_replace(upper(replace(replace(replace(replace(lower(name), 'ä', 'ae'), 'ö', 'oe'), 'ü', 'ue'), 'ß', 'ss')), '[^A-Z0-9]', '', 'g'), 4), ''), 'PRJ') AS k
@@ -29,7 +29,7 @@ WITH base AS (
 UPDATE project p SET key = CASE WHEN n.rn = 1 THEN n.k ELSE left(n.k, 6 - length(n.rn::text)) || n.rn END FROM numbered n WHERE n.id = p.id;--> statement-breakpoint
 ALTER TABLE "project" ALTER COLUMN "key" SET NOT NULL;--> statement-breakpoint
 ALTER TABLE "task" ADD COLUMN "number" integer DEFAULT 0 NOT NULL;--> statement-breakpoint
--- P25: bestehende Aufgaben in Anlegereihenfolge nummerieren, Zähler je Projekt setzen
+-- P25: Number existing tasks in creation order and initialize each project's counter.
 UPDATE task t SET number = s.n FROM (SELECT id, row_number() OVER (PARTITION BY project_id ORDER BY created_at, id) AS n FROM task) s WHERE s.id = t.id;--> statement-breakpoint
 INSERT INTO task_counter (project_id, seq) SELECT p.id, coalesce((SELECT max(number) FROM task WHERE project_id = p.id), 0) FROM project p;--> statement-breakpoint
 ALTER TABLE "task_counter" ADD CONSTRAINT "task_counter_project_id_project_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."project"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
@@ -38,7 +38,7 @@ ALTER TABLE "saved_view" ADD CONSTRAINT "saved_view_workspace_id_project_id_proj
 CREATE INDEX "saved_view_project_idx" ON "saved_view" USING btree ("project_id");--> statement-breakpoint
 CREATE UNIQUE INDEX "project_ws_key_idx" ON "project" USING btree ("workspace_id","key");--> statement-breakpoint
 CREATE UNIQUE INDEX "task_project_number_idx" ON "task" USING btree ("project_id","number");--> statement-breakpoint
--- P25: Nummer beim Anlegen vergeben (alle Wege: anlegen, Massenanlage, Kopieren, Wiederholung, aus Gesprächen …)
+-- P25: Assign a number on every creation path, including bulk creation, copies, recurrences and tasks from conversations.
 CREATE FUNCTION werft_task_number() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
   INSERT INTO task_counter (project_id, seq) VALUES (NEW.project_id, 1)

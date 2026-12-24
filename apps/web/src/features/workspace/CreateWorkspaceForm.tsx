@@ -6,7 +6,7 @@ import { api, newOpId } from '../../platform/api.js';
 import { keys, queryClient } from '../../platform/queries.js';
 import { Button, Field, Input, Notice } from '../../ui/ui.js';
 
-/** Gemeinsame Erstellung in Verwaltung und Arbeitsgruppen-Übersicht. */
+/** Joint creation in administration and workspace overview. */
 export function CreateWorkspaceForm({ onCreated }: { onCreated?: () => void }) {
   const [name, setName] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
@@ -31,7 +31,7 @@ export function CreateWorkspaceForm({ onCreated }: { onCreated?: () => void }) {
       setAdminEmail('');
       void queryClient.invalidateQueries({ queryKey: keys.adminWorkspaces });
       void queryClient.invalidateQueries({ queryKey: keys.me });
-      // Einen einmaligen Einladungslink vor dem Schließen zum Kopieren stehen lassen.
+      // Leave a one-time invitation link before closing for copying.
       if (!r.acceptUrl) onCreated?.();
     } catch (err) {
       setError((err as Error).message);

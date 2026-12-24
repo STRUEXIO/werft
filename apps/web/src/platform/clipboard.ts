@@ -1,7 +1,7 @@
 /**
- * ADR 0251: Text in die Zwischenablage – zuverlässig auch auf iOS/Android. Muss direkt aus einer Nutzeraktion (Klick,
- * Tippen) aufgerufen werden. Erst die Clipboard-API, sonst ein unsichtbares Textfeld mit `execCommand('copy')`
- * (ältere iOS-Versionen, unsichere Kontexte, verweigerte Berechtigung). Liefert, ob kopiert wurde.
+ * ADR 0251: Text in clipboard - reliably also on iOS/Android. Must be accessed directly from a user action
+ * (click, tap). First the Clipboard API, otherwise an invisible text field with `execCommand('copy')` (older
+ * iOS versions, unsafe contexts, denied permission).
  */
 export async function copyText(text: string): Promise<boolean> {
   if (navigator.clipboard?.writeText && window.isSecureContext) {
@@ -9,7 +9,7 @@ export async function copyText(text: string): Promise<boolean> {
       await navigator.clipboard.writeText(text);
       return true;
     } catch {
-      /* weiter mit dem Ersatzweg */
+      /* Continue with the replacement route */
     }
   }
   return legacyCopy(text);
@@ -20,7 +20,7 @@ function legacyCopy(text: string): boolean {
   const area = document.createElement('textarea');
   area.value = text;
   area.setAttribute('readonly', '');
-  // iOS: sichtbar genug für eine Auswahl, aber außerhalb des Blicks; 16 px verhindert das Hineinzoomen
+  // iOS: visible enough for a selection, but outside of view; 16px prevents zooming in
   area.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;font-size:16px;border:0;padding:0';
   document.body.append(area);
   let ok = false;

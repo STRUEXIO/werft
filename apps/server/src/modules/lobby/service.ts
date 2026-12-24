@@ -1,7 +1,6 @@
 /*
- * ADR 0332: Lobby-Widgets – Anordnung je Person (Vorgabe der Arbeitsgruppe), Aufgaben und Termine der Arbeitsgruppe,
- * tägliche Begrüßung (KI nur mit Freigabe, sonst nach Regeln) und ein Projektvorschlag für abgelegte Dateien.
- * Alles liest nur, was die Person ohnehin sieht (Suchkontext mit ihren Rechten).
+ * ADR 0332: Lobby widgets – arrangement per person (workspace default), tasks and deadlines of the workspace,
+ * daily greeting (AI only with approval, otherwise by rules) and a project proposal for files stored.
  */
 import { and, eq, gte, inArray, isNull, lt, sql } from 'drizzle-orm';
 import { addDays, todayIn, weekday } from '@werft/domain';
@@ -43,7 +42,7 @@ async function aiHere(workspaceId: string, role: string) {
   return !!aiConn('routine') && role !== 'guest' && (await policyAllows(workspaceId, 'ai'));
 }
 
-/** gespeicherte Anordnungen können ältere Formen haben – nur Gültiges zurückgeben */
+/** stored arrangements may have older forms – return only valid ones */
 function clean(raw: unknown): LobbyLayout | null {
   const r = lobbyLayoutSchema.safeParse(raw);
   return r.success ? r.data : null;
@@ -69,7 +68,7 @@ export async function saveLayout(actor: SessionUser, workspaceId: string, layout
     .insert(lobbyLayout)
     .values({ userId: actor.id, workspaceId, layout })
     .onConflictDoUpdate({ target: [lobbyLayout.userId, lobbyLayout.workspaceId], set: { layout, updatedAt: new Date() } });
-  // eine geänderte Einstellung zur KI-Begrüßung wirkt sofort
+  // a changed attitude to AI greeting immediately takes effect
   await db.delete(lobbyGreeting).where(and(eq(lobbyGreeting.userId, actor.id), eq(lobbyGreeting.workspaceId, workspaceId)));
   return layoutDto(actor, workspaceId);
 }
@@ -81,7 +80,7 @@ export async function resetLayout(actor: SessionUser, workspaceId: string) {
   return layoutDto(actor, workspaceId);
 }
 
-/** Vorgabe für alle, die nichts Eigenes eingerichtet haben (nur Verwaltung der Arbeitsgruppe); null = keine Vorgabe */
+/** Specification for all who have not set up their own (only management of the workspace); zero = no specification */
 export async function saveDefault(actor: SessionUser, workspaceId: string, layout: LobbyLayout | null) {
   const { role } = await requireWorkspace(actor, workspaceId, 'admin');
   if (role !== 'admin') throw forbidden('Das dürfen nur Administratorinnen und Administratoren des Workspaces.');
@@ -93,7 +92,7 @@ export async function saveDefault(actor: SessionUser, workspaceId: string, layou
   return layoutDto(actor, workspaceId);
 }
 
-/* ---------- Daten der Widgets ---------- */
+/* ---------- Data of the widgets ---------- */
 
 async function scope(actor: SessionUser, workspaceId: string, project?: string): Promise<SearchContext> {
   await requireWorkspace(actor, workspaceId, 'guest');
@@ -120,7 +119,7 @@ export async function tasks(actor: SessionUser, workspaceId: string, o: { who: '
       const stage = stageOf(p?.access);
       return { id: h.id, title: h.title, taskKey: h.taskKey, projectId: h.projectId, projectName: h.projectName, due: r?.due ?? null, milestone: !!r?.milestone, canComplete: stage === 'edit' || stage === 'execute' };
     })
-    // ohne Datum nur bei „alle offenen“; nach Fälligkeit, Undatiertes zuletzt
+    // Without date only for “all open”; by maturity, undated last
     .filter((x) => (to ? !!x.due && x.due <= to : true))
     .sort((a, b) => (a.due ?? '9999') .localeCompare(b.due ?? '9999') || a.title.localeCompare(b.title));
   return { items: items.slice(0, o.limit), more: items.length > o.limit };
@@ -163,7 +162,7 @@ export async function events(actor: SessionUser, workspaceId: string, days: numb
   return { items: items.slice(0, 40), today: day };
 }
 
-/* ---------- Begrüßung ---------- */
+/* ---------- Welcome ---------- */
 
 interface Facts {
   first: string;
@@ -189,7 +188,7 @@ async function facts(actor: SessionUser, workspaceId: string): Promise<Facts> {
   };
 }
 
-/** Ohne KI: ein Satz nach festen Regeln aus denselben Fakten (die Begrüßung mit Namen steht in der Lobby schon darüber) */
+/** Without AI: a sentence according to fixed rules from the same facts (the greeting with name is already in the lobby about it) */
 export function plainGreeting(f: Facts, lang: 'de' | 'en', day: string): string {
   const when = (d: string) => (d === day ? (lang === 'de' ? 'heute' : 'today') : d === addDays(day, 1) ? (lang === 'de' ? 'morgen' : 'tomorrow') : d);
   const parts: string[] = [];
@@ -244,7 +243,7 @@ export async function greeting(actor: SessionUser, workspaceId: string): Promise
   return { text, ai };
 }
 
-/* ---------- Ablage: wohin mit den Dateien? ---------- */
+/* ---------- File: where to put the files? ---------- */
 
 const words = (x: string) => x.toLocaleLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '').split(/[^a-z0-9äöüß]+/).filter((w) => w.length >= 3);
 
@@ -253,7 +252,7 @@ export async function suggestProject(actor: SessionUser, workspaceId: string, na
   const ctx = await scope(actor, workspaceId);
   const targets = ctx.projects.filter((p) => !p.project.archivedAt && !p.project.settings?.template && (!p.project.settings?.tools || p.project.settings.tools.includes('files')) && ['edit', 'execute'].includes(stageOf(p.access)));
   if (!targets.length) return { projectId: null, reason: null, model: '' };
-  // ohne KI: Wortüberschneidung zwischen Dateinamen und Projektnamen
+  // without AI: Word overlap between filename and project name
   const fileWords = new Set(names.flatMap(words));
   const scored = targets.map((p) => ({ p, n: words(p.project.name).filter((w) => fileWords.has(w)).length })).sort((a, b) => b.n - a.n);
   const plain: LobbyDropSuggestDto = { projectId: scored[0]!.n > 0 ? scored[0]!.p.project.id : null, reason: null, model: '' };
@@ -275,7 +274,7 @@ export async function suggestProject(actor: SessionUser, workspaceId: string, na
   }
 }
 
-/* ---------- Stufe 2 (ADR 0333): wartet auf dich, Neuigkeiten mit KI, gemeinsamer Notizzettel ---------- */
+/* ---------- Stage 2 (Stage 2)ADR 0333: waiting for you, news with AI, shared notes ---------- */
 
 export async function waiting(actor: SessionUser, workspaceId: string, project?: string): Promise<LobbyWaitingDto> {
   const ctx = await scope(actor, workspaceId, project);
@@ -304,7 +303,7 @@ export async function waiting(actor: SessionUser, workspaceId: string, project?:
     const p = pMap.get(h.id);
     if (p?.state === 'open' && !mine.has(h.id)) items.push({ kind: 'poll', id: h.id, title: h.title, projectId: h.projectId, projectName: h.projectName, due: p.deadline, hit: h });
   }
-  // Freigaben: um Abnahme gebeten wurde genau diese Person – der Inhalt muss für sie trotzdem sichtbar sein
+  // Releases: this person was asked for approval – the content must still be visible to them
   const targets = approvals.length ? await contentRows(ctx, fullSearchQuery.parse({ mode: 'contents', limit: 100 }), undefined, approvals.map((a) => a.targetId)) : [];
   for (const a of approvals) {
     const hit = targets.find((x) => x.id === a.targetId && x.kind === a.kind);

@@ -21,15 +21,15 @@ import { arrowsOf, barDays, conflictsOf, ganttWindow, outsideDeps, relatedOf, sh
 import { touchOnly } from '../../platform/pointer.js';
 
 /**
- * Zeitachse im Projekt (P26): Balken von Beginn bis Termin, Meilensteine als Raute, Abhängigkeiten als Linien, heute als
- * Linie. Verschieben per Ziehen (Maus) oder Tastatur (Pfeile auf dem Balken); am Handy drei Wochen. Ohne Ziehen geht
- * alles auch über die Details (Klick auf den Balken).
+ * Timeline in the project (P26): bars from start to date, milestones as rhombus, dependencies as lines, today
+ * as lines. Move by drag (mouse) or keyboard (arrows on the bar); on the mobile phone for three weeks. Without
+ * dragging, everything is also about the details (click on the bar).
  */
 const ROW = 40;
 const short = (d: string) => `${d.slice(8, 10)}.${d.slice(5, 7)}.`;
 
 function isoWeek(day: string): number {
-  // Donnerstag derselben Woche bestimmt das Jahr
+  // Thursday of the same week determines the year
   const thu = addDays(day, 3 - ((weekday(day) + 6) % 7));
   const jan4 = `${thu.slice(0, 4)}-01-04`;
   const mon1 = addDays(jan4, -((weekday(jan4) + 6) % 7));
@@ -71,7 +71,7 @@ export function GanttView({ projectId, lists, listFilter, onOpen, projectKey }: 
   const q = useCalendar(projectId, w.from, w.to, listFilter ? listFilter.join(',') || '00000000-0000-0000-0000-000000000000' : '', true, true);
   const pending = useOutboxEntries(outbox, projectId);
   const items = useMemo(() => applyOverlays(q.data?.items ?? [], pending.filter((e) => e.overlay?.type === 'patch' || e.overlay?.type === 'remove')).filter((x) => spanOf(x)), [q.data, pending]);
-  // Reihenfolge: nach Liste (wenn mehrere), dann Beginn
+  // Order: by list (if several), then beginning
   const listOrder = useMemo(() => new Map(lists.map((l, i) => [l.id, i])), [lists]);
   const rows = useMemo(
     () =>
@@ -82,7 +82,7 @@ export function GanttView({ projectId, lists, listFilter, onOpen, projectKey }: 
   );
   const [trackRef, width] = useWidth<HTMLDivElement>();
   const dayW = width / w.days;
-  // AF20: Vorschau beim Ziehen – Pfeile und Konflikte mit den neuen Daten, Vorgänger und Nachfolger hervorgehoben
+  // AF20: Preview Drawing – Arrows and Conflicts Highlighted with New Data, Predecessors and Successors
   const [preview, setPreview] = useState<{ id: string; startDate: string | null; dueDate: string | null } | null>(null);
   const planned = useMemo(() => (preview ? rows.map((r) => (r.id === preview.id ? { ...r, startDate: preview.startDate, dueDate: preview.dueDate } : r)) : rows), [rows, preview]);
   const arrows = useMemo(() => arrowsOf(planned), [planned]);
@@ -103,7 +103,7 @@ export function GanttView({ projectId, lists, listFilter, onOpen, projectKey }: 
   const todayX = daysBetween(w.from, now);
   const weeks = useMemo(() => Array.from({ length: w.days / 7 }, (_, i) => addDays(w.from, i * 7)), [w]);
   const showLists = lists.length > 1;
-  // 0.201.0: „Ansicht exportieren“ – Aufgaben des sichtbaren Zeitraums in der Reihenfolge der Zeitachse
+  // 0.201.0: “Export view” – tasks of the visible time period in the order of the timeline
   const snapX = useProjectSnapshot(projectId);
   const areaCtx = useContext(AreaOriginContext);
   useExportSource(async () => {
@@ -145,7 +145,7 @@ export function GanttView({ projectId, lists, listFilter, onOpen, projectKey }: 
           { mark: <span className="text-sm leading-none">→</span>, text: t('legend.dependency') },
         ]}
       />
-      {/* AF20: neue Daten und Folgen während des Verschiebens – in Worten (auch ohne Farbe verständlich) */}
+      {/* AF20: new data and consequences during the shifting – in words (also understandable without color) */}
       <p aria-live="polite" data-gantt-preview="" className={`min-h-5 text-sm ${previewInfo ? '' : 'sr-only'}`}>
         {previewInfo && (
           <>
@@ -166,7 +166,7 @@ export function GanttView({ projectId, lists, listFilter, onOpen, projectKey }: 
           </div>
         </div>
         <div className="flex">
-          {/* Namen links */}
+          {/* Names on the left */}
           <ul className="w-32 shrink-0 sm:w-56">
             {rows.map((r) => (
               <li key={r.id} className="flex items-center gap-2 border-b border-zinc-100 px-2 text-sm dark:border-zinc-900" style={{ height: ROW }}>
@@ -189,7 +189,7 @@ export function GanttView({ projectId, lists, listFilter, onOpen, projectKey }: 
               </li>
             ))}
           </ul>
-          {/* Spur rechts */}
+          {/* Track on the right */}
           <div ref={trackRef} className="relative min-w-0 flex-1" style={{ height: rows.length * ROW }}>
             {Array.from({ length: w.days }, (_, i) => {
               const d = addDays(w.from, i);
@@ -215,7 +215,7 @@ export function GanttView({ projectId, lists, listFilter, onOpen, projectKey }: 
                   const color = a.conflict ? '#dc2626' : hot ? 'var(--color-accent)' : '#a1a1aa';
                   return (
                     <g key={`${a.from}-${a.to}`} data-arrow-conflict={a.conflict || undefined}>
-                      {/* Konflikt auch ohne Farbe erkennbar: gestrichelt */}
+                      {/* Conflict also recognizable without color: dashed */}
                       <path d={`M ${x1} ${y1} H ${mid} V ${y2} H ${x2}`} fill="none" stroke={color} strokeWidth={a.conflict || hot ? 2.5 : 1.5} strokeDasharray={a.conflict ? '4 3' : undefined} />
                       <path d={`M ${x2 - 5} ${y2 - 4} L ${x2} ${y2} L ${x2 - 5} ${y2 + 4}`} fill="none" stroke={color} strokeWidth={1.5} />
                     </g>
@@ -236,8 +236,8 @@ export function GanttView({ projectId, lists, listFilter, onOpen, projectKey }: 
 }
 
 /**
- * Audit F05: Was weder Beginn noch Termin hat, fehlt nicht still – eingeklappt „Noch nicht eingeplant (n)“, offene
- * Hauptaufgaben im selben Listen-/Bereichsfilter. Einplanen über die Details (Beginn, Termin).
+ * Audit F05: What has neither start nor date is not missing silently – folded in “Not yet planned(n)”, open
+ * main tasks in the same list/area filter.
  */
 function Unplanned({ projectId, listFilter, projectKey, onOpen }: { projectId: string; listFilter: string[] | null; projectKey: string; onOpen: (id: string) => void }) {
   const lists = listFilter ? `&lists=${listFilter.join(',') || '00000000-0000-0000-0000-000000000000'}` : '';
@@ -273,7 +273,7 @@ function Unplanned({ projectId, listFilter, projectKey, onOpen }: { projectId: s
 
 const NO_IDS = new Set<string>();
 
-/** „Beginnt vor dem Ende von „A“. „B“ beginnt, bevor diese Aufgabe fertig ist.“ – leer ohne Konflikt */
+/** “Starts before the end of “A.” “B” begins before this task is completed.“ – empty without conflict */
 function describeConflicts(c: Conflicts): string {
   const parts: string[] = [];
   if (c.before.length) parts.push(t('gantt.conflictBefore', { titles: c.before.map((x) => `„${x.title}“`).join(', ') }));
@@ -310,7 +310,7 @@ const Bar = memo(function Bar({
   const pos = barDays(w, span);
   const [drag, setDrag] = useState<{ mode: 'move' | 'end'; x0: number; days: number } | null>(null);
   const moved = useRef(false);
-  // Esc bricht das Ziehen ab – nichts wird geändert
+  // Esc cancels the pull – nothing is changed
   useEffect(() => {
     if (!drag) return;
     const onEsc = (e: globalThis.KeyboardEvent) => {
@@ -333,7 +333,7 @@ const Bar = memo(function Bar({
   const apply = (days: number, mode: 'move' | 'end') => {
     if (!days || !edit) return;
     const next = shifted(task, days, mode);
-    // Eine Rückmeldung mit den neuen Daten und erkennbaren Konflikten; Nachfolger werden nicht nachgezogen
+    // A feedback with the new data and recognizable conflicts; successors are not followed
     const conflict = describeConflicts(conflictsFor(task, next));
     const text = t('gantt.moved', { title: task.title, from: short(next.startDate ?? next.dueDate!), to: short(next.dueDate ?? next.startDate!) }) + (conflict ? ` ${conflict}` : '');
     void changeTask(task, next, next, undefined, text).catch(() => {});
@@ -344,7 +344,7 @@ const Bar = memo(function Bar({
     apply((e.key === 'ArrowLeft' ? -1 : 1) * (e.shiftKey ? 7 : 1), e.altKey ? 'end' : 'move');
   };
   const start = (mode: 'move' | 'end') => (e: ReactPointerEvent) => {
-    // Ziehen nur mit der Maus – am Handy scrollt der Finger (Weg ohne Ziehen: Tastatur, Details)
+    // Drag only with the mouse – on the mobile phone the finger scrolls (way without drag: keyboard, details)
     if (!edit || e.pointerType !== 'mouse' || e.button !== 0) return;
     e.stopPropagation();
     (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);

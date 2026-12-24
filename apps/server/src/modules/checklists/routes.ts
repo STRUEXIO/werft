@@ -53,8 +53,8 @@ checklists.post('/checklist/:id/move', async (c) => {
   return c.json(r.body, r.status);
 });
 
-// Über die Aufgabe adressiert: nach dem Aufwerten gibt es den Punkt nicht mehr, eine Wiederholung (Antwortverlust)
-// muss trotzdem das gespeicherte Ergebnis bekommen
+// Addressed about the task: after the upgrade there is no longer the point, a repetition (loss of response)
+// Must still get the stored result
 checklists.post('/tasks/:tid/checklist/:id/promote', async (c) => {
   const { ctx } = await taskCtx(c);
   const id = c.req.param('id');

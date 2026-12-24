@@ -15,13 +15,11 @@ import * as webhooks from '../integrations/webhooks.js';
 import { openGuestInvitations, withdrawGuestInvitation } from '../workspaces/service.js';
 
 /**
- * Projektinsel W10 „Externe Zugriffe“: fasst die bestehenden Quellen zusammen (Gastmitgliedschaft, ruhende Zugänge,
- * Gast-Einladungen, Freigabelinks, Kalender-Abos) – ohne eigene Rechteverwaltung. Sichtbar ist je Rolle nur der
- * zulässige Ausschnitt:
- * - Instanz-Administration: alle Workspaces,
- * - Workspace-Administration: ihr Workspace,
- * - Projektleitung: ihre Projekte.
- * Inhaltstitel (Linkziele) nur für Projektmitglieder; nie Passwörter oder Token.
+ * Project Island W10 “External Accesses”: summarizes the existing sources (guest membership, dormant accesses,
+ * guest invitations, sharing links, calendar subscriptions) – without own rights management. Visible for each
+ * role is only the permitted section: - instance administration: all workspaces, - workspace administration:
+ * their workspace, - project management: their projects. Content title (link destinations) only for project
+ * members; never passwords or tokens.
  */
 
 const { project, workspace, workspaceMember, projectMember, user, guestHold, formerMember, invitation, calendarFeed, projectGrant, taskGrant } = schema;
@@ -30,11 +28,11 @@ const today = () => todayIn(config.timeZone);
 interface Scope {
   projects: ExternalProjectDto[];
   workspaces: { id: string; name: string }[];
-  /** Projekte, in denen die Person Mitglied ist (dort auch Inhaltstitel) */
+  /** Projects in which the person is a member (there also content title) */
   member: Set<string>;
 }
 
-/** Zulässiger Ausschnitt der anfragenden Person */
+/** Permitted section of the requesting person */
 export async function scopeOf(actor: SessionUser): Promise<Scope> {
   const all = await db
     .select({ id: project.id, name: project.name, workspaceId: project.workspaceId, settings: project.settings, wsName: workspace.name })
@@ -84,7 +82,7 @@ export async function list(actor: SessionUser): Promise<ExternalAccessListDto> {
     return { workspace: { id: p.workspaceId, name: wsName.get(p.workspaceId) ?? '' }, project: { id: p.id, name: p.name } };
   };
   if (ids.length) {
-    // Gastzugänge (aktiv; Ende erreicht, aber noch nicht aufgeräumt = abgelaufen)
+    // Guest access (active; end reached but not yet cleaned up = expired)
     const active = await db
       .select({ m: projectMember, name: user.name, email: user.email })
       .from(projectMember)
@@ -112,7 +110,7 @@ export async function list(actor: SessionUser): Promise<ExternalAccessListDto> {
         lastUsedAt: null,
       });
     }
-    // ruhende Zugänge
+    // dormant accesses
     const held = await db.select({ h: guestHold, name: user.name, email: user.email }).from(guestHold).innerJoin(user, eq(user.id, guestHold.userId)).where(inArray(guestHold.projectId, ids));
     for (const r of held) {
       const s = r.h.snapshot;
@@ -132,7 +130,7 @@ export async function list(actor: SessionUser): Promise<ExternalAccessListDto> {
         lastUsedAt: null,
       });
     }
-    // beendete Gastzugänge (prüfbare Historie)
+    // ended guest access (testable history)
     const seen = new Set(items.map((i) => i.id));
     const former = await db.select({ f: formerMember, email: user.email }).from(formerMember).leftJoin(user, eq(user.id, formerMember.userId)).where(and(inArray(formerMember.projectId, ids), eq(formerMember.guest, true)));
     for (const r of former) {
@@ -140,7 +138,7 @@ export async function list(actor: SessionUser): Promise<ExternalAccessListDto> {
       if (seen.has(id)) continue;
       items.push({ id, type: 'guest', state: 'ended', ...base(r.f.projectId), who: r.f.name, email: isLinkGuestEmail(r.email) ? null : (r.email ?? null), scope: '–', access: null, limits: [`beendet am ${r.f.leftAt.toISOString().slice(0, 10)}`], until: null, createdAt: null, createdBy: null, lastUsedAt: null });
     }
-    // Gast-Einladungen
+    // Guest invitations
     const wsIds = [...new Set(scope.projects.map((p) => p.workspaceId))];
     const invs = await db
       .select({ i: invitation, by: user.name })
@@ -170,7 +168,7 @@ export async function list(actor: SessionUser): Promise<ExternalAccessListDto> {
         });
       }
     }
-    // Freigabelinks
+    // Release links
     for (const l of await shares.linksOf(ids, scope.member, actor.id)) {
       const kindName = l.kind === 'page' ? 'Seite' : l.kind === 'file' ? 'Datei' : l.kind === 'folder' ? 'Ordner' : l.kind === 'journal' ? 'Projektjournal' : 'Aufgabe';
       items.push({
@@ -192,7 +190,7 @@ export async function list(actor: SessionUser): Promise<ExternalAccessListDto> {
         kind: l.kind,
       });
     }
-    // N01: Projektlinks (ganzes Projekt) – Zustand, Stufe, Linkgäste, letzte Nutzung
+    // N01: Project links (full project) – condition, stage, link guests, last use
     for (const l of await projectLinks.linksOf(ids)) {
       items.push({
         id: `projectlink:${l.id}`,
@@ -210,7 +208,7 @@ export async function list(actor: SessionUser): Promise<ExternalAccessListDto> {
         lastUsedAt: l.lastUsedAt,
       });
     }
-    // Kalender-Abos (persönliche geheime Adresse je Person und Projekt)
+    // Calendar subscriptions (personal secret address per person and project)
     const feeds = await db
       .select({ f: calendarFeed, name: user.name, email: user.email, role: projectMember.role })
       .from(calendarFeed)
@@ -234,7 +232,7 @@ export async function list(actor: SessionUser): Promise<ExternalAccessListDto> {
         lastUsedAt: null,
       });
     }
-    // ADR 0095: Webhooks – melden Änderungen nach außen (nur Kennungen); Notfallsperre pausiert sie
+    // ADR 0095: Webhooks – report changes to the outside (identities only); emergency block pauses them
     const hooks = await db.select({ h: schema.projectWebhook, by: user.name }).from(schema.projectWebhook).leftJoin(user, eq(user.id, schema.projectWebhook.createdBy)).where(inArray(schema.projectWebhook.projectId, ids));
     for (const r of hooks) {
       const h = r.h;
@@ -269,7 +267,7 @@ export async function list(actor: SessionUser): Promise<ExternalAccessListDto> {
   };
 }
 
-/** Eine einzelne Freigabe beenden – über die Regeln ihrer Quelle */
+/** End a single release – about the rules of their source */
 export async function revoke(actor: SessionUser, id: string, opId: string): Promise<{ revoked: true }> {
   const scope = await scopeOf(actor);
   const [type, a, b] = id.split(':');
@@ -342,7 +340,7 @@ async function isMember(projectId: string, userId: string) {
   return m?.role === 'guest';
 }
 
-/* ---------- Notfallsperre ---------- */
+/* ---------- Emergency suspension ---------- */
 
 async function counts(q: Tx | typeof db, projectId: string, workspaceId: string): Promise<Omit<ExternalLockPreviewDto, 'locked'>> {
   const [g] = await q.select({ n: sql<number>`count(*)::int` }).from(projectMember).where(and(eq(projectMember.projectId, projectId), eq(projectMember.role, 'guest')));
@@ -362,8 +360,8 @@ export async function lockPreview(actor: SessionUser, projectId: string): Promis
 }
 
 /**
- * Notfallsperre: wirkt beim Zugriffsentscheid (Gäste, Freigabelinks, Mitschreiben, Einladungen) und lässt alle
- * Gastzugänge ruhen (Live-Verbindungen und Kalender-Abos enden). Eine Operation – entweder alles oder nichts.
+ * Emergency block: works on the access decision (guests, sharing links, transcripts, invitations) and leaves
+ * all guest accesses (live connections and calendar subscriptions end).
  */
 export async function lock(actor: SessionUser, projectId: string, input: { opId: string; reason: string }) {
   const p = requireAllowed(await scopeOf(actor), projectId);
@@ -395,7 +393,7 @@ export async function lock(actor: SessionUser, projectId: string, input: { opId:
   return r;
 }
 
-/** Entsperren: ruhende Zugänge der Sperre kommen zurück; ausdrücklich Widerrufenes bleibt beendet */
+/** Unlock: Resting accesses of the block come back; expressly revoked remains terminated */
 export async function unlock(actor: SessionUser, projectId: string, opId: string) {
   const p = requireAllowed(await scopeOf(actor), projectId);
   return runOperation<ExternalLockResultDto>({ scope: p.workspaceId, actorId: actor.id, opId, kind: 'external.unlock', request: { projectId } }, 200, async (tx) => {

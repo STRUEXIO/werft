@@ -14,7 +14,7 @@ import { audit } from '../../platform/audit.js';
 import { db } from '../../platform/db/index.js';
 import * as quota from './quota.js';
 
-/** Zeit & Nachweise (ADR 0085) – eigene Zeiten; Leitung sieht alle und gibt frei */
+/** Time & Evidence (ADR 0085) – own times; lead sees all and gives free */
 export const timeRoutes = new Hono<AppEnv>();
 const tctx = async (c: Parameters<typeof projectCtx>[0]) => (await projectCtx(c, c.req.param('pid') ?? '')) as service.TimeCtx;
 const json = <T extends { body: unknown; status: 200 | 201 }>(c: { json: (b: unknown, s: 200 | 201) => Response }, r: T) => c.json(r.body, r.status);
@@ -28,7 +28,7 @@ timeRoutes.post('/projects/:pid/timer/start', async (c) => json(c, await service
 timeRoutes.post('/projects/:pid/timer/stop', async (c) => json(c, await service.stopTimer(await tctx(c), await parseJson(c, timerStopInput))));
 timeRoutes.post('/projects/:pid/time-reports', async (c) => json(c, await service.releaseReport(await tctx(c), await parseJson(c, releaseReportInput))));
 
-/* ADR 0140: Stundensätze und Kostenübernahme (nur Leitung) */
+/* ADR 0140: hourly rates and cost assumption (only line) */
 timeRoutes.get('/projects/:pid/time-rates', async (c) => c.json({ items: await costs.listRates(await tctx(c)) }));
 timeRoutes.post('/projects/:pid/time-rates', async (c) => json(c, await costs.createRate(await tctx(c), await parseJson(c, createTimeRateInput))));
 timeRoutes.patch('/projects/:pid/time-rates/:id', async (c) => json(c, await costs.updateRate(await tctx(c), c.req.param('id'), await parseJson(c, updateTimeRateInput))));

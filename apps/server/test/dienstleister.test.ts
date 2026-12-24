@@ -3,7 +3,7 @@ import { xlsx } from '../src/platform/xlsx.js';
 import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /** ADR 0348: provider directory of a workspace – members read/write, experiences with average, projects see a short form */
-dbDescribe('Dienstleisterverzeichnis', () => {
+dbDescribe('Service provider list', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, ws: string, pid: string;
   let ana: { cookie: string; id: string }, ben: { cookie: string; id: string }, gast: { cookie: string; id: string };
   const as = (u: { cookie: string }) => client(app, u.cookie);
@@ -22,7 +22,7 @@ dbDescribe('Dienstleisterverzeichnis', () => {
   });
 
   let id: string;
-  it('anlegen, ändern, Erfahrungen mit Durchschnitt', async () => {
+  it('Create, change, experience with average', async () => {
     const r = await as(ana).post(`/api/workspaces/${ws}/providers`, { opId: op(), name: 'Gourmet Catering Müller', trade: 'Catering', contactName: 'Eva Müller', email: 'Eva@Mueller.test', phone: '06271 123', contractUntil: '2027-12-31', contractNote: 'Rahmenvertrag 5 % Rabatt' });
     expect(r.status, JSON.stringify(r.data)).toBe(201);
     expect(r.data.email).toBe('eva@mueller.test');
@@ -38,7 +38,7 @@ dbDescribe('Dienstleisterverzeichnis', () => {
     expect((await as(ben).post(`/api/workspaces/${ws}/providers/${id}/experiences`, { opId: op(), rating: 3, projectId: pid })).status).toBe(422);
   });
 
-  it('Projekt sieht Kurzform; Gäste nie; Löschen nur Admin oder Anlegende', async () => {
+  it('Project sees short form; guests never; delete only admin or creator', async () => {
     const items = (await as(ana).get(`/api/projects/${pid}/providers`)).data.items;
     expect(items[0]).toMatchObject({ name: 'Gourmet Catering Müller', trade: 'Catering', rating: 4.5 });
     expect(items[0].notes).toBeUndefined();
@@ -51,7 +51,7 @@ dbDescribe('Dienstleisterverzeichnis', () => {
   const upload = (u: { cookie: string }, name: string, body: string | Uint8Array) =>
     app.request(`/api/workspaces/${ws}/providers/import?opId=${op()}`, { method: 'POST', headers: { cookie: u.cookie, origin: 'http://localhost:3999', 'x-werft-upload': '1', 'x-file-name': encodeURIComponent(name), 'content-type': 'application/octet-stream' }, body: (typeof body === 'string' ? new TextEncoder().encode(body) : body) as unknown as BodyInit });
 
-  it('Logo: nur kleine Bilder, als Bild abrufbar, entfernbar', async () => {
+  it('Logo: only small images, retrievable as image, removable', async () => {
     const png = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
     const r = await as(ana).post(`/api/workspaces/${ws}/providers`, { opId: op(), name: 'Licht & Ton GmbH', logo: png });
     expect(r.status, JSON.stringify(r.data)).toBe(201);
@@ -66,7 +66,7 @@ dbDescribe('Dienstleisterverzeichnis', () => {
     expect(off.data.logoUrl).toBeNull();
   });
 
-  it('Import: CSV mit eigenen Überschriften, Doppelte übersprungen', async () => {
+  it('Import: CSV with own headlines, double skipped', async () => {
     const csv = '\ufeffFirma;Gewerk;Ansprechpartner;E-Mail;Telefon;Vertrag bis;Farbe\r\nDJ Sonic;DJ;Tom;tom@sonic.test;0171 1;31.12.2027;blau\r\nLicht & Ton GmbH;Technik;;;;;\r\nZeltverleih Kraus;Verleih;;keine-mail;;;\r\n';
     const r = await upload(ana, 'liste.csv', csv);
     const d = (await r.json()) as { imported: number; skipped: string[]; warnings: string[]; items: { name: string; contractUntil: string | null; email: string }[] };
@@ -78,7 +78,7 @@ dbDescribe('Dienstleisterverzeichnis', () => {
     expect(d.warnings.join(' ')).toMatch(/keine-mail/);
   });
 
-  it('Import: Excel und vCard; Gäste nie', async () => {
+  it('Import: Excel and vCard; guests never', async () => {
     const book = xlsx([{ name: 'Liste', rows: [['Dienstleister', 'Branche', 'Website'], ['Floristik Rose', 'Blumen', 'rose.test']], header: true }]);
     const x = await upload(ben, 'liste.xlsx', book);
     expect(((await x.json()) as { imported: number }).imported).toBe(1);
@@ -92,7 +92,7 @@ dbDescribe('Dienstleisterverzeichnis', () => {
     expect(((await none.json()) as { warnings: string[]; imported: number }).warnings[0]).toMatch(/Namen/);
   });
 
-  it('Zugang in Projekten: verbundener Kontakt mit Gastzugang oder Einladung – nur für die Leitung sichtbar', async () => {
+  it('Access to projects: connected contact with guest access or invitation – only visible to the management', async () => {
     const prov = (await as(ana).post(`/api/workspaces/${ws}/providers`, { opId: op(), name: 'Partyservice Sonne', email: 'info@sonne.test' })).data;
     const c = (await as(ana).post(`/api/projects/${pid}/people`, { opId: op(), id: crypto.randomUUID(), name: 'Sonne Küche', email: 'kueche@sonne.test', providerId: prov.id })).data.contact;
     expect(c.provider?.id).toBe(prov.id);

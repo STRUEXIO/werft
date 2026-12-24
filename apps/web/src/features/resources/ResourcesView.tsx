@@ -29,8 +29,9 @@ import { areaMatcher, newAreaId, type AreaFilter } from '../areas/areaActions.js
 import { Linked } from '../project/Linked.js';
 
 /**
- * Ressourcen & Einsätze (W6/G09, ADR 0083): Tages-/Wochenliste statt Ziehplanung. Planen dürfen Leitung und Mitglieder
- * mit „Bearbeiten“; alle anderen sehen nur ihre eigenen Einsätze mit Treffpunkt, Anweisung und Material.
+ * Resources & Assignments (W6/G09, ADR 0083): Daily/week list instead of drawing planning. Planning is allowed
+ * to management and members with "edit"; all others see only their own assignments with meeting point,
+ * instruction and material.
  */
 const key = (pid: string, ...rest: unknown[]) => ['p', pid, 'resources', ...rest];
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t('error.generic'), { kind: 'error' });
@@ -43,13 +44,13 @@ function monday(d: string) {
   return addDays(d, -((wd + 6) % 7));
 }
 const timeOf = (x: { startDay: string; startTime: string; endDay: string; endTime: string }) => (x.startDay === x.endDay ? `${x.startTime}–${x.endTime}` : `${x.startTime} – ${short(x.endDay)} ${x.endTime}`);
-/** Ende vor/gleich Beginn = über Mitternacht */
+/** End before beginning = over midnight */
 const slotOf = (day: string, start: string, end: string): Slot => ({ startDay: day, startTime: start, endTime: end, endDay: end <= start ? addDays(day, 1) : day });
 
 export function ResourcesView({ snapshot, areas, areaFilter, shiftId, day, materialId, onOpenTask }: { snapshot: ProjectSnapshotDto; areas: AreaDto[]; areaFilter?: AreaFilter; shiftId?: string; day?: string; materialId?: string; onOpenTask?: (id: string) => void }) {
   const pid = snapshot.project.id;
   const navigate = useNavigate();
-  // ADR 0117: Sprung zu einem Einsatz (aus einer Aufgabe) öffnet dessen Woche
+  // ADR 0117: Jump to an task (from a task) opens its week
   const [week, setWeek] = useState(() => monday(day ?? todayIn(ZONE)));
   const [tab, setTab] = useState<'shifts' | 'resources' | 'materials'>(materialId ? 'materials' : 'shifts');
   useEffect(() => {
@@ -64,7 +65,7 @@ export function ResourcesView({ snapshot, areas, areaFilter, shiftId, day, mater
   const shifts = useMemo(() => (data?.shifts ?? []).filter((s) => match(s.areaId)), [data, match]);
   const days = useMemo(() => Array.from({ length: 7 }, (_, i) => addDays(week, i)), [week]);
   const selected = shiftId ? data?.shifts.find((s) => s.id === shiftId) : undefined;
-  // 0.201.0: „Ansicht exportieren“ – die angezeigte Woche: Einsätze (je Tag) bzw. Buchungen der Ressourcen
+  // 0.201.0: “Export view” – the week displayed: assignments (per day) or resource bookings
   useExportSource(data ? async () => {
     const m = await import('../export/taskExport.js');
     const dayTitle = (d: string) => `${m.day(d)} · ${new Date(`${d}T12:00:00`).toLocaleDateString(locale, { weekday: 'long' })}`;
@@ -139,7 +140,7 @@ export function ResourcesView({ snapshot, areas, areaFilter, shiftId, day, mater
       <AreaOriginChip areaId={s.areaId} className="mr-3 max-w-40" />
     </li>
   );
-  // Konflikte/Offenes getrennt vom Plan: unbesetzt, abgesagt, angefragte Buchungen
+  // Conflicts/Open separate from the plan: unfilled, cancelled, requested bookings
   const toClarify = shifts.filter((s) => s.state === 'open' || s.state === 'declined');
   const requested = data.bookings.filter((b) => b.state === 'requested' && match(data.resources.find((r) => r.id === b.resourceId)?.areaId ?? null));
   return (
@@ -156,7 +157,7 @@ export function ResourcesView({ snapshot, areas, areaFilter, shiftId, day, mater
             items={[
               { id: 'shifts', label: t('res.tab.shifts'), icon: <CalendarClock className="size-4" aria-hidden /> },
               { id: 'resources', label: t('res.tab.resources'), icon: <Package className="size-4" aria-hidden />, badge: requested.length, badgeLabel: t('res.requestedN', { n: requested.length }) },
-              // ADR 0347: Material- und Mietlisten
+              // ADR 0347: Material and Rental Lists
               { id: 'materials', label: t('mat.tab'), icon: <ClipboardList className="size-4" aria-hidden /> },
             ]}
           />
@@ -209,7 +210,7 @@ export function ResourcesView({ snapshot, areas, areaFilter, shiftId, day, mater
                   </div>
                 );
               })}
-              {/* ADR 0121/0132: leerer Zustand ohne zweite Anlegen-Aktion – die steht im Werkzeugkopf */}
+              {/* ADR 0121/0132: empty state without second application action – which is in the tool head */}
               {shifts.length === 0 && <EmptyState data-res-empty="">{t('res.noShifts')}</EmptyState>}
             </Section>
           </>
@@ -234,7 +235,7 @@ export function ResourcesView({ snapshot, areas, areaFilter, shiftId, day, mater
       )}
       {selected && (
         <Sheet open dock detail="shift" step={{ id: selected.id, onOpen: (id) => open(id) }} onClose={() => open()} title={selected.title} tinted header={<DetailHead title={selected.title} meta={<><StateChip state={selected.state} /><AreaPath areaId={selected.areaId} /></>} contentKey={`shift:${selected.id}`} />}>
-          {/* ADR 0176 (S4): Stand und Zeitpunkt · Besetzung und Angaben · Vorbereitung und Material (verknüpfte Arbeit) */}
+          {/* ADR 0176 (S4): Status and time · Staffing and information · Preparation and materials (related work) */}
           <div className="space-y-4">
             <DetailSection id={`shift-${selected.id}-state`} title={t('res.sec.state')} icon={CalendarClock} data-detail-section="stand">
               <ShiftCard pid={pid} shift={selected} mine={false} site={snapshot.project.site} />
@@ -242,7 +243,7 @@ export function ResourcesView({ snapshot, areas, areaFilter, shiftId, day, mater
             <DetailSection id={`shift-${selected.id}-edit`} title={t('res.sec.edit')} icon={UserRound} data-detail-section="besetzung">
               <ShiftForm pid={pid} snapshot={snapshot} areas={areas} shift={selected} day={selected.startDay} onDone={() => open()} />
             </DetailSection>
-            {/* ADR 0117: Aufgaben zu diesem Einsatz (Aufbau, Material …) – nur Planende */}
+            {/* ADR 0117: Tasks for this deployment (structure, material...) – only Planning */}
             <DetailSection id={`shift-${selected.id}-links`} title={t('res.sec.links')} icon={Package} data-detail-section="vorbereitung">
               <Linked projectId={pid} self={{ kind: 'shift', id: selected.id }} tools={snapshot.project.tools} projectKey={snapshot.project.key} onOpenTask={onOpenTask} />
             </DetailSection>
@@ -448,7 +449,7 @@ function ResourceList({ pid, data, days, match, onBook }: { pid: string; data: R
                 <span className="flex items-center gap-2">
                   <span className="truncate font-medium">{r.name}</span>
                   <AreaOriginChip areaId={r.areaId} className="max-w-40" />
-                  {/* ADR 0096: gemeinsame Ressource der Arbeitsgruppe */}
+                  {/* ADR 0096: common resource of the workspace */}
                   {r.projectId === null && <span className="shrink-0 rounded-full bg-zinc-100 px-2 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300" data-res-shared="">{t('res.shared')}</span>}
                 </span>
                 <span className="block text-xs text-zinc-500">{[t(`res.kind.${r.kind}` as MessageKey), r.units > 1 ? t('res.units', { n: r.units }) : t('res.exclusive'), r.bufferMinutes ? t('res.buffer', { n: r.bufferMinutes }) : null, r.archived ? t('res.archived') : null].filter(Boolean).join(' · ')}</span>

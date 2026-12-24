@@ -10,9 +10,9 @@ import { usePins } from '../../platform/queries.js';
 import { Avatar } from '../../ui/ViewSwitch.js';
 
 /**
- * ADR 0250: Notizen als Karten, solange keine Seite offen ist – Startseite und Angeheftetes zuerst, dann zuletzt
- * Bearbeitetes. Jede Karte zeigt die ersten Zeilen (vom Server gekürzt, nur sichtbare Seiten), Ablage im Baum,
- * Schlagwörter, wer zuletzt bearbeitet hat und wann.
+ * ADR 0250: Card notes as long as no page is open – home page and attached first, then edited last. Each card
+ * shows the first lines (abbreviated from the server, only visible pages), tree tray, tags, who edited last and
+ * when.
  */
 export function NoteCards({ snapshot, pages, home, onOpen }: { snapshot: ProjectSnapshotDto; pages: PageDto[]; home: string | null; onOpen: (id: string) => void }) {
   const pid = snapshot.project.id;

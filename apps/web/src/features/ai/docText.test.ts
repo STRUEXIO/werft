@@ -5,8 +5,8 @@ import { docText } from './docText.js';
 const p = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 const cell = (type: 'tableCell' | 'tableHeader', ...texts: string[]) => ({ type, content: texts.map(p) });
 
-describe('Notiztext für die KI mit Struktur (0.371.4)', () => {
-  it('Tabellen bleiben Tabellen, Listen und Überschriften bleiben erkennbar', () => {
+describe('Note text for the AI with structure (0.371.4)', () => {
+  it('Tables remain Tables, lists and headings remain recognizable', () => {
     const doc = docSchema().nodeFromJSON({
       type: 'doc',
       content: [
@@ -33,7 +33,7 @@ describe('Notiztext für die KI mit Struktur (0.371.4)', () => {
     );
   });
 
-  it('Tabelle ohne Kopfzeile bekommt eine leere Kopfzeile, damit keine Zeile verschluckt wird', () => {
+  it('Table without header gets an empty header so that no line is swallowed', () => {
     const doc = docSchema().nodeFromJSON({ type: 'doc', content: [{ type: 'table', content: [{ type: 'tableRow', content: [cell('tableCell', 'a'), cell('tableCell', 'b')] }] }] });
     expect(docText(doc)).toBe('|  |  |\n| --- | --- |\n| a | b |');
   });

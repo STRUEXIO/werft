@@ -19,14 +19,14 @@ export function toDto(r: typeof attachment.$inferSelect): AttachmentDto {
   return { id: r.id, projectId: r.projectId, taskId: r.taskId, uploaderId: r.uploaderId, name: r.name, mime: r.mime, size: r.size, createdAt: r.createdAt.toISOString() };
 }
 
-/** Dateiname bereinigen: keine Pfade, keine Steuerzeichen, höchstens 200 Zeichen */
+/** Clean up filename: no paths, no control characters, maximum 200 characters */
 export function cleanName(raw: string): string {
   const base = raw.split(/[\\/]/).pop() ?? '';
   const cleaned = base.replace(/[\u0000-\u001f\u007f]/g, '').trim().slice(0, 200);
   return cleaned || 'Datei';
 }
 
-/** Zähler an der Aufgabe aktualisieren (ohne neue Version – Anhänge sind keine Bearbeitung der Aufgabe) */
+/** Update counters on the task (without new version – attachments are not editing the task) */
 async function emitTaskCounts(tx: Tx, ctx: ProjectCtx, opId: string, taskId: string) {
   const dto = await taskRepo.getTaskDto(tx, ctx.projectId, taskId);
   if (dto) await emitEvent(tx, { scope: scopeOf(ctx.projectId), workspaceId: ctx.workspaceId, type: 'task.changed', actorId: ctx.actor.id, opId, entityId: taskId, payload: dto, area: await areaOfTask(tx, taskId), task: taskId });
@@ -42,13 +42,13 @@ export async function list(projectId: string, taskId: string): Promise<Attachmen
 }
 
 /**
- * Anhang anlegen. Die Datei liegt bereits in einer temporären Datei; wird die opId wiederholt (verlorene Antwort),
- * kommt das gespeicherte Ergebnis zurück und die neue Übertragung wird verworfen – kein doppelter Anhang.
+ * Create attachment. The file is already in a temporary file; if the opId is repeated (lost response), the
+ * saved result returns and the new transfer is discarded – not a duplicate attachment.
  */
 export async function create(ctx: ProjectCtx, taskId: string, input: { opId: string; name: string; mime: string; upload: files.Upload }) {
   const name = cleanName(input.name);
   const mime = /^[\w.+-]+\/[\w.+-]+$/.test(input.mime) ? input.mime.toLowerCase() : 'application/octet-stream';
-  // ID außerhalb der Transaktion: bei einer Wiederholung durch txRetry bleibt der Speicherort derselbe
+  // ID outside the transaction: if re-used by txRetry, the location remains the same
   const id = randomUUID();
   const storageKey = `${ctx.workspaceId}/${id}`;
   let used = false;
@@ -59,7 +59,7 @@ export async function create(ctx: ProjectCtx, taskId: string, input: { opId: str
       async (tx) => {
         const t = await taskRepo.getTaskRow(tx, ctx.projectId, taskId, true);
         if (!t) throw notFound('Diese Aufgabe gibt es nicht mehr.');
-        // Datei zuerst ablegen: wird die Zeile sichtbar, ist die Datei schon da
+        // File first: if the line becomes visible, the file is already there
         if (!used) {
           await files.commit(input.upload.tmpPath, storageKey);
           used = true;
@@ -76,7 +76,7 @@ export async function create(ctx: ProjectCtx, taskId: string, input: { opId: str
   }
 }
 
-/** Bereits abgelegte Datei als Anhang eintragen – innerhalb einer laufenden Operation (auch ADR 0220: Mail-Antwort) */
+/** Enter already file as an attachment – within an ongoing operation (also ADR 0220: Mail response) */
 export async function insertStored(tx: Tx, ctx: ProjectCtx, opId: string, t: { id: string; title: string }, f: { id: string; name: string; mime: string; size: number; sha256: string; storageKey: string }): Promise<AttachmentDto> {
   const taskId = t.id;
   const [row] = await tx
@@ -107,7 +107,7 @@ export async function getForDownload(projectId: string, id: string) {
   return row ?? null;
 }
 
-/** Entfernen = ausblenden (wiederherstellbar); die eigene Datei oder als Projektleitung */
+/** Remove = hide (recoverable); own file or as project manager */
 export async function remove(ctx: ProjectCtx & { role: string }, id: string, opId: string, restore = false) {
   return runOperation<AttachmentDto>(
     { scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: restore ? 'attachment.restore' : 'attachment.remove', request: { id } },
@@ -142,9 +142,9 @@ export async function remove(ctx: ProjectCtx & { role: string }, id: string, opI
 }
 
 /**
- * Endgültig aufräumen (Paket P10): Anhänge, die seit `days` Tagen gelöscht sind, verlieren Datei und Zeile. Erst die
- * Datei, dann die Zeile – bricht etwas ab, bleibt höchstens eine ausgeblendete Zeile ohne Datei, nie eine Datei ohne
- * Zeile. In Stapeln, damit ein großer Rückstand den Server nicht blockiert.
+ * Final clean up (package P10): attachments that have been `days` First the file, then the line - if something
+ * breaks, at most a hidden line without a file, never a file without a line remains in stacks, so that a large
+ * residue does not block the server.
  */
 export async function purgeDeleted(days: number, batch = 200): Promise<number> {
   const rows = await db
@@ -159,7 +159,7 @@ export async function purgeDeleted(days: number, batch = 200): Promise<number> {
   return rows.length;
 }
 
-/** Nur Bilder derselben Aufgabe sind im Dokument erlaubt. Bestehende gelöschte Referenzen bleiben editierbar. */
+/** Only images of the same task are allowed in the document, and existing deleted references remain editable. */
 export async function validateDescriptionImages(tx: Tx, ctx: ProjectCtx, taskId: string, doc: DescriptionNode | null) {
   const ids = new Set<string>();
   const walk = (n: DescriptionNode) => { if (n.type === 'image') { if (!String(n.attrs?.src).startsWith('/api/attachments/')) throw unprocessable('Dieses Bild gehört nicht zur Aufgabe.'); ids.add(descriptionImageId(n.attrs?.src)!); } n.content?.forEach(walk); };

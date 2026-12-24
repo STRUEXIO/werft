@@ -9,8 +9,8 @@ import { outbox } from '../../platform/sync.js';
 import { toast } from '../../platform/toast.js';
 
 /**
- * Schreibwege für Zusammenarbeit (Paket P6) über den Ausgangskorb (ADR 0007): Kommentare erscheinen sofort und
- * überleben Neuladen und Funklöcher; abgelehnte Texte kommen zurück ins Eingabefeld.
+ * Collaboration writing paths (package P6) via the source basket (ADR 0007): comments appear immediately and
+ * survive reloading and radio holes; rejected texts come back to the input field.
  */
 
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : t('task.failed'));

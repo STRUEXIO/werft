@@ -3,9 +3,9 @@ import { toast } from '../../platform/toast.js';
 import { t } from '../../i18n/index.js';
 
 /**
- * „Drucken / als PDF sichern“ (Paket P12): der Server liefert das HTML der Seite (aus dem Schema erzeugt, ohne
- * Skripte); es wird kurz als eigener Druckbereich eingehängt, alles andere blendet die Druck-CSS aus
- * (`html.werft-printing` in index.css). Der Browser bietet „Als PDF speichern“ selbst an.
+ * “Print / save as PDF” (package P12): the server delivers the HTML the page (generated from the schema,
+ * without scripts); it is briefly hung as its own printing area, everything else hides the printing CSS
+ * ()`html.werft-printing` in index.css. The browser offers "Save as PDF" itself.
  */
 export async function printPage(pageId: string) {
   let data: { title: string; html: string; brand?: { color: string; logo: string | null; footer: string } };
@@ -18,7 +18,7 @@ export async function printPage(pageId: string) {
   document.getElementById('werft-print')?.remove();
   const root = document.createElement('div');
   root.id = 'werft-print';
-  // 0.309: Corporate Design – Logo und Projektzeile oben, Akzentfarbe für Überschriften, Fußzeile mit Stand
+  // 0.309: Corporate Design – Logo and project line above, accent color for headings, footer with stand
   const brand = data.brand;
   if (brand && /^#[0-9a-f]{6}$/i.test(brand.color)) root.style.setProperty('--print-accent', brand.color);
   if (brand) {
@@ -42,7 +42,7 @@ export async function printPage(pageId: string) {
   body.innerHTML = data.html;
   root.append(h, body);
   document.body.append(root);
-  // Bilder erst laden lassen, sonst fehlen sie im Druck
+  // First let the images load, otherwise they are missing in print
   await Promise.all(
     Array.from(root.querySelectorAll('img')).map((img) => (img.complete ? null : new Promise((r) => ((img.onload = r), (img.onerror = r))))),
   );
@@ -54,6 +54,6 @@ export async function printPage(pageId: string) {
   window.addEventListener('afterprint', done);
   document.documentElement.classList.add('werft-printing');
   window.print();
-  // Manche Browser melden „afterprint“ nicht
+  // Some browsers do not report “afterprint”
   setTimeout(() => document.documentElement.classList.contains('werft-printing') && done(), 60_000);
 }

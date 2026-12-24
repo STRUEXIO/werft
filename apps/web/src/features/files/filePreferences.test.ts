@@ -9,8 +9,8 @@ vi.mock('../../platform/storage.js', () => ({ storage: {
 } }));
 beforeEach(() => entries.clear());
 
-describe('Letzte Datei-Ansicht', () => {
-  it('merkt Darstellung und alle Filter getrennt je Konto, Projekt und Gast-Sicht', () => {
+describe('Last file view', () => {
+  it('Notices presentation and all filters separately per account, project and guest view', () => {
     const filters = { layout: 'raster' as const, suche: 'Vertrag', umfang: 'projekt' as const, typ: 'pdf', datum: 'created' as const, von: '2026-01-01', bis: '2026-12-31', person: 'u1', offen: '1' as const, abnahme: 'pending' as const, neu: '1' as const, tag: 'tag-id', tagmodus: 'alle' as const };
     rememberFilters('p1', 'u1', filters);
     expect(rememberedFilters('p1', 'u1')).toEqual(filters);
@@ -20,7 +20,7 @@ describe('Letzte Datei-Ansicht', () => {
     rememberFilters('p1', 'u1', {});
     expect(rememberedFilters('p1', 'u1')).toEqual({});
   });
-  it('gibt URL-Einstellungen Vorrang, ohne alte Filter hineinzumischen', () => {
+  it('gives priority to URL settings without mixing in old filters', () => {
     const saved = { layout: 'raster' as const, typ: 'image', suche: 'Logo' };
     expect(entryFilters({}, saved, 'ablage')).toEqual(saved);
     expect(entryFilters({ ordner: 'folder', datei: 'file' }, saved, 'ablage')).toEqual({});
@@ -30,7 +30,7 @@ describe('Letzte Datei-Ansicht', () => {
     expect(entryFilters({}, saved, 'papierkorb')).toEqual({});
     expect(entryFilters({}, saved, 'aufgaben')).toEqual({});
   });
-  it('übernimmt alte Sortierung einmal und merkt auch die Standardsortierung ausdrücklich', () => {
+  it('takes over old sorting once and also expressly notes the standard sorting', () => {
     entries.set('werft.files.sort.p1', { key: 'size', dir: 'desc' });
     expect(rememberedSort('p1', 'u1')).toEqual({ key: 'size', dir: 'desc' });
     expect(rememberedSort('p1', 'u2')).toEqual(DEFAULT_SORT);
@@ -38,7 +38,7 @@ describe('Letzte Datei-Ansicht', () => {
     expect(rememberedSort('p1', 'u1')).toEqual(DEFAULT_SORT);
     expect(rememberedSort('p2', 'u1')).toEqual(DEFAULT_SORT);
   });
-  it('ignoriert beschädigte oder fachfremde gespeicherte Werte', () => {
+  it('ignores damaged or stored values outside the profession', () => {
     entries.set('werft.files.filters.u1.p1', { layout: 'unbekannt', typ: 123 });
     entries.set('werft.files.sort.u1.p1', { sort: 'hacker', dir: 'asc' });
     expect(rememberedFilters('p1', 'u1')).toEqual({});

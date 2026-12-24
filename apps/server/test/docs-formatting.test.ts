@@ -10,8 +10,8 @@ import { docExtensions, jsonToDocx, jsonToHtml, jsonToMarkdown, jsonToState, jso
 const paragraph = (text: string) => ({ type: 'paragraph', content: [{ type: 'text', text }] });
 const note = { type: 'doc', content: [{ type: 'werftCallout', attrs: { kind: 'question' }, content: [paragraph('Wer übernimmt die Vorbereitung?'), { type: 'bulletList', content: [{ type: 'listItem', content: [paragraph('Material prüfen')] }] }, { type: 'paragraph', content: [{ type: 'text', text: 'Wichtig', marks: [{ type: 'textHighlight', attrs: { color: 'yellow' } }, { type: 'bold' }, { type: 'textColor', attrs: { color: 'blue' } }] }] }] }] };
 
-describe('Hinweisboxen und Textfarben', () => {
-  it('verwendet für Browser und Server exakt dieselben Erweiterungen', () => {
+describe('Note boxes and text colours', () => {
+  it('Uses the same extensions for browser and server', () => {
     for (const file of ['calloutSchema.ts', 'textHighlightSchema.ts', 'textColorSchema.ts']) {
       const server = readFileSync(new URL(`../src/modules/docs/${file}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
       const web = readFileSync(new URL(`../../web/src/features/docs/${file}`, import.meta.url), 'utf8').replace(/\r\n/g, '\n');
@@ -19,7 +19,7 @@ describe('Hinweisboxen und Textfarben', () => {
     }
   });
 
-  it('erhält alle Boxarten, Listen und kombinierte Marken über Yjs und HTML-Rückimport ohne doppelte Typbeschriftung', () => {
+  it('receives all box types, lists and combined brands via Yjs and HTML back import without double type caption', () => {
     for (const kind of Object.keys(CALLOUTS)) {
       const input = structuredClone(note);
       input.content[0]!.attrs.kind = kind;
@@ -39,7 +39,7 @@ describe('Hinweisboxen und Textfarben', () => {
     }
   });
 
-  it('normalisiert manipulierte Typen und Farben und erhält den Inhalt', () => {
+  it('normalizes manipulated types and colors and gets the content', () => {
     const bad = { type: 'doc', content: [{ type: 'werftCallout', attrs: { kind: '__proto__', style: 'position:fixed' }, content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Bleibt erhalten', marks: [{ type: 'textHighlight', attrs: { color: 'url(https://evil.test)' } }, { type: 'textColor', attrs: { color: 'constructor' } }] }] }] }] };
     const safe = sanitize(bad);
     expect(safe.content![0]!.attrs).toEqual({ kind: 'info' });
@@ -48,7 +48,7 @@ describe('Hinweisboxen und Textfarben', () => {
     expect(jsonToText(generateJSON('<div data-werft-callout data-kind="unknown"><p>Unverändert</p></div>', docExtensions))).toBe('Unverändert');
   });
 
-  it('exportiert Boxinhalt und Farben nach Word und Markdown; Werft-Pakete erhalten die Struktur', async () => {
+  it('exports box content and colors to Word and Markdown; Werft packages get the structure', async () => {
     const saved = stateToJson(jsonToState(note));
     const markdown = jsonToMarkdown(saved, 'Besprechung');
     expect(markdown).toContain('> **Frage**');

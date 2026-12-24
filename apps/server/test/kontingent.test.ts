@@ -5,7 +5,7 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /** ADR 0344: hour budget per project and month – status for leads, warning once per level, report PDF, across projects */
-dbDescribe('Stundenkontingent', () => {
+dbDescribe('Hourly quota', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string, ana: User, ben: User, pid: string;
   const as = (u: User) => client(app, u.cookie);
@@ -25,7 +25,7 @@ dbDescribe('Stundenkontingent', () => {
     await as(ana).post(`/api/projects/${pid}/members`, { opId: op(), userId: ben.id });
   });
 
-  it('Kontingent pflegt die Leitung; bleibt beim Speichern ohne Angabe erhalten', async () => {
+  it('Quota maintains the line; is preserved without indication when stored', async () => {
     expect((await as(ben).put(`/api/projects/${pid}/time-billing`, { opId: op(), customer: 'Müller', costCenter: null, billable: true, quotaHours: 10 })).status).toBe(403);
     expect((await as(ana).put(`/api/projects/${pid}/time-billing`, { opId: op(), customer: 'Müller', costCenter: null, billable: true, quotaHours: 10.1 })).status).toBe(400);
     const r = await as(ana).put(`/api/projects/${pid}/time-billing`, { opId: op(), customer: 'Müller GmbH', costCenter: null, billable: true, quotaHours: 10, quotaAlert: 80 });
@@ -35,7 +35,7 @@ dbDescribe('Stundenkontingent', () => {
     expect(again.data.quotaHours).toBe(10);
   });
 
-  it('Ampel und Hinweise: 80 % einmal, 100 % einmal, nächster Monat neu', async () => {
+  it('Traffic lights and hints: 80% once, 100% once, new next month', async () => {
     await book(ben, '2026-11-03', 300);
     let s = (await as(ana).get(`/api/projects/${pid}/time-quota?month=2026-11`)).data;
     expect(s).toMatchObject({ quotaMinutes: 600, usedMinutes: 300, percent: 50, level: 'ok' });
@@ -59,7 +59,7 @@ dbDescribe('Stundenkontingent', () => {
     expect((await as(ana).get(`/api/projects/${pid}/time-quota?month=2026-13`)).status).toBe(400);
   });
 
-  it('Monatsbericht als PDF und Übersicht über Projekte', async () => {
+  it('Monthly report as PDF and overview of projects', async () => {
     const r = await app.request(`/api/projects/${pid}/time-quota.pdf?month=2026-11&notes=1`, { headers: { cookie: ana.cookie } });
     expect(r.status).toBe(200);
     expect(Buffer.from(await r.arrayBuffer()).subarray(0, 5).toString()).toBe('%PDF-');

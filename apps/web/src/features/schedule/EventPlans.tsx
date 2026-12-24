@@ -10,8 +10,8 @@ import { DetailSection } from '../../ui/DetailSection.js';
 import { Button } from '../../ui/ui.js';
 
 /**
- * ADR 0352: Ablaufplan und Materialliste am Termin – was dazugehört, mit Sprung dorthin; neu anlegen übernimmt Tag,
- * Uhrzeit und Programmpunkte des Termins.
+ * ADR 0352: Schedule and list of materials on the event – what goes with jumping there; new creation takes over
+ * the date, time and program points of the event.
  */
 export function EventPlans({ project, event: e, canWrite, navId }: { project: ProjectDto; event: ProjectEventDto; canWrite: boolean; navId: string }) {
   const pid = project.id;
@@ -45,7 +45,7 @@ export function EventPlans({ project, event: e, canWrite, navId }: { project: Pr
       fail(x);
     }
   };
-  // klein starten: ohne Plan nur eine leise Zeile – der Abschnitt erscheint, sobald es etwas gibt
+  // Start small: without a plan only a quiet line – the section appears as soon as there is something
   if (!mine.length && !mats.length) {
     if (!canWrite || e.state === 'cancelled') return null;
     return (

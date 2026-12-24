@@ -9,9 +9,9 @@ import { AuthLayout, Button, Card, Field, Input, Notice } from '../../ui/ui.js';
 import { GuestFrame } from '../../ui/GuestFrame.js';
 
 /**
- * Abnahme 0.58 N01 (ADR 0055): Einstieg über einen Projektlink. Zeigt Projekt, Stufe und Ablauf, fragt einen
- * Anzeigenamen (selbst angegeben) und ggf. das Passwort ab und öffnet dann das Projekt. Danach lädt die Seite neu –
- * Zwischenspeicher, Ausgangskorb und Offline-Daten gehören damit sauber zum neuen Linkgast-Zugang.
+ * Approval 0.58 N01 (ADR 0055): Enter via a project link. Shows project, stage and process, queries a display
+ * name (self-specified) and, if necessary, the password and then opens the project. Then the page reloads -
+ * cache, starting basket and offline data are therefore neatly included in the new link guest access.
  */
 export function ProjectLinkJoin({ token }: { token: string }) {
   const q = useQuery({ queryKey: ['plink', token], queryFn: () => api.get<PublicProjectLinkDto>(`/api/pl/${token}`), retry: false, staleTime: 0 });

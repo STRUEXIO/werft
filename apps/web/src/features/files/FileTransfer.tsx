@@ -11,11 +11,11 @@ import { Sheet } from '../../ui/Sheet.js';
 import { Button, Field, Notice, Select } from '../../ui/ui.js';
 
 /**
- * 0.145 (ADR 0147): Datei in ein anderes Projekt verschieben. Erst Ziel (Projekt und optional Ordner), dann Vorschau –
- * was mitgeht, was blockiert, was nicht mehr funktioniert –, dann ausdrücklich bestätigen.
+ * 0.145 (ADR 0147): Move file to another project, first target (project and optional folder), then preview –
+ * what goes along, what blocks, what stops working – then explicitly confirm.
  */
 export function FileTransferSheet({ projectId, file, files, onClose, onDone }: { projectId: string; file?: FileDto; files?: FileDto[]; onClose: () => void; onDone?: () => void }) {
-  // 0.153 (ADR 0155): eine Datei oder eine Auswahl – derselbe Transfer, dieselbe Vorschau
+  // 0.153 (ADR 0155): a file or selection – same transfer, same preview
   const list = files ?? (file ? [file] : []);
   const ids = list.map((f) => f.id);
   const navigate = useNavigate();
@@ -114,7 +114,7 @@ export function FileTransferSheet({ projectId, file, files, onClose, onDone }: {
                 {line(t('fileTransfer.versions'), p.carried.versions)}
                 {p.carried.comments > 0 && line(t('fileTransfer.comments'), p.carried.comments)}
                 {p.carried.marks > 0 && line(t('fileTransfer.marks'), p.carried.marks)}
-                {/* 0.152 (ADR 0154): Tags – gleichnamige im Ziel werden zugeordnet (gleicher Name, bitte prüfen), andere neu angelegt */}
+                {/* 0.152 (ADR 0154): Tags – eponymous in the target are assigned (same name, please check), others newly created */}
                 {p.tags?.created.length ? (
                   <li className="flex gap-2" data-file-tags-created="">
                     {t('fileTransfer.tagsCreated', { names: p.tags.created.join(', ') })}

@@ -27,8 +27,8 @@ const SYNTAX: [string, MessageKey][] = [
 const fieldCls = 'w-full rounded-lg border border-zinc-300 bg-white p-3 font-mono text-sm leading-relaxed dark:border-zinc-700 dark:bg-zinc-900';
 
 /**
- * 0.63 (ADR 0057): mehrere Aufgaben in DIESES Projekt – Text einfügen oder Excel/Planner/CSV wählen, Ziel (Liste,
- * Status) bestimmen, Vorschau je Status prüfen, anlegen. Gleiche Zuordnung wie auf dem Server (`matchImportTargets`).
+ * 0.63 (ADR 0057): several tasks in this Project – Insert text or select Excel/Planner/CSV, determine
+ * destination (list, status), check preview for each status, create`matchImportTargets`.
  */
 export function TaskImportDialog({ target, snapshot, guest }: { target: TaskImportTarget; snapshot: ProjectSnapshotDto; guest: boolean }) {
   const id = useId();
@@ -58,7 +58,7 @@ export function TaskImportDialog({ target, snapshot, guest }: { target: TaskImpo
   );
   const members = snapshot.members.filter((m) => m.role !== 'guest');
   useEffect(() => {
-    // Personen aus der Datei: gleiche Namen oder E-Mail-Adressen unter den Projektmitgliedern vorschlagen
+    // People from the file: suggest the same names or email addresses among project members
     const auto: Record<string, string> = {};
     for (const m of parsed?.plan.members ?? []) {
       const k = m.name.trim().toLowerCase();

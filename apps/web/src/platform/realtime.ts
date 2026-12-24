@@ -46,7 +46,7 @@ import { locale } from '../i18n/index.js';
 
 type Status = 'connecting' | 'online' | 'offline';
 
-/** Gemeinsames Schreiben (P12): eine Sitzung je offener Seite (features/docs/collab.ts) */
+/** Joint letter (P12): one meeting per open page (features/docs/collab.ts) */
 export type CollabMessage = Extract<ServerMessage, { pageId: string }>;
 export interface CollabChannel {
   message: (m: CollabMessage) => void;
@@ -56,15 +56,16 @@ export interface CollabChannel {
 
 interface Sub {
   scope: Scope;
-  /** zuletzt angewendete seq; Ereignisse bis hierhin werden ignoriert (keine Doppelanwendung) */
+  /** most recently applied seq; events up to here are ignored (no duplicate application) */
   cursor: number;
   refs: number;
 }
 
 /**
- * Eine WebSocket-Verbindung je Tab (Leitlinie, Seite 8; Muster aus KaBa). Ströme werden mit dem Cursor ihres
- * Snapshots abonniert; nach einem Abbruch wird mit wachsendem Abstand und Zufallsanteil neu verbunden und ab dem
- * letzten Cursor nachgeladen. Ereignisse patchen den Query-Cache gezielt statt alles neu zu laden.
+ * One WebSocket connection per tab (guideline, page 8; pattern from KaBa). Streams are subscribed to the cursor
+ * of their snapshot; after a termination, reconnection is made with increasing distance and random portion and
+ * recharged from the last cursor. Events patch the query cache in a targeted manner instead of reloading
+ * everything.
  */
 class Realtime {
   private ws: WebSocket | null = null;
@@ -78,7 +79,7 @@ class Realtime {
   private revokedListeners = new Set<(scope: Scope) => void>();
   private collab = new Map<string, Set<CollabChannel>>();
 
-  /** Sitzung einer Seite anmelden; ist die Verbindung offen, tritt sie sofort bei */
+  /** Sign up a page’s session; if the connection is open, it will join immediately */
   attachCollab(pageId: string, ch: CollabChannel): () => void {
     const set = this.collab.get(pageId) ?? new Set<CollabChannel>();
     set.add(ch);
@@ -94,7 +95,7 @@ class Realtime {
     return this.collab.get(pageId)?.size ?? 0;
   }
 
-  /** false = gerade keine Verbindung */
+  /** false = just no connection */
   sendCollab(msg: ClientMessage): boolean {
     if (this.ws?.readyState !== WebSocket.OPEN) return false;
     this.ws.send(JSON.stringify(msg));
@@ -124,9 +125,9 @@ class Realtime {
     this.subs.clear();
   }
 
-  /** Strom abonnieren; `cursor` stammt aus dem Snapshot, der gerade geladen wurde */
+  /** Subscribe to current; `cursor` comes from the snapshot that was just charged */
   subscribe(scope: Scope, cursor: number): () => void {
-    // P21: Vorschau „Als Gast ansehen“ ohne Live-Abgleich (der Strom liefe mit den Rechten der Leitung)
+    // P21: Preview “View as a guest” without live matching (the power would run with the right of the line)
     if (scope.type === 'project' && preview()?.projectId === scope.id) return () => {};
     const key = scopeKey(scope);
     const sub = this.subs.get(key);
@@ -148,14 +149,14 @@ class Realtime {
     };
   }
 
-  /** Präsenz melden (P9): in welchem Projekt ich bin und welche Aufgabe offen ist; null = nirgends */
+  /** Report presence (P9): in which project I am and which task is open; zero = nowhere */
   setPresence(projectId: string | null, taskId: string | null) {
     if (presence.mine.projectId === projectId && presence.mine.taskId === taskId) return;
     presence.mine = { projectId, taskId };
     this.send({ type: 'presence', projectId, taskId });
   }
 
-  /** ADR 0364: „ich schreibe gerade“ in einem Chat melden (der Server drosselt und prüft Mitgliedschaft) */
+  /** ADR 0364: Report “I’m writing” in a chat (the server throttles and checks membership) */
   chatTyping(conversationId: string) {
     this.send({ type: 'chat-typing', conversationId });
   }
@@ -221,13 +222,13 @@ class Realtime {
       for (const set of this.collab.values()) for (const ch of set) ch.close();
       if (!this.active) return;
       if (e.code === 4401) {
-        // Sitzung abgelaufen: Anmeldestatus neu prüfen
+        // Session expired: Re-checking the registration status
         void queryClient.invalidateQueries({ queryKey: keys.me });
         return;
       }
       this.setStatus('offline');
       // ADR 0283: 1012 = server process restarts (update) – reconnect soon, spread over 0.3–1.5 s, to another process
-      // 1 s, 2 s, 4 s … höchstens 30 s, mit Zufallsanteil gegen gleichzeitige Wiederverbindungen
+      // 1 s, 2 s, 4 s... not more than 30 s, with random portion against simultaneous reconnection
       const delay = e.code === 1012 ? 300 + Math.random() * 1200 : Math.min(30_000, 1000 * 2 ** this.attempt++) * (0.7 + Math.random() * 0.6);
       this.timer = setTimeout(() => this.connect(), delay);
     };
@@ -249,7 +250,7 @@ class Realtime {
       case 'subscribed': {
         const sub = this.subs.get(scopeKey(msg.scope));
         if (sub && msg.lastSeq > sub.cursor) sub.cursor = msg.lastSeq;
-        // Eigene Präsenz erst nach dem Abo melden (der Server nimmt sie nur mit Leserecht an)
+        // Report your own presence only after subscription (the server accepts it only with reading right)
         if (msg.scope.type === 'project' && presence.mine.projectId === msg.scope.id) this.send({ type: 'presence', ...presence.mine });
         return;
       }
@@ -258,19 +259,19 @@ class Realtime {
         return;
       case 'resync':
         resetSearch();
-        // Lücke zu groß: Stand neu laden; das Abo setzt danach mit dem neuen Cursor neu auf
+        // Gap too big: reload the stand; the subscription then restarts with the new cursor
         this.subs.delete(scopeKey(msg.scope));
         void queryClient.invalidateQueries({ queryKey: msg.scope.type === 'workspace' ? keys.workspace(msg.scope.id) : keys.project(msg.scope.id) });
         return;
       case 'revoked':
         resetSearch();
         this.subs.delete(scopeKey(msg.scope));
-        // 0.158 (ADR 0164): laufende Abrufe abbrechen – eine späte Antwort darf entzogene Daten nicht zurückbringen
+        // 0.158 (ADR 0164): canceling ongoing retrievals – a late response must not return revoked data
         void queryClient.cancelQueries({ queryKey: msg.scope.type === 'workspace' ? keys.workspace(msg.scope.id) : keys.project(msg.scope.id) });
         if (msg.scope.type === 'workspace') queryClient.removeQueries({ queryKey: keys.workspace(msg.scope.id) });
         else queryClient.removeQueries({ queryKey: keys.project(msg.scope.id) });
         void queryClient.invalidateQueries({ queryKey: keys.me });
-        // R156-06: Zugriff entzogen – Mein Tag liest neu (nichts aus dem entzogenen Projekt bleibt stehen)
+        // R156-06: Access withdrawn – My day reads new (nothing from the withdrawn project stops)
         void queryClient.invalidateQueries({ queryKey: keys.myDay });
         this.revokedListeners.forEach((l) => l(msg.scope));
         return;
@@ -286,14 +287,14 @@ class Realtime {
         void queryClient.invalidateQueries({ queryKey: ['messenger'] });
         for (const queryKey of [['admin'], ['appearance'], keys.config]) void queryClient.invalidateQueries({ queryKey });
         void queryClient.invalidateQueries({ queryKey: keys.me });
-        // Projektkarten der Lobby (neue/entzogene Projekte, Umbenennungen)
+        // Project maps of the lobby (new/decigenated projects, renamings)
         void queryClient.invalidateQueries({ queryKey: ['ws'], predicate: (q) => q.queryKey[2] === 'projects' });
         return;
     }
   }
 }
 
-/** Ereignis auf den Cache anwenden – dieselben Daten, die auch eine eigene Änderung schreiben würde */
+/** Applying event to the cache – the same data that would also write its own change */
 function resetSearch() {
   void queryClient.cancelQueries({queryKey:['full-search']});
   void queryClient.resetQueries({queryKey:['full-search']});
@@ -353,7 +354,7 @@ export function applyEvent(e: EventDto) {
     case 'project.trashed':
     case 'project.purged':
     case 'project.workspace.changed':
-      // ADR 0125: Lobby (laufend, Archiv, Papierkorb) neu laden
+      // ADR 0125: Reload lobby (running, archive, wastebasket)
       void queryClient.invalidateQueries({ queryKey: ['ws', wsId] });
       void queryClient.invalidateQueries({ queryKey: ['trash', wsId] });
       return;
@@ -369,7 +370,7 @@ function refreshViews(pid: string) {
       pendingViews.delete(pid);
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'table'], refetchType: 'active' });
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'calendar'], refetchType: 'active' });
-      // P26: Abhängigkeiten in offenen Details (Titel, erledigt) mitziehen
+      // P26: Draw dependencies in open details (title, done)
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'deps'], refetchType: 'active' });
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'taskLinks'], refetchType: 'active' });
     }, 250),
@@ -386,33 +387,33 @@ function applyProjectEvent(e: EventDto) {
     for (const queryKey of [['admin'], ['appearance'], keys.config]) void queryClient.invalidateQueries({ queryKey });
     return;
   }
-  // Verlauf ist eine Lesesicht auf das Ereignisprotokoll: offene Verläufe gezielt nachladen
+  // History is a reading view of the event log: reloading open sequences in a targeted manner
   if (e.type.startsWith('task.') || e.type.startsWith('comment.') || e.type.startsWith('attachment.') || e.type.startsWith('list.') || e.type.startsWith('section.') || e.type.startsWith('file.') || e.type === 'page.changed' || e.type === 'page.removed' || e.type === 'talk.topic.changed' || e.type === 'approval.changed' || e.type.startsWith('area.') || e.type === 'project.updated') {
     void queryClient.invalidateQueries({ queryKey: ['p', pid, 'activity'], refetchType: 'active' });
   }
-  // Mein Tag liest projektübergreifend: bei Aufgabenänderungen gezielt neu laden, wenn er gerade offen ist
+  // My day reads across projects: reloading when tasks change when it is open
   if (e.type.startsWith('task.')) void queryClient.invalidateQueries({ queryKey: keys.myDay, refetchType: 'active' });
-  // R156-06: Bausteine von Mein Tag (Agenda, Wartet auf mich) bei passenden Änderungen gezielt neu lesen – nur Kennung
-  // des Ereignisses zählt, Inhalte liest die geprüfte Abfrage
+  // R156-06: Re-reading building blocks of My Day (Agenda, Wait for Me) in case of appropriate changes – only identifier
+  // of the event counts, content reads the checked query
   if (/^(event|shift|approval|decision)\./.test(e.type) || e.type === 'access.changed' || e.type.startsWith('project.'))
     void queryClient.invalidateQueries({ queryKey: [...keys.myDay, 'blocks'], refetchType: 'active' });
-  // Fortschritt im Listenkopf (Zähler im Snapshot): gebündelt nachladen statt bei jedem Ereignis
+  // Progress in the list header (counter in the snapshot): bundled reload instead of at each event
   if (e.type === 'task.changed' || e.type === 'task.removed') refreshCounts(pid);
-  // Tabelle und Kalender (P16) sind Serveransichten (sortiert, gefiltert): gebündelt neu laden, wenn offen
+  // Table and Calendar (P16) are server views (sorted, filtered): bundled reload when open
   if (e.type.startsWith('task.') || e.type.startsWith('list.') || e.type.startsWith('status.') || e.type === 'label.removed' || e.type.startsWith('field.')) refreshViews(pid);
-  // Etappe C: „seitdem geändert“ an offenen Abnahmen – bei Änderungen an Aufgabe, Notiz oder Datei
+  // Stage C: “changed since” on open approvals – for changes to task, note or file
   if (e.type === 'task.changed' || e.type === 'page.changed' || e.type.startsWith('file.')) void queryClient.invalidateQueries({ queryKey: ['p', pid, 'approvals'], refetchType: 'active' });
   if (e.type === 'share.changed') void queryClient.invalidateQueries({ queryKey: ['shares', pid] });
-  // ADR 0064: Projekteingang – Liste, Vorgang und Formulare gezielt nachladen (nur wenn offen)
+  // ADR 0064: Project input – Reload list, task and forms specifically (only if open)
   if (e.type.startsWith('intake.')) void queryClient.invalidateQueries({ queryKey: ['p', pid, 'intake'], refetchType: 'active' });
-  // ADR 0250: Reiterzähler Eingang/Freigaben
+  // ADR 0250: tab counter input/release
   if (e.type.startsWith('intake.') || e.type.startsWith('approval.')) void queryClient.invalidateQueries({ queryKey: ['p', pid, 'waiting'], refetchType: 'active' });
   if (e.type === 'page.changed' || e.type === 'page.removed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'pages', 'excerpts'], refetchType: 'active' });
-  // ADR 0072: Termine
+  // ADR 0072: Dates
   if (e.type === 'event.changed' || e.type === 'event.removed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'events'], refetchType: 'active' });
-  // ADR 0080: Personen und Anmeldungen – Nutzlast nur Kennungen, gelesen wird über die geprüften Wege
+  // ADR 0080: Persons and registrations – payload only identifiers, read via the tested ways
   if (e.type === 'people.changed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'people'], refetchType: 'active' });
-  // ADR 0082: Budget & Kosten
+  // ADR 0082: Budget & Costs
   if (e.type === 'resource.changed' || e.type === 'shift.changed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'resources'], refetchType: 'active' });
   if (e.type === 'goal.changed' || e.type === 'risk.changed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'goals'], refetchType: 'active' });
   if (e.type === 'poll.changed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'polls'], refetchType: 'active' });
@@ -424,32 +425,32 @@ function applyProjectEvent(e: EventDto) {
     void queryClient.invalidateQueries({ queryKey: ['capacity'], refetchType: 'active' });
   }
   if (e.type === 'budget.changed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'budget'], refetchType: 'active' });
-  // ADR 0339: Protokolle vor Ort
+  // ADR 0339: Minutes on site
   if (e.type === 'inspection.changed' || e.type === 'inspection.removed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'inspections'], refetchType: 'active' });
   if (e.type === 'material.changed' || e.type === 'material.removed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'resources', 'materials'], refetchType: 'active' });
-  // ADR 0357: Belegung der Tische im Plan folgt der Gästeliste
+  // ADR 0357: Tables in the plan follow the guest list
   if (e.type === 'floorplan.changed' || e.type === 'floorplan.removed' || e.type === 'people.changed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'plans'], refetchType: 'active' });
   if (e.type === 'runsheet.changed' || e.type === 'runsheet.removed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'runsheets'], refetchType: 'active' });
-  // ADR 0077: Entscheidungsanfragen – Register, Seitenblatt, nächste Schritte
+  // ADR 0077: Decision Requests – Register, Page, Next Steps
   if (e.type === 'decision.changed') {
     void queryClient.invalidateQueries({ queryKey: ['p', pid, 'decisions'], refetchType: 'active' });
     void queryClient.invalidateQueries({ queryKey: ['p', pid, 'register'], refetchType: 'active' });
     void queryClient.invalidateQueries({ queryKey: ['p', pid, 'nextsteps'], refetchType: 'active' });
   }
-  // ADR 0071: Freigaben-Register (Abnahmen, Entscheidungen in Gesprächen)
+  // ADR 0071: Releases register (approvals, decisions in conversations)
   if (e.type === 'approval.run.changed' || e.type === 'approval.changed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'approvalRuns'], refetchType: 'active' });
   if (e.type === 'approval.changed' || e.type === 'talk.topic.changed' || e.type === 'talk.topic.removed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'register'], refetchType: 'active' });
-  // ADR 0066: Regeln und Läufe
+  // ADR 0066: Rules and Runs
   if (e.type.startsWith('automation.')) void queryClient.invalidateQueries({ queryKey: ['p', pid, 'automations'], refetchType: 'active' });
-  // 0.155 (ADR 0157): Signale der Übersicht rechnet der Server aus den Werkzeugen – nur neu laden, wenn offen
+  // 0.155 (ADR 0157): The server calculates signals from the tools – only reload when open
   if (/^(event|shift|resource|budget|time|goal|risk|doc|page|link|people|access|project)\./.test(e.type)) void queryClient.invalidateQueries({ queryKey: ['p', pid, 'signals'], refetchType: 'active' });
-  // ADR 0170 (W3): Voraussetzungen der Status und ihr Stand je Aufgabe
+  // ADR 0170 (W3): Status requirements and status requirements for each task
   if (e.type === 'status.rule.changed' || e.type === 'field.removed' || e.type === 'field.changed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'statusRules'] });
   if (e.type.startsWith('task.') || e.type === 'approval.changed' || e.type === 'status.rule.changed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'transitions'], refetchType: 'active' });
-  // ADR 0167 (W1): Zustand und Titel an Verweisen folgen dem Inhalt (erledigt, abgesagt, umbenannt) – nur offene Listen
+  // ADR 0167 (W1): Condition and title of references follow the content (done, canceled, renamed) – only open lists
   if (/^(task|comment|approval|event|decision|page|talk|goal|risk|shift|intake)\./.test(e.type)) void queryClient.invalidateQueries({ queryKey: ['p', pid, 'links'], refetchType: 'active' });
   if (e.type.startsWith('comment.')) void queryClient.invalidateQueries({ queryKey: ['p', pid, 'journal'], refetchType: 'active' });
-  // Projektinsel W12: nächste Schritte rechnet der Server – bei passenden Änderungen gezielt neu laden (nur wenn offen)
+  // Project Island W12: next steps are calculated by the server – reloaded in a targeted manner if appropriate changes are made (only if open)
   if (e.type.startsWith('task.') || e.type.startsWith('file.') || e.type === 'approval.changed' || e.type.startsWith('talk.') || e.type === 'link.changed' || e.type === 'access.changed')
     void queryClient.invalidateQueries({ queryKey: ['p', pid, 'nextsteps'], refetchType: 'active' });
   switch (e.type) {
@@ -468,13 +469,13 @@ function applyProjectEvent(e: EventDto) {
       return upsertField(pid, e.payload as CustomFieldDto);
     case 'field.removed':
       return removeField(pid, e.entityId!);
-    // P25: geteilte Ansichten – klein, also einfach neu laden
+    // P25: Shared views – small, so just reload
     case 'approval.changed': {
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'approvals', 'reference'] });
-      // Etappe C: Abnahmen des Inhalts und „Braucht Aufmerksamkeit“ neu laden
+      // Stage C: Reloading content approvals and “needs attention”
       const a = e.payload as { kind: string; targetId: string };
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'approvals', a.kind, a.targetId] });
-      // W08: Abnahmestand an der Datei in der Ablage
+      // W08: approval status on the file in the shelf
       if (a.kind === 'file') {
         void queryClient.invalidateQueries({ queryKey: ['p', pid, 'files'] });
         void queryClient.invalidateQueries({ queryKey: ['p', pid, 'filequery'] });
@@ -483,11 +484,11 @@ function applyProjectEvent(e: EventDto) {
       return;
     }
     case 'link.changed':
-      // ADR 0227: Beteiligte an Aufgaben (Rollen ändern sich mit der Beziehung)
+      // ADR 0227: Participants in tasks (roles change with the relationship)
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'taskContacts'], refetchType: 'active' });
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'journal'] });
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'links'] });
-      // ADR 0116: Kosten an Aufgaben/Aufgaben an Positionen hängen an Verknüpfungen
+      // ADR 0116: Costs of tasks/tasks at positions hanging from links
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'budget'], refetchType: 'active' });
       return;
     case 'page.pinned':
@@ -497,7 +498,7 @@ function applyProjectEvent(e: EventDto) {
       void queryClient.invalidateQueries({ queryKey: keys.overview(pid) });
       return;
     case 'tags.changed':
-      // 0.152: Tags/geteilte Datei-Ansichten – Begriffe und Zähler neu (Sichtbarkeit entscheidet der Server je Person)
+      // 0.152: Tags/Shared File Views – New terms and counters (visibility is decided by the server per person)
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'filetags'] });
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'fileviews'] });
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'filequery'] });
@@ -507,14 +508,14 @@ function applyProjectEvent(e: EventDto) {
       void queryClient.invalidateQueries({ queryKey: keys.views(pid) });
       return;
     case 'file.changed':
-      // Datei ↔ Aufgabe (Ablage) zählt auch als Verknüpfung (Audit F10)
+      // File ↔ Task (file) also counts as a link (Audit F10)
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'links'] });
       return upsertFile(pid, e.payload as FileDto);
     case 'file.comment.changed': {
-      // W08: Rückmeldungen der Datei und Zähler/„neu“ in der Ablage
+      // W08: File feedback and counter/“new” in the shelf
       const p = e.payload as { fileId: string };
       void queryClient.invalidateQueries({ queryKey: keys.fileComments(pid, p.fileId) });
-      // F02: Anlässe offener Aufgaben (zugeordnete Rückmeldungen) folgen
+      // F02: Occasions of open tasks (assigned feedback) follow
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'taskfeedback'] });
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'files'] });
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'filequery'] });
@@ -525,7 +526,7 @@ function applyProjectEvent(e: EventDto) {
     case 'folder.changed':
       return upsertFolder(pid, e.payload as FolderDto);
     case 'folder.removed':
-      // Inhalt wanderte eine Ebene nach oben: Ablage gezielt neu laden
+      // Content moved up a level: reloading of storage specifically
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'files'] });
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'filequery'] });
       return;
@@ -576,7 +577,7 @@ function applyProjectEvent(e: EventDto) {
     }
     case 'attachment.changed': {
       const a = e.payload as AttachmentDto;
-      // „An Aufgaben“ in der Ablage (Liste und Zähler) folgt den Anhängen
+      // “To tasks” in the tray (list and counter) follows the appendices
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'fileattachments'] });
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'files'] });
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'filequery'] });
@@ -599,13 +600,13 @@ function applyProjectEvent(e: EventDto) {
     case 'area.changed':
       return upsertArea(pid, e.payload as AreaDto);
     case 'area.removed':
-      // Inhalte aller Werkzeuge sind eine Ebene nach oben gewandert: Projekt gezielt neu laden
+      // Contents of all tools have migrated up one level: Reloading project in a targeted manner
       void queryClient.invalidateQueries({ queryKey: keys.project(pid) });
       return;
     case 'access.changed':
-      // Zugriffsbereich (P15): Sichtbarkeit, Team oder Bereich eines Inhalts geändert – alles dieses Projekts neu
-      // laden; Eingang und Mein Tag können Einträge verlieren oder gewinnen
-      // ADR 0167 (W1): Verweislisten, die gerade niemand zeigt, nicht mit alten Titeln liegen lassen
+      // Access Area (P15): Visibility, team or area of a content changed – all new in this project
+      // load; input and my day can lose or win entries
+      // ADR 0167 (W1): Reference lists that no one shows right now, not to leave with old titles
       queryClient.removeQueries({ queryKey: ['p', pid, 'links'], type: 'inactive' });
       queryClient.removeQueries({ queryKey: ['p', pid, 'taskLinks'], type: 'inactive' });
       void queryClient.invalidateQueries({ queryKey: keys.project(pid) });
@@ -614,13 +615,13 @@ function applyProjectEvent(e: EventDto) {
     case 'status.changed':
       return upsertStatus(pid, e.payload as TaskStatusDto);
     case 'board.ordered':
-      // ADR 0172: eine Spalte wurde neu verteilt (Altbestand/Kollision) – nur die Aufgaben neu laden
+      // ADR 0172: one column has been redistributed (old stock/collision) – only reloading the tasks
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'tasks'] });
       return;
     case 'list.merged':
     case 'status.removed':
     case 'status.cleared':
-      // Viele Aufgaben auf einmal betroffen: Struktur und Aufgaben gezielt neu laden statt Einzelereignisse
+      // Many tasks affected at once: structure and tasks reloaded in a targeted manner instead of individual events
       void queryClient.invalidateQueries({ queryKey: keys.project(pid) });
       return;
     case 'project.updated': {
@@ -632,7 +633,7 @@ function applyProjectEvent(e: EventDto) {
     }
     case 'project.member.changed':
     case 'project.member.removed':
-      // Gästeliste der Leitung (Freigaben, P21) mit nachladen
+      // Guest list of the line (releases, P21) with reload
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'guests'] });
       void queryClient.invalidateQueries({ queryKey: keys.snapshot(pid) });
       return;
@@ -647,9 +648,9 @@ function applyProjectEvent(e: EventDto) {
 
 const byPos = <T extends { position: string; id: string }>(a: T, b: T) => (a.position < b.position ? -1 : a.position > b.position ? 1 : a.id < b.id ? -1 : 1);
 
-/* ---------- Gespräche (P13) ---------- */
+/* ---------- Conversations (P13) ---------- */
 
-/** Wer gerade welchen Teil der Gespräche offen hat (dort gilt Neues sofort als gelesen) */
+/** Who has just which part of the conversations open (there is new is immediately read) */
 export const talkViewing = { chat: null as string | null, topic: null as string | null };
 const chatViews = new Map<object, string>();
 export function viewChat(owner: object, projectId: string | null) {
@@ -673,12 +674,12 @@ export function upsertTopic(pid: string, t: TopicDto) {
     });
   }
   const detail = queryClient.getQueryData<TopicDetailDto>(keys.topic(pid, t.id));
-  // Audit 0.36 F09: neue Entscheidung – Bezüge stehen nur im Thema (mit Sichtprüfung): gezielt nachladen
+  // Audit 0.36 F09: new decision – references are only in the subject (with visual inspection): targeted reloading
   if (detail && (t.decision?.id ?? null) !== (detail.decisions?.[0]?.id ?? null)) void queryClient.invalidateQueries({ queryKey: keys.topic(pid, t.id) });
   queryClient.setQueryData<TopicDetailDto>(keys.topic(pid, t.id), (old) => (old && old.topic.version <= t.version ? { ...old, topic: t } : old));
-  // „Braucht Aufmerksamkeit“ zählt ausstehende Entscheidungen
+  // “Needs attention” counts pending decisions
   void queryClient.invalidateQueries({ queryKey: keys.overview(pid), refetchType: 'active' });
-  // Zähler im Reiter: aus der Liste, sonst neu laden
+  // Counter in the tab: from the list, otherwise reload
   const open = queryClient.getQueryData<{ items: TopicListItemDto[] }>(keys.topics(pid, 'open'));
   if (open) patchLive<TalkStateDto>(keys.talk(pid), (old) => (old ? { ...old, topicsUnread: open.items.filter((x) => x.unread).length } : old));
   else void queryClient.invalidateQueries({ queryKey: keys.talk(pid) });
@@ -715,7 +716,7 @@ export function upsertMessage(pid: string, m: ChatMessageDto) {
     return { ...old, pages };
   });
   if (!queryClient.getQueryData(keys.chat(pid))) isNew = true;
-  // Ungelesen nur für Nachrichten anderer, wenn der Chat gerade nicht offen ist
+  // Unread only for messages of others, if the chat is not open
   if (isNew && m.authorId !== presence.meId && talkViewing.chat !== pid) {
     patchLive<TalkStateDto>(keys.talk(pid), (old) => (old && (!old.chatReadAt || old.chatReadAt < m.createdAt) ? { ...old, chatUnread: old.chatUnread + 1 } : old));
   }
@@ -723,13 +724,13 @@ export function upsertMessage(pid: string, m: ChatMessageDto) {
 
 
 /**
- * Etappe D (Ursache p13): Ein Live-Ereignis patcht den Cache; läuft für diesen Schlüssel aber gerade eine Abfrage (z. B.
- * kurz nach dem Öffnen), überschreibt deren Antwort mit dem älteren Stand die Änderung. Dann gezielt neu laden.
+ * Stage D (cause p13): A live event patches the cache; but if a query is running for this key (e.g. shortly
+ * after opening), its response with the older status overwrites the change.
  */
 export function patchLive<T>(key: readonly unknown[], update: (old: T | undefined) => T | undefined) {
   const query = queryClient.getQueryCache().find({ queryKey: key, exact: true });
   if (query?.state.fetchStatus !== 'fetching') return void queryClient.setQueryData<T>(key, update);
-  // Eine laufende Erst-Abfrage lässt sich nicht abbrechen (TanStack hängt sich an) – nach ihrem Ende neu laden
+  // A running first query cannot be canceled (TanStack attaches itself) – reloaded after its end
   const cache = queryClient.getQueryCache();
   const stop = cache.subscribe((e) => {
     if (e.query !== query || query.state.fetchStatus !== 'idle') return;
@@ -742,9 +743,9 @@ export function removeMessage(pid: string, id: string) {
   queryClient.setQueryData<InfiniteData<ChatPageDto>>(keys.chat(pid), (old) => (old ? { ...old, pages: old.pages.map((pg) => ({ ...pg, items: pg.items.filter((x) => x.id !== id) })) } : old));
 }
 
-/* ---------- Notizen (P12) ---------- */
+/* ---------- Notes (P12) ---------- */
 
-/** Seite in den Seitenbaum, Papierkorb und Seitenkopf übernehmen (eigene Antwort oder Live-Ereignis) */
+/** Add the page to the side tree, waste paper basket and side head (own answer or live event) */
 export function upsertPage(pid: string, p: PageDto) {
   const newer = (old: PageDto | undefined) => !old || old.version < p.version || (old.version === p.version && old.updatedAt < p.updatedAt);
   queryClient.setQueryData<{ items: PageDto[] }>(keys.pages(pid), (old) => {
@@ -756,7 +757,7 @@ export function upsertPage(pid: string, p: PageDto) {
   });
   queryClient.setQueryData<PageDetailDto>(keys.page(pid, p.id), (old) => (old && newer(old) ? { ...old, ...p } : old));
   if (!p.archivedAt) queryClient.setQueryData<{ items: PageDto[] }>(keys.pageTrash(pid), (old) => (old ? { items: old.items.filter((x) => x.id !== p.id) } : old));
-  // Neue Mitschreibende: Kopf der offenen Seite gezielt nachladen
+  // New co-writers: Reload the head of the open page
   const head = queryClient.getQueryData<PageDetailDto>(keys.page(pid, p.id));
   if (head && p.updatedBy && !head.contributors.includes(p.updatedBy)) void queryClient.invalidateQueries({ queryKey: keys.page(pid, p.id), refetchType: 'active' });
 }
@@ -783,8 +784,8 @@ function refreshOpenComments(pid: string, pageId: string) {
   queryClient.setQueryData<PageDetailDto>(keys.page(pid, pageId), (old) => (old ? { ...old, openComments: open } : old));
 }
 
-/** Liste in den Projekt-Snapshot einsortieren (eigene Antwort oder Live-Ereignis) */
-/** Bereich (P14) in den Snapshot übernehmen (eigene Antwort oder Live-Ereignis) */
+/** Sort the list into the project snapshot (own answer or live event) */
+/** Add area (P14) to the snapshot (own response or live event) */
 export function upsertArea(pid: string, a: AreaDto) {
   queryClient.setQueryData<ProjectSnapshotDto>(keys.snapshot(pid), (old) => {
     if (!old) return old;
@@ -816,7 +817,7 @@ export function upsertStatus(pid: string, s: TaskStatusDto) {
 }
 
 const countTimers = new Map<string, ReturnType<typeof setTimeout>>();
-/** Zähler offen/erledigt je Liste kommen mit dem Snapshot; nach Aufgabenänderungen gebündelt (3 s) nachladen – seltener neu zeichnen */
+/** Counter open/completed per list come with the snapshot; reload bundled after task changes (3 s) – redraw less often */
 export function refreshCounts(pid: string) {
   if (countTimers.has(pid)) return;
   countTimers.set(
@@ -839,7 +840,7 @@ export function upsertSection(pid: string, x: SectionDto) {
   });
 }
 
-/** Abschnitt aufgelöst: seine Aufgaben stehen ohne Abschnitt in der Liste (ohne neue Version) */
+/** Section resolved: his tasks are without section in the list (without new version) */
 export function removeSection(pid: string, id: string) {
   queryClient.setQueryData<ProjectSnapshotDto>(keys.snapshot(pid), (old) => (old ? { ...old, sections: old.sections.filter((s) => s.id !== id) } : old));
   patchAllTasks(pid, (t) => (t.sectionId === id ? { ...t, sectionId: null } : t));
@@ -855,19 +856,19 @@ export function upsertLabel(pid: string, x: LabelDto) {
   });
 }
 
-/** P18: eigenes Feld angelegt/geändert – Reihenfolge nach Position */
+/** P18: own field created/modified – order by position */
 export function upsertField(pid: string, x: CustomFieldDto) {
   queryClient.setQueryData<ProjectSnapshotDto>(keys.snapshot(pid), (old) => {
     if (!old) return old;
     const ex = old.fields.find((f) => f.id === x.id);
     if (ex && ex.version > x.version) return old;
     const fields = ex ? old.fields.map((f) => (f.id === x.id ? x : f)) : [...old.fields, x];
-    // entfernte Auswahlwerte verschwinden auch aus geladenen Aufgaben
+    // remote selection values also disappear from loaded tasks
     if (ex && x.kind === 'select') {
       const keep = new Set(x.options.map((o) => o.id));
       patchAllTasks(pid, (t) => (x.id in t.fields && !keep.has(String(t.fields[x.id])) ? { ...t, fields: omit(t.fields, x.id) } : t));
     }
-    // ADR 0239: „Mehrere Personen“ aus – je Aufgabe bleibt die erste (wie auf dem Server)
+    // ADR 0239: “Multiple people” – the first one remains for each task (as on the server)
     if (ex?.multiple && !x.multiple) {
       patchAllTasks(pid, (t) => {
         const v = t.fields[x.id];
@@ -878,7 +879,7 @@ export function upsertField(pid: string, x: CustomFieldDto) {
   });
 }
 
-/** Feld gelöscht: Werte verschwinden aus den Aufgaben, die Aufgaben bleiben */
+/** Field deleted: Values disappear from tasks, tasks remain */
 export function removeField(pid: string, id: string) {
   queryClient.setQueryData<ProjectSnapshotDto>(keys.snapshot(pid), (old) => (old ? { ...old, fields: old.fields.filter((f) => f.id !== id) } : old));
   patchAllTasks(pid, (t) => (id in t.fields ? { ...t, fields: omit(t.fields, id) } : t));
@@ -889,13 +890,13 @@ const omit = <T extends Record<string, unknown>>(o: T, k: string): T => {
   return rest as T;
 };
 
-/** Label gelöscht: Aufgaben verlieren nur die Zuordnung */
+/** Label deleted: tasks only lose the task */
 export function removeLabel(pid: string, id: string) {
   queryClient.setQueryData<ProjectSnapshotDto>(keys.snapshot(pid), (old) => (old ? { ...old, labels: old.labels.filter((l) => l.id !== id) } : old));
   patchAllTasks(pid, (t) => (t.labelIds.includes(id) ? { ...t, labelIds: t.labelIds.filter((x) => x !== id) } : t));
 }
 
-/** Eine Änderung ohne Versionssprung auf alle geladenen Aufgaben anwenden (Seiten, Einzelaufgaben, Unteraufgaben) */
+/** Apply a change without a jump to all loaded tasks (pages, individual tasks, subtasks) */
 function patchAllTasks(pid: string, fn: (t: TaskDto) => TaskDto) {
   for (const state of ['open', 'done'] as const) {
     queryClient.setQueryData<TaskPages>(keys.tasks(pid, state), (old) => (old ? { ...old, pages: old.pages.map((p) => ({ ...p, items: p.items.map(fn) })) } : old));
@@ -918,13 +919,13 @@ export function removeChecklistItem(pid: string, taskId: string, id: string) {
   queryClient.setQueryData<{ items: ChecklistItemDto[] }>(keys.checklist(pid, taskId), (old) => (old ? { items: old.items.filter((x) => x.id !== id) } : old));
 }
 
-/* ---------- Ablage (Paket P11) ---------- */
+/* ---------- File (package P11) ---------- */
 
 type FolderContent = FolderContentDto;
 
 /**
- * Datei in die Ablage-Caches einsortieren (eigene Antwort oder Live-Ereignis): in ihrem Ordner ersetzen/ergänzen,
- * aus allen anderen Ordnern entfernen; im Papierkorb, wenn gelöscht. Ältere Versionen überschreiben nie neuere.
+ * Sort file into the filing caches (own response or live event): replace/add to their folder, remove from all
+ * other folders; in the Trash, if deleted.
  */
 export function upsertFile(pid: string, f: FileDto) {
   const byName = (a: { name: string }, b: { name: string }) => a.name.localeCompare(b.name, locale, { sensitivity: 'base' });
@@ -942,7 +943,7 @@ export function upsertFile(pid: string, f: FileDto) {
   );
   void queryClient.invalidateQueries({ queryKey: keys.fileVersions(pid, f.id) });
   void queryClient.invalidateQueries({ queryKey: ['p', pid, 'taskfiles'] });
-  // Zähler (Papierkorb, Anhänge) kommen mit dem Ordnerinhalt: den offenen Ordner leise nachladen
+  // Counters (paper basket, attachments) come with the folder contents: quietly reload the open folder
   void queryClient.invalidateQueries({ queryKey: ['p', pid, 'files'] });
   void queryClient.invalidateQueries({ queryKey: ['p', pid, 'filequery'] });
 }
@@ -968,8 +969,7 @@ export function upsertFolder(pid: string, f: FolderDto) {
 }
 
 /**
- * Mein Tag ohne Flackern: eine bekannte Aufgabe dort sofort aktualisieren (offen ↔ heute erledigt). Neue Aufgaben
- * kommen über das gezielte Neuladen dazu.
+ * My day without flickering: an instant update of a familiar task there (open ↔ done today).
  */
 function patchMyDay(t: TaskDto) {
   if (t.id.startsWith('tmp-')) return;
@@ -984,7 +984,7 @@ function patchMyDay(t: TaskDto) {
   });
 }
 
-/** Persönliches Vormerken im Mein-Tag-Stand nachziehen */
+/** Personal note in the My-Tag-Stand follow */
 export function setMyDayPinned(t: TaskDto & { pinned?: boolean; listName?: string | null }, pinned: boolean) {
   queryClient.setQueryData<MyDayDto>(keys.myDay, (old) => {
     if (!old) return old;
@@ -996,7 +996,7 @@ export function setMyDayPinned(t: TaskDto & { pinned?: boolean; listName?: strin
 
 type CommentPages = InfiniteData<CommentPageDto, string>;
 
-/** Kommentar einsortieren (eigene Antwort oder Live-Ereignis); Reihenfolge nach Zeit, neueste Seite = pages[0] */
+/** Sort comment (own response or live event); order by time, latest page = pages[0] */
 export function upsertComment(pid: string, c: CommentDto) {
   void queryClient.invalidateQueries({ queryKey: keys.comments(pid, c.taskId), predicate: q => q.queryKey.length > 4 });
   queryClient.setQueryData<CommentPages>(keys.comments(pid, c.taskId), (old) => {
@@ -1026,22 +1026,22 @@ export function upsertAttachment(pid: string, a: AttachmentDto) {
 type TaskPages = InfiniteData<TaskPageDto, string>;
 
 /**
- * Aufgabe in den Cache einsortieren (eigene Antwort oder Live-Ereignis – derselbe Weg). Ältere Versionen werden
- * nie über neuere geschrieben; erledigte Aufgaben wandern aus der offenen Liste.
+ * Sort your task into the cache (own answer or live event – same way). Older versions are never written about
+ * newer ones; completed tasks wander from the open list.
  */
 export function upsertTask(pid: string, t: TaskDto) {
   patchMyDay(t);
-  // Etappe D (a2 einmal rot): eine gerade laufende Abfrage der Details käme mit älterem Stand – dann danach neu laden
+  // Stage D (a2 once red): a current query of the details would come with older status – then reload
   if (!t.id.startsWith('tmp-')) patchLive<TaskDto>(keys.task(pid, t.id), (old) => (old && old.version > t.version ? old : t));
-  // Abnahme 0.49 F01: Kalender/Zeitachse lesen eigene Abfragen – bestätigte Stände dort sofort versionsbewusst übernehmen
-  // (Folgeaktionen starten sonst auf dem alten Kalenderobjekt). Neu hinzukommende Termine lädt `refreshViews`.
+  // Approval 0.49 F01: Calendar/Timeline read own queries – immediately adopt confirmed statuses there version-consciously
+  // (Follow actions start on the old calendar object). New events load `refreshViews`.
   for (const q of queryClient.getQueryCache().findAll({ queryKey: ['p', pid, 'calendar'] })) {
     const data = q.state.data as { items: TaskDto[] } | undefined;
     const ex = data?.items.find((x) => x.id === t.id);
     if (!ex || ex.version >= t.version) continue;
     patchLive<{ items: TaskDto[] }>(q.queryKey, (old) => (old ? { ...old, items: old.items.map((x) => (x.id === t.id && x.version < t.version ? t : x)) } : old));
   }
-  // Unteraufgaben stehen nicht in der Liste, sondern bei ihrer Aufgabe (Paket P8)
+  // Subtasks are not in the list, but in their task (package P8)
   if (t.parentId) {
     queryClient.setQueryData<{ items: TaskDto[] }>(keys.subtasks(pid, t.parentId), (old) => {
       if (!old) return old;
@@ -1059,7 +1059,7 @@ export function upsertTask(pid: string, t: TaskDto) {
       const belongs = state === 'open' ? !t.completedAt : !!t.completedAt;
       const pages = old.pages.map((p) => ({ ...p, items: p.items.filter((x) => x.id !== t.id) }));
       if (!belongs) return { ...old, pages };
-      // In die Seite einsortieren, deren Bereich die Position abdeckt (sonst ans Ende der geladenen Daten)
+      // Sort into the page whose area covers the position (otherwise at the end of the loaded data)
       const all = pages.flatMap((p) => p.items);
       all.push(t);
       all.sort(compareTasks);
@@ -1076,8 +1076,8 @@ export function upsertTask(pid: string, t: TaskDto) {
 }
 
 /**
- * Reihenfolge wie auf dem Server: Liste, dann Position (Byte-Vergleich wie COLLATE "C"), dann ID. Feldweise
- * vergleichen – eine verkettete Zeichenkette sortiert z. B. „a1V“ fälschlich vor „a1“.
+ * Order as on the server: list, then position (byte comparison like COLLATE "C"), then ID. Compare field by
+ * field - a concatenated string, for example, incorrectly sorts "a1V" before "a1".
  */
 export function compareTasks(a: TaskDto, b: TaskDto): number {
   if (a.listId !== b.listId) return a.listId < b.listId ? -1 : 1;
@@ -1096,8 +1096,8 @@ export function removeTask(pid: string, id: string) {
 }
 
 /**
- * ADR 0364: wer in welchem Chat gerade schreibt – flüchtig, verfällt nach 6 s ohne neues Zeichen oder sobald von der
- * Person eine Nachricht ankommt (`clear`).
+ * ADR 0364: whoever is writing in which chat – fleeting, expires after 6 s without a new character or as soon
+ * as a message arrives from the person (`clear`).
  */
 export const chatTyping = {
   state: new Map<string, Map<string, number>>(),
@@ -1135,7 +1135,7 @@ export function useConnectionStatus(): Status {
   return useSyncExternalStore(realtime.subscribeStatus, realtime.getStatus);
 }
 
-/** Projektstrom abonnieren, sobald der Projekt-Snapshot mit Cursor vorliegt */
+/** Subscribe to project stream as soon as the project snapshot with cursor is available */
 export function useProjectLive(projectId: string, cursor: number | undefined) {
   useEffect(() => {
     if (cursor === undefined) return;
@@ -1143,7 +1143,7 @@ export function useProjectLive(projectId: string, cursor: number | undefined) {
   }, [projectId, cursor === undefined]); // eslint-disable-line react-hooks/exhaustive-deps
 }
 
-/** Workspace-Strom abonnieren, sobald ein Snapshot mit Cursor vorliegt */
+/** Subscribe to Workspace Stream as soon as a snapshot with cursor is available */
 export function useWorkspaceLive(workspaceId: string, cursor: number | undefined) {
   useEffect(() => {
     if (cursor === undefined) return;

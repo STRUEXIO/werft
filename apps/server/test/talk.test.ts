@@ -3,11 +3,11 @@ import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /**
- * Paket P13 „Gespräche“: Themen mit Antworten (neu/gelesen, erledigt, Wiederöffnen durch Antwort), Chat mit
- * Seiten und Ungelesenem, Benachrichtigungsstufen, autorengebundenes Bearbeiten, Reaktionen, „als Aufgabe“, Suche,
- * Projektgrenzen.
+ * Package P13 “Conversations”: topics with answers (re-read, completed, re-opened by answer), chat with pages
+ * and the unread, notification levels, author-bound editing, reactions, “as a task”, search, project
+ * boundaries.
  */
-dbDescribe('Gespräche', () => {
+dbDescribe('Discussions', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: { cookie: string; id: string };
@@ -31,7 +31,7 @@ dbDescribe('Gespräche', () => {
     for (const u of [ben, cara]) await as(ana).post(`/api/projects/${pid}/members`, { opId: op(), userId: u.id });
   });
 
-  it('Thema anlegen: alle mit „alles“ werden benachrichtigt, Erwähnte als Erwähnung, Stumme gar nicht; neu/gelesen', async () => {
+  it('Create topic: everyone with "everything" is notified, mentioned as a mention, not silent at all; re/read', async () => {
     await as(cara).put(`/api/projects/${pid}/talk/settings`, { opId: op(), level: 'mute' });
     const id = randomUUID();
     const opId = op();
@@ -50,7 +50,7 @@ dbDescribe('Gespräche', () => {
     expect((await as(ben).get(`/api/projects/${pid}/topics`)).data.items[0].unread).toBe(false);
   });
 
-  it('Antworten: Zähler, „neu“ für die anderen, Erledigt und Wiederöffnen durch eine Antwort', async () => {
+  it('Answers: counter, “new” to others, done and reopened by one answer', async () => {
     const t = (await as(ana).get(`/api/projects/${pid}/topics`)).data.items[0];
     const p1 = await as(ben).post(`/api/topics/${t.id}/posts`, { opId: op(), id: randomUUID(), body: 'Ich!' });
     expect(p1.status).toBe(201);
@@ -67,19 +67,19 @@ dbDescribe('Gespräche', () => {
     expect((await as(ana).get(`/api/topics/${t.id}`)).data.topic).toMatchObject({ resolvedAt: null, replyCount: 2 });
   });
 
-  it('autorengebunden: Text ändern nur Autorin oder Leitung; löschen ebenso; Versionen', async () => {
+  it('Author-bound: text only change author or director; delete as well; versions', async () => {
     const t = (await as(ana).get(`/api/projects/${pid}/topics`)).data.items[0];
     const post = (await as(ana).get(`/api/topics/${t.id}`)).data.posts.find((x: { authorId: string }) => x.authorId === ben.id);
     expect((await as(cara).patch(`/api/talk-posts/${post.id}`, { opId: op(), expectedVersion: post.version, body: 'gefälscht' })).status).toBe(403);
     expect((await as(ben).patch(`/api/talk-posts/${post.id}`, { opId: op(), expectedVersion: post.version, body: 'Ich fahre mit.' })).data).toMatchObject({ body: 'Ich fahre mit.', editedAt: expect.any(String) });
     expect((await as(ben).patch(`/api/talk-posts/${post.id}`, { opId: op(), expectedVersion: post.version, body: 'alt' })).status).toBe(409);
-    // Leitung (Ana) darf fremde Antworten ändern und löschen
+    // Line (Ana) may change and delete foreign answers
     expect((await as(ben).patch(`/api/topics/${t.id}`, { opId: op(), expectedVersion: t.version, patch: { title: 'Neu' } })).status).toBe(403);
     await as(ana).del(`/api/talk-posts/${post.id}`, { opId: op() });
     expect((await as(ana).get(`/api/topics/${t.id}`)).data.topic.replyCount).toBe(1);
   });
 
-  it('Chat: Nachrichten seitenweise, Ungelesenes je Person, gelesen markieren; Erwähnung benachrichtigt', async () => {
+  it('Chat: Messages page by page, Unread per person, Mark read; mention notified', async () => {
     for (let i = 0; i < 5; i++) await as(ana).post(`/api/projects/${pid}/chat`, { opId: op(), id: randomUUID(), body: `Nachricht ${i}` });
     const m = await as(ben).post(`/api/projects/${pid}/chat`, { opId: op(), id: randomUUID(), body: `Hallo <@${ana.id}>` });
     expect(m.status).toBe(201);
@@ -91,20 +91,20 @@ dbDescribe('Gespräche', () => {
     expect(page2.items.map((x: { body: string }) => x.body)).toEqual(['Nachricht 0', 'Nachricht 1']);
     expect(page2.before).toBeNull();
     expect((await as(ana).get(`/api/projects/${pid}/talk`)).data.chatUnread).toBe(1);
-    // Wer schreibt, hat bis dahin gelesen
+    // Whoever writes has read until then
     expect((await as(ben).get(`/api/projects/${pid}/talk`)).data.chatUnread).toBe(0);
     await as(ana).post(`/api/projects/${pid}/chat`, { opId: op(), id: randomUUID(), body: 'Danke' });
     expect((await as(ben).get(`/api/projects/${pid}/talk`)).data.chatUnread).toBe(1);
     await as(ben).post(`/api/projects/${pid}/talk/read`, { opId: op() });
     expect((await as(ben).get(`/api/projects/${pid}/talk`)).data.chatUnread).toBe(0);
-    // Nur Erwähnungen: kein „neues Thema“
+    // Mentions only: not a “new topic”
     await as(ben).put(`/api/projects/${pid}/talk/settings`, { opId: op(), level: 'mentions' });
     const before = (await inbox(ben)).length;
     await as(ana).post(`/api/projects/${pid}/topics`, { opId: op(), id: randomUUID(), title: 'Material', body: 'Liste folgt' });
     expect(await inbox(ben)).toHaveLength(before);
   });
 
-  it('Reaktionen und „als Aufgabe“: Aufgabe mit Herkunft, Nachricht kennt die Aufgabe, kein zweites Mal', async () => {
+  it('Reactions and “as a task”: task with origin, message knows the task, not a second time', async () => {
     const msg = (await as(ana).get(`/api/projects/${pid}/chat`)).data.items.find((x: { body: string }) => x.body.startsWith('Hallo'));
     const re = await as(ben).put(`/api/talk-messages/${msg.id}/reactions`, { opId: op(), emoji: '👍', on: true });
     expect(re.data.reactions).toEqual([{ emoji: '👍', userIds: [ben.id] }]);
@@ -120,7 +120,7 @@ dbDescribe('Gespräche', () => {
     expect(t2.data.task.description).toContain('Aus Thema „Busfahrt“');
   });
 
-  it('Suche findet Themen nur mit zugeschalteten Gesprächen; Projektgrenzen', async () => {
+  it('Search finds topics only with connected conversations; project boundaries', async () => {
     expect((await as(ana).get('/api/search?q=Busfahrt')).data.topics).toEqual([]);
     const p = (await as(ana).get(`/api/projects/${pid}`)).data;
     await as(ana).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['talk'] } });
@@ -131,11 +131,11 @@ dbDescribe('Gespräche', () => {
     expect((await as(dora).get(`/api/projects/${pid}/chat`)).status).toBe(404);
     expect((await as(dora).post(`/api/topics/${t.id}/posts`, { opId: op(), id: randomUUID(), body: 'x' })).status).toBe(404);
     expect((await as(dora).post(`/api/projects/${pid}/chat`, { opId: op(), id: randomUUID(), body: 'x' })).status).toBe(404);
-    // IDs sind über alle Arten eindeutig
+    // IDs are unique across all types
     expect((await as(ana).post(`/api/projects/${pid}/chat`, { opId: op(), id: t.id, body: 'x' })).status).toBe(422);
   });
 
-  it('ADR 0250: Kartenangaben – Beteiligte, neue Antworten für mich, Vorschau der jüngsten Antwort mit aufgelöster Erwähnung', async () => {
+  it('ADR 0250: Card details – Participants, new answers for me, preview of the most recent answer with resolved mention', async () => {
     const id = randomUUID();
     await as(ana).post(`/api/projects/${pid}/topics`, { opId: op(), id, title: 'Zeltplan', body: 'Wer schläft wo?' });
     const fresh = (u: { cookie: string }) => as(u).get(`/api/projects/${pid}/topics`).then((r) => (r.data.items as { id: string; participants: string[]; newReplies: number; lastPreview: string | null }[]).find((x) => x.id === id)!);

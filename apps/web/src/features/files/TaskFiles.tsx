@@ -16,8 +16,8 @@ import { rememberReturn } from '../../platform/returnPath.js';
 import { clock } from './clock.js';
 
 /**
- * Dateien aus der Ablage an einer Aufgabe (Paket P11). Nur wenn die Ablage zugeschaltet ist; ohne Verknüpfungen nur
- * der Knopf „Aus der Ablage“ (Regel R2). Anhänge direkt an der Aufgabe bleiben, wie sie sind (Regel R5).
+ * Files from the shelf to a task (packet P11) Only when the shelf is switched on; without shortcuts only the
+ * button “Off of the shelf” (rule R2).
  */
 export function TaskFiles({ task }: { task: TaskDto }) {
   const q = useTaskFiles(task.projectId, task.id, true);
@@ -27,7 +27,7 @@ export function TaskFiles({ task }: { task: TaskDto }) {
   const tools = useProjectSnapshot(task.projectId).data?.project.tools ?? [];
   const linked = useLinkedItems(task.projectId, { kind: 'task', id: task.id }, tools).items;
   const rel = new Map(linked.filter((x) => x.kind === 'file').map((x) => [x.id, x]));
-  // F01: Rückweg zur Aufgabe (samt Werkzeug dahinter) merken
+  // F01: Recognize the way back to the task (including the tool behind it)
   const open = (f: FileDto) => {
     rememberReturn(task.projectId);
     void navigate({ to: '/p/$projectId/dateien', params: { projectId: task.projectId }, search: { ...(f.folderId ? { ordner: f.folderId } : {}), datei: f.id } });
@@ -38,7 +38,7 @@ export function TaskFiles({ task }: { task: TaskDto }) {
       {items.length > 0 && (
         <ul>
           {items.map((f) => {
-            // W11: Beziehung (entstanden aus Rückmeldung / zur Prüfung) und Zustand (Fassung, Abnahme) wie überall
+            // W11: Relationship (created from feedback / to the examination) and condition (version, approval) as everywhere
             const l = rel.get(f.id);
             return (
               <li key={f.id} className="flex items-center gap-2">
@@ -113,8 +113,8 @@ function Picker({ task, linked, open, onClose }: { task: TaskDto; linked: FileDt
 }
 
 /**
- * Abnahme 0.58 F02: Anlässe der Aufgabe – Rückmeldungen an Dateien, die ihr zugeordnet sind (je Rückmeldung mit Datei,
- * Fassung und Stand). Ein Klick öffnet genau diese Rückmeldung im Datei-Arbeitsplatz; der Rückweg führt hierher.
+ * Approval 0.58 F02: Occasions of the task – feedback on files assigned to it (per feedback with file, version
+ * and status).
  */
 /** ADR 0340: the marked spot on an image (plan, photo) – a small preview with the pin, like on the plan */
 function SpotPreview({ item: x }: { item: TaskFeedbackDto }) {

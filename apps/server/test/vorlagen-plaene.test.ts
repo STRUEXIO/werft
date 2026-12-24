@@ -3,13 +3,13 @@ import { CATALOG } from '../src/modules/blueprints/catalog.js';
 import { PLANS } from '../src/modules/blueprints/catalog-plans.js';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-it('Vorlagen mit Ablaufplan, Gästeliste oder Materialliste sind gültig (Termin im selben Teil, Werkzeug an)', () => {
+it('Templates with schedule, guest list or material list are valid (date in the same part, tool on)', () => {
   const bp = CATALOG.find((b) => b.key === 'T114')!;
   expect(bp.runSheets[0]!.event).toBe('event');
   expect(bp.tools).toContain('people');
 });
 
-dbDescribe('Vorlagen bringen Ablaufplan, Gästeliste und Materialliste mit (ADR 0353)', () => {
+dbDescribe('Templates bring schedule, guest list and material list (ADR 0353)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, ws: string;
   let ana: { cookie: string; id: string };
   const c = () => client(app, ana.cookie);
@@ -21,7 +21,7 @@ dbDescribe('Vorlagen bringen Ablaufplan, Gästeliste und Materialliste mit (ADR 
     ana = await inviteNewUser(app, s.cookie, ws, 'bankett@werft.test');
   });
 
-  it('Bankett: Plan, Gästeliste und Material hängen am Termin und folgen dem Veranstaltungstag', async () => {
+  it('Banquet: plan, guest list and material hang on the date and follow the day of the event', async () => {
     const pid = (await c().post(`/api/workspaces/${ws}/blueprints/T114/install`, { opId: op(), name: 'Weihnachtsfeier Müller AG', anchors: {}, roles: {}, modules: [] })).data.id;
     const sheets = (await c().get(`/api/projects/${pid}/runsheets`)).data.items;
     expect(sheets).toHaveLength(1);
@@ -35,20 +35,20 @@ dbDescribe('Vorlagen bringen Ablaufplan, Gästeliste und Materialliste mit (ADR 
     const mats = (await c().get(`/api/projects/${pid}/materials`)).data.items;
     expect(mats[0]).toMatchObject({ title: 'Mietmaterial und Ausstattung', eventId: ev.id });
 
-    // Veranstaltungstag eintragen: Termin bekommt Datum, Plan und Material folgen
+    // Enter the event day: Date gets date, plan and material follow
     const plan = (await c().get(`/api/projects/${pid}/plan`)).data;
     expect((await c().put(`/api/projects/${pid}/anchors/tag`, { opId: op(), expectedVersion: plan.version, date: '2027-12-10' })).status).toBe(200);
     const after = (await c().get(`/api/projects/${pid}/runsheets`)).data.items[0];
     expect(after).toMatchObject({ day: '2027-12-10', start: '18:00' });
     const m2 = (await c().get(`/api/projects/${pid}/materials`)).data.items[0];
     expect(m2).toMatchObject({ outDay: '2027-12-10', backDay: '2027-12-10' });
-    // Termin um zwei Tage verschieben: Plan wandert mit
+    // Postpone event by two days: Plan moves with
     const plan2 = (await c().get(`/api/projects/${pid}/plan`)).data;
     await c().put(`/api/projects/${pid}/anchors/tag`, { opId: op(), expectedVersion: plan2.version, date: '2027-12-12' });
     expect((await c().get(`/api/projects/${pid}/runsheets`)).data.items[0].day).toBe('2027-12-12');
   });
 
-  it('jede überarbeitete Vorlage legt ihre Pläne an – Termin, Werkzeug und Spalten passen', async () => {
+  it('Every revised template lays out its plans – date, tools and columns fit', async () => {
     for (const [key, plan] of Object.entries(PLANS)) {
       if (!plan.runSheets && !plan.materialLists && !plan.guestLists) continue;
       const r = await c().post(`/api/workspaces/${ws}/blueprints/${key}/install`, { opId: op(), name: `Test ${key}`, anchors: {}, roles: {}, modules: [] });
@@ -63,15 +63,15 @@ dbDescribe('Vorlagen bringen Ablaufplan, Gästeliste und Materialliste mit (ADR 
     }
   });
 
-  it('mehrtägig: Tagespläne liegen auf Tag 1, Tag 2 und dem letzten Tag und bleiben dort (ADR 0354)', async () => {
+  it('multi-day: Day plans are on day 1, day 2 and the last day and stay there (ADR 0354)', async () => {
     const pid = (await c().post(`/api/workspaces/${ws}/blueprints/T11/install`, { opId: op(), name: 'Zeltlager', anchors: { anreise: '2027-07-26', abreise: '2027-07-31' }, roles: {}, modules: [] })).data.id;
     const days = async () => Object.fromEntries(((await c().get(`/api/projects/${pid}/runsheets`)).data.items as { title: string; day: string }[]).map((x) => [x.title, x.day]));
     expect(await days()).toEqual({ Anreisetag: '2027-07-26', 'Programmtag (Vorlage für jeden Tag)': '2027-07-27', Abreisetag: '2027-07-31' });
-    // Abreise einen Tag später: nur der Abreisetag wandert
+    // Departure one day later: only the day of departure is
     let plan = (await c().get(`/api/projects/${pid}/plan`)).data;
     expect((await c().put(`/api/projects/${pid}/anchors/abreise`, { opId: op(), expectedVersion: plan.version, date: '2027-08-01' })).status).toBe(200);
     expect(await days()).toEqual({ Anreisetag: '2027-07-26', 'Programmtag (Vorlage für jeden Tag)': '2027-07-27', Abreisetag: '2027-08-01' });
-    // Programmtag von Hand auf den 29. – danach wandert er nur noch mit dem Termin mit
+    // Program day by hand on the 29th – after that he only walks with the event
     const prog = ((await c().get(`/api/projects/${pid}/runsheets`)).data.items as { id: string; title: string; version: number }[]).find((x) => x.title.startsWith('Programmtag'))!;
     await c().patch(`/api/runsheets/${prog.id}`, { opId: op(), expectedVersion: prog.version, patch: { day: '2027-07-29' } });
     plan = (await c().get(`/api/projects/${pid}/plan`)).data;
@@ -79,7 +79,7 @@ dbDescribe('Vorlagen bringen Ablaufplan, Gästeliste und Materialliste mit (ADR 
     expect(await days()).toEqual({ Anreisetag: '2027-07-27', 'Programmtag (Vorlage für jeden Tag)': '2027-07-30', Abreisetag: '2027-08-01' });
   });
 
-  it('Kopie für den nächsten Tag folgt weiter dem Termin (Tag 3, Tag 4 …)', async () => {
+  it('Copy for the next day continues to follow the event (day 3, day 4...)', async () => {
     const pid = (await c().post(`/api/workspaces/${ws}/blueprints/T64/install`, { opId: op(), name: 'Akademie', anchors: { kursbeginn: '2027-08-02' }, roles: {}, modules: [] })).data.id;
     const all = async () => (await c().get(`/api/projects/${pid}/runsheets`)).data.items as { id: string; title: string; day: string; dayFrom: string | null; dayOffset: number }[];
     const tag = (await all()).find((x) => x.title.startsWith('Kurstag'))!;
@@ -96,7 +96,7 @@ dbDescribe('Vorlagen bringen Ablaufplan, Gästeliste und Materialliste mit (ADR 
     expect(days).toMatchObject({ 'Erster Kurstag': '2027-08-09', 'Kurstag (Vorlage für jeden Tag)': '2027-08-10', 'Kurstag · Tag 3': '2027-08-11', 'Kurstag · Tag 4': '2027-08-12', 'Abschlusstag mit Präsentation': '2027-08-13' });
   });
 
-  it('Vorstandsjahr: zwei weitere Sitzungen ergänzen – Termin, Vorbereitung und Tagesordnung je Sitzung', async () => {
+  it('Year of the Board: two additional meetings are added – date, preparation and agenda for each meeting', async () => {
     const pid = (await c().post(`/api/workspaces/${ws}/blueprints/T69/install`, { opId: op(), name: 'Vorstand 2027', anchors: { jahresbeginn: '2027-01-01' }, roles: {}, modules: [] })).data.id;
     const read = async () => (await c().get(`/api/projects/${pid}/plan/manage`)).data;
     for (const [n, day] of [[5, '2027-07-01'], [6, '2027-11-15']] as const) {

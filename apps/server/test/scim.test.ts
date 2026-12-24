@@ -8,7 +8,7 @@ type User = { cookie: string; id: string };
  * ADR 0278: SCIM 2.0 per workspace. Token of a workspace admin, re-checked on every request; users only; every change
  * goes through the workspace rules (last admin, guests); never renames accounts the provider did not create.
  */
-dbDescribe('SCIM-Bereitstellung (ADR 0278)', () => {
+dbDescribe('SCIM provision (ADR 0278)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let admin: string;
@@ -35,7 +35,7 @@ dbDescribe('SCIM-Bereitstellung (ADR 0278)', () => {
     ben = await inviteNewUser(app, admin, ws, 'ben@werft.test');
   });
 
-  it('nur Workspace-Admins verwalten SCIM-Zugänge; Geheimnis genau einmal', async () => {
+  it('Only workspace admins manage SCIM accesses; secret exactly once', async () => {
     const id = randomUUID();
     expect((await as(ben.cookie).post(`/api/workspaces/${ws}/scim-tokens`, { opId: op(), id, name: 'Entra' })).status).toBe(403);
     const opId = op();
@@ -52,7 +52,7 @@ dbDescribe('SCIM-Bereitstellung (ADR 0278)', () => {
     expect((await as(ben.cookie).get(`/api/workspaces/${ws}/scim-tokens`)).status).toBe(403);
   });
 
-  it('ohne gültigen Zugang 401; Dienstbeschreibung öffentlich', async () => {
+  it('without valid access 401; service description public', async () => {
     expect((await scim(null, 'GET', '/Users')).status).toBe(401);
     expect((await scim('wscim_falsch', 'GET', '/Users')).status).toBe(401);
     const cfg = await scim(null, 'GET', '/ServiceProviderConfig');
@@ -61,7 +61,7 @@ dbDescribe('SCIM-Bereitstellung (ADR 0278)', () => {
     expect(cfg.body.patch.supported).toBe(true);
   });
 
-  it('listet Mitglieder und findet per Filter', async () => {
+  it('Lists members and finds them by filter', async () => {
     const all = await scim(secret, 'GET', '/Users');
     expect(all.status).toBe(200);
     expect(all.body.totalResults).toBe(3);
@@ -74,7 +74,7 @@ dbDescribe('SCIM-Bereitstellung (ADR 0278)', () => {
     expect((await scim(secret, 'GET', '/Groups')).body.totalResults).toBe(0);
   });
 
-  it('legt neue Personen an, verknüpft bestehende Konten, meldet Doppelte', async () => {
+  it('creates new people, links existing accounts, reports double', async () => {
     const created = await scim(secret, 'POST', '/Users', {
       schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'],
       userName: 'clara@firma.test',
@@ -93,7 +93,7 @@ dbDescribe('SCIM-Bereitstellung (ADR 0278)', () => {
     expect(dup.body.scimType).toBe('uniqueness');
   });
 
-  it('sperrt und reaktiviert per PATCH; Name nur bei selbst angelegten Konten', async () => {
+  it('blocks and reactivates via PATCH; name only for self-created accounts', async () => {
     const patch = (ops: unknown[]) => scim(secret, 'PATCH', `/Users/${ben.id}`, { schemas: ['urn:ietf:params:scim:api:messages:2.0:PatchOp'], Operations: ops });
     const off = await patch([{ op: 'replace', path: 'active', value: false }]);
     expect(off.status).toBe(200);
@@ -108,7 +108,7 @@ dbDescribe('SCIM-Bereitstellung (ADR 0278)', () => {
     expect(renamed.body.displayName).toBe('Clara Neumann');
   });
 
-  it('PUT ändert keine E-Mail; DELETE entfernt; letzte Admin-Rechte bleiben geschützt', async () => {
+  it('PUT does not change email; DELETE removed; last admin rights remain protected', async () => {
     expect((await scim(secret, 'PUT', `/Users/${ben.id}`, { userName: 'anders@werft.test', active: true })).status).toBe(400);
     expect((await scim(secret, 'DELETE', `/Users/${ben.id}`)).status).toBe(204);
     expect((await members()).some((m) => m.userId === ben.id)).toBe(false);
@@ -116,7 +116,7 @@ dbDescribe('SCIM-Bereitstellung (ADR 0278)', () => {
     expect((await scim(secret, 'GET', `/Users/kein-uuid`)).status).toBe(404);
   });
 
-  it('Zugang endet, wenn die anlegende Person keine Admin mehr ist oder er widerrufen wird', async () => {
+  it('Access ends when the person creating the access is no longer an admin or is revoked', async () => {
     await as(admin).patch(`/api/workspaces/${ws}/members/${ana.id}`, { opId: op(), expectedVersion: (await as(admin).get(`/api/workspaces/${ws}/members`)).data.items.find((m: { userId: string }) => m.userId === ana.id).version, patch: { role: 'member' } });
     expect((await scim(secret, 'GET', '/Users')).status).toBe(403);
     const t = (await as(admin).post(`/api/workspaces/${ws}/scim-tokens`, { opId: op(), id: randomUUID(), name: 'Okta' })).data;
@@ -125,7 +125,7 @@ dbDescribe('SCIM-Bereitstellung (ADR 0278)', () => {
     expect((await scim(t.secret, 'GET', '/Users')).status).toBe(401);
   });
 
-  it('SCIM-Verwaltung ist über einen API-Zugang nicht erreichbar', async () => {
+  it('SCIM management is not accessible via API access', async () => {
     const api = (await as(admin).post('/api/me/tokens', { opId: op(), id: randomUUID(), name: 'x', scope: 'write', expiresInDays: 30 })).data.secret;
     const r = await app.request(`/api/workspaces/${ws}/scim-tokens`, { headers: { authorization: `Bearer ${api}` } });
     expect(r.status).toBe(403);

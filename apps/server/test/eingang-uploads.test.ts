@@ -5,10 +5,10 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * W2 (ADR 0073): Verlauf im Vorgang und Datei-Uploads in öffentlichen Formularen – erlaubte Arten mit Prüfung des
- * Dateianfangs, Größe, Zugehörigkeit zur Einreichung, Wiederholung ohne Doppel, Aufräumen nicht abgeschickter Dateien.
+ * W2 (ADR 0073): History in the process and file uploads in public forms – allowed types with checking the file
+ * start, size, membership to submit, repetition without doubles, cleaning up unsubmitted files.
  */
-dbDescribe('Eingang: Verlauf und Uploads (W2)', () => {
+dbDescribe('Entrance: History and Uploads (W2)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: User;
   let ben: User;
@@ -47,27 +47,27 @@ dbDescribe('Eingang: Verlauf und Uploads (W2)', () => {
     });
     expect(f.status).toBe(201);
     token = f.data.token;
-    expect((await up(randomUUID(), 'a.pdf', PDF)).status).toBe(410); // Entwurf nimmt nichts an
+    expect((await up(randomUUID(), 'a.pdf', PDF)).status).toBe(410); // Draft does not take
     await as(ana).patch(`/api/forms/${formId}`, { opId: op(), expectedVersion: f.data.version, patch: { state: 'open' } });
   });
 
-  it('Upload: erlaubte Art mit passendem Inhalt; falsche Endung, getarnter Inhalt, leere Datei abgelehnt', async () => {
+  it('Upload: type allowed with matching content; wrong ending, camouflaged content, empty file rejected', async () => {
     const sid = randomUUID();
     const ok = await up(sid, 'Lebenslauf.pdf', PDF);
     expect(ok.status).toBe(201);
     expect(ok.data).toMatchObject({ name: 'Lebenslauf.pdf', size: PDF.length });
     expect((await up(sid, 'tool.exe', Buffer.from('MZ\x90\x00'))).status).toBe(422);
-    expect((await up(sid, 'bild.png', PDF)).data.message).toMatch(/passt nicht/); // Endung ≠ Inhalt
+    expect((await up(sid, 'bild.png', PDF)).data.message).toMatch(/passt nicht/); // Ending ≠ Content
     expect((await up(sid, 'leer.pdf', Buffer.alloc(0))).status).toBe(422);
     expect((await up(sid, 'notiz.txt', Buffer.from([0x41, 0x00, 0x42]))).status).toBe(422);
     expect((await up(sid, '../../etc/passwd.txt', 'Hallo')).data.name).toBe('.._.._etc_passwd.txt');
     expect((await up('kaputt', 'a.pdf', PDF)).status).toBe(400);
   });
 
-  it('Absenden: Datei wird Anhang des Vorgangs; fremde oder fehlende Datei abgelehnt; Wiederholung ohne Doppel', async () => {
+  it('Submit: file is attached to the process; foreign or missing file is rejected; repetition without double', async () => {
     const sid = randomUUID();
     const a = (await up(sid, 'Lebenslauf.pdf', PDF)).data.id;
-    // ohne Datei / mit Datei einer anderen Einreichung
+    // without file / with file of another submission
     expect((await pub().post(`/api/f/${token}`, { submissionId: sid, answers: { name: 'Lea' } })).data.fieldErrors).toHaveProperty('cv');
     const other = (await up(randomUUID(), 'x.pdf', PDF)).data.id;
     expect((await pub().post(`/api/f/${token}`, { submissionId: sid, answers: { name: 'Lea', cv: other } })).status).toBe(422);
@@ -84,13 +84,13 @@ dbDescribe('Eingang: Verlauf und Uploads (W2)', () => {
     expect(dl.headers.get('content-disposition')).toMatch(/^attachment/);
     expect(dl.headers.get('x-content-type-options')).toBe('nosniff');
     expect(Buffer.from(await dl.arrayBuffer()).equals(PDF)).toBe(true);
-    // Formular ohne Datei-Feld nimmt nichts an
+    // Form without file field does not accept anything
     const f2 = await as(ana).post(`/api/projects/${pid}/forms`, { opId: op(), id: randomUUID(), title: 'Kontakt', intro: '', confirm: '', fields: [{ key: 'n', label: 'Name', kind: 'text', required: true }] });
     await as(ana).patch(`/api/forms/${f2.data.id}`, { opId: op(), expectedVersion: f2.data.version, patch: { state: 'open' } });
     expect((await up(randomUUID(), 'a.pdf', PDF, f2.data.token)).status).toBe(422);
   });
 
-  it('Verlauf im Vorgang: Eingang, Zuständigkeit, Zustand, Zuordnung – ohne Titel fremder Inhalte', async () => {
+  it('Process progression: receipt, jurisdiction, status, assignment – without title of third-party content', async () => {
     const item = (await as(ana).get(`/api/projects/${pid}/intake`)).data.items[0];
     let v = item.version;
     v = (await as(ana).patch(`/api/intake/${item.id}`, { opId: op(), expectedVersion: v, patch: { assigneeId: ben.id } })).data.version;
@@ -106,7 +106,7 @@ dbDescribe('Eingang: Verlauf und Uploads (W2)', () => {
     expect(JSON.stringify(d.history)).not.toContain('Geheime Bewertung');
   });
 
-  it('nicht abgeschickte Uploads verfallen nach 24 Stunden samt Datei', async () => {
+  it('Unsent uploads expire after 24 hours including file', async () => {
     const id = (await up(randomUUID(), 'liegen.pdf', PDF)).data.id;
     const { db, schema } = await import('../src/platform/db/index.js');
     const { eq } = await import('drizzle-orm');
@@ -115,7 +115,7 @@ dbDescribe('Eingang: Verlauf und Uploads (W2)', () => {
     expect(await purgeUploads()).toBe(1);
     const rows = await db.select().from(schema.intakeUpload);
     expect(rows.some((u) => u.id === id)).toBe(false);
-    expect(rows.some((u) => u.usedAt)).toBe(true); // verwendete bleiben (Anhang des Vorgangs)
-    expect(await purgeUploads()).toBe(0); // jüngere unverwendete bleiben bis 24 h
+    expect(rows.some((u) => u.usedAt)).toBe(true); // remain used (appendix of the operation)
+    expect(await purgeUploads()).toBe(0); // younger unused stay until 24 h
   });
 });

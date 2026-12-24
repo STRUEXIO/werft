@@ -5,11 +5,11 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * Zeit & Nachweise (W6/G07, ADR 0085) – Abnahme Z1: eine korrigierte Zeitbuchung aktualisiert die Auswertung, ohne die
- * früher freigegebene Nachweisfassung still umzuschreiben. Timer getrennt von Buchungen (Doppelstart, Wechsel,
- * vergessener Timer). Zeiten sind persönlich; Gäste erfassen nichts; nie im Verlauf.
+ * Time & Evidence (W6/G07, ADR 0085) – Approval Z1: a corrected time booking updates the evaluation without
+ * silently rewriting the previously released record. Timer separate from bookings (double start, change,
+ * forgotten timer).
  */
-dbDescribe('Zeit & Nachweise', () => {
+dbDescribe('Time & Evidence', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -37,17 +37,17 @@ dbDescribe('Zeit & Nachweise', () => {
     taskId = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Workshop vorbereiten' })).data.id;
   });
 
-  it('Z1: Korrektur aktualisiert die Auswertung, die freigegebene Fassung bleibt; neue Fassung ersetzt mit Bezug', async () => {
+  it('Z1: Correction updates the evaluation, the released version remains; new version replaced with reference', async () => {
     const e1 = await entry(ben, 120, { taskId, activity: 'Vorbereitung', state: 'submitted' });
     expect(e1.status).toBe(201);
-    await entry(ben, 30, { activity: 'Abstimmung' }); // Entwurf – nicht im Nachweis
+    await entry(ben, 30, { activity: 'Abstimmung' }); // Design – not in proof
     await entry(ana, 60, { taskId, activity: 'Vorbereitung', state: 'submitted' });
     expect((await as(ben).post(`/api/projects/${pid}/time-reports`, { opId: op(), id: randomUUID(), from: '2026-10-01', to: '2026-10-31' })).status).toBe(403);
     const r1 = await as(ana).post(`/api/projects/${pid}/time-reports`, { opId: op(), id: randomUUID(), from: '2026-10-01', to: '2026-10-31' });
     expect(r1.status).toBe(201);
     expect(r1.data).toMatchObject({ number: 1, totalMinutes: 180, changedSince: false });
     expect(r1.data.entries).toHaveLength(2);
-    // Korrektur ohne Grund: abgelehnt; mit Grund: festgehalten
+    // Correction without reason: rejected; with reason: held
     expect((await as(ben).patch(`/api/projects/${pid}/time/${e1.data.id}`, { opId: op(), expectedVersion: e1.data.version, patch: { minutes: 90 } })).status).toBe(422);
     const c = await as(ben).patch(`/api/projects/${pid}/time/${e1.data.id}`, { opId: op(), expectedVersion: e1.data.version, patch: { minutes: 90 }, reason: 'Pause vergessen abzuziehen' });
     expect(c.data).toMatchObject({ minutes: 90, corrections: 1 });
@@ -56,7 +56,7 @@ dbDescribe('Zeit & Nachweise', () => {
     const rep = v.reports.find((x: { id: string }) => x.id === r1.data.id);
     expect(rep).toMatchObject({ totalMinutes: 180, changedSince: true });
     expect(rep.entries.find((x: { userName: string }) => x.userName === 'ben').minutes).toBe(120);
-    // Fassung in der Datenbank unveränderlich
+    // Version in the database invariable
     const { db, schema } = await import('../src/platform/db/index.js');
     const { eq } = await import('drizzle-orm');
     await expect(db.update(schema.timeReport).set({ note: 'still' }).where(eq(schema.timeReport.id, r1.data.id))).rejects.toThrow();
@@ -66,7 +66,7 @@ dbDescribe('Zeit & Nachweise', () => {
     expect(after.reports.find((x: { id: string }) => x.id === r1.data.id).supersededBy).toBe(r2.data.id);
   });
 
-  it('persönlich: Mitglied sieht nur eigene Zeiten und Nachweise; Gast nie; nichts im Verlauf', async () => {
+  it('personal: member only sees own times and evidence; guest never; nothing in the course', async () => {
     const b = await view(ben);
     expect(b.lead).toBe(false);
     expect(new Set(b.entries.map((x: { userName: string }) => x.userName))).toEqual(new Set(['ben']));
@@ -82,7 +82,7 @@ dbDescribe('Zeit & Nachweise', () => {
     expect((await entry(ben, 10, { day: '2099-01-01' })).status).toBe(422);
   });
 
-  it('Timer: Doppelstart = derselbe Timer; Wechsel nur ausdrücklich (Entwurf entsteht); vergessener Timer braucht Dauer', async () => {
+  it('Timer: double start = same timer; change only explicitly (draft arises); forgotten timer takes duration', async () => {
     const s1 = await as(ben).post(`/api/projects/${pid}/timer/start`, { opId: op(), taskId });
     expect(s1.status).toBe(200);
     const s2 = await as(ben).post(`/api/projects/${pid}/timer/start`, { opId: op(), taskId });
@@ -92,7 +92,7 @@ dbDescribe('Zeit & Nachweise', () => {
     expect(other.data.message).toMatch(/läuft schon ein Timer/);
     const sw = await as(ben).post(`/api/projects/${pid}/timer/start`, { opId: op(), activity: 'Abstimmung', switch: true });
     expect(sw.data.stopped).toMatchObject({ state: 'draft', taskTitle: 'Workshop vorbereiten', minutes: 1 });
-    // vergessen: Start 14 Stunden zurück
+    // Forget: Start 14 hours back
     const { db, schema } = await import('../src/platform/db/index.js');
     await db.update(schema.timeTimer).set({ startedAt: new Date(Date.now() - 14 * 3600000) });
     const stop = await as(ben).post(`/api/projects/${pid}/timer/stop`, { opId: op() });
@@ -101,7 +101,7 @@ dbDescribe('Zeit & Nachweise', () => {
     const ok = await as(ben).post(`/api/projects/${pid}/timer/stop`, { opId: op(), minutes: 45 });
     expect(ok.data.entry).toMatchObject({ minutes: 45, activity: 'Abstimmung', state: 'draft' });
     expect((await view(ben, '')).timer).toBeNull();
-    // Entwürfe einreichen
+    // Draft submissions
     const sub = await as(ben).post(`/api/projects/${pid}/time-submit`, { opId: op(), from: '2026-01-01', to: '2099-12-31' });
     expect(sub.data.count).toBeGreaterThanOrEqual(2);
   });

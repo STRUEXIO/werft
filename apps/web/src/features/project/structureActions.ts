@@ -9,8 +9,8 @@ import { toast } from '../../platform/toast.js';
 import { displayStore, type DisplayView } from './display.js';
 
 /**
- * Struktur eines Projekts (Paket P4): Listen und Board-Spalten. Alles über den Ausgangskorb (ADR 0007); Listen
- * erscheinen sofort als Overlay, Spalten nach Bestätigung (selten geändert, kein Offline-Bedarf).
+ * Structure of a project (package P4): Lists and Board columns. Everything about the starting basket (ADR
+ * 0007); lists appear immediately as overlay, columns after confirmation (rarely changed, no offline need).
  */
 
 export const listName = (l: Pick<TaskListDto, 'name'>) => l.name ?? t('list.default');
@@ -30,7 +30,7 @@ outbox.register('list.display', {
   },
   fail: (e, err) => {
     if (err instanceof ApiError && err.code === 'version_conflict') upsertList(e.projectId, err.body.current as TaskListDto);
-    // Der Entwurf bleibt persönlich gespeichert; gemeinsame Änderungen werden nicht überschrieben.
+    // The draft remains personally stored; common changes are not overwritten.
     failed(err);
   },
 });
@@ -39,7 +39,7 @@ outbox.register('list.update', {
   done: (e, r) => upsertList(e.projectId, r as TaskListDto),
   fail: (e, err) => {
     const current = err instanceof ApiError && err.code === 'version_conflict' ? (err.body.current as TaskListDto) : null;
-    // Umbenennen/Verschieben ist eine Absicht: auf den neuen Stand setzen und erneut senden (höchstens dreimal)
+    // Renaming/removing is an intention: to re-set and re-send (maximum three times)
     const meta = (e.meta ?? {}) as { rebases?: number };
     if (current && (meta.rebases ?? 0) < 3) return { opId: newOpId(), body: { ...(e.body as object), expectedVersion: current.version }, meta: { rebases: (meta.rebases ?? 0) + 1 } };
     if (current) upsertList(e.projectId, current);
@@ -64,7 +64,7 @@ outbox.register('status.update', {
   fail: (e, err) => {
     const current = err instanceof ApiError && err.code === 'version_conflict' ? err.body.current as TaskStatusDto : null;
     const meta = e.meta as { colorBefore?: string | null; rebases?: number } | undefined;
-    // Eine zuvor verschobene Spalte hat eine neue Version. Farbe erneut anwenden, sofern niemand ihre Farbe geändert hat.
+    // A previously moved column has a new version, and you can apply color again unless someone has changed color.
     if (current && meta && current.color === meta.colorBefore && (meta.rebases ?? 0) < 3) {
       upsertStatus(e.projectId, current);
       return { opId: newOpId(), body: { ...(e.body as object), expectedVersion: current.version }, meta: { ...meta, rebases: (meta.rebases ?? 0) + 1 } };
@@ -76,7 +76,7 @@ outbox.register('status.update', {
 outbox.register('status.remove', {
   done: (e, r) => {
     reloadStructure(e.projectId);
-    // W-R05: Teilverarbeitung ehrlich melden – die Spalte bleibt mit den übrigen Aufgaben
+    // W-R05: Report partial processing honestly – the column remains with the remaining tasks
     const x = r as { moved: number; kept: number; removed: boolean } | undefined;
     if (x && !x.removed) toast(t('removeCol.partialDone', { moved: x.moved, kept: x.kept }), { ms: 10_000 });
   },
@@ -84,8 +84,8 @@ outbox.register('status.remove', {
 });
 
 /**
- * Liste anlegen. Mit `id` (vom Browser) können direkt danach Aufgaben in diese Liste folgen – der Ausgangskorb sendet
- * streng nacheinander (Audit F04: erste Aufgabe in einem leeren Bereich).
+ * Create a list. With `id` (from the browser) you can immediately follow tasks into this list – the starting
+ * basket sends strictly one after the other (Audit F04: first task in an empty area).
  */
 export function createList(projectId: string, name: string, lists: TaskListDto[], areaId: string | null = null, id?: string): Promise<unknown> {
   const opId = newOpId();
@@ -118,7 +118,7 @@ export function renameList(list: TaskListDto, name: string) {
     .catch(() => {});
 }
 
-/** Liste an eine Stelle verschieben (Menü „nach oben/unten“) */
+/** Move the list to a place (menu "up/down") */
 export function moveList(list: TaskListDto, ordered: TaskListDto[], to: number) {
   const others = ordered.filter((l) => l.id !== list.id);
   const prev = others[to - 1] ?? null;
@@ -127,7 +127,7 @@ export function moveList(list: TaskListDto, ordered: TaskListDto[], to: number) 
   try {
     position = keyBetween(prev?.position ?? null, next?.position ?? null);
   } catch {
-    /* Server rechnet neu */
+    /* Servers are recalculating */
   }
   const opId = newOpId();
   void outbox
@@ -189,12 +189,12 @@ export function removeStatus(projectId: string, s: TaskStatusDto, target: TaskSt
     .catch(() => {});
 }
 
-/* ---------- P9: Spalten sortieren, WIP-Limit, Werkzeuge, Status ---------- */
+/* ---------- P9: Sort columns, WIP limit, tools, status ---------- */
 
 outbox.register('status.move', {
   done: (e, r) => upsertStatus(e.projectId, r as TaskStatusDto),
   fail: (e, err) => {
-    // Verschieben ist eine Absicht: auf den neuen Stand setzen und erneut senden (höchstens dreimal)
+    // Moving is an intention: to put it on the new state and resend it (maximum three times)
     const current = err instanceof ApiError && err.code === 'version_conflict' ? (err.body.current as TaskStatusDto) : null;
     const n = ((e.meta ?? {}) as { rebases?: number }).rebases ?? 0;
     if (current && n < 3) return { opId: newOpId(), body: { ...(e.body as object), expectedVersion: current.version }, meta: { rebases: n + 1 } };
@@ -210,7 +210,7 @@ const patchStatusLocally = (projectId: string, id: string, fields: Partial<TaskS
       : old,
   );
 
-/** WIP-Limit setzen oder entfernen (null) – ein Hinweis, keine Sperre */
+/** Set or remove WIP limit (zero) – a hint, no lock */
 export function setWipLimit(projectId: string, s: TaskStatusDto, wipLimit: number | null) {
   patchStatusLocally(projectId, s.id, { wipLimit });
   const opId = newOpId();

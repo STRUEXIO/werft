@@ -4,11 +4,11 @@ import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /**
- * Paket P14 „Bereiche und Teams“: Bereiche anlegen (Leitung), Unterbereiche bis drei Ebenen, Team mit Rollen,
- * Bereichsleitung verwaltet ihren Bereich, Inhalte zuordnen (Listen, Ordner, Seiten, Themen), Auflösen ohne
- * Verlust, Projektgrenzen.
+ * Package P14 “Areas and teams”: Create areas (lead), sub-areas up to three levels, team with roles, area
+ * management manages their area, assign content (lists, folders, pages, topics), resolution without loss,
+ * project boundaries.
  */
-dbDescribe('Bereiche', () => {
+dbDescribe('Areas', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: { cookie: string; id: string };
@@ -32,7 +32,7 @@ dbDescribe('Bereiche', () => {
     for (const u of [ben, cara]) await as(ana).post(`/api/projects/${pid}/members`, { opId: op(), userId: u.id });
   });
 
-  it('Allgemein lässt sich versioniert einordnen; Bereiche bleiben vor oder hinter ihm sortierbar', async () => {
+  it('Generally, you can classify versioned; areas remain sortable in front of or behind it', async () => {
     const p = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Sortierung' })).data;
     await as(ana).post(`/api/projects/${p.id}/members`, { opId: op(), userId: ben.id });
     const a = (await as(ana).post(`/api/projects/${p.id}/areas`, { opId: op(), name: 'A' })).data;
@@ -57,7 +57,7 @@ dbDescribe('Bereiche', () => {
     expect((await snap()).project.generalAreaPosition).toBe(position);
   });
 
-  it('Allgemein ausblenden ist eine versionierte Projekteinstellung ohne Inhalts- oder Rechteänderung', async () => {
+  it('Generally hide is a versioned project setting without content or rights change', async () => {
     const p = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Sammelansicht' })).data;
     await as(ana).post(`/api/projects/${p.id}/members`, { opId: op(), userId: ben.id });
     const task = (await as(ana).post(`/api/projects/${p.id}/tasks`, { opId: op(), title: 'Ohne Bereich' })).data;
@@ -80,7 +80,7 @@ dbDescribe('Bereiche', () => {
     expect((await as(ana).patch(`/api/projects/${p.id}`, { opId: op(), expectedVersion: hidden.data.version, patch: { generalAreaHidden: false } })).data.generalAreaHidden).toBe(false);
   });
 
-  it('ohne Bereiche: Snapshot leer; Bereich anlegen nur Projektleitung, Anlegende leitet ihn', async () => {
+  it('without areas: Snapshot empty; create area only project management, creator leads it', async () => {
     expect((await snapshot()).areas).toEqual([]);
     expect((await as(ben).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Technik' })).status).toBe(403);
     const opId = op();
@@ -92,7 +92,7 @@ dbDescribe('Bereiche', () => {
     expect((await snapshot()).areas.map((a: { name: string }) => a.name)).toEqual(['Technik', 'Programm']);
   });
 
-  it('Team: Bereichsleitung verwaltet ihren Bereich (Name, Team, Unterbereiche), nicht fremde', async () => {
+  it('Team: Area management manages their area (name, team, sub-areas), not foreign', async () => {
     const [technik, programm] = (await snapshot()).areas;
     expect((await as(ana).put(`/api/areas/${technik.id}/members/${ben.id}`, { opId: op(), role: 'lead' })).data.members).toEqual([
       { userId: ana.id, role: 'lead' },
@@ -105,12 +105,12 @@ dbDescribe('Bereiche', () => {
     const sub = await as(ben).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Zelte', parentId: technik.id });
     expect(sub.status).toBe(201);
     await as(ben).put(`/api/areas/${technik.id}/members/${cara.id}`, { opId: op(), role: 'member' });
-    // Mitglied (nicht Leitung) verwaltet nicht, kann aber selbst austreten
+    // Member (not management) does not administer, but can withdraw himself
     expect((await as(cara).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Nein', parentId: technik.id })).status).toBe(403);
     expect((await as(cara).del(`/api/areas/${technik.id}/members/${cara.id}`, { opId: op() })).data.members.map((m: { userId: string }) => m.userId)).not.toContain(cara.id);
   });
 
-  it('höchstens drei Ebenen; Verschieben ohne Zyklus', async () => {
+  it('Maximum three levels; shift without cycle', async () => {
     const all = (await snapshot()).areas;
     const zelte = all.find((a: { name: string }) => a.name === 'Zelte');
     const tief = (await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Großzelte', parentId: zelte.id })).data;
@@ -118,14 +118,14 @@ dbDescribe('Bereiche', () => {
     const technik = all.find((a: { name: string }) => a.name === 'Technik & Bau');
     expect((await as(ana).post(`/api/areas/${technik.id}/move`, { opId: op(), expectedVersion: technik.version, parentId: zelte.id })).status).toBe(422);
     const programm = all.find((a: { name: string }) => a.name === 'Programm');
-    // Technik (3 Ebenen hoch) unter Programm wären 4 Ebenen
+    // Technique (3 levels high) under program would be 4 levels
     expect((await as(ana).post(`/api/areas/${technik.id}/move`, { opId: op(), expectedVersion: technik.version, parentId: programm.id })).status).toBe(422);
     const moved = await as(ana).post(`/api/areas/${programm.id}/move`, { opId: op(), expectedVersion: programm.version, parentId: null, beforeId: technik.id });
     expect(moved.status).toBe(200);
     expect((await snapshot()).areas.filter((a: { parentId: string | null }) => !a.parentId).map((a: { name: string }) => a.name)).toEqual(['Programm', 'Technik & Bau']);
   });
 
-  it('Inhalte zuordnen: Listen, Ordner, Seiten, Themen (alle im Projekt); fremde Bereiche abgelehnt', async () => {
+  it('Assign content: lists, folders, pages, topics (all in the project); another areas rejected', async () => {
     const technik = (await snapshot()).areas.find((a: { name: string }) => a.name === 'Technik & Bau');
     const list = await as(cara).post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Aufbau', areaId: technik.id });
     expect(list.data).toMatchObject({ name: 'Aufbau', areaId: technik.id });
@@ -140,7 +140,7 @@ dbDescribe('Bereiche', () => {
     expect(page.data.areaId).toBe(technik.id);
     const topic = await as(cara).post(`/api/projects/${pid}/topics`, { opId: op(), id: randomUUID(), title: 'Strom?', body: 'Wo ist Strom?', areaId: technik.id });
     expect(topic.data.areaId).toBe(technik.id);
-    // Bereich aus einem anderen Projekt
+    // Area from another project
     const other = (await as(dora).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Fremd' })).data.id;
     const foreign = (await as(dora).post(`/api/projects/${other}/areas`, { opId: op(), name: 'Fremd' })).data;
     expect((await as(cara).put(`/api/lists/${first.id}/area`, { opId: op(), areaId: foreign.id })).status).toBe(422);
@@ -148,26 +148,26 @@ dbDescribe('Bereiche', () => {
     expect((await as(cara).patch(`/api/areas/${foreign.id}`, { opId: op(), expectedVersion: 1, patch: { name: 'x' } })).status).toBe(404);
   });
 
-  it('Auflösen: Inhalte und Unterbereiche eine Ebene nach oben, nichts geht verloren', async () => {
+  it('Resolution: content and sub-areas one level up, nothing is lost', async () => {
     const s = await snapshot();
     const technik = s.areas.find((a: { name: string }) => a.name === 'Technik & Bau');
     const zelte = s.areas.find((a: { name: string }) => a.name === 'Zelte');
     const list = await as(ana).post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Zeltliste', areaId: zelte.id });
-    // Mitglied darf nicht auflösen
+    // Member may not dissolve
     expect((await as(cara).del(`/api/areas/${zelte.id}`, { opId: op() })).status).toBe(403);
     const d = await as(ben).del(`/api/areas/${zelte.id}`, { opId: op() });
     expect(d.data).toEqual({ id: zelte.id, parentId: technik.id });
     const after = await snapshot();
     expect(after.lists.find((l: { id: string }) => l.id === list.data.id).areaId).toBe(technik.id);
     expect(after.areas.find((a: { name: string }) => a.name === 'Großzelte').parentId).toBe(technik.id);
-    // Oberste Ebene auflösen: nach „Allgemein“
+    // Dissolve top level: after “general”
     await as(ana).del(`/api/areas/${technik.id}`, { opId: op() });
     const end = await snapshot();
     expect(end.lists.every((l: { areaId: string | null }) => l.areaId === null || end.areas.some((a: { id: string }) => a.id === l.areaId))).toBe(true);
     expect(end.lists.find((l: { name: string }) => l.name === 'Aufbau').areaId).toBeNull();
     expect((await as(ana).get(`/api/projects/${pid}/topics`)).data.items[0].areaId).toBeNull();
     expect(end.areas.find((a: { name: string }) => a.name === 'Großzelte').parentId).toBeNull();
-    // Wer das Projekt verlässt, verlässt auch die Teams
+    // Those who leave the project also leave the teams
     const g = end.areas.find((a: { name: string }) => a.name === 'Großzelte');
     await as(ana).put(`/api/areas/${g.id}/members/${cara.id}`, { opId: op(), role: 'member' });
     const cm = end.members.find((m: { userId: string }) => m.userId === cara.id);

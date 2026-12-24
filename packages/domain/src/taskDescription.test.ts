@@ -1,24 +1,24 @@
 import { describe, expect, it } from 'vitest';
 import { normalizeDescriptionLinks, copyDescription, descriptionFromText, descriptionText, serializeDescription, validDescription } from './taskDescription.js';
-describe('Aufgaben-Dokument', () => {
-  it('bewahrt alten Klartext, Zeilenumbrüche und HTML-Zeichen ohne Interpretation', () => {
+describe('Task document', () => {
+  it('preserves old plaintext, line breaks and HTML characters without interpretation', () => {
     const text = '<b>alt</b>\n\nZweite Zeile';
     const doc = descriptionFromText(text);
     expect(validDescription(doc)).toBe(true); expect(descriptionText(doc)).toBe(text);
   });
-  it('begrenzt Tiefe, Umfang und unerlaubte Attribute', () => {
+  it('Limited depth, scope and unauthorized attributes', () => {
     let node = descriptionFromText('x');
     for (let i = 0; i < 30; i++) node = { type: 'blockquote', content: [node] };
     expect(validDescription({ type: 'doc', content: [node] })).toBe(false);
     expect(validDescription(descriptionFromText('x'.repeat(100001)))).toBe(false);
     expect(validDescription({ type: 'doc', content: [{ type: 'paragraph', attrs: { onclick: 'bad()' } }] })).toBe(false);
   });
-  it('akzeptiert die vollständigen Editor-Linkattribute und vergleicht unabhängig von jsonb-Schlüsselreihenfolge', () => {
+  it('accepts the full editor link attributes and compares regardless of jsonb key order', () => {
     const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Website', marks: [{ type: 'link', attrs: { href: 'https://example.org', target: '_blank', rel: 'noopener noreferrer nofollow', title: null, class: null } }] }] }] };
     expect(validDescription(doc)).toBe(true);
     expect(serializeDescription(doc)).toBe(serializeDescription({ content: doc.content, type: 'doc' }));
   });
-  it('bereinigt Linkattribute aus E-Mails ohne Text, Formatierung und sichere Adresse zu verlieren', () => {
+  it('Addressed link attributes from emails without losing text, formatting and secure address', () => {
     const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Projektwebsite', marks: [{ type:'bold' }, { type:'link', attrs:{href:'https://example.org/info',class:'OWAAutoLink',target:'_self',rel:'noreferrer',title:'Website'} }] }] }] };
     expect(validDescription(doc)).toBe(false);
     const clean = normalizeDescriptionLinks(doc);
@@ -27,7 +27,7 @@ describe('Aufgaben-Dokument', () => {
     expect(serializeDescription(doc)).toBe(serializeDescription(clean));
     expect(doc.content[0]!.content[0]!.marks[1]!.attrs!.class).toBe('OWAAutoLink');
   });
-  it('übernimmt keine fremden Linkprotokolle und begrenzt Mail-Titel', () => {
+  it('does not take over any foreign link protocols and limits mail titles', () => {
     const link=(href:string) => ({type:'doc',content:[{type:'paragraph',content:[{type:'text',text:'Bleibt lesbar',marks:[{type:'link',attrs:{href,title:'x'.repeat(1000)}}]}]}]});
     for (const href of ['javascript:alert(1)','data:text/html,x','file:///privat','https://example.org/' + String.fromCharCode(10) + 'bad']) {
       const clean=normalizeDescriptionLinks(link(href)); expect(validDescription(clean)).toBe(true); expect(descriptionText(clean)).toBe('Bleibt lesbar');
@@ -37,7 +37,7 @@ describe('Aufgaben-Dokument', () => {
       const clean=normalizeDescriptionLinks(link(href)); expect(validDescription(clean)).toBe(true); expect(clean.content![0]!.content![0]!.marks![0]!.attrs!.title!.length).toBe(500);
     }
   });
-  it('erlaubt Codeblöcke mit reinem Text, ohne Markierungen und mit kurzer Sprachangabe', () => {
+  it('Allows code blocks with plain text, without markings and with short voice', () => {
     const code = (block: Record<string, unknown>) => ({ type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Log:' }] }, { type: 'codeBlock', ...block }] });
     const ok = code({ attrs: { language: null }, content: [{ type: 'text', text: 'docker compose logs -f\n# #include @user' }] });
     expect(validDescription(ok)).toBe(true);
@@ -50,7 +50,7 @@ describe('Aufgaben-Dokument', () => {
     expect(validDescription(code({ content: [{ type: 'paragraph' }] }))).toBe(false);
     expect(validDescription(code({ content: [{ type: 'mention', attrs: { id: 'u1' } }] }))).toBe(false);
   });
-  it('kopiert Formatierung ohne geschützte Bild- oder Personenbezüge', () => {
+  it('Copies formatting without protected image or personal references', () => {
     const doc = { type: 'doc', content: [{ type: 'image', attrs: { src: '/api/attachments/00000000-0000-4000-8000-000000000000?inline=1' } }, { type: 'paragraph', content: [{ type: 'text', text: 'Inhalt', marks: [{ type: 'bold' }] }, { type: 'mention', attrs: { id: 'person' } }] }] };
     const copy = copyDescription(doc)!;
     expect(validDescription(copy)).toBe(true); expect(descriptionText(copy)).toBe('Inhalt'); expect(JSON.stringify(copy)).not.toContain('attachments');

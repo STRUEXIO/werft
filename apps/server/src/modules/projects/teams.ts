@@ -10,10 +10,10 @@ import { getTeams } from '../administration/repository.js';
 import * as repo from './repository.js';
 
 /**
- * Audit 0.36 F02 „Personen oder Team ins Projekt holen“: Teams organisieren, sie erteilen keine Rechte (ADR 0032).
- * Die Projektleitung übernimmt Personen bewusst – mit Vorschau, wer dazukommt und in welcher Rolle. Die Übernahme ist
- * einmalig: spätere Teamänderungen ändern keine Zugriffe, sondern erscheinen im Projekt nur als Hinweis
- * (`settings.teamSeen` merkt, wen die Leitung schon übernommen oder ausgeblendet hat).
+ * Audit 0.36 F02 “Get people or team into the project”: organize teams, they do not grant rights (in German)ADR
+ * 0032: The project management takes people consciously – with a preview of who comes in and in which role. The
+ * takeover is unique: later team changes do not change accesses, but appear in the project only as a hint
+ * ()`settings.teamSeen` Notice who has already taken over or hidden the line.
  */
 const { projectMember, workspaceMember, user, project } = schema;
 type Q = Tx | typeof db;
@@ -34,7 +34,7 @@ export async function projectTeams(q: Q, workspaceId: string, projectId: string)
   const [p] = await q.select({ settings: project.settings }).from(project).where(eq(project.id, projectId));
   const seen = p?.settings?.teamSeen ?? {};
   const taken = p?.settings?.teamTaken ?? {};
-  // ADR 0169: früher über ein Team übernommen, heute nicht mehr im Team, aber noch im Projekt
+  // ADR 0169: previously taken over by a team, today not in the team, but still in the project
   const leftIds = [...new Set(teams.flatMap((t) => (taken[t.id] ?? []).filter((id) => !t.memberIds.includes(id) && members.some((m) => m.userId === id))))];
   const leftPeople = leftIds.length ? await q.select({ userId: user.id, name: user.name, email: user.email }).from(user).where(inArray(user.id, leftIds)) : [];
   return teams.map((t) => {
@@ -64,7 +64,7 @@ async function markSeen(tx: Tx, projectId: string, teamId: string, userIds: stri
   const seen = { ...(settings.teamSeen ?? {}) };
   seen[teamId] = [...new Set([...(seen[teamId] ?? []), ...userIds])].slice(-500);
   settings.teamSeen = seen;
-  // ohne Versionssprung: nur ein Merker für Hinweise, keine Projekteinstellung, die andere bearbeiten
+  // without a jump in version: only one notebook for hints, no project setting that others edit
   await tx.update(project).set({ settings }).where(eq(project.id, projectId));
 }
 
@@ -80,8 +80,8 @@ async function markTaken(tx: Tx, projectId: string, teamId: string, userIds: str
 }
 
 /**
- * ADR 0169 (W4): Vorschau vor dem Entfernen einer Person – nur Zahlen, dieselben Tabellen wie die Wege, die beim
- * Entfernen wirken (`unassignFromOpenTasks`) oder bleiben (Beiträge).
+ * ADR 0169 (W4): Preview before removing a person – only numbers, same tables as the ways that work when
+ * removing (W4)`unassignFromOpenTasks`) or remain (contributions.
  */
 export async function removalPreview(workspaceId: string, projectId: string, userId: string): Promise<MemberRemovalDto> {
   const { taskAssignee, task, approval, projectShift, timeEntry, comment } = schema;
@@ -105,7 +105,7 @@ export async function removalPreview(workspaceId: string, projectId: string, use
   return { openTasks, soleAssignee, pendingApprovals, upcomingShifts, comments, timeEntries, viaTeams: teams.map((t) => t.name) };
 }
 
-/** Mehrere Personen auf einmal übernehmen (ein Team oder eine Auswahl) – wer nicht passt, wird übersprungen */
+/** Multiple people take over at once (one team or one selection) – who does not fit, is skipped */
 export async function addMembers(actor: SessionUser, workspaceId: string, projectId: string, input: { opId: string; userIds: string[]; role: ProjectRole; teamId?: string }) {
   const { opId, ...request } = input;
   return runOperation<AddProjectMembersResultDto>({ scope: workspaceId, actorId: actor.id, opId, kind: 'project.member.bulk', request: { projectId, ...request } }, 201, async (tx) => {
@@ -131,7 +131,7 @@ export async function addMembers(actor: SessionUser, workspaceId: string, projec
       for (const [i, id] of add.entries()) {
         const dto = (await repo.getMemberDto(tx, projectId, id))!;
         added.push(dto);
-        // Verlauf: ein Eintrag für die ganze Übernahme
+        // History: one entry for the whole takeover
         const meta = i === 0 ? { action: 'people-added' as const, name: team?.name, added: add } : null;
         await emitEvent(tx, { scope: scopeOf(projectId), workspaceId, type: 'project.member.changed', actorId: actor.id, opId, entityId: id, payload: dto, meta });
         await notifyMeChanged(tx, id);
@@ -139,14 +139,14 @@ export async function addMembers(actor: SessionUser, workspaceId: string, projec
     }
     if (team) {
       await markSeen(tx, projectId, team.id, team.memberIds);
-      // ADR 0169: wer über dieses Team ins Projekt kam – Grundlage für „nicht mehr im Team“ (schon Vorhandene nicht)
+      // ADR 0169: who came into the project via this team – basis for “no longer in the team” (not existing ones)
       await markTaken(tx, projectId, team.id, add.filter((id) => team.memberIds.includes(id)));
     }
     return { added, skipped };
   });
 }
 
-/** Hinweis auf neue Teammitglieder ausblenden (sie bleiben jederzeit einzeln hinzufügbar) */
+/** Hide a hint about new team members (they remain individually addable at all times) */
 export async function dismissTeam(actor: SessionUser, workspaceId: string, projectId: string, teamId: string, opId: string) {
   return runOperation<{ ok: true }>({ scope: workspaceId, actorId: actor.id, opId, kind: 'project.team.seen', request: { projectId, teamId } }, 200, async (tx) => {
     const team = (await getTeams(tx, workspaceId)).find((t) => t.id === teamId);

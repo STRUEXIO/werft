@@ -16,9 +16,9 @@ import type { ProjectCtx } from '../tasks/service.js';
 import { advanceRun } from './runs.js';
 
 /**
- * Abnahme (Audit 0.36 Etappe C, ADR 0035). Bewusst klein: eine Person bittet eine andere, ein Ergebnis in einer festen
- * Fassung abzunehmen; diese nimmt ab oder bittet um Änderungen – mit Kommentar und Zeitpunkt. Keine rechtliche
- * Signatur. Spätere Änderungen am Inhalt verändern die Abnahme nicht; sie wird als „seitdem geändert“ markiert.
+ * Approval (Audit 0.36 Stage C, ADR 0035).Authority: one person asks another to accept a result in a fixed
+ * version; the latter accepts or requests changes – with comment and time. No legal signature. Subsequent
+ * changes to the content do not change the approval; it is marked as “changed since then”.
  */
 
 const { approval, task, docPage, docVersion, file, fileVersion, projectMember, talkTopic, talkDecision } = schema;
@@ -28,12 +28,12 @@ type Ref = { kind: ApprovalKind; id: string };
 
 const scopeOf = (projectId: string) => ({ type: 'project' as const, id: projectId });
 
-/** Sieht diese Zugriffsangabe den Inhalt? (Aufgaben aufgaben-genau, sonst über den Bereich) */
-// ADR 0235: Abnahmen an Seiten bzw. Dateien nur, wenn Notizen bzw. Dateien für die Person freigegeben sind
+/** Does this access information see the content? (tasks task-exact, otherwise over the area) */
+// ADR 0235: approvals on pages or files only if notes or files are shared for the person
 export const sees = (access: Access | undefined, ref: Ref, areaId: string | null) => (ref.kind === 'task' ? seesTask(access, { id: ref.id, areaId }) : seesTool(access, toolOfKind(ref.kind) ?? '') && ctxSees({ access }, areaId));
 
-/** Gibt es den Inhalt (nicht gelöscht) – mit Bereich, Titel, aktueller Fassung und Ordner */
-/** Einzelner Bezug: dieselbe Sichtprüfung wie am ursprünglichen Inhalt. */
+/** Is there the content (not deleted) – with area, title, current version and folder */
+/** Single reference: same visual inspection as on the original contents. */
 export async function reference(q: Q, projectId: string, id: string, access?: Access) {
   const [row] = await q.select().from(approval).where(and(eq(approval.projectId, projectId), eq(approval.id, id)));
   if (!row) return null;
@@ -48,7 +48,7 @@ export async function target(q: Q, projectId: string, ref: Ref) {
   if (ref.kind === 'task') {
     const [t] = await q.select({ title: task.title, archivedAt: task.archivedAt, contentChangedAt: task.contentChangedAt, parentId: task.parentId }).from(task).where(eq(task.id, ref.id));
     if (!t || t.archivedAt) return null;
-    // W-R04 (ADR 0173): nur abnahmerelevanter Inhalt zählt – Status, Position, Zuständige nicht
+    // W-R04 (ADR 0173): only approval-relevant content counts – status, position, responsible person not
     return { areaId: at.areaId, title: t.title, versionId: null as string | null, versionNumber: null as number | null, changedAt: t.contentChangedAt, folderId: null as string | null };
   }
   if (ref.kind === 'page') {
@@ -64,15 +64,15 @@ export async function target(q: Q, projectId: string, ref: Ref) {
 }
 
 /**
- * Seit der Anfrage geändert? Datei: andere aktuelle Fassung; Notiz: neuerer Inhalt; Aufgabe: abnahmerelevanter Inhalt
- * später geändert (`content_changed_at`, W-R04). Dieselbe Rechnung prüft die Statusregel „Abnahme erteilt“.
+ * Changed since the request? File: other current version; note: newer content; task: content relevant to
+ * approval later changed (`content_changed_at`, W-R04).
  */
 export function changedSince(r: Pick<Row, 'targetKind' | 'versionId' | 'createdAt'>, cur: Awaited<ReturnType<typeof target>>): boolean {
   if (!cur) return false;
   if (r.targetKind === 'file') return cur.versionId !== r.versionId;
-  // Aufgabe (W-R04): Inhaltsstand in Datenbankzeit – streng nach der Anfrage
+  // Task (W-R04): Content status in database time – strictly after the request
   if (r.targetKind === 'task') return !!cur.changedAt && cur.changedAt.getTime() > r.createdAt.getTime();
-  // Notiz: die Version entsteht mit der Anfrage (kleine Toleranz)
+  // Note: the version is created with the request (small tolerance)
   return !!cur.changedAt && cur.changedAt.getTime() > r.createdAt.getTime() + 1000;
 }
 
@@ -133,14 +133,15 @@ export async function emitApproval(tx: Tx, ctx: ProjectCtx, opId: string, row: R
 }
 
 /**
- * Darf diese Person (jetzt) verbindlich abnehmen? Nicht die anfragende Person, nur im Projekt, nie Linkgäste (N01),
- * und sie muss den Inhalt sehen. `null` = ja, sonst der Grund. Vor jeder neuen Anfrage erneut geprüft (ADR 0086).
+ * Is this person (now) allowed to accept binding? Not the requesting person, only in the project, never link
+ * guests (N01), and they have to see the content. `null` = yes, otherwise the reason. rechecked before each new
+ * request ADR 0086.
  */
 export async function approverProblem(tx: Tx, ctx: { projectId: string; actor: { id: string } }, userId: string, ref: Ref, areaId: string | null): Promise<string | null> {
   if (userId === ctx.actor.id) return 'Abnehmen soll eine andere Person.';
   const [m] = await tx.select({ role: projectMember.role }).from(projectMember).where(and(eq(projectMember.projectId, ctx.projectId), eq(projectMember.userId, userId)));
   if (!m) return 'Diese Person ist nicht im Projekt.';
-  // N01: verbindliche Abnahmen nur durch identifizierte Personen – nicht durch Linkgäste (Name selbst angegeben)
+  // N01: binding approvals only by identified persons – not by link guests (name self-indicated)
   const [who] = await tx.select({ email: schema.user.email }).from(schema.user).where(eq(schema.user.id, userId));
   if (isLinkGuestEmail(who?.email)) return 'Über einen Projektlink Beigetretene können nicht verbindlich abnehmen – lade die Person als Gast ein.';
   const theirs = await accessFor(tx, ctx.projectId, userId, m.role);
@@ -148,7 +149,7 @@ export async function approverProblem(tx: Tx, ctx: { projectId: string; actor: {
   return null;
 }
 
-/** Abnahme anfragen. Notiz: der gespeicherte Stand wird als Version „Zur Abnahme“ gesichert (Route speichert vorher den Raum). */
+/** Note: the saved status is saved as a version "To the approval" (route saves the room beforehand). */
 export async function requestApproval(
   ctx: ProjectCtx,
   input: { opId: string; id: string; kind: ApprovalKind; targetId: string; approverId: string; message?: string; dueDate?: string | null },
@@ -202,7 +203,7 @@ async function lock(tx: Tx, projectId: string, id: string) {
   return row;
 }
 
-/** Abnehmen oder um Änderungen bitten – nur die angefragte Person, genau einmal */
+/** Lose weight or ask for changes – only the requested person, exactly once */
 export async function decide(ctx: ProjectCtx, id: string, input: { opId: string; decision: 'approved' | 'changes'; comment?: string }) {
   const { opId, ...request } = input;
   return runOperation<ApprovalDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'approval.decide', request: { id, ...request } }, 200, async (tx) => {
@@ -213,16 +214,16 @@ export async function decide(ctx: ProjectCtx, id: string, input: { opId: string;
     const at = await areaOf(tx, row.targetKind, row.targetId);
     if (row.requestedBy)
       await notify(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, ...refsFor(row), kind: input.decision === 'approved' ? 'approved' : 'changes', actorId: ctx.actor.id, title: row.title, excerpt: input.comment || null, detail: input.comment ? { text: input.comment } : null, userIds: [row.requestedBy] });
-    // ADR 0066: Änderungen angefragt (A06) – Regeln bereiten Nacharbeit vor, entscheiden aber nie
+    // ADR 0066: Changes Requested (A06) – Rules Prepare Rework but Never Decide
     if (input.decision === 'changes') await signal(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, trigger: 'approval.changes', target: { kind: 'approval', id }, key: id, actorId: ctx.actor.id });
     const dto = await emitApproval(tx, ctx, opId, u!, at?.areaId ?? null, input.decision === 'approved' ? 'approval-approved' : 'approval-changes');
-    // ADR 0086: im Freigabeverfahren – Stufe/Lauf in derselben Transaktion fortschreiben (idempotent, unter Sperre)
+    // ADR 0086: approval process – Continue stage/run in the same transaction (idempotent, locked)
     if (row.runId) await advanceRun(tx, ctx, opId, row.runId);
     return dto;
   });
 }
 
-/** Offene Anfrage zurückziehen – wer gefragt hat oder die Projektleitung */
+/** Remove open request – who asked or the project management */
 export async function withdraw(ctx: ProjectCtx & { role: string }, id: string, opId: string) {
   return runOperation<ApprovalDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'approval.withdraw', request: { id } }, 200, async (tx) => {
     const row = await lock(tx, ctx.projectId, id);
@@ -235,7 +236,7 @@ export async function withdraw(ctx: ProjectCtx & { role: string }, id: string, o
   });
 }
 
-/** Abnahmen eines Inhalts, neueste zuerst – nur, wenn die Person den Inhalt sieht */
+/** Approvals in content, latest first – only if the person sees the content */
 export async function forTarget(projectId: string, ref: Ref, access?: Access): Promise<ApprovalDto[] | null> {
   const at = await areaOf(db, ref.kind, ref.id);
   if (!at || at.projectId !== projectId || !sees(access, ref, at.areaId)) return null;
@@ -254,8 +255,8 @@ export async function projectIdOf(id: string): Promise<string | null> {
 }
 
 /**
- * Etappe C für „Braucht Aufmerksamkeit“: offene Abnahmen, deren Inhalt die Person sieht und der im gewählten Bereich
- * liegt. Wenige Zeilen je Projekt – geprüft wird je Inhalt (wie überall über `areaOf`).
+ * Stage C for “Needs attention”: open approvals, the content of which the person sees and which is in the
+ * selected area. A few lines per project – checked for each content (as everywhere about `areaOf`).
  */
 export async function pending(q: Q, projectId: string, access?: Access, scope?: AreaScope, approverId?: string) {
   const rows = await q
@@ -278,12 +279,13 @@ export async function pending(q: Q, projectId: string, access?: Access, scope?: 
   };
 }
 
-/* ---------- Freigaben-Register (W4, ADR 0071) ---------- */
+/* ---------- release register (W 4), ADR 0071 ---------- */
 
 /**
- * Register aller Abnahmen und Gesprächsentscheidungen eines Projekts – nur, was die Person sieht (dieselben Prüfungen
- * wie am Inhalt), Zähler nur über Sichtbares. Kein eigenes Datenmodell: liest `approval`, `talk_topic`, `talk_decision`.
- * Abnahmen gelöschter Inhalte bleiben als Nachweis (`gone`), solange ihr Bereich sichtbar ist.
+ * Register of all approvals and conversation decisions of a project – only what the person sees (same
+ * examinations as on the content), counters only about visible things. No own data model: reads `approval`,
+ * `talk_topic`, `talk_decision`. approvals of deleted content remain as proof (`gone`) as long as their area is
+ * visible.
  */
 export async function register(projectId: string, viewerId: string, filter: RegisterFilter, access?: Access, scope?: AreaScope): Promise<RegisterDto> {
   const inScope = (areaId: string | null) => scope === undefined || (scope === null ? areaId === null : !!areaId && scope.includes(areaId));
@@ -313,7 +315,7 @@ export async function register(projectId: string, viewerId: string, filter: Regi
       at: (r.decidedAt ?? r.createdAt).toISOString(),
     });
   }
-  // Gesprächsentscheidungen: je Thema die neueste; „Entscheidung nötig“ ohne Entscheidung = offen
+  // Conversation decisions: the latest for each topic; “decision necessary” without decision = open
   const topics = await db
     .select({ id: talkTopic.id, title: talkTopic.title, areaId: talkTopic.areaId, needed: talkTopic.decisionNeeded, resolvedAt: talkTopic.resolvedAt, createdAt: talkTopic.createdAt })
     .from(talkTopic)
@@ -343,7 +345,7 @@ export async function register(projectId: string, viewerId: string, filter: Regi
       at: (last?.createdAt ?? tp.createdAt).toISOString(),
     });
   }
-  // ADR 0077: Entscheidungsanfragen (ohne Thema-Ursprungsdoppel: das Thema bleibt als Gesprächsentscheidung)
+  // ADR 0077: Decision requests (without topic-double origin: the topic remains as a conversation decision)
   items.push(...(await decisionItems(projectId, viewerId, access, scope)));
   const isOpen = (x: RegisterItemDto) => x.state === 'pending' || x.state === 'open' || x.state === 'draft';
   const mine = (x: RegisterItemDto) => (x.type === 'approval' && x.state === 'pending' && x.responsibleId === viewerId) || (x.target.kind === 'decision' && x.state === 'open' && x.responsibleId === viewerId);

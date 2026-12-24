@@ -5,14 +5,11 @@ import type { Node as PMNode } from '@tiptap/pm/model';
 import { copyButton, copyWithFeedback } from './codeCopyDom.js';
 
 /**
- * ADR 0251: Kopieren aus Codeblöcken und Inline-Code in Notizen.
- * - Jeder Codeblock trägt oben rechts einen Knopf „Kopieren“ (Bearbeiten und Lesen; nicht Teil des Dokuments).
- * - Inline-Code: beim Lesen kopiert ein Klick; beim Bearbeiten erscheint ein kleiner Knopf hinter dem Code, solange die
- *   Schreibmarke darin steht – Klicken zum Bearbeiten bleibt also möglich.
- * - Code wird nicht auf Rechtschreibung geprüft.
- * Rein als Dekoration – Schema, Yjs-Inhalt und Exporte bleiben unverändert.
+ * ADR 0251: Copying from code blocks and inline code in notes. - Each code block has a button "Copy" (editing
+ * and reading; not part of the document). - Inline code: copies a click when reading; a small button appears
+ * behind the code when editing it - Click for editing remains possible. - Code is not checked for spelling.
  */
-/** Text des Codeblocks, in dem die Dekoration steht – zur Klickzeit gelesen (Mitschreiben anderer inklusive) */
+/** Text of the code block in which the decoration is written – read at click time (copy of others included) */
 function blockTextAt(view: EditorView, getPos: () => number | undefined) {
   const pos = getPos();
   if (pos == null) return '';
@@ -24,12 +21,12 @@ const perDoc = new WeakMap<PMNode, Decoration[]>();
 
 function decorate(state: EditorState, editable: boolean): DecorationSet {
   const codeMark = state.schema.marks.code;
-  // Block- und Rechtschreib-Dekorationen hängen nur am Dokument – je Fassung einmal berechnen
+  // Block and spelling decorations are attached to the document only – calculate once per version
   let base = perDoc.get(state.doc);
   if (!base) perDoc.set(state.doc, (base = blockDecorations(state)));
   const decos = [...base];
   if (editable && codeMark) {
-    // Beim Bearbeiten: Knopf hinter dem Inline-Code, in dem die Schreibmarke steht
+    // When editing: button behind the inline code in which the stamp is placed
     const { $from, empty, from, to } = state.selection;
     const range = getMarkRange($from, codeMark);
     if (range && (empty || (from >= range.from && to <= range.to))) {
@@ -64,7 +61,7 @@ export const CodeCopy = Extension.create({
         key,
         props: {
           decorations: (state) => decorate(state, this.editor.isEditable),
-          // Lesen: ein Klick auf Inline-Code kopiert ihn
+          // Read: a click on inline code copies it
           handleClick: (view, pos, event) => {
             if (view.editable) return false;
             const codeMark = view.state.schema.marks.code;

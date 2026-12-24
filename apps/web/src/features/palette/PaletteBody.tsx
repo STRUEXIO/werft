@@ -12,7 +12,7 @@ import { keys, useMe, useSearch } from '../../platform/queries.js';
 import { homeRoute } from '../project/home.js';
 import { openInbox, useContextActions } from './CommandPalette.js';
 
-/** Inhalt der Befehlspalette und der Tastaturhilfe – erst beim Öffnen geladen (Startpaket, ADR 0175) */
+/** Contents of the command palette and keyboard help – loaded only when opened (Startpackage, ADR 0175) */
 interface Item {
   id: string;
   label: string;
@@ -48,7 +48,7 @@ export function PaletteBody({ onClose, onHelp, initialQuery }: { onClose: () => 
     const id = setTimeout(() => setDebounced(q.trim()), 150);
     return () => clearTimeout(id);
   }, [q]);
-  // Audit F16: im Projekt sucht die Palette zuerst „In diesem Projekt“ (Insel); „Überall“ ist ein Klick
+  // Audit F16: in the project, the palette first searches “In this project” (island); “Everywhere” is a click
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const here = /^\/p\/([0-9a-f-]{36})/i.exec(pathname)?.[1];
   const hereName = here ? cards.flatMap((c) => c.data?.items ?? []).find((p) => p.id === here)?.name : undefined;
@@ -63,7 +63,7 @@ export function PaletteBody({ onClose, onHelp, initialQuery }: { onClose: () => 
       fn();
     };
     const out: { group: string; items: Item[] }[] = [];
-    // 0.313: „typ:aufgabe fällig:diese-woche …“ → straight into the full search with these filters
+    // 0.313: “typ:task due:this week...” → straight into the full search with these filters
     if (hasOperators(q)) out.push({ group: t('palette.filterGroup'), items: [{ id: 'filter:search', label: t('palette.filterSearch'), detail: q.trim(), icon: <SlidersHorizontal className="size-4" />, run: openFullSearch }] });
     const filter = (list: Item[], extra: (i: Item) => string = () => '') => (q ? list.filter((i) => matches(`${i.label} ${i.detail ?? ''} ${extra(i)}`, q)) : list);
     const ctx = filter(
@@ -78,7 +78,7 @@ export function PaletteBody({ onClose, onHelp, initialQuery }: { onClose: () => 
       { id: 'nav:keys', label: t('keys.title'), detail: '?', icon: <Keyboard className="size-4" />, run: go(onHelp) },
     ]);
     if (nav.length) out.push({ group: t('palette.go'), items: nav });
-    // Projekte: ohne Suchwort die zuletzt aktiven, sonst die Treffer aus den geladenen Karten
+    // Projects: without search word the last active, otherwise the hits from the loaded cards
     const projectItems = projects
       .filter((p) => !p.archived && (!q || matches(p.name, q)))
       .sort((a, b) => b.lastActivityAt.localeCompare(a.lastActivityAt))
@@ -93,7 +93,7 @@ export function PaletteBody({ onClose, onHelp, initialQuery }: { onClose: () => 
       run: go(() => void navigate({ to: '/p/$projectId', params: { projectId: x.projectId }, search: { aufgabe: x.id } })),
     }));
     if (taskItems.length) out.push({ group: t('palette.tasks'), items: taskItems });
-    // Dateien der Projektablage (P11): öffnet die Vorschau im richtigen Ordner
+    // Files of the project filing (P11): opens the preview in the correct folder
     const fileItems = (found.data?.files ?? []).map((x) => ({
       id: `f:${x.id}`,
       label: x.name,
@@ -102,7 +102,7 @@ export function PaletteBody({ onClose, onHelp, initialQuery }: { onClose: () => 
       run: go(() => void navigate({ to: '/p/$projectId/dateien', params: { projectId: x.projectId }, search: { ...(x.folderId ? { ordner: x.folderId } : {}), datei: x.id } })),
     }));
     if (fileItems.length) out.push({ group: t('palette.files'), items: fileItems });
-    // Seiten der Notizen (P12): Treffer im Titel oder im Text (dann mit Ausschnitt)
+    // Pages of notes (P12): hits in the title or text (then with a cutout)
     const pageItems = (found.data?.pages ?? []).map((x) => ({
       id: `n:${x.id}`,
       label: x.title,
@@ -111,7 +111,7 @@ export function PaletteBody({ onClose, onHelp, initialQuery }: { onClose: () => 
       run: go(() => void navigate({ to: '/p/$projectId/notizen', params: { projectId: x.projectId }, search: { seite: x.id } })),
     }));
     if (pageItems.length) out.push({ group: t('palette.pages'), items: pageItems });
-    // Themen der Gespräche (P13)
+    // Topics of the talks (P13)
     const topicItems = (found.data?.topics ?? []).map((x) => ({
       id: `g:${x.id}`,
       label: x.title,
@@ -122,7 +122,7 @@ export function PaletteBody({ onClose, onHelp, initialQuery }: { onClose: () => 
     if (topicItems.length) out.push({ group: t('palette.topics'), items: topicItems });
     const journalItems = (found.data?.journal ?? []).map(x => ({ id: `journal:${x.id}`, label: x.title, detail: x.projectName, icon: <TOOL_ICONS.journal className="size-4" />, run: go(() => void navigate({ to: '/p/$projectId/journal', params: { projectId: x.projectId }, search: { eintrag: x.id } })) }));
     if (journalItems.length) out.push({ group: t('tools.journal'), items: journalItems });
-    // 0.315: Abstimmungen
+    // 0.315: Votes
     const pollItems = (found.data?.polls ?? []).map(x => ({ id: `poll:${x.id}`, label: x.title, detail: x.closed ? `${x.projectName} · ${t('palette.pollClosed')}` : x.projectName, icon: <TOOL_ICONS.polls className="size-4" />, run: go(() => void navigate({ to: '/p/$projectId/abstimmungen', params: { projectId: x.projectId }, search: { abstimmung: x.id } })) }));
     if (pollItems.length) out.push({ group: t('tools.polls'), items: pollItems });
     return out;

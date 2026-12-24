@@ -1,8 +1,8 @@
 import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-/** 0.291 (ADR 0297): Notizseiten mit optionalem Symbol und Farbe – gespeichert, kopiert, geprüft */
-dbDescribe('Seiten: Symbol und Farbe', () => {
+/** 0.291 (ADR 0297): Note pages with optional icon and color – saved, copied, checked */
+dbDescribe('Pages: Symbol and Colour', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let cookie: string;
   let pid: string;
@@ -14,7 +14,7 @@ dbDescribe('Seiten: Symbol und Farbe', () => {
     pid = (await client(app, cookie).post(`/api/workspaces/${s.workspaceId}/projects`, { opId: op(), name: 'Redaktion' })).data.id;
   });
 
-  it('setzen, zurücksetzen, ungültiges ablehnen', async () => {
+  it('Reset, reset, reject invalid', async () => {
     const a = client(app, cookie);
     const p = (await a.post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Newsletter' })).data;
     expect(p).toMatchObject({ icon: null, color: null });

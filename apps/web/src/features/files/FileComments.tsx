@@ -24,7 +24,7 @@ const AREA = 'block w-full resize-y rounded-lg border border-zinc-300 bg-white p
 export const useFileComments = (projectId: string, fileId: string) =>
   useQuery({ queryKey: keys.fileComments(projectId, fileId), queryFn: () => api.get<{ items: FileCommentDto[] }>(`/api/files/${fileId}/comments`) });
 
-/** Rückmeldungen mit offenen Änderungen aus dem Ausgangskorb */
+/** Feedback with open changes from the starting basket */
 export function useFileCommentList(projectId: string, fileId: string): { items: FileCommentDto[]; loading: boolean } {
   const q = useFileComments(projectId, fileId);
   const pending = useOutboxEntries(outbox, projectId);
@@ -33,9 +33,9 @@ export function useFileCommentList(projectId: string, fileId: string): { items: 
 }
 
 /**
- * Projektinsel W08: Rückmeldungen an einer Datei. Jede gehört zur Fassung, die beim Schreiben angesehen wurde; eine
- * neue Fassung lässt sie offen (Hinweis „frühere Fassung“). Antworten eine Ebene tief, „geklärt“ an der Rückmeldung,
- * „Als Aufgabe“ legt eine verknüpfte Aufgabe an. Rechte wie am Server – die Oberfläche blendet nur aus.
+ * Project Island W08: File feedback. Each belongs to the version viewed while writing; a new version leaves it
+ * open (note "previous version"). Replies one layer deep, "cleared" at the feedback, "As a task" creates a
+ * linked task. Rights as on the server - the interface just hides.
  */
 export function FileComments({
   file,
@@ -48,14 +48,14 @@ export function FileComments({
 }: {
   file: FileDto;
   members: ProjectMemberDto[];
-  /** ADR 0094: Bild/PDF – Rückmeldung kann auf eine Stelle zeigen */
+  /** ADR 0094: Image/PDF – Feedback can point to a location */
   markable?: boolean;
-  /** ADR 0341: Video/Audio – Rückmeldung kann an einem Zeitpunkt hängen */
+  /** ADR 0341: Video/Audio – feedback can be hanging at a time */
   timeable?: boolean;
-  /** angesehene Fassung (null = aktuelle) */
+  /** Viewed version (zero = current) */
   viewing: { id: string; number: number } | null;
   onOpenTask?: (id: string) => void;
-  /** F02: diese Rückmeldung hervorheben und in den Blick holen */
+  /** F02: Highlighting this feedback and taking a look */
   focusId?: string;
 }) {
   const { items, loading } = useFileCommentList(file.projectId, file.id);
@@ -63,7 +63,7 @@ export function FileComments({
   const me = useMe().data?.user.id ?? '';
   const names = useMemo(() => new Map(members.map((m) => [m.userId, m.name])), [members]);
   const [show, setShow] = useState<'open' | 'resolved'>('open');
-  // F02: angesteuerte Rückmeldung – passenden Filter wählen, hinscrollen
+  // F02: Controlled feedback – select suitable filters, scroll down
   const focused = focusId ? items.find((c) => c.id === focusId && !c.parentId) : undefined;
   const focusedState = focused ? (focused.state === 'resolved' || focused.deleted ? 'resolved' : 'open') : null;
   useEffect(() => {
@@ -86,7 +86,7 @@ export function FileComments({
   const m = useMarks();
   const numbers = useMemo(() => markNumbers(items), [items]);
   const mark = m.fileId === file.id ? m.draft : null;
-  // Aus der Vorschau angesteuert: Rückmeldung zeigen (passender Filter) und hinscrollen
+  // Then, then, then, then, then, then, then, then, then, then, then, then, then, then, the
   useEffect(() => {
     if (m.fileId !== file.id || m.from !== 'pin' || !m.active) return;
     const c = items.find((x) => x.id === m.active);
@@ -416,8 +416,8 @@ function CommentMenu({ comment: c, file, me, onTask }: { comment: FileCommentDto
   );
 }
 
-/** „Als Aufgabe“: Titel aus der ersten Zeile, Liste wählbar; die Datei wird verknüpft, die Rückmeldung zeigt auf die Aufgabe */
-/** Bekannte Angaben einer Aufgabe aus dem Zwischenspeicher (Zuständige für die Auswahl) – ohne eigene Abfrage */
+/** “As a task”: Title from the first line, list selectable; the file is linked, the feedback points to the task */
+/** Known information of a task from the buffer (responsible for selection) – without own query */
 function findCachedTask(projectId: string, id: string): TaskDto | undefined {
   const one = queryClient.getQueryData<TaskDto>(keys.task(projectId, id));
   if (one) return one;
@@ -439,7 +439,7 @@ function ToTask({ file, comment, quote, onClose }: { file: FileDto; comment: Fil
   const [listId, setListId] = useState(lists[0]?.id ?? '');
   const [q, setQ] = useState('');
   const found = useSearch(q, file.projectId);
-  // F02: bereits mit der Datei verbundene Aufgaben zuerst anbieten
+  // F02: Offer tasks already associated with the file first
   const linked = useLinkedItems(file.projectId, { kind: 'file', id: file.id }, snap?.project.tools ?? []).items.filter((x) => x.kind === 'task');
   const candidates: { id: string; title: string; key: string; done: boolean; linked: boolean }[] =
     q.trim().length >= 2

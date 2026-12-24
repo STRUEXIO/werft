@@ -10,11 +10,12 @@ vi.hoisted(() => {
 });
 
 /**
- * ADR 0220: Antworten per Mail auch auf Notizkommentare (im Faden), Datei-Rückmeldungen (als Antwort), Journaleinträge
- * (neue Kommentare am Eintrag) und aus der Zusammenfassung (Antworten-Link je Hinweis). Anhänge: an Aufgaben und
- * Gesprächen echte Anhänge, sonst in die Ablage („Per Mail“) mit Link; Gefährliches und fehlende Rechte nur genannt.
+ * ADR 0220: Replies by mail also to note comments (in the thread), file feedbacks (in response), journal
+ * entries (new comments on the entry) and from the summary (reply link per note). Attachments: to tasks and
+ * conversations real attachments, otherwise in the filing (“By mail”) with link; dangerous and missing rights
+ * only mentioned.
  */
-dbDescribe('Antworten per Mail – Ausbau', () => {
+dbDescribe('Responses by Mail – Expansion', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, admin: ReturnType<typeof client>, member: ReturnType<typeof client>, guest: ReturnType<typeof client>;
   let ws: string, pid: string, memberId: string, adminCookie: string;
   const drain = async () => { const { runOneJob } = await import('../src/platform/jobs.js'); while (await runOneJob()) {} };
@@ -24,7 +25,7 @@ dbDescribe('Antworten per Mail – Ausbau', () => {
   const ingest = async (raw: string) => (await import('../src/modules/intake/mail.js')).ingestMail(raw);
   const head = (h: Record<string, string>) => Object.entries({ 'MIME-Version': '1.0', Date: new Date().toUTCString(), 'Message-ID': `<${randomUUID()}@client.test>`, Subject: 'Re', ...h }).map(([k, v]) => `${k}: ${v}`).join('\r\n');
   const mail = (h: Record<string, string>, body: string) => `${head({ 'Content-Type': 'text/plain; charset=utf-8', ...h })}\r\n\r\n${body}\r\n`;
-  /** Mail mit Anhängen (multipart/mixed) */
+  /** Mail with attachments (multipart/mixed) */
   const withFiles = (h: Record<string, string>, body: string, files: { name: string; type: string; data: string }[]) => {
     const b = 'grenze42';
     const parts = [`--${b}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n${body}\r\n`, ...files.map((f) => `--${b}\r\nContent-Type: ${f.type}; name="${f.name}"\r\nContent-Disposition: attachment; filename="${f.name}"\r\nContent-Transfer-Encoding: base64\r\n\r\n${Buffer.from(f.data).toString('base64')}\r\n`)];
@@ -50,7 +51,7 @@ dbDescribe('Antworten per Mail – Ausbau', () => {
     await drain();
   });
 
-  it('Journal: Kommentare in der App – Hinweis an die Verfasserin, Gast mit „Kommentieren“, nicht im Freigabelink', async () => {
+  it('Journal: Comments in the app – note to the author, guest with “Comment”, not in the share link', async () => {
     await reset();
     const entry = randomUUID();
     expect((await member.post(`/api/projects/${pid}/journal`, { opId: op(), id: entry, title: 'Logo abgestimmt', kind: 'decision', occurredOn: '2026-11-20', areaId: null, body: 'Variante B', bodyDoc: null, attachmentIds: [] })).status).toBe(201);
@@ -58,18 +59,18 @@ dbDescribe('Antworten per Mail – Ausbau', () => {
     expect(c.status).toBe(201);
     expect((await guest.post(`/api/journal/${entry}/comments`, { opId: op(), id: randomUUID(), body: 'Danke!' })).status).toBe(201);
     expect((await member.get(`/api/journal/${entry}/comments`)).data.items.map((x: { body: string }) => x.body)).toEqual(['Bitte noch die Farbe festhalten.', 'Danke!']);
-    // fremden Kommentar darf nur die Leitung entfernen
+    // A third-party comment may only remove the line
     expect((await guest.del(`/api/journal/${entry}/comments/${c.data.id}`, { opId: op() })).status).toBe(403);
     await drain();
     const m = (await lastTo('franzi@werft.test'))!;
     expect(m.lines[1]).toContain('Journaleintrag „Logo abgestimmt“');
     expect(m.replyTo).toMatch(/^eingang\+r[0-9a-f]{24}@werft\.test$/);
     expect(m.note).toContain('Kommentar am Journaleintrag');
-    // Antwort per Mail → Kommentar am Eintrag
+    // Reply by mail → comment on the entry
     expect(await ingest(mail({ From: 'franzi@werft.test', To: m.replyTo! }, 'Ist ergänzt: Orange #c2410c.\n\n> Bitte noch die Farbe festhalten.'))).toBe('reply');
     const items = (await admin.get(`/api/journal/${entry}/comments`)).data.items as { body: string; authorId: string }[];
     expect(items.at(-1)).toMatchObject({ body: 'Ist ergänzt: Orange #c2410c.', authorId: memberId });
-    // Freigabelink zeigt keine Kommentare
+    // Share link shows no comments
     const share = await admin.post(`/api/projects/${pid}/shares`, { opId: op(), kind: 'journal', targetId: pid });
     expect(share.status).toBe(201);
     const pub = await client(app).get(`/api${new URL(share.data.url).pathname}/journal`);
@@ -78,7 +79,7 @@ dbDescribe('Antworten per Mail – Ausbau', () => {
     expect(JSON.stringify(pub.data)).not.toContain('Orange #c2410c');
   });
 
-  it('Notizkommentar: Antwort landet im selben Faden', async () => {
+  it('Note Comment: Answer lands in the same thread', async () => {
     await reset();
     const page = (await member.post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Konzept' })).data;
     const root = randomUUID();
@@ -92,12 +93,12 @@ dbDescribe('Antworten per Mail – Ausbau', () => {
     expect(all.find((x) => x.body === 'Kommt morgen.')).toMatchObject({ threadId: root, authorId: memberId });
   });
 
-  it('Datei-Rückmeldung: Antwort wird Antwort auf die Rückmeldung; Anhang geht in die Ablage „Per Mail“', async () => {
+  it('File feedback: reply becomes reply to feedback; attachment goes to the “By Mail” tab', async () => {
     await reset();
     const up = await upload(adminCookie, `/api/projects/${pid}/files`, 'Flyer.txt', 'Fassung eins');
     expect(up.status).toBe(201);
     const fid = up.data.file.id;
-    // Rückmeldung an die Datei von Franzi → Hinweis an Ada (Ablegerin); Ada antwortet → Hinweis an Franzi
+    // Feedback to Franzi's file → Note to Ada (offshoot); Ada replies → Note to Franzi
     const fb = (await member.post(`/api/files/${fid}/comments`, { opId: op(), id: randomUUID(), body: 'Logo größer' })).data;
     await admin.post(`/api/files/${fid}/comments`, { opId: op(), id: randomUUID(), body: 'Wie groß?', parentId: fb.id });
     await drain();
@@ -115,7 +116,7 @@ dbDescribe('Antworten per Mail – Ausbau', () => {
     expect(inFolder.map((f) => f.name)).toContain('Skizze.png');
   });
 
-  it('Aufgabe: Anhang wird Anhang der Aufgabe; Gast ohne Bearbeiten → nur genannt', async () => {
+  it('Task: attachment becomes attachment of task; guest without edit → only named', async () => {
     await reset();
     const task = (await admin.post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Druckdaten' })).data;
     await member.put(`/api/tasks/${task.id}/follow`, { opId: op(), on: true });
@@ -133,7 +134,7 @@ dbDescribe('Antworten per Mail – Ausbau', () => {
     expect(((await admin.get(`/api/tasks/${task.id}/attachments`)).data.items ?? (await admin.get(`/api/tasks/${task.id}/attachments`)).data).length).toBe(1);
   });
 
-  it('Thema: Anhänge am Beitrag; doppelte Zustellung legt nichts doppelt ab', async () => {
+  it('Subject: attachments to the contribution; dual delivery does not double', async () => {
     await reset();
     const topic = randomUUID();
     await member.post(`/api/projects/${pid}/topics`, { opId: op(), id: topic, title: 'Fotos', body: 'Wer hat Bilder?' });
@@ -148,7 +149,7 @@ dbDescribe('Antworten per Mail – Ausbau', () => {
     expect(mine[0]!.attachments.map((a) => a.name).sort()).toEqual(['a.jpg', 'b.jpg']);
   });
 
-  it('Zusammenfassung: je Hinweis „Öffnen“ und „Antworten“ (mailto mit eigener Adresse)', async () => {
+  it('Summary: for each note "Open" and "Reply" (mail to your own address)', async () => {
     await reset();
     const notify = (await member.get('/api/me/notify')).data;
     const overrides = Object.fromEntries(Object.keys(notify.effective).map((k) => [k, { email: 'digest' }]));
@@ -158,8 +159,8 @@ dbDescribe('Antworten per Mail – Ausbau', () => {
     await admin.post(`/api/tasks/${task.id}/comments`, { opId: op(), body: 'Betrag stimmt nicht' });
     await drain();
     const { runDigests } = await import('../src/modules/notifications/personal.js');
-    // Zeitpunkt der Zusammenfassung: kurz nach jetzt, frühestens 8 Uhr – „morgen 8 Uhr“ ließ zwischen 0 und 8 Uhr die eben
-    // erzeugten Hinweise aus dem Tagesfenster fallen (Test scheiterte nur frühmorgens)
+    // Time of the summary: shortly after now, at the earliest 8 o'clock - "tomorrow 8 o'clock" left the just between 0 and 8 o'clock the
+    // generated cues fall out of the day window (test failed only early in the morning)
     const at = new Date(Date.now() + 60_000); if (at.getHours() < 8) at.setHours(8, 0, 0, 0);
     await runDigests(at);
     await drain();

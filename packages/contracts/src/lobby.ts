@@ -3,8 +3,8 @@ import { uuidSchema } from './common.js';
 import { isProjectPhotoUrl } from './projectPhotos.js';
 
 /*
- * ADR 0332: Lobby-Widgets. Je Person und Arbeitsgruppe eine eigene Anordnung; die Verwaltung der Arbeitsgruppe kann
- * eine Vorgabe setzen. Ohne beides bleibt die Lobby wie bisher (keine Widgets, Begrüßung ohne KI).
+ * ADR 0332: Lobby widgets. One arrangement per person and per workgroup; the management of the workgroup can
+ * set a target. Without both, the lobby remains as before (no widgets, greeting without AI).
  */
 export const LOBBY_WIDGET_KINDS = ['tasks', 'events', 'clock', 'drop', 'news', 'waiting', 'ask', 'note', 'health', 'quick'] as const;
 export type LobbyWidgetKind = (typeof LOBBY_WIDGET_KINDS)[number];
@@ -15,9 +15,9 @@ export const LOBBY_TASK_WHEN = ['overdue', 'today', 'week', 'open'] as const;
 export const LOBBY_MAX_WIDGETS = 12;
 
 const title = z.string().trim().max(60).optional();
-/** nur Bilder aus der Fotobibliothek – keine eigenen Uploads in der Anordnung */
+/** only images from the photo library – no own uploads in the arrangement */
 const image = z.string().max(200).refine(isProjectPhotoUrl, { message: 'Nur Bilder aus der Fotobibliothek.' }).nullable().optional();
-/** ADR 0333: Darstellung – Karte mit Bildkopf (wie Projekte) oder vollflächiges Bild mit weißem Inhalt */
+/** ADR 0333: Representation – card with image head (like projects) or full-surface image with white content */
 export const LOBBY_STYLES = ['card', 'cover'] as const;
 const base = { id: uuidSchema, zone: z.enum(LOBBY_ZONES), width: z.enum(LOBBY_WIDTHS), title, image, style: z.enum(LOBBY_STYLES).optional() };
 
@@ -26,11 +26,11 @@ export const lobbyWidgetSchema = z.discriminatedUnion('kind', [
   z.object({ ...base, kind: z.literal('events'), days: z.union([z.literal(7), z.literal(14), z.literal(30), z.literal(60)]), month: z.boolean() }).strict(),
   z.object({ ...base, kind: z.literal('clock'), zone2: z.string().trim().max(60).nullable().optional() }).strict(),
   z.object({ ...base, kind: z.literal('drop') }).strict(),
-  /* Stufe 2 (ADR 0333) */
+  /* Stage 2 (ADR 0333) */
   z.object({ ...base, kind: z.literal('news'), days: z.union([z.literal(1), z.literal(3), z.literal(7), z.literal(14)]) }).strict(),
   z.object({ ...base, kind: z.literal('waiting') }).strict(),
   z.object({ ...base, kind: z.literal('ask') }).strict(),
-  /** persönlich: Text steht in der eigenen Anordnung; gemeinsam: ein Zettel je Arbeitsgruppe (`lobby_note`) */
+  /** personal: Text is in your own arrangement; together: one note per workspace (`lobby_note`) */
   z.object({ ...base, kind: z.literal('note'), shared: z.boolean(), text: z.string().max(2000).optional() }).strict(),
   z.object({ ...base, kind: z.literal('health'), onlyAttention: z.boolean() }).strict(),
   z.object({ ...base, kind: z.literal('quick'), projectId: uuidSchema.nullable().optional() }).strict(),
@@ -40,7 +40,7 @@ export type LobbyWidget = z.infer<typeof lobbyWidgetSchema>;
 export const lobbyLayoutSchema = z
   .object({
     widgets: z.array(lobbyWidgetSchema).max(LOBBY_MAX_WIDGETS),
-    /** Begrüßung von der KI formulieren lassen (nur wenn KI hier erlaubt ist) */
+    /** Welcome from the AI formulated (only if AI is allowed here) */
     aiGreeting: z.boolean(),
   })
   .strict();
@@ -49,12 +49,12 @@ export const lobbyLayoutInput = /* @__PURE__ */ (() => z.object({ layout: lobbyL
 
 export interface LobbyLayoutDto {
   layout: LobbyLayout;
-  /** woher die Anordnung stammt */
+  /** where the arrangement originated */
   source: 'own' | 'workspace' | 'none';
-  /** Verwaltung der Arbeitsgruppe darf die Vorgabe setzen */
+  /** The management of the workspace may set the target */
   canSetDefault: boolean;
   hasDefault: boolean;
-  /** KI ist hier nutzbar (Schnittstelle, Richtlinie, kein Gast) */
+  /** AI can be used here (interface, guideline, no guest) */
   ai: boolean;
 }
 
@@ -77,7 +77,7 @@ export interface LobbyTaskDto {
   projectName: string;
   due: string | null;
   milestone: boolean;
-  /** darf abhaken (Bearbeitungsrecht) */
+  /** may tick off (right of processing) */
   canComplete: boolean;
 }
 export interface LobbyTasksDto {
@@ -94,9 +94,9 @@ export interface LobbyEventDto {
   projectName: string;
   day: string;
   end: string | null;
-  /** Uhrzeit HH:MM bei Terminen mit Zeit */
+  /** Time HH:MM for events with time */
   time: string | null;
-  /** Aufgabenkennung bei Meilensteinen */
+  /** Milestone task identifier */
   taskKey: string | null;
 }
 export interface LobbyEventsDto {
@@ -111,7 +111,7 @@ export interface LobbyDropSuggestDto {
   model: string;
 }
 
-/* ---------- Stufe 2 (ADR 0333) ---------- */
+/* ---------- Stage 2 (Stage 2)ADR 0333 ---------- */
 
 export interface LobbyWaitingDto {
   items: {
@@ -121,7 +121,7 @@ export interface LobbyWaitingDto {
     projectId: string;
     projectName: string;
     due: string | null;
-    /** Ziel für den Link (wie Suchtreffer) */
+    /** Target for the link (such as search hits) */
     hit: import('./search.js').SearchContentHit;
   }[];
 }
@@ -142,13 +142,13 @@ export interface LobbyNoteDto {
   canEdit: boolean;
 }
 
-/* ---------- ADR 0334: Widgets in der Projektübersicht ---------- */
+/* ---------- ADR 0334: Widgets in the project overview ---------- */
 
-/** Bestehende Bereiche der Übersicht als Widgets („state“ = Kennzahlen, „status“ = Projektstand mit Notiz und Bild) */
+/** Existing areas of the overview as widgets (“state” = key figures, “status” = project status with note and image) */
 export const OVERVIEW_BLOCK_KINDS = ['steps', 'pinned', 'status', 'state', 'signals', 'statistics', 'journal', 'upcoming', 'activity'] as const;
-/** ADR 0335: Widgets aus den Werkzeugen des Projekts (Stufe 2) */
+/** ADR 0335: Widgets from the project tools (level 2) */
 export const OVERVIEW_TOOL_KINDS = ['file', 'files', 'links', 'team', 'contacts', 'shifts', 'intake', 'budget', 'goals', 'polls', 'time'] as const;
-/** Welches Werkzeug ein Widget braucht (ohne Eintrag: keins) */
+/** Which tool a widget needs (without entry: none) */
 export const OVERVIEW_KIND_TOOL: Partial<Record<(typeof OVERVIEW_TOOL_KINDS)[number], 'files' | 'people' | 'resources' | 'intake' | 'budget' | 'goals' | 'polls' | 'time'>> = {
   file: 'files', files: 'files', links: 'files', contacts: 'people', shifts: 'resources', intake: 'intake', budget: 'budget', goals: 'goals', polls: 'polls', time: 'time',
 };
@@ -169,15 +169,15 @@ export const overviewWidgetSchema = z.discriminatedUnion('kind', [
   z.object({ ...ob, kind: z.literal('drop') }).strict(),
   z.object({ ...ob, kind: z.literal('ask') }).strict(),
   z.object({ ...ob, kind: z.literal('clock'), zone2: z.string().trim().max(60).nullable().optional() }).strict(),
-  /** Hinweistext der Projektleitung für alle (z. B. Ansprechpartner, Regeln) */
+  /** Note text of the project management for everyone (e.g. contact person, rules) */
   z.object({ ...ob, kind: z.literal('text'), text: z.string().max(4000) }).strict(),
-  /** ADR 0335: eine Datei eingebettet (null = noch nicht gewählt) */
+  /** ADR 0335: a file embedded (zero = not yet selected) */
   z.object({ ...ob, kind: z.literal('file'), fileId: uuidSchema.nullable() }).strict(),
-  /** Dateiliste eines Ordners (null = oberste Ebene) oder die neuesten des Projekts */
+  /** File list of a folder (zero = top level) or the latest of the project */
   z.object({ ...ob, kind: z.literal('files'), folderId: uuidSchema.nullable(), sort: z.enum(['updated', 'name']), limit: z.number().int().min(3).max(20) }).strict(),
   z.object({ ...ob, kind: z.literal('links'), limit: z.number().int().min(3).max(20) }).strict(),
   z.object({ ...ob, kind: z.literal('team') }).strict(),
-  /** leer = die ersten nach Name */
+  /** Empty = the first by name */
   z.object({ ...ob, kind: z.literal('contacts'), contactIds: z.array(uuidSchema).max(OVERVIEW_MAX_CONTACTS) }).strict(),
   z.object({ ...ob, kind: z.literal('shifts'), days: z.union([z.literal(7), z.literal(14), z.literal(30), z.literal(60)]), mine: z.boolean() }).strict(),
   z.object({ ...ob, kind: z.literal('intake'), filter: z.enum(OVERVIEW_INTAKE_FILTERS), limit: z.number().int().min(3).max(20) }).strict(),

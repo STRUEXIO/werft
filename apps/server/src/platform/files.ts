@@ -10,11 +10,11 @@ import { config } from '../app/config.js';
 import { AppError } from '../app/errors.js';
 
 /**
- * Dateispeicher. Schlüssel sind `<workspace>/<id>`, nie von außen gewählt. Hochladen läuft in eine temporäre Datei (mit
- * Größengrenze und Prüfsumme); erst die fachliche Operation übernimmt sie unter ihrem Schlüssel.
- * ADR 0276: zwei Treiber hinter derselben Schnittstelle – das Volume unter `WERFT_DATA_DIR/files` (Standard) oder ein
- * S3-kompatibler Speicher (`WERFT_S3_*`, z. B. AWS, MinIO, Hetzner, IONOS). Temporäre Uploads und abgeleitete Bildvorschauen
- * bleiben lokal je Prozess (wiederherstellbar).
+ * File storage. Keys are `<workspace>/<id>`, never selected from the outside. Upload runs into a temporary file
+ * (with size limit and checksum); only the technical operation takes over under its key. ADR 0276: Two drivers
+ * behind the same interface – the volume under `WERFT_DATA_DIR/files` (Standard) or an S3-compatible memory
+ * `WERFT_S3_*`e.g. AWS, MinIO, Hetzner, IONOSTemporary uploads and derived image previews remain local to each
+ * process (recoverable).
  */
 const root = () => path.join(config.dataDir, 'files');
 const tmpDir = () => path.join(config.dataDir, 'tmp');
@@ -25,7 +25,7 @@ function pathOf(key: string): string {
   return path.join(root(), key);
 }
 
-/** Abgeleiteter Cache (Bildvorschauen), ausschließlich mit intern geprüften Speicherschlüsseln */
+/** Derived cache (picture previews), exclusively with internally tested memory keys */
 export function imageCachePath(key: string): string {
   pathOf(key);
   return path.join(config.dataDir, 'image-previews', 'v1', key);
@@ -89,7 +89,7 @@ const volume: Driver = {
   },
 };
 
-/** ADR 0276: S3 über signierte HTTP-Anfragen (SigV4, aws4fetch) – PUT, GET mit Bereich, HEAD, DELETE, Kopie */
+/** ADR 0276: S3 over signed HTTP requests (SigV4, aws4fetch) – PUT, GET with range, HEAD, DELETE, copy */
 function s3Driver(c: S3Config): Driver {
   const client = new AwsClient({ accessKeyId: c.accessKeyId, secretAccessKey: c.secretAccessKey, region: c.region, service: 's3' });
   const base = c.endpoint.replace(/\/+$/, '');
@@ -223,9 +223,9 @@ const make = (s: StorageSpec): Driver => (s === 'volume' ? volume : s3Driver(s))
 let driver: Driver | null = null;
 const store = (): Driver =>
   (driver ??= config.s3 ? s3Driver(config.s3) : chosen ? (chosen.previous ? fallback(make(chosen.active), make(chosen.previous)) : make(chosen.active)) : volume);
-/** Für Tests und die Verwaltung: welcher Speicher aktiv ist */
+/** For tests and management: which memory is active */
 export const storageKind = () => store().name;
-/** Für Tests: Treiber neu aus der Konfiguration bestimmen */
+/** For tests: Determine drivers from new configuration */
 export function resetStorageDriver() {
   driver = null;
 }
@@ -301,10 +301,10 @@ export interface Upload {
   sha256: string;
 }
 
-/** 0.154: wirksame Grenze (Servervorgabe, ggf. von der Instanz gesenkt) */
+/** 0.154: effective limit (server default, lowered by the instance if applicable) */
 export const maxUploadBytes = () => effectiveUploadMb() * 1024 * 1024;
 
-/** Request-Body in eine temporäre Datei schreiben; bricht bei Überschreiten der Grenze mit 413 ab */
+/** Write request body to a temporary file; breaks off with 413 when crossing the border */
 export async function receive(body: ReadableStream<Uint8Array> | null, limit = maxUploadBytes()): Promise<Upload> {
   if (!body) throw new AppError(400, 'bad_request', 'Keine Datei empfangen.');
   await mkdir(tmpDir(), { recursive: true });
@@ -332,7 +332,7 @@ export async function receive(body: ReadableStream<Uint8Array> | null, limit = m
   return { tmpPath, size, sha256: hash.digest('hex') };
 }
 
-/** Inhalt aus dem Speicher (z. B. Mail-Anhang, ADR 0065) unter einem Schlüssel ablegen */
+/** Store content from memory (e.g., mail attachment, ADR 0065) under a key */
 export async function storeBuffer(data: Uint8Array, key: string): Promise<{ size: number; sha256: string }> {
   await mkdir(tmpDir(), { recursive: true });
   const tmpPath = path.join(tmpDir(), randomUUID());
@@ -341,7 +341,7 @@ export async function storeBuffer(data: Uint8Array, key: string): Promise<{ size
   return { size: data.byteLength, sha256: createHash('sha256').update(data).digest('hex') };
 }
 
-/** Temporäre Datei unter ihrem endgültigen Schlüssel ablegen */
+/** File Temporary under its final key */
 export async function commit(tmpPath: string, key: string): Promise<void> {
   await store().put(tmpPath, key, (await stat(tmpPath)).size);
 }
@@ -350,7 +350,7 @@ export async function discard(tmpPath: string): Promise<void> {
   await rm(tmpPath, { force: true });
 }
 
-/** Größe; fehlt die Datei, wirft es wie bisher (ENOENT) */
+/** Size; if the file is missing, throw it as before (ENOENT) */
 export async function fileSize(key: string): Promise<number> {
   const n = await store().size(key);
   if (n === null) throw Object.assign(new Error('ENOENT'), { code: 'ENOENT' });
@@ -366,7 +366,7 @@ export async function open(key: string, range?: { start: number; end: number }):
   return store().get(key, range);
 }
 
-/** Ganze Datei in den Speicher lesen (Vorschauen, Textbearbeitung) – nur für begrenzte Größen gedacht */
+/** Read entire file into memory (preview, text editing) – only intended for limited sizes */
 export async function readAll(key: string): Promise<Buffer> {
   const { stream } = await store().get(key);
   const chunks: Buffer[] = [];
@@ -379,7 +379,7 @@ export async function remove(key: string): Promise<void> {
   await rm(imageCachePath(key), { recursive: true, force: true });
 }
 
-/** Gespeicherte Datei unter neuem Schlüssel ablegen (Projekt duplizieren, P17); fehlt die Quelle, false */
+/** Stored file under new key (duplicate project, P17); missing the source, false */
 export async function copy(fromKey: string, toKey: string): Promise<boolean> {
   return store().copy(fromKey, toKey);
 }

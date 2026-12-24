@@ -8,9 +8,9 @@ import { addTimeCostExpense, type BudgetCtx } from '../budget/service.js';
 import type { TimeCtx } from './service.js';
 
 /**
- * ADR 0140 (Briefing Paket F): Stundensätze mit Gültigkeit und kontrollierte Übernahme freigegebener Arbeitszeit als
- * Kosten. Nur die Leitung; nur aus freigegebenen Nachweisen; jede Buchung höchstens einmal (`time_cost`), spätere
- * Korrekturen als Differenz; Vorschau mit Plan-Schlüssel, Wiederholung über die Operation.
+ * ADR 0140 (briefing package F): hourly rates with validity and controlled assumption of released working time
+ * as costs. only the line; only from released proofs; each booking at most once (`time_cost`), later
+ * corrections as difference; preview with plan key, repetition about the operation.
  */
 type Q = Tx | typeof db;
 const { timeRate, timeCost, timeCostLine, timeReport, timeEntry, user } = schema;
@@ -44,12 +44,12 @@ export async function listRates(ctx: TimeCtx): Promise<TimeRateDto[]> {
   return rows.map((r) => toDto(r, n, rows));
 }
 
-/** Sperre für Sätze je Projekt (Projektzeile) – Sperrreihenfolge Projekt → Sätze */
+/** Lock for sentences per project (project line) – Lock order Project → sentences */
 async function lockRates(tx: Tx, ctx: TimeCtx) {
   await tx.select({ id: schema.project.id }).from(schema.project).where(eq(schema.project.id, ctx.projectId)).for('update');
 }
 
-/** Zeiträume derselben Person (bzw. des Standards) dürfen sich nicht überschneiden – sonst wäre der Satz nicht eindeutig */
+/** Periods of the same person (or the standard) must not overlap – otherwise the sentence would not be clear */
 async function checkOverlap(tx: Tx, ctx: TimeCtx, userId: string | null, from: string, to: string | null, except?: string) {
   if (to && to < from) throw unprocessable('Das Ende liegt vor dem Beginn.', { validTo: ['vor Beginn'] });
   const rows = await tx.select().from(timeRate).where(eq(timeRate.projectId, ctx.projectId));
@@ -61,7 +61,7 @@ export async function createRate(ctx: TimeCtx, input: { opId: string; id: string
   const { opId, ...request } = input;
   return runOperation<TimeRateDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'time.rate.create', request: { projectId: ctx.projectId, ...request } }, 201, async (tx) => {
     requireLead(ctx);
-    // N07: Sätze eines Projekts nacheinander anlegen/ändern – sonst entstehen bei gleichzeitigen Anfragen Überschneidungen
+    // N07: Create/change sentences of a project one after the other – otherwise there will be overlaps in simultaneous requests
     await lockRates(tx, ctx);
     if (input.userId) {
       const [m] = await tx.select({ role: schema.projectMember.role }).from(schema.projectMember).where(and(eq(schema.projectMember.projectId, ctx.projectId), eq(schema.projectMember.userId, input.userId)));
@@ -98,14 +98,14 @@ export async function removeRate(ctx: TimeCtx, id: string, opId: string) {
 }
 
 type Snap = { entries: { id: string; userId?: string; userName: string | null; day: string; minutes: number; taskId?: string | null; taskTitle?: string | null }[] };
-/** `fromTaskId`/`oldCents` (R146-02): bisherige Zuordnung und bisheriger Betrag – bei Aufgabenwechsel Umbuchung A → B */
+/** `fromTaskId`/`oldCents` (R146-02): previous allocation and previous amount – change of task A → B */
 type Change = { entryId: string; userId: string | null; taskId: string | null; taskTitle: string | null; day: string; minutes: number; rateCents: number | null; cents: number; delta: number; reason: 'new' | 'minutes' | 'day' | 'removed' | 'task'; fromTaskId?: string | null; oldCents?: number };
 
 /**
- * 0.141 (Nachprüfung 0.139.1 N03–N06): Zulässigkeit je Buchungsfassung. Maßgeblich für einen Tag (und eine Person)
- * ist der NEUESTE Nachweis, der ihn abdeckt – ältere Nachweise drehen nichts zurück (`stale`). Abgeglichen wird gegen
- * die zuletzt übernommene Fassung (`time_cost`: Minuten, Tag, Satz): geänderte Minuten oder ein anderer Tag ergeben eine
- * Differenz, weggefallene Buchungen im Zeitraum eine Gegenbuchung. Spätere Satzänderungen bewerten nichts neu.
+ * 0.141 (check 0.139.1 N03–N06): Admissibility per booking form, which is relevant for one day (and one person)
+ * latest Proof that covers it – older evidence does not turn back anything ()`stale`It shall be reconciled
+ * against the most recent version ()`time_cost`: Minutes, day, sentence: changed minutes or another day result
+ * in a difference, omitted bookings in the period a counter-booking.
  */
 async function plan(q: Q, ctx: TimeCtx, reportId: string): Promise<TimeCostPlanDto & { changes: Change[]; report: typeof timeReport.$inferSelect }> {
   requireLead(ctx);
@@ -114,17 +114,17 @@ async function plan(q: Q, ctx: TimeCtx, reportId: string): Promise<TimeCostPlanD
   const all = await q.select({ id: timeReport.id, number: timeReport.number, from: timeReport.from, to: timeReport.to, userId: timeReport.userId }).from(timeReport).where(eq(timeReport.projectId, ctx.projectId));
   const newer = all.filter((x) => x.number > r.number);
   const covers = (x: { from: string; to: string; userId: string | null }, day: string, userId: string | null) => x.from <= day && day <= x.to && (!x.userId || x.userId === userId);
-  // ganz von einem neueren Nachweis abgedeckt (z. B. direkte Neufassung): klar sagen, welcher gilt
+  // entirely covered by a recent proof (e.g. direct recast): clearly state which one applies
   const whole = newer.filter((x) => x.from <= r.from && x.to >= r.to && (!x.userId || x.userId === r.userId)).sort((a, b) => b.number - a.number)[0];
   if (whole) throw unprocessable(`Dieser Nachweis ist durch Nr. ${whole.number} ersetzt – bitte die neueste Fassung übernehmen.`);
   const snap = r.snapshot as Snap;
-  // ältere Nachweise ohne Person/Aufgabe je Buchung: aus der Buchung ergänzen (falls es sie noch gibt)
+  // older proof without person/task per booking: add from the booking (if it still exists)
   const missing = snap.entries.filter((e) => !e.userId || e.taskId === undefined).map((e) => e.id);
   const fromEntry = new Map<string, { userId: string; taskId: string | null }>();
   if (missing.length) for (const e of await q.select({ id: timeEntry.id, userId: timeEntry.userId, taskId: timeEntry.taskId }).from(timeEntry).where(inArray(timeEntry.id, missing))) fromEntry.set(e.id, e);
   const rates = await q.select().from(timeRate).where(eq(timeRate.projectId, ctx.projectId));
   const valid = (x: typeof timeRate.$inferSelect, day: string) => x.validFrom <= day && (x.validTo ?? '9999-12-31') >= day;
-  // N07: mehrere gültige Sätze am selben Tag sind mehrdeutig – wie ein fehlender Satz behandeln, nie zufällig wählen
+  // N07: several valid sentences on the same day are ambiguous – how to treat a missing sentence, never choose randomly
   const rateFor = (userId: string | null, day: string): typeof timeRate.$inferSelect | 'ambiguous' | null => {
     const own = rates.filter((x) => x.userId === userId && valid(x, day));
     if (own.length > 1) return 'ambiguous';
@@ -132,7 +132,7 @@ async function plan(q: Q, ctx: TimeCtx, reportId: string): Promise<TimeCostPlanD
     const std = rates.filter((x) => x.userId === null && valid(x, day));
     return std.length > 1 ? 'ambiguous' : (std[0] ?? null);
   };
-  // übernommene Fassungen: Buchungen dieses Nachweises + alles, was im Zeitraum (und für die Person) gebucht ist
+  // adopted versions: bookings of this proof + everything booked in the period (and for the person)
   const ids = snap.entries.map((e) => e.id);
   const booked = await q
     .select()
@@ -147,19 +147,19 @@ async function plan(q: Q, ctx: TimeCtx, reportId: string): Promise<TimeCostPlanD
     const userId = e.userId ?? fromEntry.get(e.id)?.userId ?? null;
     const taskId = e.taskId !== undefined ? (e.taskId ?? null) : (fromEntry.get(e.id)?.taskId ?? null);
     const prev = done.get(e.id);
-    // N06: ein neuerer Nachweis ist für diesen Tag maßgeblich oder hat diese Buchung schon in neuerer Fassung übernommen
+    // N06: a newer proof is relevant for this day or has already taken over this booking in a newer version
     if (newer.some((x) => covers(x, e.day, userId)) || (prev?.reportNumber != null && prev.reportNumber > r.number)) {
       stale++;
       continue;
     }
-    // N04: unverändert = gleiche Minuten UND gleicher Tag; eine spätere Satzänderung allein bewertet nichts neu
+    // N04: unchanged = same minutes AND same day; a later set change alone does not re-evaluate anything
     const sameAmount = !!prev && prev.minutes === e.minutes && (prev.day === null || prev.day === e.day);
     const moved = !!prev && (prev.taskId ?? null) !== taskId;
     if (sameAmount && !moved) {
       skipped++;
       continue;
     }
-    // R146-02: nur die Aufgabe hat sich geändert – Umbuchung zum bisherigen Betrag, ohne Neubewertung und ohne Ausgabe
+    // R146-02: only the task has changed – change to the previous amount, without revaluation and without expense
     if (sameAmount && moved) {
       changes.push({ entryId: e.id, userId, taskId, taskTitle: e.taskTitle ?? null, day: e.day, minutes: e.minutes, rateCents: prev!.rateCents, cents: prev!.cents, delta: 0, reason: 'task', fromTaskId: prev!.taskId ?? null, oldCents: prev!.cents });
       continue;
@@ -173,7 +173,7 @@ async function plan(q: Q, ctx: TimeCtx, reportId: string): Promise<TimeCostPlanD
     const reason = !prev ? 'new' : prev.minutes !== e.minutes ? 'minutes' : 'day';
     changes.push({ entryId: e.id, userId, taskId, taskTitle: e.taskTitle ?? null, day: e.day, minutes: e.minutes, rateCents: rate.cents, cents, delta: cents - (prev?.cents ?? 0), reason, ...(moved ? { fromTaskId: prev!.taskId ?? null, oldCents: prev!.cents } : {}) });
   }
-  // N03: Buchungen, die übernommen sind, im Zeitraum (und für die Person) liegen, aber in diesem Nachweis fehlen → Gegenbuchung
+  // N03: Bookings that are taken over, are in the period (and for the person), but are missing in this proof → Counterbooking
   const inSnap = new Set(ids);
   for (const b of booked) {
     if (inSnap.has(b.entryId) || !b.day || !covers(r, b.day, b.userId)) continue;
@@ -195,20 +195,20 @@ async function plan(q: Q, ctx: TimeCtx, reportId: string): Promise<TimeCostPlanD
     row.cents += c.delta;
     rows.set(k, row);
   }
-  // R146-02: Umordnungen zwischen Aufgaben verständlich nennen („60 € von Aufbau nach Abbau“)
+  // R146-02: Reclassification between tasks intelligible (“60 € from construction to dismantling”)
   const moveIds = [...new Set(changes.filter((c) => c.fromTaskId !== undefined).flatMap((c) => [c.fromTaskId, c.taskId]).filter((x): x is string => !!x))];
   const taskTitle = new Map(moveIds.length ? (await q.select({ id: schema.task.id, title: schema.task.title }).from(schema.task).where(inArray(schema.task.id, moveIds))).map((t) => [t.id, t.title]) : []);
   const moves = changes
     .filter((c) => c.fromTaskId !== undefined)
     .map((c) => ({ from: c.fromTaskId ? (taskTitle.get(c.fromTaskId) ?? null) : null, to: c.taskId ? (taskTitle.get(c.taskId) ?? c.taskTitle) : null, fromCents: c.oldCents ?? 0, toCents: c.cents }));
-  // R146-02 Altbestand: Buchungen, deren Kosten (Verlauf) noch an einer anderen Aufgabe hängen als ihre heutige Zuordnung – nur melden
+  // R146-02 Old stock: bookings whose costs (history) are still linked to a different task than their current allocation – only report
   const misRows = await q.execute<{ n: number }>(sql`
     select count(distinct x.entry_id)::int as n from (
       select l.entry_id from time_cost_line l join time_cost c on c.entry_id = l.entry_id
       where l.project_id = ${ctx.projectId} and l.task_id is distinct from c.task_id
       group by l.entry_id, l.task_id having sum(l.cents) <> 0) x`);
   const mis = (misRows as unknown as { n: number }[])[0];
-  // N05: Altbestand – stimmen übernommene Zeitkosten und erzeugte Ausgaben überein? Nur anzeigen, nie ausgleichen
+  // N05: Old stock – do the time costs assumed and the expenses generated match? Show only, never balance
   const [lines] = await q.select({ n: sql<number>`coalesce(sum(${timeCostLine.cents}), 0)::int` }).from(timeCostLine).where(eq(timeCostLine.projectId, ctx.projectId));
   const [exp] = await q.select({ n: sql<number>`coalesce(sum(${schema.budgetExpense.amountCents}), 0)::bigint` }).from(schema.budgetExpense).where(and(eq(schema.budgetExpense.projectId, ctx.projectId), eq(schema.budgetExpense.origin, 'time')));
   const out = {
@@ -233,8 +233,8 @@ async function userNames(q: Q, ids: (string | null)[]) {
 }
 
 /**
- * 0.144: Nachweise mit noch offener Kostenübernahme – damit eine „Später“ zurückgestellte Übernahme wieder auffindbar
- * ist. Nur Nachweise, die nicht ganz von einem neueren abgedeckt sind (die neuesten 30).
+ * 0.144: Evidence with still outstanding assumption of costs – so that a “later” deferred assumption can be
+ * found again.
  */
 export async function openCosts(ctx: TimeCtx): Promise<TimeCostOpenDto> {
   requireLead(ctx);
@@ -259,14 +259,14 @@ export async function costPlan(ctx: TimeCtx, reportId: string): Promise<TimeCost
 export async function transferCosts(ctx: TimeCtx, reportId: string, input: { opId: string; lineId: string; expectedPlan: string }) {
   const { opId, ...request } = input;
   return runOperation<TimeCostPlanDto & { expenseId: string | null }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'time.costs', request: { projectId: ctx.projectId, reportId, ...request } }, 201, async (tx) => {
-    // eine Übernahme je Projekt zur Zeit – sonst könnten zwei gleichzeitige Läufe dieselbe Buchung zählen
+    // one takeover per project at the moment – otherwise two simultaneous runs could count the same booking
     await tx.select({ id: schema.project.id }).from(schema.project).where(eq(schema.project.id, ctx.projectId)).for('update');
     const p = await plan(tx, ctx, reportId);
     const { changes, report: r, ...dto } = p;
     if (p.planKey !== input.expectedPlan) throw new AppError(409, 'plan_changed', 'Seit der Vorschau hat sich etwas geändert – bitte die neue Vorschau prüfen.', { current: dto });
     if (p.missingRates.length) throw unprocessable(`Für ${p.missingRates.join(', ')} fehlt ein eindeutiger Stundensatz.`, { rates: ['fehlt'] });
     if (!changes.length) throw unprocessable(p.stale ? 'Für diese Buchungen sind neuere Nachweise maßgeblich – bitte den neuesten übernehmen.' : 'Aus diesem Nachweis ist alles schon übernommen.');
-    // Ausgabe nur bei einem Betrag ≠ 0 (ein reiner Tageswechsel ohne Satzwechsel führt nur die Fassung nach)
+    // Issuance only if ≠ 0 (a change of days only without a change of sentence only shows the version)
     let expenseId: string | null = null;
     if (p.totalCents !== 0) {
       expenseId = randomUUID();
@@ -274,12 +274,12 @@ export async function transferCosts(ctx: TimeCtx, reportId: string, input: { opI
       await addTimeCostExpense(tx, ctx as unknown as BudgetCtx, opId, input.lineId, { id: expenseId, title, amountCents: p.totalCents, date: r.to });
     }
     for (const c of changes) {
-      // ohne neue Ausgabe (Differenz 0) hängen die Zeilen an der bisherigen Ausgabe der Buchung – so bleibt jede Zeile
-      // einer Position zugeordnet (Sichtbarkeit, Aufschlüsselung) und die Summe je Ausgabe unverändert
+      // without a new edition (difference 0), the lines are attached to the previous edition of the booking – so each line remains
+      // assigned to a heading (visibility, breakdown) and the sum per item unchanged
       const lineExpense = expenseId ?? (await keepExpense(tx, c.entryId));
       const base = { projectId: ctx.projectId, entryId: c.entryId, reportId, reportNumber: r.number, expenseId: lineExpense, userId: c.userId, day: c.day, rateCents: c.rateCents, createdBy: ctx.actor.id };
       if (c.fromTaskId !== undefined) {
-        // R146-02: Umbuchung – bisherigen Betrag an der alten Aufgabe ausgleichen, gültigen Betrag der neuen zuordnen
+        // R146-02: Rebooking – offsetting previous amount to the old task, assigning valid amount to new
         await tx.insert(timeCostLine).values({ ...base, id: randomUUID(), taskId: c.fromTaskId, taskTitle: null, minutes: 0, cents: -(c.oldCents ?? 0), reason: 'task' });
         await tx.insert(timeCostLine).values({ ...base, id: randomUUID(), taskId: c.taskId, taskTitle: c.taskTitle, minutes: c.minutes, cents: c.cents, reason: c.reason });
       } else await tx.insert(timeCostLine).values({ ...base, id: randomUUID(), taskId: c.taskId, taskTitle: c.taskTitle, minutes: c.minutes, cents: c.delta, reason: c.reason });
@@ -294,7 +294,7 @@ export async function transferCosts(ctx: TimeCtx, reportId: string, input: { opI
   });
 }
 
-/** Ohne neue Ausgabe (Differenz 0) bleibt die bisherige Ausgabe der Buchung ihr Bezug */
+/** Without a new edition (difference 0), the previous edition of the booking remains its reference */
 async function keepExpense(tx: Tx, entryId: string): Promise<string> {
   const [c] = await tx.select({ expenseId: timeCost.expenseId }).from(timeCost).where(eq(timeCost.entryId, entryId));
   return c?.expenseId ?? '00000000-0000-0000-0000-000000000000';

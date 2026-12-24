@@ -33,20 +33,20 @@ const opBody = z.object({ opId: opIdSchema });
 
 const ctxOf = projectCtx;
 
-/** Der Projektchat gehört zu „Allgemein“ (P15): wer das nicht sieht, findet ihn nicht */
+/** The project chat belongs to “General” (P15): who does not see this, does not find it */
 async function chatCtx(c: Context<AppEnv>, projectId: string) {
   const ctx = await projectCtx(c, projectId);
   if (!ctx.access.general) throw notFound();
   return ctx;
 }
 
-/** Über die ID eines Themas, einer Antwort oder Nachricht das Projekt ermitteln – fremd, unbekannt und verborgen = 404 */
+/** Determine the project via the ID of a topic, answer or message – strange, unknown and hidden = 404 */
 async function byId(c: Context<AppEnv>, kind: service.TalkKind) {
   const id = c.req.param('id') ?? '';
   return { ctx: await entityCtx(c, kind, id), id };
 }
 
-/* ---------- Stand und Einstellungen ---------- */
+/* ---------- Status and settings ---------- */
 
 talkRoutes.get('/projects/:pid/talk', async (c) => {
   const ctx = await ctxOf(c, c.req.param('pid'));
@@ -66,7 +66,7 @@ talkRoutes.post('/projects/:pid/talk/read', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/* ---------- Themen ---------- */
+/* ---------- Topics ---------- */
 
 talkRoutes.get('/projects/:pid/topics', async (c) => {
   const ctx = await ctxOf(c, c.req.param('pid'));
@@ -92,14 +92,14 @@ talkRoutes.patch('/topics/:id', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** Audit 0.36 F09: Entscheidung festhalten (Gäste ab Stufe „bearbeiten“, wie „als Aufgabe“) */
+/** Audit 0.36 F09: Recording decision (guests from level “process” as “task”) */
 talkRoutes.post('/topics/:id/decisions', async (c) => {
   const { ctx, id } = await byId(c, 'topic');
   const r = await service.recordDecision(ctx, id, await parseJson(c, recordDecisionInput));
   return c.json(r.body, r.status);
 });
 
-/** Briefing AF24: Ergebnis festhalten/ändern bzw. zurücknehmen */
+/** Briefing AF24: Record/change or withdraw the result */
 talkRoutes.put('/topics/:id/result', async (c) => {
   const { ctx, id } = await byId(c, 'topic');
   const r = await service.setResult(ctx, id, await parseJson(c, setResultInput));
@@ -194,7 +194,7 @@ talkRoutes.delete('/talk-messages/:id', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/* ---------- Reaktionen und „als Aufgabe“ (für alle drei Arten) ---------- */
+/* ---------- Reactions and “as a task” (for all three types) ---------- */
 
 const paths = { topic: '/topics/:id', post: '/talk-posts/:id', message: '/talk-messages/:id' } as const;
 for (const kind of ['topic', 'post', 'message'] as const) {

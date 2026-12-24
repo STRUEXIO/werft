@@ -2,7 +2,7 @@ import { useEffect } from 'react';
 import { storage } from './storage.js';
 
 const key = (userId: string) => `werft.lobby.workspace.${userId}`;
-// Auch bei gesperrtem Browserspeicher bleibt der Rückweg in dieser Sitzung erhalten.
+// Even with blocked browser memory, the return route is maintained in this session.
 const temporary = new Map<string, string>();
 
 export function rememberWorkspace(userId: string, workspaceId: string) {
@@ -10,7 +10,7 @@ export function rememberWorkspace(userId: string, workspaceId: string) {
   else temporary.set(userId, workspaceId);
 }
 
-/** Links haben Vorrang; gespeicherte Kennungen geben niemals zusätzliche Zugriffsrechte. */
+/** Links take precedence; stored identifiers never give additional access rights. */
 export function lobbyWorkspace<T extends { id: string }>(list: readonly T[], userId?: string, selected?: string): T | undefined {
   const saved = userId ? temporary.get(userId) ?? storage.get<unknown>(key(userId)) : undefined;
   return list.find(w => w.id === selected) ?? list.find(w => w.id === saved) ?? list[0];

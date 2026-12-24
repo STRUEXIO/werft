@@ -9,10 +9,10 @@ type User = { cookie: string; id: string };
 type F = { id: string; name: string; path?: string[]; versionAt: string; versionNumber: number };
 
 /**
- * 0.149 (ADR 0151): Ablage sortieren, suchen, eingrenzen – natürliche Namen, drei Datumsbedeutungen, stabile
- * Gleichstände, Filter vor dem Seitenschnitt, Projektsuche mit Pfad, Sichtbarkeit nach Bereichen.
+ * 0.149 (ADR 0151): Sort, search, narrow down filing – natural names, three date meanings, stable tie, filters
+ * before the cut, project search with path, visibility by area.
  */
-dbDescribe('Dateien ordnen', () => {
+dbDescribe('Arrange files', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -75,7 +75,7 @@ dbDescribe('Dateien ordnen', () => {
     pläne = (await as(ana).post(`/api/projects/${pid}/folders`, { opId: op(), name: 'Pläne' })).data.id;
   });
 
-  it('Typgruppen: eine Tabelle für Oberfläche und Server', () => {
+  it('Type groups: a table for interface and server', () => {
     expect(fileTypeGroup('image/png', 'a.png')).toBe('image');
     expect(fileTypeGroup('application/octet-stream', 'Folien.pptx')).toBe('slides');
     expect(fileTypeGroup('application/pdf', 'x')).toBe('pdf');
@@ -83,29 +83,29 @@ dbDescribe('Dateien ordnen', () => {
     expect(fileTypeGroup('application/x-foo', 'x.bin')).toBe('other');
   });
 
-  it('Name natürlich, beide Richtungen; Gleichstand stabil über Name und ID', async () => {
+  it('Name natural, both directions; tie stable over name and ID', async () => {
     const a = await upload(ana, 'Datei 10.txt', 'text/plain');
     const b = await upload(ana, 'Datei 2.txt', 'text/plain');
     const c = await upload(ana, 'datei 1.txt', 'text/plain');
     expect(await names(ana, 'sort=name')).toEqual(['datei 1.txt', 'Datei 2.txt', 'Datei 10.txt']);
     expect(await names(ana, 'sort=name&dir=desc')).toEqual(['Datei 10.txt', 'Datei 2.txt', 'datei 1.txt']);
-    // bisherige Ordneransicht nutzt dieselbe Reihenfolge
+    // Previous folder view uses the same order
     expect(((await as(ana).get(`/api/projects/${pid}/files`)).data.files as F[]).map((f) => f.name)).toEqual(['datei 1.txt', 'Datei 2.txt', 'Datei 10.txt']);
-    // identische Zeitstempel: Name entscheidet, in beiden Richtungen gleich
+    // identical timestamp: name decides, in both directions the same
     const same = new Date('2026-05-01T10:00:00Z');
     for (const f of [a, b, c]) await stamp(f.id, { updatedAt: same });
     expect(await names(ana, 'sort=updated')).toEqual(['datei 1.txt', 'Datei 2.txt', 'Datei 10.txt']);
     expect(await names(ana, 'sort=updated&dir=desc')).toEqual(['datei 1.txt', 'Datei 2.txt', 'Datei 10.txt']);
     await stamp(b.id, { updatedAt: new Date('2026-05-02T10:00:00Z') });
     expect((await names(ana, 'sort=updated&dir=desc'))[0]).toBe('Datei 2.txt');
-    // Seiten nach dem Sortieren
+    // Pages after sorting
     expect(await names(ana, 'sort=name&limit=2&offset=2')).toEqual(['Datei 10.txt']);
     expect((await query(ana, 'sort=name&limit=2')).total).toBe(3);
   });
 
-  it('Drei Datumsbedeutungen: geändert, erstmals hochgeladen, aktuelle Fassung – auch nach Wiederherstellung', async () => {
+  it('Three date meanings: changed, uploaded for the first time, current version – even after recovery', async () => {
     const plan = await upload(ana, 'Bühnenplan.pdf', 'application/pdf', pläne);
-    const v2 = await upload(ana, 'Bühnenplan.pdf', 'application/pdf', pläne, '&same=version'); // gleicher Name im Ordner → neue Fassung
+    const v2 = await upload(ana, 'Bühnenplan.pdf', 'application/pdf', pläne, '&same=version'); // The same name in the folder → new version
     expect(v2.id).toBe(plan.id);
     const versions = (await as(ana).get(`/api/files/${plan.id}/versions`)).data.items as {
       id: string;
@@ -124,41 +124,41 @@ dbDescribe('Dateien ordnen', () => {
     expect((await as(ana).post(`/api/files/${plan.id}/versions/${v1.id}/restore`, { opId: op() })).status).toBe(200);
     const [f] = (await query(ana, `folder=${pläne}`)).files;
     expect(f!.versionNumber).toBe(1);
-    expect(f!.versionAt).toBe('2026-01-10T08:00:00.000Z'); // Uploaddatum der wiederhergestellten Fassung
+    expect(f!.versionAt).toBe('2026-01-10T08:00:00.000Z'); // Upload date of the restored version
     const other = await upload(ben, 'Lageplan.pdf', 'application/pdf', pläne);
     await db
       .update(schema.fileVersion)
       .set({ createdAt: new Date('2026-02-01T08:00:00Z') })
       .where(eq(schema.fileVersion.fileId, other.id));
     await stamp(other.id, { createdAt: new Date('2026-02-01T08:00:00Z'), updatedAt: new Date('2026-02-01T08:00:00Z') });
-    // geändert: Wiederherstellung ist eine Änderung → Bühnenplan zuletzt; Fassung: Lageplan jünger
+    // amended: Restoration is a change → Stage plan last; version: Site plan younger
     expect(await names(ana, `folder=${pläne}&sort=updated&dir=desc`)).toEqual(['Bühnenplan.pdf', 'Lageplan.pdf']);
     expect(await names(ana, `folder=${pläne}&sort=version&dir=desc`)).toEqual(['Lageplan.pdf', 'Bühnenplan.pdf']);
     expect(await names(ana, `folder=${pläne}&sort=created`)).toEqual(['Bühnenplan.pdf', 'Lageplan.pdf']);
-    // Zeitraum mit Datumsbezug und Zeitzone (Tagesgrenze Berlin)
+    // Period with date reference and time zone (daily border Berlin)
     expect(await names(ana, `folder=${pläne}&dateBy=version&from=2026-01-01&to=2026-01-31&tz=Europe/Berlin`)).toEqual(['Bühnenplan.pdf']);
     expect(await names(ana, `folder=${pläne}&dateBy=created&from=2026-02-01&to=2026-02-01&tz=Europe/Berlin`)).toEqual(['Lageplan.pdf']);
-    await stamp(other.id, { createdAt: new Date('2026-01-31T23:30:00Z') }); // in Berlin schon der 1. Februar
+    await stamp(other.id, { createdAt: new Date('2026-01-31T23:30:00Z') }); // in Berlin already 1 February
     expect(await names(ana, `folder=${pläne}&dateBy=created&from=2026-02-01&to=2026-02-01&tz=Europe/Berlin`)).toEqual(['Lageplan.pdf']);
     expect(await names(ana, `folder=${pläne}&dateBy=created&from=2026-02-01&to=2026-02-01&tz=UTC`)).toEqual([]);
   });
 
-  it('Projektsuche mit Pfad; Suchmuster ohne Platzhalter-Missbrauch', async () => {
+  it('Project search with path; search pattern without wildcard abuse', async () => {
     const sub = (await as(ana).post(`/api/projects/${pid}/folders`, { opId: op(), name: 'Alt', parentId: pläne })).data.id;
     await upload(ana, 'Bühnenplan_alt 100%.pdf', 'application/pdf', sub);
     const r = await query(ana, 'scope=project&q=bühnen');
     expect(r.files.map((f) => [f.name, f.path])).toEqual([
-      // ICU: Satzzeichen „_“ vor „.“
+      // ICU: punctuation mark “_” before “...”
       ['Bühnenplan_alt 100%.pdf', ['Pläne', 'Alt']],
       ['Bühnenplan.pdf', ['Pläne']],
     ]);
     expect(await names(ana, 'scope=project&q=100%25')).toEqual(['Bühnenplan_alt 100%.pdf']);
     expect(await names(ana, 'scope=project&q=_')).toEqual(['Bühnenplan_alt 100%.pdf']);
-    // Ordneransicht trägt keinen Pfad
+    // Folder view does not have a path
     expect((await query(ana, `folder=${pläne}`)).files[0]!.path).toBeUndefined();
   });
 
-  it('Filter: Typ mit Zählern, Uploader der aktuellen Fassung, offene Rückmeldungen, Abnahme, für mich neu', async () => {
+  it('Filter: type with counters, uploader of the current version, open feedback, approval, new for me', async () => {
     const img = await upload(ben, 'Foto 1.png', 'image/png');
     const deck = await upload(ana, 'Pitch.pptx', 'application/octet-stream');
     const all = await query(ana, 'scope=project&type=image');
@@ -167,10 +167,10 @@ dbDescribe('Dateien ordnen', () => {
     expect(await names(ana, 'scope=project&type=slides,image')).toEqual(['Foto 1.png', 'Pitch.pptx']);
     expect(await names(ana, `scope=project&uploader=${ben.id}`)).toEqual(['Foto 1.png', 'Lageplan.pdf']);
     expect((await query(ana, `scope=project&uploader=${ben.id}`)).uploaders.find((u) => u.id === ana.id)?.n).toBeGreaterThan(0);
-    // offene Rückmeldung
+    // open feedback
     await as(ana).post(`/api/files/${img.id}/comments`, { opId: op(), id: randomUUID(), body: 'Unscharf' });
     expect(await names(ana, 'scope=project&open=1')).toEqual(['Foto 1.png']);
-    // Abnahme
+    // Approval
     expect(
       (
         await as(ana).post(`/api/projects/${pid}/approvals`, {
@@ -184,15 +184,15 @@ dbDescribe('Dateien ordnen', () => {
     ).toBeLessThan(300);
     expect(await names(ana, 'scope=project&approval=pending')).toEqual(['Pitch.pptx']);
     expect(await names(ana, 'scope=project&approval=none&type=slides')).toEqual([]);
-    // für mich neu: Bens Foto (fremde Fassung, nie geöffnet); Anas eigene Dateien nicht
+    // New for me: Ben's photo (foreign version, never opened); Ana's own files not
     expect(await names(ana, 'scope=project&new=1')).toContain('Foto 1.png');
     expect(await names(ana, 'scope=project&new=1')).not.toContain('Pitch.pptx');
-    // ungültige Abfrage
+    // Invalid search
     expect((await as(ana).get(`/api/projects/${pid}/files/query?sort=boese`)).status).toBe(400);
     expect((await as(ana).get(`/api/projects/${pid}/files/query?type=image,drop%20table`)).status).toBe(400);
   });
 
-  it('Sichtbarkeit: Bereichsordner bleiben verborgen, auch über Suche, Zähler und Adresse', async () => {
+  it('Visibility: Area folders remain hidden, including search, counter and address', async () => {
     const geheim = (await as(ana).post(`/api/projects/${pid}/folders`, { opId: op(), name: 'Technik intern', areaId: technik })).data.id;
     await upload(ana, 'Bühnenplan geheim.pdf', 'application/pdf', geheim);
     expect(await names(ana, 'scope=project&q=geheim')).toEqual(['Bühnenplan geheim.pdf']);

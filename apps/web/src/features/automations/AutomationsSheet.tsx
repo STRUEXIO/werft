@@ -11,9 +11,9 @@ import { RunButton } from './RunButton.js';
 import { Button, Input, Notice, Select } from '../../ui/ui.js';
 
 /**
- * Abläufe und Regeln (G02, ADR 0066). Alle mit „Bearbeiten“ sehen die Knöpfe ihres Projekts; die Leitung richtet
- * Regeln aus acht Rezepten ein – als Satz, mit Vorschau an einem realen Beispiel, Zustand und Protokoll. Regeln handeln
- * im Namen der Leitung, die sie zuletzt gespeichert hat; nichts wird stellvertretend abgenommen oder nach außen gesendet.
+ * Procedures and rules (G02, ADR 0066). Everyone with "Edit" sees the buttons of their project; the management
+ * sets up rules from eight recipes - as a set, with preview of a real example, condition and protocol. Rules
+ * act on behalf of the management that it last saved; nothing is picked up or sent out.
  */
 const key = (pid: string, ...rest: unknown[]) => ['p', pid, 'automations', ...rest];
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t('error.generic'), { kind: 'error' });
@@ -168,7 +168,7 @@ function RuleRow({ snapshot, rule: r, onChanged }: { snapshot: ProjectSnapshotDt
   );
 }
 
-/* ---------- Regel einrichten: Satz mit Lücken + Vorschau ---------- */
+/* ---------- Set up rule: set with gaps + preview ---------- */
 
 type P = Record<string, unknown>;
 const DEFAULTS_DE: Record<RecipeKey, P> = {
@@ -198,7 +198,7 @@ const DEFAULTS: Record<RecipeKey, P> = language === 'de' ? DEFAULTS_DE : {
   A12: { ...DEFAULTS_DE.A12, draft: 'Hello,\n\nwe wanted to follow up briefly: did you receive our last message about “{subject}”? We would appreciate a short reply.\n\nBest regards' },
 };
 
-/* ---------- ADR 0127: eigene Regel (A14) – Wenn / Nur wenn / Dann ---------- */
+/* ---------- ADR 0127: own rule (A14) – If / Only if / Then ---------- */
 
 type Action = { kind: 'status'; statusId: string | null } | { kind: 'column'; role: 'done' | 'open' } | { kind: 'assign'; to: AssignTo } | { kind: 'due'; inWorkdays: number; onlyIfEmpty?: boolean } | { kind: 'label'; labelId: string | null } | { kind: 'notify'; to: AssignTo | { kind: 'assignees' }; text: string } | { kind: 'nextStep'; title: string; assignTo: AssignTo; dueInWorkdays: number | null };
 const ACTION_DEFAULTS_DE: Record<Exclude<Action['kind'], 'column'>, Action> = {
@@ -216,7 +216,7 @@ const ACTION_DEFAULTS: Record<Exclude<Action['kind'], 'column'>, Action> = langu
   nextStep: { kind: 'nextStep', title: 'Next step: {title}', assignTo: { kind: 'none' }, dueInWorkdays: 2 },
 };
 
-/** ADR 0377: Auslöser einer eigenen Regel */
+/** ADR 0377: Trigger of your own rule */
 type When = { kind: A14When; statusId?: string | null; userId?: string | null; from?: TaskOrigin[]; labelId?: string | null; change?: 'any' | 'set' | 'changed' | 'removed'; offsetDays?: number; fieldId?: string | null };
 const WHEN_GROUPS: { key: MessageKey; kinds: A14When[] }[] = [
   { key: 'auto.c.group.task', kinds: ['created', 'assigned'] },
@@ -267,7 +267,7 @@ function whenText(when: When | undefined, snapshot: ProjectSnapshotDto): string 
   }
 }
 
-/** 0.292: eine eigene Regel in einem Satz – mit den echten Namen, damit Einschränkungen (Liste, Bereich) sofort auffallen */
+/** 0.292: a rule in a sentence – with the real names, so that restrictions (list, area) immediately stand out */
 function customSummary(params: Record<string, unknown>, snapshot: ProjectSnapshotDto): string {
   const when = params.when as When | undefined;
   const cond = (params.if as { listId: string | null; areaId: string | null; labelId: string | null; openOnly: boolean } | undefined) ?? { listId: null, areaId: null, labelId: null, openOnly: false };
@@ -455,7 +455,7 @@ function CustomRule({ snapshot, p, set }: { snapshot: ProjectSnapshotDto; p: P; 
               ))}
             </Select>
             {(a.kind === 'status' || a.kind === 'column') && (() => {
-              // ADR 0299: „Abschluss-Spalte“ gilt in jeder Liste, wie immer die Spalte dort heißt; feste Spalten gehören zu einem Ablauf
+              // ADR 0299: ‘Final column’ applies in any list, whatever the column is called there; fixed columns belong to an expiration
               const own = snapshot.lists.find((l) => l.id === cond.listId);
               const workflowOf = own?.ownWorkflow ? cond.listId : null;
               return (

@@ -11,10 +11,10 @@ import { clearOrphanContactValues } from '../fields/contacts.js';
 import { emitAccessChanged } from '../access/service.js';
 
 /**
- * ADR 0135 (Briefing Paket D): Kontextrollen an Personenbeziehungen. Jede Änderung über Vertrag, Rechteprüfung,
- * Operation (Wiederholung) und Ereignis; Versionskonflikte liefern den aktuellen Stand. Wer Personendaten nicht sehen
- * darf oder eines der Enden nicht sieht, erfährt von der Rolle nichts (404 wie unbekannt). Rollen erzeugen nie Konto,
- * Einladung oder Zugriff.
+ * ADR 0135 (Briefing Package D): Context roles in personal relationships. Any change about contract, rights
+ * check, operation (repetition) and event; version conflicts provide the current status. Anyone who is not
+ * allowed to see personal data or does not see one of the endings does not learn about the role (404 as
+ * unknown).
  */
 type Q = Tx | typeof db;
 type Ctx = ProjectCtx & { role: string };
@@ -55,7 +55,7 @@ export async function createRole(ctx: Ctx, input: { opId: string; id: string; co
       .insert(linkRole)
       .values({ id: input.id, workspaceId: ctx.workspaceId, projectId: ctx.projectId, contactId: input.contactId, targetKind: input.target.kind, targetId: input.target.id, role: input.role, contribution: input.contribution?.trim() || null, createdBy: ctx.actor.id })
       .returning();
-    // die Beziehung selbst (Ansprechperson) entsteht mit – ohne Rolle bleibt sie bestehen
+    // the relationship itself (contact person) arises with – without role it remains
     if (input.contactId) await addLinkTx(tx, ctx, opId, { kind: 'contact', id: input.contactId }, input.target, [areas.contactArea, areas.targetArea]);
     await emitBoth(tx, ctx, opId, input.contactId, input.target, areas);
     return toRoleDto(row!);
@@ -73,13 +73,13 @@ export async function updateRole(ctx: Ctx, id: string, input: { opId: string; ex
   return runOperation<LinkRoleDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'linkrole.update', request: { projectId: ctx.projectId, id, ...request } }, 200, async (tx) => {
     const row = await load(tx, ctx, id);
     const target = { kind: row.targetKind, id: row.targetId };
-    // offene Rolle einer Person zuordnen (Vorlage → echte Beteiligung); eine zugeordnete Rolle wechselt die Person nicht
+    // assigning an open role to a person (template → real participation); an assigned role does not change the person
     const contactId = input.patch.contactId ?? row.contactId;
     if (input.patch.contactId && row.contactId && input.patch.contactId !== row.contactId) throw unprocessable('Die Rolle gehört schon zu einer Person – für eine andere Person bitte eine eigene Rolle anlegen.');
     const areas = await guard(tx, ctx, contactId, target);
     if (row.version !== input.expectedVersion) throw versionConflict(toRoleDto(row));
     const role = input.patch.role ?? row.role;
-    // ADR 0238: Rolle eines Kontaktfelds heißt wie das Feld
+    // ADR 0238: Role of a contact field is called the field
     if (row.fieldId && role !== row.role) throw unprocessable('Diese Rolle gehört zu einem Kontaktfeld – benenne das Feld um oder leere es.', { role: ['Feld'] });
     if (await duplicate(tx, ctx.projectId, contactId, row.targetId, role, row.id)) throw unprocessable('Diese Rolle hat die Person hier schon.', { role: ['doppelt'] });
     const contribution = input.patch.contribution === undefined ? row.contribution : input.patch.contribution?.trim() || null;
@@ -97,13 +97,13 @@ export async function deleteRole(ctx: Ctx, id: string, opId: string) {
     const areas = await guard(tx, ctx, row.contactId, target);
     await tx.delete(linkRole).where(eq(linkRole.id, row.id));
     await emitBoth(tx, ctx, opId, row.contactId, target, areas);
-    // ADR 0238: Rolle eines Kontaktfelds entfernt → Feldwert leer
+    // ADR 0238: Role of a Contact Field Removed → Field Value Empty
     if (row.fieldId && (await clearOrphanContactValues(tx, ctx.projectId)).length) await emitAccessChanged(tx, ctx, opId);
     return { deleted: true as const };
   });
 }
 
-/** Rollen zu den Enden einer Liste verknüpfter Inhalte (aus Sicht des Kontakts bzw. des Anlasses) */
+/** Roles to the ends of a list of linked content (from the point of view of the contact or the occasion) */
 export async function rolesFor(q: Q, projectId: string, self: { kind: LinkKind; id: string }, others: string[]): Promise<Map<string, LinkRoleDto[]>> {
   const out = new Map<string, LinkRoleDto[]>();
   if (!others.length) return out;
@@ -118,15 +118,15 @@ export async function rolesFor(q: Q, projectId: string, self: { kind: LinkKind; 
   return out;
 }
 
-/** Offene Rollen eines Anlasses (noch keiner Person zugeordnet) */
+/** Open roles of an event (not yet assigned to any person) */
 export async function openRoles(q: Q, projectId: string, targetId: string): Promise<LinkRoleDto[]> {
   const rows = await q.select().from(linkRole).where(and(eq(linkRole.projectId, projectId), eq(linkRole.targetId, targetId), isNull(linkRole.contactId))).orderBy(linkRole.createdAt);
   return rows.map(toRoleDto);
 }
 
-/** Beziehung Kontakt ↔ Anlass gelöst: ihre Rollen gehen mit (offene Rollen bleiben) */
+/** Relationship contact ↔ Reason resolved: their roles go with (remain open roles) */
 export async function dropPairRoles(tx: Tx, projectId: string, contactId: string, targetId: string) {
   const gone = await tx.delete(linkRole).where(and(eq(linkRole.projectId, projectId), eq(linkRole.contactId, contactId), eq(linkRole.targetId, targetId))).returning({ fieldId: linkRole.fieldId });
-  // ADR 0238: Beziehung gelöst → Kontaktfeld leer
+  // ADR 0238: Relationship solved → Contact field empty
   if (gone.some((r) => r.fieldId)) await clearOrphanContactValues(tx, projectId);
 }

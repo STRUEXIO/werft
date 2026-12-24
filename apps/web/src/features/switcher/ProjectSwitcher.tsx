@@ -5,14 +5,14 @@ import { t } from '../../i18n/index.js';
 import { ModuleLoadBoundary } from '../../ui/AppUpdate.js';
 import { storage } from '../../platform/storage.js';
 
-// Inhalt erst beim Öffnen laden (Startpaket)
+// Load content only when opened (start package)
 const SwitcherBody = lazy(() => import('./SwitcherBody.js').then((m) => ({ default: m.SwitcherBody })));
 
 /**
- * ADR 0225: „Projekt wechseln“ – von überall (Knopf neben „Mein Tag“, Projekttitel, Strg/⌘ + J) direkt in ein anderes
- * Projekt, auch in eine andere Arbeitsgruppe, ohne Umweg über die Lobby.
+ * ADR 0225: “Change project” – from anywhere (button next to “My day”, project title, Ctrl/➳ + J) directly to
+ * another project, also to another workspace, without detour via the lobby.
  */
-// Zustand außerhalb der Komponente (Öffnen aus der Kopfzeile, Projekttitel, Tastenkürzel)
+// State outside the component (opening from the header, project title, keyboard shortcut)
 // Undefined closes the dialog; null opens the global switcher; a workspace ID scopes it.
 let scope: string | null | undefined;
 const listeners = new Set<() => void>();
@@ -29,7 +29,7 @@ function subscribe(l: () => void) {
 }
 export const openSwitcher = (workspaceId?: string) => setScope(workspaceId ?? null);
 
-/* ---------- zuletzt geöffnete Projekte (nur auf diesem Gerät, nur Kennungen) ---------- */
+/* ---------- Recently opened projects (only on this device, identifiers only) ---------- */
 
 const recentKey = (userId: string) => `werft.recent.projects.${userId}`;
 export function recentProjects(userId: string): string[] {
@@ -41,7 +41,7 @@ export function recordProject(userId: string, projectId: string) {
   storage.set(recentKey(userId), list);
 }
 
-/** Einmal je Seite einbinden (Shell) */
+/** Incorporate once per side (shell) */
 export function ProjectSwitcher() {
   const currentScope = useSyncExternalStore(subscribe, () => scope);
   const open = currentScope !== undefined;
@@ -62,9 +62,9 @@ export function ProjectSwitcher() {
         <D.Overlay className="fixed inset-0 z-50 bg-black/30 dark:bg-black/60" />
         <D.Content
           aria-describedby={undefined}
-          // Seiten setzen beim Laden den Fokus (Liste, Hauptbereich) – das schließt den Wechsler nicht; Klick daneben schon
+          // Pages set the focus during loading (list, main area) – this does not close the changer; click next to it
           onFocusOutside={(e) => e.preventDefault()}
-          // nach einem Wechsel gibt es den Auslöser oft nicht mehr – Fokus bleibt bei der neuen Seite
+          // after a change, the trigger is often no longer available – focus remains on the new page
           onCloseAutoFocus={(e) => e.preventDefault()}
           data-switcher=""
           data-switcher-workspace={currentScope ?? undefined}

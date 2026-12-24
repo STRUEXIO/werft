@@ -5,9 +5,9 @@ import { user } from '../../platform/db/authSchema.js';
 import { project } from '../projects/schema.js';
 
 /**
- * Abnahme 0.58 N01 (ADR 0055): ganzes Projekt per Link. Gesucht wird über den SHA-256-Hash; das Token liegt
- * verschlüsselt (wie Freigabelinks), damit die Projektleitung den Link erneut kopieren kann. Zurückgezogene Links
- * bleiben als Historie stehen.
+ * Approval 0.58 N01 (ADR 0055): whole project by link. Searches are made via the SHA-256 hash; the token is
+ * encrypted (like sharing links) so that the project management can copy the link again. Retracted links remain
+ * as a history.
  */
 export const projectLink = pgTable(
   'project_link',
@@ -17,16 +17,16 @@ export const projectLink = pgTable(
     projectId: uuid('project_id').notNull(),
     label: text('label').notNull().default(''),
     access: text('access').$type<GuestAccess>().notNull(),
-    /** ADR 0235: ganzes Projekt (Vorgabe) oder nur `areaIds` samt Unterbereichen */
+    /** ADR 0235: whole project (setting) or only `areaIds` including sub-areas */
     wholeProject: boolean('whole_project').notNull().default(true),
     areaIds: uuid('area_ids').array().notNull().default([]),
-    /** ADR 0235: freigegebene Werkzeuge (null = alle, die Gäste sehen dürfen); Aufgaben immer */
+    /** ADR 0235: shared tools (zero = all guests are allowed to see); tasks always */
     tools: text('tools').array().$type<GuestChoice[]>(),
     tokenHash: text('token_hash').notNull(),
     tokenSealed: text('token_sealed').notNull(),
-    /** scrypt (Salz:Hash), null = ohne Passwort */
+    /** scrypt (salt:hash), zero = without password */
     passwordHash: text('password_hash'),
-    /** letzter gültiger Tag (einschließlich) */
+    /** Last valid day (including) */
     expiresOn: date('expires_on', { mode: 'string' }),
     createdBy: text('created_by'),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -42,9 +42,9 @@ export const projectLink = pgTable(
 );
 
 /**
- * Linkgast: leichtes Konto (Zeile in `user` mit Adresse unter LINK_GUEST_DOMAIN, ohne Passwort), entstanden beim
- * ersten Öffnen, an genau einen Link gebunden. Die Rechte trägt die Gastmitgliedschaft im Projekt (`project_member`);
- * Widerruf des Links beendet Mitgliedschaft und Sitzungen.
+ * Link guest: easy account (line in `user` with address under LINK_GUEST_DOMAIN, without password), created at
+ * the first opening, tied to exactly one link. The rights are the guest membership in the project
+ * (`project_member`); revocation of the link terminates membership and sessions.
  */
 export const linkGuest = pgTable(
   'link_guest',

@@ -1,14 +1,12 @@
 import { addDays, isPlausibleDay } from './dates.js';
 
 /**
- * 0.313 (Macro analysis 7): natural date input without a model or network – German and English.
- *
- * Rules (fixed, so people can rely on them):
- * - weeks run Monday–Sunday; a plain weekday („Freitag“) is the next one after today (on a Friday: in a week)
- * - „nächsten Freitag“ / „next friday“ is the Friday of next week
- * - „nächste Woche“ is next Monday (like the quick pick), „Ende Woche“ this week's Friday (at the weekend: next)
- * - a day and month without a year is this year – next year if it lies more than a month in the past
- * - „nächster Werktag“ skips Saturday, Sunday and – when the caller passes the workspace's holiday calendar – holidays
+ * 0.313 (Macro analysis 7): natural date input without a model or network. * Rules (fixed, so people can rely
+ * on them): - weeks run Monday–Sunday; a plain weekday ("Friday") is the next one after today (on a Friday: in
+ * a week) - "next Friday" is the Friday of next week - "next week" is next Monday (like the quick pick), "end
+ * week" this week's Friday (at the weekend: next) - a day and month without a year is this year - next year if
+ * it lies more than a month in the past - "next working day" skips Saturday, Sunday and - when the caller
+ * passes the workspace's holiday calendar - holidays
  */
 const WEEKDAYS: [number, string[]][] = [
   [1, ['mo', 'mon', 'montag', 'monday']],
@@ -85,7 +83,7 @@ export function parseNaturalDay(input: string, today: string, isHoliday: (day: s
       return d;
     }
   }
-  // weekdays: „fr“, „freitag“, „nächsten freitag“, „next friday“, „kommenden fr“
+  // weekdays: “fr”, “Friday”, “next Friday”, “next Friday”, “coming fr”
   const wd = /^(?:(nächsten|nächste|nächster|naechsten|next|kommenden|kommende|diesen|this)\s+)?([a-zäöü]+)\.?$/.exec(s);
   if (wd) {
     const target = weekdayOf(wd[2]!);
@@ -101,7 +99,7 @@ export function parseNaturalDay(input: string, today: string, isHoliday: (day: s
       return addDays(today, ahead);
     }
   }
-  // „in 3 tagen“, „in einer woche“, „in 2 weeks“, „in 1 monat“
+  // “in 3 days”, “in one week”, “in 2 weeks”, “in 1 month”
   const rel = /^in\s+(\d{1,3}|[a-zäöü]+)\s+(tag|tage|tagen|day|days|woche|wochen|week|weeks|monat|monate|monaten|month|months)$/.exec(s);
   if (rel) {
     const n = /^\d+$/.test(rel[1]!) ? Number(rel[1]) : NUMBERS[rel[1]!];
@@ -114,7 +112,7 @@ export function parseNaturalDay(input: string, today: string, isHoliday: (day: s
   // „5.3.“, „5.3.27“, „05.03.2027“
   const dm = /^(\d{1,2})\.(\d{1,2})\.?(\d{2}|\d{4})?$/.exec(s);
   if (dm) return withYear(Number(dm[2]), Number(dm[1]), today, dm[3] ? Number(dm[3]) : undefined);
-  // „5. märz“, „5 march 2027“
+  // ‘5 March’, ‘5 March 2027’
   const dmn = /^(\d{1,2})\.?\s+([a-zäöü]+)\.?(?:\s+(\d{4}))?$/.exec(s);
   if (dmn) {
     const m = monthOf(dmn[2]!);
@@ -130,12 +128,11 @@ export function parseNaturalDay(input: string, today: string, isHoliday: (day: s
 }
 
 /**
- * 0.313: a due date at the end of a new task's title – „Bericht schreiben bis Freitag“, „Anruf Bank am 5.3.“,
- * „Angebot @nächsten Montag“, „Folien morgen“. Recognised only
- * - after a marker word (bis, am, zum, by, due, on, until, fällig),
- * - after „@“, or
- * - as a bare „heute/morgen/übermorgen/today/tomorrow“ or a date with a final dot („24.12.“) or ISO date,
- * so „Kapitel 3.4 lesen“ or „Freitagsrunde“ stay plain titles. The caller always shows the result before creating.
+ * 0.313: a due date at the end of a new task's title – “write report until Friday”, “Call Bank on 5.3.”, “Offer
+ * @next Monday”, “Slides tomorrow”. Recognised only – after a marker word (until, am, zum, by, due, on, until,
+ * due), – after “@”, or – as a bare “today/morning/overnight/today/tomorrow” or a date with a final dot
+ * (“24.12.”) or ISO date, so “read chapter 3.4” or “Friday round” stay plain titles. The caller always shows
+ * the result before creating.
  */
 const MARKER = /^(bis|am|zum|by|due|on|until|fällig|faellig)$/i;
 const BARE = /^(heute|morgen|übermorgen|uebermorgen|today|tomorrow|\d{1,2}\.\d{1,2}\.(\d{2}|\d{4})?|\d{4}-\d{2}-\d{2})$/i;

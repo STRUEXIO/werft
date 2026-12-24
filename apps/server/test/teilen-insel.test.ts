@@ -5,11 +5,11 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * Projektinsel W09/W13: Vorschau „So sieht diese Person das Projekt“ VOR dem Einladen (geplanter Umfang, dieselbe
- * Rechnung wie ein echter Gast, nur lesen, nur Projektleitung) und „Deine nächsten Schritte“ (eigene offene Aufgaben,
- * Abnahmen, die auf mich warten – nur Sichtbares).
+ * Project Island W09/W13: Preview “This is how this person sees the project” BEFORE the invitation (planned
+ * scope, same bill as a real guest, only read, only project management) and “Your next steps” (own open tasks,
+ * approvals that are waiting for me – only visible).
  */
-dbDescribe('Projekt teilen: geplante Vorschau und nächste Schritte (W09/W13)', () => {
+dbDescribe('Project sharing: planned preview and next steps (W09/W13)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -47,7 +47,7 @@ dbDescribe('Projekt teilen: geplante Vorschau und nächste Schritte (W09/W13)', 
     gina = { cookie, id: (await client(app, cookie).get('/api/me')).data.user.id };
   });
 
-  it('geplante Vorschau „ganzes Projekt“: Rechte eines Gastes, Bereich nur fürs Team verborgen, nur lesen', async () => {
+  it('planned preview “whole project”: rights of a guest, area hidden only for the team, only read', async () => {
     const scope = '~scope:comment:1:';
     const p = await (await preview(ana, `/api/projects/${pid}`, scope)).json();
     expect(p).toMatchObject({ role: 'guest', preview: true, guest: { access: 'comment', wholeProject: true } });
@@ -56,20 +56,20 @@ dbDescribe('Projekt teilen: geplante Vorschau und nächste Schritte (W09/W13)', 
     expect((await preview(ana, `/api/projects/${pid}/tasks`, scope, 'POST')).status).toBe(403);
   });
 
-  it('geplante Vorschau „Bereich“: nur der gewählte Bereich; ungültige Planung = unbekannt', async () => {
+  it('planned preview “Area”: only the selected area; invalid planning = unknown', async () => {
     expect((await preview(ana, `/api/tasks/${task}`, `~scope:view:0:${open}`)).status).toBe(200);
     expect((await preview(ana, `/api/tasks/${task}`, `~scope:view:0:${randomUUID()}`)).status).toBe(404);
     expect((await preview(ana, `/api/projects/${pid}`, '~scope:view:0:')).status).toBe(404);
     expect((await preview(ana, `/api/projects/${pid}`, '~scope:admin:1:')).status).toBe(404);
   });
 
-  it('nur die Projektleitung kann so ansehen; ein Mitglied sieht weiter seine eigene Sicht', async () => {
+  it('only the project management can look at it this way; a member continues to see his own view', async () => {
     const p = await (await preview(ben, `/api/projects/${pid}`, '~scope:view:1:')).json();
     expect(p.role).toBe('member');
     expect(p.preview).toBeUndefined();
   });
 
-  it('nächste Schritte: eigene offene Aufgaben und Abnahmen für mich – nichts Verborgenes', async () => {
+  it('next steps: own open tasks and approvals for me – nothing hidden', async () => {
     const t0 = (await as(ana).get(`/api/tasks/${task}`)).data;
     await as(ana).patch(`/api/tasks/${task}/assignees`, { opId: op(), add: [gina.id], remove: [] });
     await as(ana).patch(`/api/tasks/${hidden}/assignees`, { opId: op(), add: [ana.id], remove: [] });
@@ -84,7 +84,7 @@ dbDescribe('Projekt teilen: geplante Vorschau und nächste Schritte (W09/W13)', 
     expect(t0.title).toBe('Logo prüfen');
   });
 
-  it('Gast sieht Rechte und Laufzeit im Projekt', async () => {
+  it('Guest sees rights and duration in the project', async () => {
     const g = (await as(ana).get(`/api/projects/${pid}/guests`)).data.guests[0];
     await as(ana).patch(`/api/projects/${pid}/guests/${gina.id}`, { opId: op(), expectedVersion: g.version, patch: { until: '2099-06-30' } });
     expect((await as(gina).get(`/api/projects/${pid}`)).data.guest).toMatchObject({ access: 'comment', until: '2099-06-30' });

@@ -5,17 +5,18 @@ import { useLively } from '../platform/display.js';
 import { t } from '../i18n/index.js';
 
 /**
- * ADR 0132 (Gestaltungsvertrag): gemeinsame Bausteine für Werkzeugkopf, Ansichtswechsel, Filter und Abschnitte.
- * Abstände nur aus der Skala 4/8/12/16/24/32 px (Tailwind 1/2/3/4/6/8). Gleiche Gestaltung, aber passende Bedienung:
- * echte Routen als Links (`semantics="nav"`), lokale Panels als vollständige Reitersteuerung (`semantics="tabs"`).
+ * ADR 0132 (design contract): common building blocks for tool head, change of view, filters and sections.
+ * Distances only from the scale 4/8/12/16/24/32 px (tailwind 1/2/3/4/6/8). Same design but suitable operation:
+ * real routes as links (`semantics="nav"`), local panels as complete tab control (`semantics="tabs"`).
  */
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
-export type ViewItem<K extends string> = { id: K; label: string; icon?: ReactNode; badge?: number; badgeLabel?: string; href?: string; /** kleiner Hinweispunkt mit gesprochenem Text (z. B. „Filter aktiv“) */ marker?: string };
+export type ViewItem<K extends string> = { id: K; label: string; icon?: ReactNode; badge?: number; badgeLabel?: string; href?: string; /** small reference point with spoken text (e.g. “filter active”) */ marker?: string };
 
 /**
- * Ansichtswechsel mit Icon und Text, gleicher Höhe, Aktivmarkierung (Fläche + Unterstrich, nicht nur Farbe) und Fokus.
- * Ab drei Ansichten erscheint auf schmalen Flächen eine zugängliche Auswahl statt einer überquellenden Knopfreihe.
+ * Change of view with icon and text, equal height, active marking (area + underscore, not just color) and
+ * focus. From three views, an accessible selection appears on narrow surfaces instead of an overflowing row of
+ * buttons.
  */
 export function ViewSwitch<K extends string>({ label, items, value, onChange, semantics = 'tabs', panelId, className, mobileIcons = false, ...data }: { label: string; items: ViewItem<K>[]; value: K; onChange: (id: K) => void; semantics?: 'tabs' | 'nav'; panelId?: string; className?: string; mobileIcons?: boolean } & { [k: `data-${string}`]: string }) {
   const refs = useRef<(HTMLElement | null)[]>([]);
@@ -122,8 +123,8 @@ export function ViewSwitch<K extends string>({ label, items, value, onChange, se
 }
 
 /**
- * Werkzeugkopf: links Titel/Pfad und Ansichten, daneben Filter, rechts sekundäre und die eine Hauptaktion.
- * Dezenter Kopf mit Trennlinie (`section-toolbar`); bricht auf schmalen Flächen geordnet um.
+ * Tool head: left title/path and views, next to it filter, right secondary and one main
+ * action`section-toolbar`; breaks down in an ordered manner on narrow surfaces.
  */
 export function ToolHeader({ title, views, filters, secondary, primary, children, className, ...data }: { title?: ReactNode; views?: ReactNode; filters?: ReactNode; secondary?: ReactNode; primary?: ReactNode; children?: ReactNode; className?: string } & { [k: `data-${string}`]: string }) {
   return (
@@ -143,7 +144,7 @@ export function ToolHeader({ title, views, filters, secondary, primary, children
   );
 }
 
-/** Filterchip: als Filter erkennbar (Rahmen, Häkchen-Zustand über aria-pressed), nicht mit Navigation verwechselbar */
+/** Filter chip: recognizable as a filter (frame, checkmark state via aria-pressed), not confusing with navigation */
 export function FilterChip({ pressed, onToggle, children, count, ...data }: { pressed: boolean; onToggle: () => void; children: ReactNode; count?: number } & { [k: `data-${string}`]: string }) {
   return (
     <button type="button" aria-pressed={pressed} onClick={onToggle} className="filter-chip" {...data}>
@@ -158,7 +159,7 @@ export function FilterChip({ pressed, onToggle, children, count, ...data }: { pr
   );
 }
 
-/** Filtergruppe mit einheitlichem Zustand: Anzahl aktiver Filter, Zurücksetzen und Ergebnis (ansagbar) */
+/** Filter group with uniform condition: number of active filters, reset and result (announceable) */
 export function FilterBar({ label, active, onReset, result, children }: { label: string; active: number; onReset?: () => void; result?: string; children: ReactNode }) {
   return (
     <div role="group" aria-label={label} className="flex min-w-0 flex-wrap items-center gap-2" data-filter-bar="">
@@ -177,7 +178,7 @@ export function FilterBar({ label, active, onReset, result, children }: { label:
   );
 }
 
-/** Abschnitt mit festem Kopf (Titel, Anzahl, Aktionen); Hauptabschnitte stehen 24–32 px auseinander */
+/** Fixed head section (title, number, actions); main sections are 24–32 px apart */
 export function Section({ title, count, actions, hint, children, level = 2, className, ...data }: { title: ReactNode; count?: number; actions?: ReactNode; hint?: ReactNode; children: ReactNode; level?: 2 | 3; className?: string } & { [k: `data-${string}`]: string }) {
   const H = level === 2 ? 'h2' : 'h3';
   return (
@@ -196,7 +197,7 @@ export function Section({ title, count, actions, hint, children, level = 2, clas
   );
 }
 
-/** Leerer Zustand: ruhig, ohne große tote Fläche; höchstens ein nächster Schritt */
+/** Empty state: quiet, without a large dead surface; at most one next step */
 export function EmptyState({ children, action, ...data }: { children: ReactNode; action?: ReactNode } & { [k: `data-${string}`]: string }) {
   return (
     <div className="rounded-xl border border-dashed border-zinc-300 p-4 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400" {...data}>
@@ -207,7 +208,7 @@ export function EmptyState({ children, action, ...data }: { children: ReactNode;
   );
 }
 
-/** Legende: Zeichen + Wort (verständlich ohne Farbe); ruhig unter dem Werkzeugkopf */
+/** Legend: Sign + Word (understandable without color); quiet under the tool head */
 export function Legend({ label, items }: { label: string; items: { mark: ReactNode; text: string }[] }) {
   return (
     <ul aria-label={label} className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-zinc-600 dark:text-zinc-400" data-legend="">

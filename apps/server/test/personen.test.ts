@@ -6,15 +6,15 @@ type User = { cookie: string; id: string };
 type Reg = { id: string; contactId: string; state: string; version: number; contactName: string; waitlistPosition: number | null; attended: boolean | null };
 
 /**
- * Personen & Teilnahme (W6, ADR 0080): Kontakt ≠ Konto ≠ Teilnahme; gesondertes Recht für Personendaten; Plätze ohne
- * Überbuchung (parallel), Warteliste mit Reihenfolge und ausdrücklichem Nachrücken; Anmeldung aus dem Eingang;
- * Ereignisse und Verlauf ohne Personendaten; Löschen entfernt Anmeldungen.
+ * Persons & Participation (W6, ADR 0080): Contact ≠ Account ≠ Participation; separate right for personal data;
+ * places without overbooking (parallel), waiting list with order and explicit follow-up; registration from
+ * receipt; events and history without personal data; deletion removed registrations.
  */
-dbDescribe('Personen & Teilnahme', () => {
+dbDescribe('Persons and Participation', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
-  let ana: User; // Leitung
-  let ben: User; // Mitglied (Koordination)
+  let ana: User; // Manager
+  let ben: User; // Member (coordination)
   let gast: User;
   let pid: string;
   let eventId: string;
@@ -41,12 +41,12 @@ dbDescribe('Personen & Teilnahme', () => {
     eventId = (await as(ana).post(`/api/projects/${pid}/events`, { opId: op(), id: randomUUID(), title: 'Robotik-Workshop', when: { allDay: false, startDay: '2027-05-10', startTime: '09:00', endTime: '16:00' } })).data.id;
   });
 
-  it('gesondertes Recht: Leitung ja, Mitglied erst nach Freischaltung, Gast nie; gleiche Adresse = Prüfhinweis', async () => {
+  it('separate right: line yes, member only after activation, guest never; same address = checking information', async () => {
     const c = await as(ana).post(`/api/projects/${pid}/people`, { opId: op(), id: randomUUID(), name: 'Lena Lehrerin', email: 'Lena@Schule.test', organization: 'Schule Nord' });
     expect(c.status).toBe(201);
     expect(c.data.contact.email).toBe('lena@schule.test');
     const twin = await as(ana).post(`/api/projects/${pid}/people`, { opId: op(), id: randomUUID(), name: 'L. Lehrerin', email: 'lena@schule.test' });
-    expect(twin.data.similar).toEqual([{ id: c.data.contact.id, name: 'Lena Lehrerin' }]); // kein Zusammenführen
+    expect(twin.data.similar).toEqual([{ id: c.data.contact.id, name: 'Lena Lehrerin' }]); // No merger
     expect((await as(ben).get(`/api/projects/${pid}/people`)).status).toBe(403);
     expect((await as(gast).get(`/api/projects/${pid}/people`)).status).toBe(403);
     expect((await as(ben).get(`/api/projects/${pid}/people/access`)).data).toEqual({ allowed: false, userIds: [], retentionDays: null });
@@ -54,9 +54,9 @@ dbDescribe('Personen & Teilnahme', () => {
     expect((await as(ana).put(`/api/projects/${pid}/people/access`, { opId: op(), userIds: [gast.id] })).status).toBe(422);
     expect((await as(ana).put(`/api/projects/${pid}/people/access`, { opId: op(), userIds: [ben.id] })).status).toBe(200);
     expect((await as(ben).get(`/api/projects/${pid}/people`)).data.items).toHaveLength(2);
-    // Gast sieht den Termin, aber keine Anmeldungen – nur Zahlen
+    // Guest sees the date, but no registrations – only numbers
     expect((await as(gast).get(`/api/events/${eventId}/registrations`)).status).toBe(403);
-    // Verlauf und Ereignisse ohne Personendaten
+    // History and events without personal data
     expect(JSON.stringify((await as(gast).get(`/api/projects/${pid}/activity`)).data)).not.toContain('Lena');
     const { db, schema } = await import('../src/platform/db/index.js');
     const { eq } = await import('drizzle-orm');
@@ -64,7 +64,7 @@ dbDescribe('Personen & Teilnahme', () => {
     expect(JSON.stringify(evs)).not.toContain('Lena');
   });
 
-  it('ADR 0250: weitere Kontaktwege und Profilbild – Bild nur per Adresse, nur mit Recht, ungültige Bilder abgelehnt', async () => {
+  it('ADR 0250: further contact channels and profile picture – image only by address, only with right, invalid images rejected', async () => {
     const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
     const c = (await as(ana).post(`/api/projects/${pid}/people`, { opId: op(), id: randomUUID(), name: 'Mia Mentorin', mobile: '+49 170 1234567', website: 'https://mia.test', address: 'Hafenstr. 1, Hafenstadt', extraLabel: 'Signal', extraValue: '@mia', photo: PNG })).data.contact;
     expect(c).toMatchObject({ mobile: '+49 170 1234567', website: 'https://mia.test', extraLabel: 'Signal' });
@@ -79,7 +79,7 @@ dbDescribe('Personen & Teilnahme', () => {
     expect(removed.data.photoUrl).toBeNull();
     await as(ana).del(`/api/projects/${pid}/people/${c.id}`, { opId: op() });
   });
-  it('Plätze: parallele Bestätigung überbucht nicht; Warteliste mit Reihenfolge; Nachrücken ausdrücklich; Kapazität nie unter Bestätigte', async () => {
+  it('Places: parallel confirmation does not overbook; waiting list with order; advance explicitly; capacity never among confirmed', async () => {
     const e = (await as(ana).get(`/api/events/${eventId}`)).data;
     expect((await as(ana).patch(`/api/events/${eventId}`, { opId: op(), expectedVersion: e.version, patch: { capacity: 2 } })).data.capacity).toBe(2);
     const people = await Promise.all(['Ada', 'Bo', 'Cem', 'Dina'].map((n) => contact(n)));
@@ -87,7 +87,7 @@ dbDescribe('Personen & Teilnahme', () => {
     expect(results.filter((r) => r.status === 201)).toHaveLength(2);
     expect(results.filter((r) => r.status === 422)).toHaveLength(2);
     expect((await regs()).seats).toEqual({ confirmed: 2, requested: 0, waitlist: 0 });
-    // die übrigen: angefragt → Warteliste (Reihenfolge Eintrag)
+    // the others: requested → waiting list (order entry)
     const rest = people.filter((c) => !results.find((r) => r.status === 201 && r.data.contactId === c.contact.id));
     for (const c of rest) {
       const r = await register(c.contact.id);
@@ -97,13 +97,13 @@ dbDescribe('Personen & Teilnahme', () => {
     }
     let list = await regs();
     expect(list.items.filter((x) => x.state === 'waitlist').map((x) => `${x.waitlistPosition}:${x.contactName}`)).toEqual([`1:${rest[0]!.contact.name}`, `2:${rest[1]!.contact.name}`]);
-    expect((await register(people[0]!.contact.id)).status).toBe(422); // doppelt
-    // Nachrücken ohne freien Platz: nein
+    expect((await register(people[0]!.contact.id)).status).toBe(422); // Double
+    // Advance without a free space: no
     expect((await as(ana).post(`/api/events/${eventId}/promote`, { opId: op() })).status).toBe(422);
-    // Kapazität nicht unter Bestätigte
+    // Capacity not under confirmed
     const e2 = (await as(ana).get(`/api/events/${eventId}`)).data;
     expect((await as(ana).patch(`/api/events/${eventId}`, { opId: op(), expectedVersion: e2.version, patch: { capacity: 1 } })).status).toBe(422);
-    // jemand sagt ab → Platz frei, aber niemand rückt still nach
+    // Someone says off - space is free, but no one moves silently
     const conf = list.items.find((x) => x.state === 'confirmed')!;
     await as(ana).patch(`/api/projects/${pid}/registrations/${conf.id}`, { opId: op(), expectedVersion: conf.version, patch: { state: 'cancelled' } });
     expect((await regs()).seats).toEqual({ confirmed: 1, requested: 0, waitlist: 2 });
@@ -111,17 +111,17 @@ dbDescribe('Personen & Teilnahme', () => {
     expect(pr.data).toMatchObject({ state: 'confirmed', contactName: rest[0]!.contact.name });
     list = await regs();
     expect(list.seats).toEqual({ confirmed: 2, requested: 0, waitlist: 1 });
-    // Anwesenheit nur bei bestätigten
+    // Presence only in confirmed
     const c1 = list.items.find((x) => x.state === 'confirmed')!;
     const at = await as(ana).patch(`/api/projects/${pid}/registrations/${c1.id}`, { opId: op(), expectedVersion: c1.version, patch: { attended: true } });
     expect(at.data.attended).toBe(true);
     const w = list.items.find((x) => x.state === 'waitlist')!;
     expect((await as(ana).patch(`/api/projects/${pid}/registrations/${w.id}`, { opId: op(), expectedVersion: w.version, patch: { attended: true } })).status).toBe(422);
-    // Belegung sehen alle, die den Termin sehen (nur Zahlen)
+    // All who see the date (only numbers)
     expect((await as(gast).get(`/api/events/${eventId}`)).data).toMatchObject({ capacity: 2, seats: { confirmed: 2, waitlist: 1 } });
   });
 
-  it('Anmeldung aus dem Eingang: Kontakt aus Absender, Herkunft, Vorgang zugeordnet; Löschen entfernt Anmeldungen', async () => {
+  it('Login from receipt: Contact from sender, origin, assigned process; deletion removed logins', async () => {
     const id = randomUUID();
     await as(ana).post(`/api/projects/${pid}/intake`, { opId: op(), id, subject: 'Anmeldung Robotik', senderName: 'Mara Muster', senderEmail: 'mara@familie.test' });
     const r = await as(ana).post(`/api/intake/${id}/registration`, { opId: op(), eventId, registrationId: randomUUID() });
@@ -130,20 +130,20 @@ dbDescribe('Personen & Teilnahme', () => {
     expect((await as(ana).get(`/api/intake/${id}`)).data.item?.state ?? (await as(ana).get(`/api/intake/${id}`)).data.state).toBe('assigned');
     const links = (await as(ana).get(`/api/projects/${pid}/links?kind=intake&id=${id}`)).data.items as { kind: string }[];
     expect(links.map((l) => l.kind)).toContain('event');
-    // zweites Übernehmen derselben Person: doppelt → abgelehnt, nichts angelegt
+    // second takeover of the same person: double → rejected, nothing laid out
     const again = await as(ana).post(`/api/intake/${id}/registration`, { opId: op(), eventId, contactId: r.data.contact.id, registrationId: randomUUID() });
     expect(again.status).toBe(422);
-    // ohne Personenrecht kein Übernehmen (Ben hat Eingang, Freischaltung entziehen)
+    // without personal rights no acceptance (Ben has received, unlocked)
     await as(ana).put(`/api/projects/${pid}/people/access`, { opId: op(), userIds: [] });
     expect((await as(ben).post(`/api/intake/${id}/registration`, { opId: op(), eventId, registrationId: randomUUID() })).status).toBe(403);
-    // Löschen: Kontakt und Anmeldung weg, Belegung neu gezählt
+    // Delete: Contact and login away, occupancy recounted
     const before = (await regs()).seats.requested;
     expect((await as(ana).del(`/api/projects/${pid}/people/${r.data.contact.id}`, { opId: op() })).status).toBe(200);
     expect((await regs()).seats.requested).toBe(before - 1);
     expect((await as(ana).get(`/api/projects/${pid}/people/${r.data.contact.id}`)).status).toBe(404);
   });
 
-  it('Export (CSV ohne Formeln) nur mit Recht; Aufbewahrungsfrist löscht nach dem letzten Termin', async () => {
+  it('Export (CSV without formulas) only with right; retention period deletes after the last date', async () => {
     const evil = await contact('=HYPERLINK("x")', 'evil@test.test');
     await register(evil.contact.id);
     const res = await app.request(`/api/events/${eventId}/registrations.csv`, { headers: { cookie: ana.cookie } });
@@ -154,11 +154,11 @@ dbDescribe('Personen & Teilnahme', () => {
     expect(body.split('\r\n')[0]).toContain('Name;E-Mail');
     expect((await app.request(`/api/events/${eventId}/registrations.csv`, { headers: { cookie: gast.cookie } })).status).toBe(403);
     expect((await app.request(`/api/projects/${pid}/people/export.csv`, { headers: { cookie: ana.cookie } })).status).toBe(200);
-    // Frist: 30 Tage nach dem letzten Termin (10.05.2027)
+    // Deadline: 30 days after the last event (10.05.2027)
     expect((await as(ana).put(`/api/projects/${pid}/people/access`, { opId: op(), userIds: [], retentionDays: 30 })).data.retentionDays).toBe(30);
     expect((await as(ana).put(`/api/projects/${pid}/people/access`, { opId: op(), userIds: [], retentionDays: 5 })).status).toBe(400);
     const { purgePeople } = await import('../src/modules/people/service.js');
-    // am 01.06.2027: wer am Termin (10.05.) angemeldet ist, bleibt (erst 22 Tage); Kontakte ohne Termin seit heute sind fällig
+    // on 01.06.2027: who is registered on the event (10.05.), stays (only 22 days); contacts without event since today are due
     const withReg = new Set((await regs()).items.map((r) => r.contactId));
     await purgePeople('2027-06-01');
     const left = (await as(ana).get(`/api/projects/${pid}/people`)).data.items as { id: string }[];

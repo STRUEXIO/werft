@@ -8,32 +8,32 @@ import type { MailKind } from '@werft/contracts';
 import { recordDelivery, settleDelivery } from './deliveries.js';
 
 export interface Mail {
-  /** Soforthinweise prüfen vor jedem Zustellversuch die aktuellen Rechte und Einstellungen. */
+  /** Immediate information checks the current rights and settings before each delivery attempt. */
   notificationId?: string;
   to: string;
   subject: string;
-  /** Absätze als reiner Text; HTML wird daraus sicher erzeugt */
+  /** Paragraphs as pure text; HTML is safely generated from them */
   lines: string[];
   button?: { label: string; url: string };
-  /** ADR 0217: Überschrift (fett), Inhalt als Zitatblock, Angaben als Tabelle, Dateinamen */
+  /** ADR 0217: Heading (bold), content as citation block, information as table, file names */
   heading?: string;
   quote?: string;
   facts?: [string, string][];
   files?: { name: string; size?: number | null }[];
-  /** ADR 0217: Gestaltung – Projekt, sonst Arbeitsgruppe, sonst Instanz (Logo und Farbe beim Versand aufgelöst) */
+  /** ADR 0217: Design – project, otherwise workspace, otherwise instance (logo and color resolved during shipping) */
   brand?: { projectId?: string | null; workspaceId?: string | null; name?: string | null };
-  /** ADR 0220: Liste von Hinweisen (Zusammenfassung) mit „Öffnen“ und – falls möglich – „Antworten“ (mailto) */
+  /** ADR 0220: List of notes (summary) with “Open” and – if possible – “Reply” (mailto) */
   items?: { text: string; url?: string; reply?: string }[];
-  /** kleiner Hinweis unter dem Knopf */
+  /** Small hint under the button */
   note?: string;
-  /** Abbestellen (P23): Link im Fuß und `List-Unsubscribe`-Kopf (Ein-Klick nach RFC 8058) */
+  /** Unsubscribe (P23): Link in the foot and `List-Unsubscribe`-head (one-click after RFC 8058) */
   unsubscribe?: string;
-  /** ADR 0064: Antworten aus dem Projekteingang – Thread-Kopfdaten und Antwortadresse */
+  /** ADR 0064: Responses from the project input – thread header data and response address */
   messageId?: string;
   inReplyTo?: string;
   references?: string[];
   replyTo?: string;
-  /** ADR 0218: Zeile ganz oben – alles darunter gilt in der Antwort als Zitat */
+  /** ADR 0218: line at the top – everything below it is considered a quote in the answer */
   replyMarker?: string;
   /** ADR 0244: language of the fixed mail parts; the caller writes the content already in this language */
   lang?: Language;
@@ -43,7 +43,7 @@ export interface Mail {
   deliveryId?: number;
 }
 
-/** Für Tests: zugestellte Mails mitschneiden statt zu senden */
+/** For tests: Record delivered mails instead of sending */
 export const sentMails: Mail[] = [];
 let transport: Transporter | null = null;
 let transportConfig = '';
@@ -59,13 +59,13 @@ type Brand = { color: string; onColor: string; logo: { cid: string; content: Buf
 const size = (n?: number | null, lang: Language = 'de') => (n == null ? '' : n < 1024 * 1024 ? ` (${Math.max(1, Math.round(n / 1024))} KB)` : ` (${(n / 1024 / 1024).toLocaleString(lang === 'de' ? 'de-DE' : 'en-GB', { maximumFractionDigits: 1 })} MB)`);
 const nl2br = (s: string) => esc(s).replace(/\r?\n/g, '<br>');
 
-/** Lesbare Schrift auf der Akzentfarbe (WCAG-Leuchtdichte wie in der App) */
+/** Readable font on the accent color (WCAG luminance as in the app) */
 function onColor(hex: string): string {
   const [r, g, b] = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255).map((c) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r! + 0.7152 * g! + 0.0722 * b! > 0.179 ? '#18181b' : '#ffffff';
 }
 
-/** ADR 0217: Logo und Farbe auflösen; Logo als eingebettetes Bild (cid) – Mailprogramme blockieren data:-Adressen */
+/** ADR 0217: Resolve logo and color; Logo as embedded image (cid) – Mail programs block data: addresses */
 async function brandOf(m: Mail): Promise<Brand> {
   const fallback: Brand = { color: '#c2410c', onColor: '#ffffff', logo: null, plate: false, name: m.brand?.name || config.instanceName };
   try {
@@ -123,7 +123,7 @@ export function render(m: Mail, brand: Brand = { color: '#c2410c', onColor: '#ff
   return { text, html };
 }
 
-/** Für Tests: gerenderte Fassung samt Gestaltung */
+/** For tests: rendered version and design */
 export async function renderWithBrand(m: Mail) {
   const brand = await brandOf(m);
   return { ...render(m, brand), brand };
@@ -135,7 +135,7 @@ export async function deliver(m: Mail): Promise<void> {
     return;
   }
   if (!config.smtp) {
-    // Ohne SMTP (Entwicklung, frische Installation): Inhalt ins Log, damit Links nutzbar bleiben
+    // Without SMTP (development, fresh installation): content in the log so that links remain usable
     console.log(`[Mail an ${m.to}] ${m.subject}${m.button ? ` – ${m.button.url}` : ''}`);
     return;
   }
@@ -229,9 +229,9 @@ export async function logMail(q: Tx | typeof Db, mail: Mail): Promise<number> {
   });
 }
 
-/** E-Mail in der laufenden Transaktion einreihen (wird erst nach dem Commit verschickt) */
+/** Send email to the current transaction (will be sent only after commit) */
 export async function enqueueMail(q: Tx | typeof Db, mail: Mail): Promise<void> {
-  // N01: Linkgäste haben keine Adresse – nie an die Platzhalter-Domain senden
+  // N01: Link guests have no address – never send to the placeholder domain
   if (isLinkGuestEmail(mail.to)) return;
   const deliveryId = await logMail(q, mail);
   await enqueueJob(q, 'mail', { ...mail, deliveryId });

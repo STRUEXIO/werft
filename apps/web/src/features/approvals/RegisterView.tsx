@@ -24,11 +24,9 @@ import { decideApproval, withdrawApproval } from './approvalActions.js';
 const FILTERS: RegisterFilter[] = ['mine', 'open', 'decided'];
 
 /**
- * Freigaben-Register (W4, ADR 0071): alle Abnahmen und festgehaltenen Entscheidungen des Projekts an einem Ort – ohne
- * eigenes Datenmodell. „Wartet auf mich“, „Im Projekt offen“, „Entschieden“; jede Zeile führt zur Quelle (mit Rückweg).
- * Abnehmen und Zurückziehen gehen direkt hier, mit denselben Wegen wie am Inhalt. „Jetzt wichtig“ bleibt die
- * Handlungsfläche der Übersicht – das Register ist die vollständige Liste. ADR 0077: Entscheidungsanfragen stellen,
- * entscheiden und nachlesen (Seitenblatt `entscheidung`).
+ * release register (W 4), ADR 0071: all approvals and recorded decisions of the project in one place – without
+ * its own data model. “Wait for me”, “Open in the project”, “Decided”; each line leads to the source (with
+ * return). ADR 0077: Make decision requests, make decisions and read (pages) `entscheidung`.
  */
 export function RegisterView({
   snapshot,
@@ -60,7 +58,7 @@ export function RegisterView({
   const names = new Map(snapshot.members.map((m) => [m.userId, m.name]));
   const area = areaFilter && areaFilter !== 'alle' ? `&area=${areaFilter}` : '';
   const q = useQuery({ queryKey: ['p', pid, 'register', filter ?? 'auto', area], queryFn: () => api.get<RegisterDto>(`/api/projects/${pid}/register?filter=${filter ?? 'mine'}${area}`) });
-  // Ohne gewählten Filter: „Wartet auf mich“, wenn dort etwas liegt, sonst „Im Projekt offen“
+  // Without a selected filter: “Wait for me” if there is something there, otherwise “Open in the project”
   const auto = !filter && q.data && q.data.counts.mine === 0 && q.data.filter === 'mine';
   const fallback = useQuery({ queryKey: ['p', pid, 'register', 'open', area], queryFn: () => api.get<RegisterDto>(`/api/projects/${pid}/register?filter=open${area}`), enabled: !!auto });
   const data = auto ? fallback.data : q.data;

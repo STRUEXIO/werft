@@ -3,7 +3,7 @@ import type { Repeat } from '@werft/domain';
 import { repeatToRrule, rruleToRepeat } from '../src/modules/caldav/rrule.js';
 
 /** ADR 0371: Werft repeat rules ↔ RRULE – both directions, and rules without an exact counterpart */
-describe('Wiederholung ↔ RRULE (ADR 0371)', () => {
+describe('Repeat ↔ RRULE (ADR 0371)', () => {
   const cases: [Repeat, string][] = [
     [{ unit: 'day', interval: 1, basis: 'due' }, 'FREQ=DAILY'],
     [{ unit: 'day', interval: 3, basis: 'due' }, 'FREQ=DAILY;INTERVAL=3'],
@@ -22,12 +22,12 @@ describe('Wiederholung ↔ RRULE (ADR 0371)', () => {
     expect(repeatToRrule(repeat)).toBe(rrule);
     expect(rruleToRepeat(rrule)).toEqual(repeat);
   });
-  it('liest Apple-Varianten (UNTIL mit Uhrzeit, WKST, Kleinschreibung)', () => {
+  it('reads Apple variants (UNTIL with time, WKST, lower case)', () => {
     expect(rruleToRepeat('FREQ=WEEKLY;INTERVAL=1;BYDAY=SA;WKST=MO')).toEqual({ unit: 'week', interval: 1, basis: 'due', weekdays: [6] });
     expect(rruleToRepeat('freq=daily;until=20270101T225959Z')).toEqual({ unit: 'day', interval: 1, basis: 'due', until: '2027-01-01' });
     expect(rruleToRepeat('FREQ=MONTHLY', ['20270115', '20270215'])).toEqual({ unit: 'month', interval: 1, basis: 'due', exceptions: ['2027-01-15', '2027-02-15'] });
   });
-  it('was keine genaue Entsprechung hat, bleibt einzeln', () => {
+  it('What has no exact correspondence, remains individual', () => {
     expect(repeatToRrule({ unit: 'workday', interval: 2, basis: 'due' })).toBeNull();
     expect(rruleToRepeat('FREQ=HOURLY')).toBeNull();
     expect(rruleToRepeat('FREQ=YEARLY;BYWEEKNO=20')).toBeNull();

@@ -5,14 +5,15 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * ADR 0238: Personenfeld mit Quelle „Personen“ bzw. „beides“. Ein Kontakt (Person ohne Konto) im Feld ist zugleich eine
- * Beteiligten-Rolle der Aufgabe. Namen sehen alle, die die Aufgabe sehen; Kontaktdaten nur mit Personendaten-Recht.
+ * ADR 0238: Person field with source "Persons" or "both".A contact (person without account) in the field is
+ * also a role of the task involved. Names see everyone who sees the task; contact data only with personal data
+ * right.
  */
-dbDescribe('Personenfeld mit Personen ohne Konto (ADR 0238)', () => {
+dbDescribe('Persons with no account (ADR 0238)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
-  let ana: User; // Leitung
-  let ben: User; // Mitglied ohne Personendaten-Recht
-  let gina: User; // Gast
+  let ana: User; // Manager
+  let ben: User; // Member without personal data right
+  let gina: User; // Guest
   let pid: string;
   let taskId: string;
   let host: { id: string; version: number; source?: string };
@@ -36,7 +37,7 @@ dbDescribe('Personenfeld mit Personen ohne Konto (ADR 0238)', () => {
     await as(ana).post(`/api/projects/${pid}/members`, { opId: op(), userId: ben.id });
     const list = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.lists[0].id;
     taskId = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Digilog Dezember', listId: list })).data.id;
-    // ohne Werkzeug Personen kein Kontaktfeld
+    // without tools Persons no contact field
     const no = await as(ana).post(`/api/projects/${pid}/fields`, { opId: op(), name: 'Host', kind: 'person', source: 'contacts' });
     expect(no.status).toBe(422);
     const p2 = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.project;
@@ -53,7 +54,7 @@ dbDescribe('Personenfeld mit Personen ohne Konto (ADR 0238)', () => {
     gina = { cookie: cookieFrom(acc.res), id: '' };
   });
 
-  it('Mitglied ohne Personendaten-Recht: sieht Namen, wählt aus, legt eine Person nur mit Namen an – keine Kontaktdaten', async () => {
+  it('Member without personal data right: sees name, selects, creates a person only with name – no contact details', async () => {
     const names = (await as(ben).get(`/api/projects/${pid}/contact-names`)).data.items;
     expect(names).toEqual([{ id: lena, name: 'Dr. Lena Brandt' }]);
     expect(JSON.stringify(names)).not.toContain('lena@uni.test');
@@ -61,43 +62,43 @@ dbDescribe('Personenfeld mit Personen ohne Konto (ADR 0238)', () => {
     const r = await setHost(ben, lena);
     expect(r.status).toBe(200);
     expect(r.data.fields[host.id]).toBe(lena);
-    // zugleich Beteiligte mit Rolle „Host“
+    // Participants with the role of “host”
     expect(await hostRoles()).toEqual([expect.objectContaining({ contactId: lena, roles: ['Host'] })]);
-    // neue Person nur mit Namen
+    // New person only with name
     const max = randomUUID();
     const c = await as(ben).post(`/api/projects/${pid}/contact-names`, { opId: op(), id: max, name: 'Max Muster', areaId: null });
     expect(c.status).toBe(201);
     expect((await setHost(ben, max)).data.fields[host.id]).toBe(max);
     const roles = await hostRoles();
     expect(roles.map((x) => x.contactId)).toEqual([max]);
-    // Unbekannte Person wird abgelehnt
+    // Unknown person is rejected
     expect((await setHost(ben, randomUUID())).status).toBe(422);
   });
 
-  it('Feld umbenennen benennt die Rolle mit; Rolle unter „Beteiligte“ umbenennen geht nicht', async () => {
+  it('Rename field names the role; rename role under “Involved” does not', async () => {
     const f = (await as(ana).patch(`/api/fields/${host.id}`, { opId: op(), expectedVersion: host.version, patch: { name: 'Moderation' } })).data;
     host = f;
     const role = (await hostRoles())[0]!;
     expect(role.roles).toEqual(['Moderation']);
   });
 
-  it('Beteiligte entfernen bzw. Person löschen leert das Feld', async () => {
+  it('Remove the participant or delete the person emptying the field', async () => {
     await setHost(ana, lena);
     expect((await task()).fields[host.id]).toBe(lena);
-    // Rolle über die Beteiligten löschen
+    // Delete the role of stakeholders
     const links = (await as(ana).get(`/api/projects/${pid}/links?kind=task&id=${taskId}`)).data;
     const roleId = JSON.stringify(links).match(/"id":"([0-9a-f-]{36})","contactId":"[0-9a-f-]{36}","target":\{"kind":"task"/)?.[1];
     expect(roleId).toBeTruthy();
     expect((await as(ana).del(`/api/projects/${pid}/link-roles/${roleId}`, { opId: op() })).status).toBe(200);
     expect((await task()).fields[host.id]).toBeUndefined();
-    // Person löschen
+    // Delete person
     await setHost(ana, lena);
     expect((await as(ana).del(`/api/projects/${pid}/people/${lena}`, { opId: op() })).status).toBe(200);
     expect((await task()).fields[host.id]).toBeUndefined();
     expect(await hostRoles()).toEqual([]);
   });
 
-  it('Quelle „beides“: Mitglied und Person ohne Konto; Quelle zurück auf Mitglieder leert Kontakte', async () => {
+  it('Source “both”: member and person without account; source back to members emptys contacts', async () => {
     const names = (await as(ana).get(`/api/projects/${pid}/contact-names`)).data.items as { id: string }[];
     host = (await as(ana).patch(`/api/fields/${host.id}`, { opId: op(), expectedVersion: host.version, patch: { source: 'both' } })).data;
     expect(host.source).toBe('both');
@@ -113,14 +114,14 @@ dbDescribe('Personenfeld mit Personen ohne Konto (ADR 0238)', () => {
     host = (await as(ana).patch(`/api/fields/${host.id}`, { opId: op(), expectedVersion: host.version, patch: { source: 'contacts' } })).data;
   });
 
-  it('Gäste: ohne „Personen“ keine Namen; setzen dürfen sie nie', async () => {
+  it('Guests: without “persons” no names; they must never put', async () => {
     expect((await as(gina).get(`/api/projects/${pid}/contact-names`)).data.items).toEqual([]);
     const names = (await as(ana).get(`/api/projects/${pid}/contact-names`)).data.items;
     expect(names.length).toBeGreaterThan(0);
     expect((await as(gina).patch(`/api/tasks/${taskId}/fields`, { opId: op(), set: { [host.id]: names[0].id } })).status).toBe(403);
   });
 
-  it('Feld löschen entfernt die Feldrollen, die Personen bleiben', async () => {
+  it('Field Delete removes the field roles that remain people', async () => {
     const names = (await as(ana).get(`/api/projects/${pid}/contact-names`)).data.items;
     await setHost(ana, names[0].id);
     expect((await hostRoles()).length).toBe(1);

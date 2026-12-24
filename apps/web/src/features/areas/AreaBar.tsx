@@ -35,17 +35,17 @@ import { updateProject } from '../project/projectActions.js';
 import { toast } from '../../platform/toast.js';
 const AreaOrderSheet = lazy(() => import('./AreaOrderSheet.js').then(m => ({ default: m.AreaOrderSheet })));
 
-// 0.151/0.152: Dialoge der Bereiche getrennt geladen (Startpaket F13); die Leiste selbst bleibt sofort da
+// 0.151/0.152: Dialogues of the areas loaded separately (start package F13); the bar itself remains immediately
 const loadDialogs = () => import('./AreaDialogs.js');
 export const CreateArea = lazy(() => loadDialogs().then((m) => ({ default: m.CreateArea })));
 const AreaSettings = lazy(() => loadDialogs().then((m) => ({ default: m.AreaSettings })));
 const MoveArea = lazy(() => loadDialogs().then((m) => ({ default: m.MoveArea })));
 export const AreaPickerSheet = lazy(() => loadDialogs().then((m) => ({ default: m.AreaPickerSheet })));
 
-/** Farben für Bereiche (Punkt in der Leiste); alle mit gutem Kontrast auf Hell und Dunkel */
+/** Colors for areas (point in the bar); all with good contrast to light and dark */
 export const AREA_COLORS = ['#2563eb', '#059669', '#d97706', '#dc2626', '#7c3aed', '#db2777', '#0891b2', '#65a30d'];
 
-/** Bereiche in Baumreihenfolge mit Tiefe */
+/** Depth tree order areas */
 export function areaTree(areas: AreaDto[]): { area: AreaDto; depth: number }[] {
   const out: { area: AreaDto; depth: number }[] = [];
   const walk = (parentId: string | null, depth: number) => {
@@ -58,28 +58,28 @@ export function areaTree(areas: AreaDto[]): { area: AreaDto; depth: number }[] {
   return out;
 }
 
-/** „Meine Bereiche“ als eigene Gruppe erst ab so vielen Bereichen – vorher genügt die Markierung (Audit F15) */
+/** “My areas” as a group only from so many areas – before that the marking is sufficient (Audit F15) */
 export const MINE_GROUP_FROM = 6;
 
 const dot = (color: string | null) => <span className="size-2.5 shrink-0 rounded-full" style={{ background: color ?? '#a1a1aa' }} aria-hidden />;
 
 /**
- * Bereichsleiste (Paket P14). Ohne Bereiche nicht da (nichts Leeres); mit Bereichen links (am Handy eine Auswahl
- * oben): „Ganzes Projekt“, „Meine Bereiche“, alle Bereiche als Baum, „Allgemein“. Die Wahl gilt für alle Werkzeuge.
+ * Area bar (package P14). Without areas not there (nothing empty); with areas on the left (on the phone a
+ * selection above): "Whole project", "My areas", all areas as a tree, "General".
  */
 export function AreaBar({ snapshot, areas, filter, meId, canEdit = false }: { snapshot: ProjectSnapshotDto; areas: AreaDto[]; filter: AreaFilter; meId: string; canEdit?: boolean }) {
   const pid = snapshot.project.id;
   const isLead = snapshot.project.role === 'lead';
-  // ADR 0210: „Für mich“ anlegen – wer bearbeiten darf und noch keinen eigenen privaten Bereich hat
+  // ADR 0210: Create “for me” – who is allowed to edit and does not yet have their own private area
   const offerPrivate = canEdit && !ownPrivateArea(areas, meId);
   const addPrivate = () => choose(createPrivateArea(pid, areas, meId));
   const tree = useMemo(() => areaTree(areas), [areas]);
   const sidebar = useMemo(() => sidebarTree(areas, snapshot.project.generalAreaPosition).filter(e => e.area || !snapshot.project.generalAreaHidden), [areas, snapshot.project.generalAreaPosition, snapshot.project.generalAreaHidden]);
   const [sorting, setSorting] = useState(false);
-  // ADR 0210/0244: der eigene private Bereich zählt als „meiner“ (er hat keine Mitgliederliste)
+  // ADR 0210/0244: your own private area counts as “mine” (it has no list of members)
   const mine = tree.filter((x) => x.area.members.some((m) => m.userId === meId) || (x.area.visibility === 'private' && x.area.ownerId === meId));
-  // Wenige Bereiche: eine einzige Liste, Mitgliedschaft als Merkmal. Viele: „Meine Bereiche“ spart Suchen – aber nur,
-  // wenn es eine echte Auswahl ist (höchstens die Hälfte); sonst wiederholt die Gruppe nur den Baum (0.237.2)
+  // Few areas: a single list, membership as a feature. Many: "My areas" saves searches - but only,
+  // if it is a real selection (at most half); otherwise the group will repeat only the tree (0.237.2)
   const mineGroup = mine.length > 0 && tree.length >= MINE_GROUP_FROM && mine.length * 2 <= tree.length;
   const parentName = (a: AreaDto) => (a.parentId ? areas.find((x) => x.id === a.parentId)?.name : undefined);
   const collapsed = useAreaBarCollapsed();
@@ -131,7 +131,7 @@ export function AreaBar({ snapshot, areas, filter, meId, canEdit = false }: { sn
     }
     return false;
   };
-  // W06: Öffnen und Schließen mit gleicher Trefferfläche (44 px), Fokusrahmen innen – wird nicht abgeschnitten
+  // W06: Open and close with the same hit surface (44 px), focal frame inside – does not cut off
   const toggleCls = 'grid size-11 shrink-0 place-items-center rounded-lg text-zinc-500 outline-none hover:bg-zinc-100 hover:text-zinc-800 focus-visible:ring-2 focus-visible:ring-[var(--color-accent)] focus-visible:ring-inset dark:text-zinc-400 dark:hover:bg-zinc-800 dark:hover:text-zinc-100';
 
   const item = (v: AreaFilter, label: string, opts: { depth?: number; color?: string | null; area?: AreaDto; icon?: React.ReactNode; fold?: boolean } = {}) => {
@@ -148,7 +148,7 @@ export function AreaBar({ snapshot, areas, filter, meId, canEdit = false }: { sn
           <AreaName label={label} active={filter === v} pending={a?.version === 0} onChoose={() => choose(v)}
             icon={opts.icon ?? (a?.icon ? <span style={{color:a.color ?? undefined}}><SymbolIcon name={a.icon} /></span> : dot(opts.color ?? null))}
             lock={a?.visibility === 'team' ? 'team' : a?.visibility === 'private' ? 'private' : null} />
-          {/* Audit F15: Mitgliedschaft als Merkmal statt eigener Liste (außerhalb des Knopfs – Name bleibt der Bereich) */}
+          {/* Audit F15: Membership as a feature instead of own list (outside the button – name remains the area) */}
           {a && !mineGroup && a.members.some((m) => m.userId === meId) && <UserCheck className="size-3.5 shrink-0 text-zinc-400" aria-label={t('areas.memberMark')} role="img" />}
           {v === 'allgemein' && isLead && (
             <RowActions active={filter === v}><Menu small label={t('areas.menu', { name: label })} trigger={<MoreHorizontal className="size-4 text-zinc-400" aria-hidden />}>
@@ -163,7 +163,7 @@ export function AreaBar({ snapshot, areas, filter, meId, canEdit = false }: { sn
             <RowActions active={filter === v}><Menu small label={t('areas.menu', { name: a.name })} trigger={<MoreHorizontal className="size-4 text-zinc-400" aria-hidden />}>
               {() => a.visibility === 'private' ? (
                 <>
-                  {/* ADR 0210: privat – kein Team, keine Unterbereiche, kein Verschieben */}
+                  {/* ADR 0210: private – no team, no subdivisions, no moving */}
                   <MenuItem onSelect={() => setTimeout(() => setSettings(a.id), 0)}>
                     <Settings2 className="size-4" aria-hidden /> {t('areas.private.settings')}
                   </MenuItem>
@@ -204,7 +204,7 @@ export function AreaBar({ snapshot, areas, filter, meId, canEdit = false }: { sn
   const settingsArea = settings ? areas.find((a) => a.id === settings) : null;
   return (
     <>
-      {/* Handy: Auswahl oben */}
+      {/* Mobile phone: selection above */}
       <div className="mb-3 flex items-center gap-2 lg:hidden">
         <Layers className="size-4 shrink-0 text-zinc-500" aria-hidden />
         <Select value={filter} onChange={(e) => choose(e.target.value)} aria-label={t('areas.choose')} className="min-w-0 flex-1">
@@ -229,9 +229,9 @@ export function AreaBar({ snapshot, areas, filter, meId, canEdit = false }: { sn
           </Button>
         )}
       </div>
-      {/* Desktop: schmale Leiste links */}
+      {/* Desktop: narrow bar on the left */}
       {collapsed ? (
-        // W06: 44-px-Symbolschaltflächen, 4 px Innenabstand, 1 px Rahmen → 54 px; Rasterspalte 3.5rem (ProjectPage)
+        // W06: 44-px icon buttons, 4 px inside spacing, 1 px frame → 54 px; grid column 3.5rem (ProjectPage)
         <nav aria-label={t('areas.nav')} data-area-collapsed="" data-tip-edge="" className="area-sidebar hidden w-14 self-start rounded-xl border border-zinc-200 bg-white p-1 lg:block dark:border-zinc-800 dark:bg-zinc-900/60">
           <button type="button" onClick={() => setAreaBarCollapsed(false)} aria-label={t('areas.expand')} title={t('areas.expand')} className={toggleCls}>
             <PanelLeftOpen className="size-5" aria-hidden />
@@ -255,7 +255,7 @@ export function AreaBar({ snapshot, areas, filter, meId, canEdit = false }: { sn
         {mineGroup && (
           <>
             <p className="mt-3 mb-1 px-2 text-xs font-medium text-zinc-500">{t('areas.mine')}</p>
-            {/* flach, Unterbereiche mit ihrem Oberbereich benannt („Sitzungen › 2026“) – gleiche Namen bleiben unterscheidbar */}
+            {/* flat, sub-areas named with their upper area (“sessions › 2026”) – same names remain distinguishable */}
             <ul className="space-y-0.5">{mine.map(({ area }) => item(area.id, parentName(area) ? `${parentName(area)} › ${area.name}` : area.name, { color: area.color, area }))}</ul>
           </>
         )}
@@ -306,15 +306,15 @@ export function AreaBar({ snapshot, areas, filter, meId, canEdit = false }: { sn
 }
 
 /**
- * 0.199.0: Unterbereiche einbeziehen (Vorgabe) oder nur die gewählte Ebene zeigen – wie ein Ordner. Persönlich je
- * Projekt; wirkt in allen Werkzeugen. Gedrückt = einbezogen.
+ * 0.199.0: Include sub-areas (set) or show only the selected level – like a folder. Personal per project; works
+ * in all tools. Pressed = included.
  */
 function SubToggle({ pid, on, className }: { pid: string; on: boolean; className: string }) {
   const label = on ? t('areas.subOn') : t('areas.subOff');
   const { handlers, tip } = useTip(label);
   return (
     <button type="button" aria-pressed={on} aria-label={t('areas.subInclude')} data-area-sub={on ? 'on' : 'off'} onClick={() => setAreaSubInclude(pid, !on)} {...handlers} className={on ? className : className.replace('text-zinc-500', 'text-[var(--color-accent-text)]').replace('dark:text-zinc-400', 'dark:text-[var(--color-accent-text)]')}>
-      {/* Vorgabe neutral (Baum); „nur diese Ebene“ als Ordner in Akzentfarbe – abweichende Wahl fällt auf */}
+      {/* Defined neutral (tree); “only this level” as a folder in accent color – different choice is striking */}
       {on ? <ListTree className="size-4" aria-hidden /> : <Folder className="size-4" aria-hidden />}
       {tip}
     </button>
@@ -322,8 +322,8 @@ function SubToggle({ pid, on, className }: { pid: string; on: boolean; className
 }
 
 /**
- * 0.198.1: Name eines Bereichs – bis zu zwei Zeilen (mit Silbentrennung) statt nach wenigen Zeichen abgeschnitten;
- * ist er trotzdem zu lang, zeigt ein Sofort-Hinweis den vollen Namen (kein verzögertes `title`).
+ * 0.198.1: Name of a range – up to two lines (with syllable separation) instead of a few characters; if it is
+ * still too long, an immediate hint shows the full name (no delayed `title`).
  */
 function AreaName({ label, active, pending, onChoose, icon, lock }: { label: string; active: boolean; pending: boolean; onChoose: () => void; icon: React.ReactNode; lock: 'team' | 'private' | null }) {
   const text = useRef<HTMLSpanElement>(null);
@@ -340,9 +340,9 @@ function AreaName({ label, active, pending, onChoose, icon, lock }: { label: str
 }
 
 /**
- * 0.198.1: „…“ einer Bereichszeile. Mit Maus nimmt es keinen Platz weg: es liegt erst bei Hover, Fokus oder offenem
- * Menü über dem rechten Rand der Zeile (Hintergrund wie die Zeile). Touch/ohne feinen Zeiger: immer sichtbar
- * (ADR 0043: Hover-Verstecken nur mit `pointer-fine:`).
+ * 0.198.1: “...” of a range line. With mouse it takes no space: it is located only with hover, focus or open
+ * menu above the right edge of the line (background like the line). Touch/without fine pointer: always visible
+ * (ADR 0043: hover hiding only with `pointer-fine:`).
  */
 function RowActions({ active, children }: { active: boolean; children: React.ReactNode }) {
   const bg = active ? 'pointer-fine:bg-zinc-200 dark:pointer-fine:bg-zinc-800' : 'pointer-fine:bg-zinc-100 dark:pointer-fine:bg-zinc-900';

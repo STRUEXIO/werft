@@ -12,14 +12,14 @@ import { touchActivity } from '../projects/repository.js';
 import { defaultZone, resolveWhen } from '../schedule/service.js';
 import type { ProjectCtx } from '../tasks/service.js';
 const cl = schema.contentLink;
-/** ADR 0117: Verknüpfungen eines gelöschten Kontakts/Einsatzes mit entfernen (keine verwaisten Verweise) */
+/** ADR 0117: Linking a deleted contact/use with removal (no orphan references) */
 const dropLinks = (tx: Tx, kind: 'contact' | 'shift', id: string) => tx.delete(cl).where(or(and(eq(cl.aKind, kind), eq(cl.aId, id)), and(eq(cl.bKind, kind), eq(cl.bId, id))));
 
 
 /**
- * Ressourcen & Einsätze (W6/G09 Stufe 1, ADR 0083). Planen (Ressourcen, Buchungen, Einsätze) dürfen Leitung und
- * Mitglieder mit „Bearbeiten“; alle anderen sehen nur ihre eigenen Einsätze (Treffpunkt, Anweisung, Material) und
- * sagen zu oder ab. Bestätigte Buchungen werden unter Sperre der Ressource geprüft – nie nur im Browser.
+ * Resources & Assignments (W6/G09 Level 1, ADR 0083). Planning (resources, bookings, assignments) is allowed to
+ * lead and members with “edit”; everyone else only sees their own assignments (meeting point, instruction,
+ * material) and cancels. Confirmed bookings are checked under locked resource – never only in the browser.
  */
 export type ResourcesCtx = ProjectCtx & { role: string; access: Access };
 type Q = Tx | typeof db;
@@ -30,13 +30,13 @@ type Shift = typeof projectShift.$inferSelect;
 type Action = 'resource-created' | 'booking-created' | 'booking-cancelled' | 'shift-created' | 'shift-assigned' | 'shift-confirmed' | 'shift-declined';
 const scopeOf = (projectId: string) => ({ type: 'project' as const, id: projectId });
 
-// ADR 0237: planen bzw. die ganze Planung sehen – Gäste nur ausdrücklich freigegeben (dann nur lesen)
+// ADR 0237: plan or see the whole planning – guests only expressly released (then only read)
 export const plans = (ctx: { access?: Access }) => seesData(ctx.access, 'resources');
 function requirePlanner(ctx: ResourcesCtx) {
   if (!plans(ctx)) throw forbidden('Ressourcen und Einsätze planen Leitung und Mitglieder mit „Bearbeiten“.');
 }
 
-/* ---------- Zeit ---------- */
+/* ---------- Time ---------- */
 
 function slotOf(when: Slot) {
   const r = resolveWhen({ allDay: false, ...when });
@@ -134,9 +134,9 @@ async function bookingsDto(q: Q, ctx: ResourcesCtx, rows: Booking[], resources: 
   });
 }
 
-/* ---------- Lesen ---------- */
+/* ---------- Read more ---------- */
 
-/** Zeitraum (Tage in der Zone der Installation), höchstens 92 Tage */
+/** Period (days in the installation zone), maximum 92 days */
 export async function overview(ctx: ResourcesCtx, range: { from?: string; to?: string }): Promise<ResourcesDto> {
   const day = /^\d{4}-\d{2}-\d{2}$/;
   const from = range.from && day.test(range.from) ? range.from : null;
@@ -155,9 +155,9 @@ export async function overview(ctx: ResourcesCtx, range: { from?: string; to?: s
   ).filter((s) => ctxSees(ctx, s.areaId));
   const shifts = await shiftsDto(db, ctx, shiftRows);
   if (!planner) return { planner, resources: [], bookings: [], shifts, busy: [] };
-  // ADR 0096: eigene Ressourcen (nach Bereich) und die gemeinsamen der Arbeitsgruppe (nicht archiviert)
+  // ADR 0096: own resources (by area) and the common of the workspace (not archived)
   const own = (await db.select().from(projectResource).where(eq(projectResource.projectId, ctx.projectId)).orderBy(asc(projectResource.name))).filter((r) => ctxSees(ctx, r.areaId));
-  // archivierte gemeinsame nur, solange dieses Projekt dort Buchungen hat (sonst verschwänden sie samt Buchungen)
+  // archived joint only as long as this project has bookings there (otherwise they disappear together with bookings)
   const shared = await db
     .select()
     .from(projectResource)
@@ -165,9 +165,9 @@ export async function overview(ctx: ResourcesCtx, range: { from?: string; to?: s
     .orderBy(asc(projectResource.name));
   const res = [...own, ...shared];
   const byId = new Map(res.map((r) => [r.id, r]));
-  // Buchungen NUR dieses Projekts – gemeinsame Ressourcen tragen auch Buchungen anderer Projekte
+  // Bookings ONLY of this project – common resources also carry bookings of other projects
   const bookingRows = res.length ? await db.select().from(resourceBooking).where(and(inArray(resourceBooking.resourceId, res.map((r) => r.id)), eq(resourceBooking.projectId, ctx.projectId), inRange(resourceBooking))).orderBy(asc(resourceBooking.startAt)) : [];
-  // Belegung durch andere Projekte: nur Zeit und Menge (Insel-Prinzip)
+  // Occupancy by other projects: only time and amount (island principle)
   const busyRows = shared.length
     ? await db
         .select({ resourceId: resourceBooking.resourceId, startAt: resourceBooking.startAt, endAt: resourceBooking.endAt, timeZone: resourceBooking.timeZone, quantity: resourceBooking.quantity })
@@ -179,7 +179,7 @@ export async function overview(ctx: ResourcesCtx, range: { from?: string; to?: s
   return { planner, resources: res.map(resourceDto), bookings: await bookingsDto(db, ctx, bookingRows, byId), shifts, busy };
 }
 
-/* ---------- Ereignisse ---------- */
+/* ---------- Events ---------- */
 
 async function emitResource(tx: Tx, ctx: ResourcesCtx, opId: string, r: Resource, action?: Action, title?: string, excerpt?: string) {
   await emitEvent(tx, { scope: scopeOf(ctx.projectId), workspaceId: ctx.workspaceId, type: 'resource.changed', actorId: ctx.actor.id, opId, entityId: r.id, payload: { resourceId: r.id }, area: r.areaId, meta: action ? { action, title: title ?? r.name, ...(excerpt ? { excerpt } : {}) } : undefined });
@@ -214,7 +214,7 @@ async function checkResponsible(tx: Tx, ctx: ResourcesCtx, userId: string | null
 
 /* ---------- Ressourcen ---------- */
 
-/** Zum Buchen: eigene Ressource (mit Bereich) oder gemeinsame der eigenen Arbeitsgruppe – immer unter Sperre */
+/** For booking: own resource (with area) or joint of own workspace – always under lock */
 async function lockResource(tx: Tx, ctx: ResourcesCtx, id: string, own = false) {
   const [r] = await tx.select().from(projectResource).where(eq(projectResource.id, id)).for('update');
   const mine = !!r && r.projectId === ctx.projectId && ctxSees(ctx, r.areaId);
@@ -239,7 +239,7 @@ export async function createResource(ctx: ResourcesCtx, input: { opId: string; i
   });
 }
 
-/** höchste gleichzeitige Belegung durch bestätigte Buchungen im Fenster [from, to) */
+/** highest simultaneous occupancy by confirmed bookings in the window [from, to] */
 function peak(rows: { startAt: Date; endAt: Date; quantity: number }[], from: Date, to: Date) {
   const pts: [number, number][] = [];
   for (const r of rows) {
@@ -247,7 +247,7 @@ function peak(rows: { startAt: Date; endAt: Date; quantity: number }[], from: Da
     const e = Math.min(r.endAt.getTime(), to.getTime());
     if (s < e) pts.push([s, r.quantity], [e, -r.quantity]);
   }
-  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]); // halb offen: Ende vor Beginn am selben Zeitpunkt
+  pts.sort((a, b) => a[0] - b[0] || a[1] - b[1]); // Half open: End before beginning at the same time
   let cur = 0;
   let max = 0;
   for (const [, d] of pts) {
@@ -258,8 +258,8 @@ function peak(rows: { startAt: Date; endAt: Date; quantity: number }[], from: Da
 }
 
 /**
- * Verbindliche Prüfung (Ressource ist gesperrt): andere bestätigte Buchungen im Fenster samt Puffer beidseitig.
- * Exklusiv (1 Einheit): jede Überschneidung ist ein Konflikt; Menge: Spitze + eigene Menge ≤ Einheiten.
+ * Binding check (resource is locked): other confirmed bookings in the window with buffer on both
+ * sides.Exclusive (1 unit): each overlap is a conflict; quantity: top + own quantity ≤ units.
  */
 async function assertFree(tx: Tx, r: Resource, startAt: Date, endAt: Date, quantity: number, except: string | null) {
   if (r.archived) throw unprocessable('Diese Ressource ist archiviert.', { resourceId: ['archiviert'] });
@@ -285,12 +285,12 @@ export async function updateResource(ctx: ResourcesCtx, id: string, input: { opI
   const { opId, ...request } = input;
   return runOperation<ResourceDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'resource.update', request: { id, ...request } }, 200, async (tx) => {
     requirePlanner(ctx);
-    // gemeinsame Ressourcen ändert nur die Administration (ADR 0096)
+    // common resources only change the administration (ADR 0096)
     const r = await lockResource(tx, ctx, id, true);
     if (r.version !== input.expectedVersion) throw versionConflict(resourceDto(r));
     const next = { ...r, ...input.patch };
     if ((input.patch.units !== undefined && input.patch.units < r.units) || (input.patch.bufferMinutes !== undefined && input.patch.bufferMinutes > r.bufferMinutes)) {
-      // weniger Einheiten oder mehr Puffer: kommende bestätigte Buchungen müssen weiter passen
+      // Fewer units or more buffers: upcoming confirmed bookings must continue to fit
       const future = await tx.select().from(resourceBooking).where(and(eq(resourceBooking.resourceId, id), eq(resourceBooking.state, 'confirmed'), gt(resourceBooking.endAt, new Date())));
       for (const b of future) await assertFree(tx, { ...next, archived: false }, b.startAt, b.endAt, b.quantity, b.id);
     }
@@ -304,7 +304,7 @@ export async function updateResource(ctx: ResourcesCtx, id: string, input: { opI
   });
 }
 
-/* ---------- Buchungen ---------- */
+/* ---------- Bookings ---------- */
 
 export async function createBooking(ctx: ResourcesCtx, input: { opId: string; id: string; resourceId: string; when: Slot; quantity: number; state: 'requested' | 'confirmed'; responsibleId?: string | null; eventId?: string | null; note?: string | null }) {
   const { opId, ...request } = input;
@@ -331,7 +331,7 @@ export async function updateBooking(ctx: ResourcesCtx, id: string, input: { opId
     requirePlanner(ctx);
     const [b0] = await tx.select({ resourceId: resourceBooking.resourceId }).from(resourceBooking).where(and(eq(resourceBooking.id, id), eq(resourceBooking.projectId, ctx.projectId)));
     if (!b0) throw notFound('Diese Buchung gibt es nicht (mehr).');
-    const r = await lockResource(tx, ctx, b0.resourceId); // Sperre der Ressource zuerst – dieselbe Reihenfolge wie beim Anlegen
+    const r = await lockResource(tx, ctx, b0.resourceId); // Lock the resource first – same order as when you created it
     const [b] = await tx.select().from(resourceBooking).where(eq(resourceBooking.id, id)).for('update');
     if (b!.version !== input.expectedVersion) throw versionConflict(bookingDto(b!, r, await eventTitles(tx, [b!.eventId]), ctx));
     const p = input.patch;
@@ -361,7 +361,7 @@ export async function updateBooking(ctx: ResourcesCtx, id: string, input: { opId
   });
 }
 
-/** Terminabsage (ADR 0083): Buchungen des Termins werden nachvollziehbar freigegeben (abgesagt mit Grund) */
+/** Terminabsage (ADR 0083): Bookings of the event are reliably released (cancelled with reason) */
 export async function releaseForEvent(tx: Tx, ctx: Pick<ResourcesCtx, 'projectId' | 'workspaceId' | 'actor'>, opId: string, eventId: string, eventTitle: string) {
   const rows = await tx
     .select({ b: resourceBooking, r: projectResource })
@@ -378,9 +378,9 @@ export async function releaseForEvent(tx: Tx, ctx: Pick<ResourcesCtx, 'projectId
   return rows.length;
 }
 
-/* ---------- Einsätze ---------- */
+/* ---------- Deployment ---------- */
 
-/** Einteilen lässt sich, wer im Projekt ist (auch ein namentlicher Gast) und den Bereich sieht – keine neuen Rechte */
+/** You can divide who is in the project (also a named guest) and sees the area – no new rights */
 async function checkAssignee(tx: Tx, ctx: ResourcesCtx, userId: string | null | undefined, areaId: string | null) {
   if (!userId) return null;
   const [m] = await tx
@@ -438,7 +438,7 @@ export async function updateShift(ctx: ResourcesCtx, id: string, input: { opId: 
     const userId = reassigned ? await checkAssignee(tx, ctx, uid, s.areaId) : s.userId;
     const slot = when ? slotOf(when) : null;
     const moved = !!slot && (slot.startAt.getTime() !== s.startAt.getTime() || slot.endAt.getTime() !== s.endAt.getTime());
-    // neue Person oder neue Zeit: Zusage gilt nicht mehr
+    // New person or new time: promise no longer applies
     const state: ShiftState = !userId ? 'open' : reassigned || moved ? 'assigned' : (s.state as ShiftState);
     const [u] = await tx
       .update(projectShift)
@@ -452,7 +452,7 @@ export async function updateShift(ctx: ResourcesCtx, id: string, input: { opId: 
   });
 }
 
-/** Zusagen/absagen: nur die eingeteilte Person (auch Gast, auch mit „Ansehen“) */
+/** Commitments/cancellations: only the assigned person (also guest, also with "respect") */
 export async function respondShift(ctx: ResourcesCtx, id: string, input: { opId: string; expectedVersion: number; answer: 'confirmed' | 'declined'; note?: string }) {
   const { opId, ...request } = input;
   return runOperation<ShiftDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'shift.respond', request: { id, ...request } }, 200, async (tx) => {
@@ -492,7 +492,7 @@ export async function reassignArea(tx: Tx, projectId: string, from: string, to: 
 }
 
 
-/* ---------- Buchungsfolgen eines Termins (ADR 0089) ---------- */
+/* ---------- Booking sequence of an event ADR 0089 ---------- */
 
 type EventTimes = { startDay: string | null; startAt: Date | null; timeZone: string };
 export interface LinkedMove {
@@ -501,12 +501,12 @@ export interface LinkedMove {
   title: string;
   from: string;
   to: string;
-  /** bestätigte Buchung passt am neuen Ort nicht – Konfliktmeldung */
+  /** confirmed booking does not fit in the new place – conflict message */
   conflict: string | null;
   kept?: boolean;
 }
 
-/** Neuer Zeitpunkt eines verknüpften Eintrags: mit Uhrzeit um dieselbe Dauer, ganztägig um dieselben Kalendertage */
+/** New time of a linked entry: with time by the same duration, full day by the same calendar days */
 function shifted(at: Date, zone: string, before: EventTimes, after: EventTimes): Date | null {
   if (!after.startDay || !before.startDay) return null;
   if (before.startAt && after.startAt) return new Date(at.getTime() + (after.startAt.getTime() - before.startAt.getTime()));
@@ -518,9 +518,9 @@ function shifted(at: Date, zone: string, before: EventTimes, after: EventTimes):
 }
 
 /**
- * Buchungen und Einsätze eines Termins mitverschieben (gleiche Dauer). Bestätigte Buchungen werden unter Sperre der
- * Ressource neu geprüft – ein Konflikt bricht die ganze Änderung ab (gemeinsam bestätigen, nichts halb verschoben).
- * Zugesagte Einsätze brauchen danach eine neue Zusage; die Person bekommt einen Hinweis. `dryRun`: nur berechnen.
+ * Bookings and assignments of an event are postponed (same duration). Confirmed bookings are rechecked under
+ * the lock of the resource – a conflict cancels the entire change (confirm together, nothing half postponed).
+ * Promised assignments need a new commitment afterwards; the person gets a hint. `dryRun`: only calculate.
  */
 export async function moveLinked(tx: Tx, ctx: ProjectCtx & { access?: Access }, opId: string, eventId: string, before: EventTimes, after: EventTimes, dryRun = false, keep: ReadonlySet<string> = new Set()): Promise<LinkedMove[]> {
   const out: LinkedMove[] = [];
@@ -549,7 +549,7 @@ export async function moveLinked(tx: Tx, ctx: ProjectCtx & { access?: Access }, 
       }
     const kept = keep.has(b.id);
     out.push({ kind: 'booking', id: b.id, title: ctxSees(ctx, r!.areaId) ? r!.name : 'Ressource in einem anderen Bereich', from: span(b.startAt, b.endAt, b.timeZone), to: span(s, e, b.timeZone), conflict, ...(kept ? { kept } : {}) });
-    // B1.4: bewusst offen gelassen – bleibt am alten Zeitpunkt, kein Abbruch, später als `linkedOff` sichtbar
+    // B1.4: deliberately left open – remains at the old time, no cancellation, later visible as `linkedOff`
     if (dryRun || kept) continue;
     if (conflict) throw new AppError(422, 'resource_conflict', `Buchung „${r!.name}“ lässt sich nicht mitverschieben: ${conflict}`, { fieldErrors: { linked: ['belegt'] } });
     await tx.update(resourceBooking).set({ startAt: s, endAt: e, version: b.version + 1, updatedAt: new Date() }).where(eq(resourceBooking.id, b.id));
@@ -572,13 +572,13 @@ export async function moveLinked(tx: Tx, ctx: ProjectCtx & { access?: Access }, 
 }
 
 /**
- * B1-B: Buchungen und Einsätze eines Termins, die nicht in seine Tage fallen (offene Umplanung). Aus den Daten
- * berechnet (Ortszeit der Buchung), nie gespeichert. Nur für Planende; sonst `undefined`.
+ * B1-B: bookings and assignments of an event that do not fall into its days (open rescheduling); calculated
+ * from the data (local time of booking), never saved; only for planners; otherwise `undefined`.
  */
 export async function linkedOutside(ctx: ProjectCtx & { access?: Access }, eventId: string, startDay: string | null, endDay: string | null): Promise<number | undefined> {
   if (!plans(ctx) || !startDay) return undefined;
   const end = endDay ?? startDay;
-  // Tage stammen aus der Datenbank (YYYY-MM-DD); für sql.raw trotzdem streng prüfen
+  // Days are from the database (YYYY-MM-DD); still check strictly for sql.raw
   if (!/^\d{4}-\d{2}-\d{2}$/.test(startDay) || !/^\d{4}-\d{2}-\d{2}$/.test(end)) return undefined;
   const outside = (col: 'resource_booking' | 'project_shift') =>
     sql.raw(`(("${col}"."start_at" at time zone "${col}"."time_zone")::date < '${startDay}'::date or ("${col}"."start_at" at time zone "${col}"."time_zone")::date > '${end}'::date)`);
@@ -593,12 +593,12 @@ export async function linkedOutside(ctx: ProjectCtx & { access?: Access }, event
   return (b?.n ?? 0) + (s?.n ?? 0);
 }
 
-/* ---------- Ressourcen der Arbeitsgruppe (ADR 0096) ---------- */
+/* ---------- Resources of the workspace ADR 0096 ---------- */
 
 /**
- * Gemeinsame Ressourcen (Räume, Fahrzeuge, Technik), die mehrere Projekte buchen: anlegen und ändern nur die
- * Administration der Arbeitsgruppe; gebucht wird im Projekt (Planungsrecht dort), geprüft unter derselben Sperre wie
- * projekteigene Ressourcen. Die Administration sieht nur Zahlen, nie Projekte oder Anlässe der Buchungen.
+ * Common resources (rooms, vehicles, technology) that book multiple projects: create and change only the
+ * administration of the workspace; booked in the project (planning right there), checked under the same block
+ * as project resources.
  */
 export async function listShared(workspaceId: string): Promise<SharedResourceDto[]> {
   const rows = await db.select().from(projectResource).where(and(isNull(projectResource.projectId), eq(projectResource.workspaceId, workspaceId))).orderBy(asc(projectResource.archived), asc(projectResource.name));
@@ -633,7 +633,7 @@ export async function updateShared(actorId: string, workspaceId: string, id: str
     if (r.version !== input.expectedVersion) throw versionConflict({ ...resourceDto(r), upcoming: 0 });
     const next = { ...r, ...input.patch };
     if ((input.patch.units !== undefined && input.patch.units < r.units) || (input.patch.bufferMinutes !== undefined && input.patch.bufferMinutes > r.bufferMinutes)) {
-      // kommende Buchungen aller Projekte müssen weiter passen (Meldung nennt nur Zeiten)
+      // future bookings of all projects must continue to fit (message only indicates times)
       const future = await tx.select().from(resourceBooking).where(and(eq(resourceBooking.resourceId, id), eq(resourceBooking.state, 'confirmed'), gt(resourceBooking.endAt, new Date())));
       for (const b of future) await assertFree(tx, { ...next, archived: false }, b.startAt, b.endAt, b.quantity, b.id);
     }

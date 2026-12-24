@@ -6,10 +6,10 @@ type User = { cookie: string; id: string };
 type Task = { id: string; title: string; version: number };
 
 /**
- * Paket P21 „Gäste feiner“: Gäste auf einzelne Aufgaben, Gastrolle „nur zugewiesene Aufgaben“, Namen entfernter
- * Gäste als Schnappschuss, „Als Gast ansehen“ für die Projektleitung.
+ * Package P21 “Guests finer”: Guests on individual tasks, guest role “Only assigned tasks”, name of distant
+ * guests as a snapshot, “View as a guest” for project management.
  */
-dbDescribe('Gäste auf Aufgabenebene', () => {
+dbDescribe('Guests at task level', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -63,8 +63,8 @@ dbDescribe('Gäste auf Aufgabenebene', () => {
     await as(ana).patch(`/api/areas/${personal}`, { opId: op(), expectedVersion: p.version, patch: { visibility: 'team' } });
   });
 
-  it('Gast nur für eine Aufgabe: sieht genau sie (mit Unteraufgabe, Kommentaren, Checkliste) – sonst nichts', async () => {
-    // Aufgaben aus „nur fürs Team“ lassen sich nicht freigeben
+  it('Guest only for one task: sees exactly them (with subtask, comments, checklist) – nothing else', async () => {
+    // Tasks from "only for the team" cannot be released
     const bad = await as(ana).post(`/api/projects/${pid}/guests`, { opId: op(), email: 'tara@extern.test', access: 'comment', wholeProject: false, taskIds: [T['Gehälter']!.id] });
     expect(bad.status).toBe(422);
     const r = await as(ana).post(`/api/projects/${pid}/guests`, { opId: op(), email: 'tara@extern.test', access: 'comment', wholeProject: false, taskIds: [T['Busse buchen']!.id] });
@@ -88,19 +88,19 @@ dbDescribe('Gäste auf Aufgabenebene', () => {
     expect((await as(tara).get(`/api/projects/${pid}/pages`)).data.items).toEqual([]);
     expect((await as(tara).get(`/api/projects/${pid}/calendar?from=2026-11-01&to=2026-11-30`)).data.items.map((x: Task) => x.title)).toEqual(['Busse buchen']);
     expect((await as(tara).get(`/api/search?q=en`)).data.tasks.map((x: { title: string }) => x.title).sort()).toEqual(['Angebote holen', 'Busse buchen']);
-    // Verlauf: nur Ereignisse der freigegebenen Aufgabe
+    // History: only events of the released task
     const act = (await as(tara).get(`/api/projects/${pid}/activity`)).data.items as { meta: { title?: string } }[];
     expect(act.length).toBeGreaterThan(0);
     expect(act.every((a) => !a.meta.title || a.meta.title === 'Busse buchen' || a.meta.title === 'Angebote holen')).toBe(true);
-    // Kommentieren geht (Stufe „Kommentieren“), an anderen Aufgaben nicht
+    // Commenting goes (level "Comment"), not at other tasks
     expect((await as(tara).post(`/api/tasks/${T['Busse buchen']!.id}/comments`, { opId: op(), body: 'Passt!' })).status).toBe(201);
     expect((await as(tara).post(`/api/tasks/${T['Zelte zählen']!.id}/comments`, { opId: op(), body: 'x' })).status).toBe(404);
-    // Zuständig nur für die eigene freigegebene Aufgabe
+    // Responsible only for their own released task
     expect((await as(ana).patch(`/api/tasks/${T['Busse buchen']!.id}/assignees`, { opId: op(), add: [tara.id], remove: [] })).status).toBe(200);
     expect((await as(ana).patch(`/api/tasks/${T['Zelte zählen']!.id}/assignees`, { opId: op(), add: [tara.id], remove: [] })).status).toBe(422);
   });
 
-  it('Freigabe aus den Aufgabendetails erweitern und entziehen; neue Unteraufgaben sind sofort sichtbar', async () => {
+  it('Extend and withdraw release from task details; new subtasks are immediately visible', async () => {
     const g = (await as(ana).put(`/api/projects/${pid}/guests/${tara.id}/tasks/${T['Strom legen']!.id}`, { opId: op(), on: true })).data;
     expect(g.tasks.map((x: Task) => x.title)).toEqual(['Busse buchen', 'Strom legen']);
     expect(await titles(tara)).toEqual(['Busse buchen', 'Strom legen']);
@@ -111,40 +111,40 @@ dbDescribe('Gäste auf Aufgabenebene', () => {
     expect((await as(tara).get(`/api/tasks/${T['Strom legen']!.id}/subtasks`)).data.items.map((x: Task) => x.title)).toEqual(['Kabeltrommel']);
     await as(ana).put(`/api/projects/${pid}/guests/${tara.id}/tasks/${T['Strom legen']!.id}`, { opId: op(), on: false });
     expect(await titles(tara)).toEqual(['Busse buchen']);
-    // letzte Freigabe lässt sich nicht entziehen (dann Gast entfernen)
+    // Last release cannot be withdrawn (then remove guest)
     expect((await as(ana).put(`/api/projects/${pid}/guests/${tara.id}/tasks/${T['Busse buchen']!.id}`, { opId: op(), on: false })).status).toBe(422);
   });
 
-  it('Gastrolle „nur zugewiesene“: Seiten ja, Aufgaben nur eigene; Zuweisen öffnet, Hinweise nur zu Sichtbarem', async () => {
+  it('Guest role “only assigned”: pages yes, tasks only own; assignment opens, hints only to visible', async () => {
     const r = await as(ana).post(`/api/projects/${pid}/guests`, { opId: op(), email: 'otto@extern.test', access: 'edit', wholeProject: true, onlyAssigned: true, ownCreated: true });
     otto = await acceptAsNew(r.data.acceptUrl, 'Otto Orga');
     const snap = (await as(otto).get(`/api/projects/${pid}/snapshot`)).data;
     expect(snap.project.guest).toMatchObject({ onlyAssigned: true, tasksOnly: false });
     expect(await titles(otto)).toEqual([]);
     expect((await as(otto).get(`/api/projects/${pid}/pages`)).data.items.map((x: { title: string }) => x.title)).toEqual(['Packliste']);
-    // Erwähnung an einer fremden Aufgabe erreicht ihn nicht
+    // Mention of a foreign task does not reach him
     await as(ana).post(`/api/tasks/${T['Zelte zählen']!.id}/comments`, { opId: op(), body: `Hallo <@${otto.id}>` });
     expect((await as(otto).get('/api/notifications')).data.items).toEqual([]);
-    // zuweisen → sichtbar, samt Hinweis
+    // Assign them to the visible, with the hint
     await as(ana).patch(`/api/tasks/${T['Licht prüfen']!.id}/assignees`, { opId: op(), add: [otto.id], remove: [] });
     expect(await titles(otto)).toEqual(['Licht prüfen']);
     expect((await as(otto).get('/api/notifications')).data.items.map((n: { title: string }) => n.title)).toEqual(['Licht prüfen']);
-    // selbst angelegt → sichtbar (ADR 0063: „auch selbst angelegte“ gewählt)
+    // self-imposed → visible (ADR 0063: “also self-imposed” selected)
     const own = (await as(otto).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Ottos Liste' })).data;
     expect(own.title).toBe('Ottos Liste');
     expect(await titles(otto)).toEqual(['Licht prüfen', 'Ottos Liste']);
-    // Lobby zählt nur Sichtbares
+    // Lobby counts only visible
     const card = (await as(otto).get(`/api/workspaces/${ws}/projects`)).data.items[0];
     expect(card.openTasks).toBe(2);
-    // Verlauf zeigt keine fremden Aufgaben
+    // The course does not show any other users’ tasks
     const act = (await as(otto).get(`/api/projects/${pid}/activity`)).data.items as { meta: { title?: string } }[];
     expect(act.some((a) => a.meta.title === 'Zelte zählen')).toBe(false);
-    // Zuweisung entfernen → wieder weg
+    // Remove assignment again
     await as(ana).patch(`/api/tasks/${T['Licht prüfen']!.id}/assignees`, { opId: op(), add: [], remove: [otto.id] });
     expect(await titles(otto)).toEqual(['Ottos Liste']);
   });
 
-  it('Als Gast ansehen: Projektleitung sieht genau die Sicht des Gastes, ändern und verwalten geht nicht', async () => {
+  it('View as a guest: Project management sees exactly the guest\'s view, change and manage is not possible', async () => {
     const s = await viewAs(ana, tara.id, `/api/projects/${pid}/snapshot`);
     expect(s.status).toBe(200);
     expect(s.data.project).toMatchObject({ role: 'guest', preview: true, guest: { tasksOnly: true } });
@@ -155,18 +155,18 @@ dbDescribe('Gäste auf Aufgabenebene', () => {
     expect((await viewAs(ana, tara.id, `/api/projects/${pid}/tasks`, 'POST')).status).toBe(403);
     expect((await viewAs(ana, tara.id, `/api/projects/${pid}/guests`)).status).toBe(403);
     expect((await viewAs(ana, ben.id, `/api/projects/${pid}/snapshot`)).status).toBe(404);
-    // Mitglieder (nicht Leitung) können die Vorschau nicht nutzen – der Kopf wird ignoriert
+    // Members (not leadership) can not use the preview – the head is ignored
     const b = await viewAs(ben, tara.id, `/api/projects/${pid}/snapshot`);
     expect(b.data.project).toMatchObject({ role: 'member' });
     expect(b.data.project.preview).toBeUndefined();
   });
 
-  it('Entfernte Gäste: Name bleibt als Schnappschuss (ohne Adresse); wer zurückkommt, ist kein „ehemals“ mehr', async () => {
+  it('Distant guests: Name remains as a snapshot (without address); who comes back is no longer a “former”', async () => {
     expect((await as(ana).del(`/api/projects/${pid}/members/${tara.id}`, { opId: op() })).status).toBe(200);
     const snap = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data;
     expect(snap.formerMembers).toEqual([{ userId: tara.id, name: 'Tara Technikerin', guest: true }]);
     expect(JSON.stringify(snap.formerMembers)).not.toContain('@');
-    // Kommentar bleibt, Autor-ID zeigt auf den Schnappschuss
+    // Comment remains, Author ID points to the snapshot
     const comments = (await as(ana).get(`/api/tasks/${T['Busse buchen']!.id}/comments`)).data.items as { authorId: string }[];
     expect(comments.some((c) => c.authorId === tara.id)).toBe(true);
     expect((await as(tara).get(`/api/projects/${pid}/snapshot`)).status).toBe(404);

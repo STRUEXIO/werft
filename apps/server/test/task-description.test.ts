@@ -2,7 +2,7 @@ import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 import { descriptionFromText } from '@werft/domain';
 
-dbDescribe('Formatierte Aufgabenbeschreibung', () => {
+dbDescribe('Formatted task description', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let api: ReturnType<typeof client>;
   let other: ReturnType<typeof client>;
@@ -21,7 +21,7 @@ dbDescribe('Formatierte Aufgabenbeschreibung', () => {
     tid = (await api.post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Beschreibung' })).data.id;
   });
   const patch = async (patch: unknown, version?: number) => api.patch(`/api/tasks/${tid}`, { opId: op(), expectedVersion: version ?? (await api.get(`/api/tasks/${tid}`)).data.version, patch });
-  it('behält Formatierung und Klartextprojektion, meldet Erwähnungen einmal und schützt Konflikte', async () => {
+  it('maintains formatting and plaintext projection, reports mentions once, and protects conflicts', async () => {
     const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Wichtig ', marks: [{ type: 'bold' }] }, { type: 'mention', attrs: { id: memberId } }, { type: 'text', text: ' Link', marks: [{ type: 'link', attrs: { href: 'https://example.org' } }] }] }] };
     const r = await patch({ descriptionDoc: doc }); expect(r.status).toBe(200); expect(r.data.descriptionDoc).toEqual(doc); expect(r.data.description).toBe(`Wichtig <@${memberId}> Link`);
     const again = await patch({ descriptionDoc: doc }); expect(again.status).toBe(200);
@@ -29,12 +29,12 @@ dbDescribe('Formatierte Aufgabenbeschreibung', () => {
     const conflict = await patch({ descriptionDoc: descriptionFromText('alter Stand') }, r.data.version);
     expect(conflict.status).toBe(409); expect(conflict.data.current.descriptionDoc).toEqual(doc);
   });
-  it('alte Text-API ersetzt Formatierung ausdrücklich, interpretiert HTML niemals', async () => {
+  it('old text API replaces formatting explicitly, HTML never interprets', async () => {
     const r = await patch({ description: '<img src=x onerror=alert(1)>' });
     expect(r.status).toBe(200); expect(r.data.descriptionDoc).toBeNull(); expect(r.data.description).toContain('<img');
     expect((await patch({ description: 'x', descriptionDoc: descriptionFromText('y') })).status).toBe(422);
   });
-  it('weist HTML, Skriptlinks, Datenbilder und fremde Anhangreferenzen zurück', async () => {
+  it('rejects HTML, script links, data images and foreign attachment references', async () => {
     for (const node of [
       { type: 'html', text: '<script>bad</script>' },
       { type: 'paragraph', content: [{ type: 'text', text: 'x', marks: [{ type: 'link', attrs: { href: 'javascript:alert(1)' } }] }] },
@@ -43,7 +43,7 @@ dbDescribe('Formatierte Aufgabenbeschreibung', () => {
     ]) expect((await patch({ descriptionDoc: { type: 'doc', content: [node] } })).status).toBe(400);
     expect((await patch({ descriptionDoc: { type: 'doc', content: [{ type: 'image', attrs: { src: '/api/attachments/00000000-0000-4000-8000-000000000000?inline=1' } }] } })).status).toBe(422);
   });
-  it('speichert Bilder der eigenen Aufgabe, verhindert fremde Referenzen und hält öffentliche Personen-IDs zurück', async () => {
+  it('saves images of your own task, prevents foreign references and withholds public personal IDs', async () => {
     const image = await app.request(`/api/tasks/${tid}/attachments?opId=${op()}`, { method: 'POST', headers: { cookie, origin: 'http://localhost:3999', 'content-type': 'image/png', 'x-file-name': 'Skizze.png', 'x-werft-upload': '1' }, body: new Uint8Array([137,80,78,71]) });
     expect(image.status).toBe(201); const attachment = await image.json();
     const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'mention', attrs: { id: memberId } }] }, { type: 'image', attrs: { src: `/api/attachments/${attachment.id}?inline=1`, alt: 'Skizze', title: null, width: null, height: null } }] };
@@ -54,14 +54,14 @@ dbDescribe('Formatierte Aufgabenbeschreibung', () => {
     const publicTask = await taskContent(pid, tid, { files: false, people: false, comments: false, properties: false, subtasks: false }, () => { throw Error('Keine Dateien freigegeben'); });
     expect(publicTask.description).toContain('Person'); expect(JSON.stringify(publicTask)).not.toContain(memberId); expect(JSON.stringify(publicTask)).not.toContain('/api/attachments/');
   });
-  it('hält Zugriffsgrenzen auch für Dokumente ein', async () => {
+  it('maintains access limits for documents as well', async () => {
     expect((await client(app).get(`/api/tasks/${tid}`)).status).toBe(401);
     expect((await foreign.get(`/api/tasks/${tid}`)).status).toBe(404);
     expect((await foreign.patch(`/api/tasks/${tid}`, { opId: op(), expectedVersion: 1, patch: { descriptionDoc: descriptionFromText('x') } })).status).toBe(404);
-    // Eine unbekannte ID darf selbst bei gültigem Dokument keine Inhalte offenlegen.
+    // An unknown ID may not disclose any content even with a valid document.
     expect((await other.patch('/api/tasks/00000000-0000-4000-8000-000000000000', { opId: op(), expectedVersion: 1, patch: { descriptionDoc: descriptionFromText('x') } })).status).toBe(404);
   });
-  it('formatiert Kommentare, leitet Klartext selbst ab und erhält Autor- und Konfliktschutz', async () => {
+  it('formats comments, derives plain text itself and receives author and conflict protection', async () => {
     const doc = { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text: 'Wichtige Rückmeldung', marks: [{ type: 'bold' }] }] }] };
     const r = await api.post(`/api/tasks/${tid}/comments`, { opId: op(), body: 'Diese gefälschte Projektion wird ignoriert', bodyDoc: doc });
     expect(r.status).toBe(201); expect(r.data).toMatchObject({ body: 'Wichtige Rückmeldung', bodyDoc: doc });

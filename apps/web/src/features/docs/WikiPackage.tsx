@@ -14,9 +14,9 @@ import { Sheet } from '../../ui/Sheet.js';
 import { Button, Notice } from '../../ui/ui.js';
 
 /**
- * ADR 0137/0138: Wiki portabel. Export klar getrennt: „Paket zum Bearbeiten/Wiederherstellen“ (ZIP mit Markdown, Bildern
- * und verlustfreiem Inhalt) und „Zum Lesen“ (Sammel-PDF bzw. Word mit Inhaltsverzeichnis). Import mit Vorschau vor dem
- * Anlegen: Struktur, Bilder, bereits Importiertes und Nicht-Übernommenes.
+ * ADR 0137/0138: Wiki portable. Export clearly separated: “Edit/Recover package” (ZIP with markdown, images and
+ * lossless content) and “Read” (Collect PDF or Word with table of contents). Import with preview before
+ * creation: structure, images, already imported and non-received.
  */
 type Preview = { pages: number; images: number; bytes: number; embeds: number; excluded: string[] };
 type ImportPreview = { format: 'werft' | 'markdown' | 'html' | 'docx'; pages: { key: string; title: string; depth: number; existing: boolean }[]; images: number; existing: number; warnings: string[]; unsupported: string[] };
@@ -169,7 +169,7 @@ export function ImportSheet({ projectId, pages, areas, areaId, onClose }: { proj
                 {t('wiki.unsupported')} {preview.unsupported.map((u) => t(`wiki.unsupported.${u}` as MessageKey)).join(', ')}
               </Notice>
             )}
-            {/* N08 (0.142): Verweise, deren Ziel nicht im Paket liegt – bleiben lesbar, werden aber einzeln genannt */}
+            {/* N08 (0.142): References whose destination is not in the package – remain legible, but are named individually */}
             {preview.warnings.some((w) => w.startsWith('link:')) && (
               <div className="rounded-lg border border-amber-300 bg-amber-50 p-2 text-sm dark:border-amber-800 dark:bg-amber-950/40" data-import-links="">
                 <p className="font-medium">{t('wiki.linksUnresolved')}</p>

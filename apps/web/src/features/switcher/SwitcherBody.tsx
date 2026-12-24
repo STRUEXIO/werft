@@ -18,7 +18,7 @@ type Row =
 const norm = (s: string) => s.toLocaleLowerCase(locale);
 const matches = (text: string, q: string) => norm(q).split(/\s+/).filter(Boolean).every((w) => norm(text).includes(w));
 
-/** ADR 0225: Inhalt des Wechslers – Suche, Lobby, Favoriten, zuletzt geöffnet, alle Projekte (je Arbeitsgruppe) */
+/** ADR 0225: Content of the changer – search, lobby, favorites, last open, all projects (per workspace) */
 export function SwitcherBody({ onClose,workspaceId }: { onClose: () => void;workspaceId?:string }) {
   const me = useMe().data;
   const navigate = useNavigate();
@@ -69,7 +69,7 @@ export function SwitcherBody({ onClose,workspaceId }: { onClose: () => void;work
 
   function go(r: Row) {
     onClose();
-    // erst schließen, dann wechseln: das Fenster gibt Zeiger und Fokus frei, bevor die neue Seite aufgebaut wird
+    // close first, then switch: the window releases the pointer and focus before the new page is set up
     setTimeout(() => {
       if (r.kind === 'lobby') {
         if (me) rememberWorkspace(me.user.id, r.workspaceId);

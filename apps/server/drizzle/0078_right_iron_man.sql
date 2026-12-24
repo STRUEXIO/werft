@@ -27,7 +27,7 @@ ALTER TABLE "time_cost_line" ADD CONSTRAINT "time_cost_line_created_by_user_id_f
 ALTER TABLE "time_cost_line" ADD CONSTRAINT "time_cost_line_project_id_project_id_fk" FOREIGN KEY ("project_id") REFERENCES "public"."project"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 CREATE INDEX "time_cost_line_project_idx" ON "time_cost_line" USING btree ("project_id","entry_id");--> statement-breakpoint
 CREATE INDEX "time_cost_line_task_idx" ON "time_cost_line" USING btree ("task_id");--> statement-breakpoint
--- Bestand (0.138–0.140): Herkunft und kostenwirksame Fassung nachtragen – keine Beträge ändern
+-- Backfill the origin and cost-bearing version for records from 0.138–0.140 without changing amounts.
 UPDATE "budget_expense" SET "origin" = 'time' WHERE "id" IN (SELECT "expense_id" FROM "time_cost") OR "title" LIKE 'Arbeitszeit (Nachweis Nr. %' OR "title" LIKE 'Korrektur Arbeitszeit (Nachweis Nr. %';--> statement-breakpoint
 UPDATE "time_cost" c SET "user_id" = e."user_id", "day" = e."day", "task_id" = e."task_id" FROM "time_entry" e WHERE e."id" = c."entry_id";--> statement-breakpoint
 UPDATE "time_cost" c SET "report_number" = r."number" FROM "time_report" r WHERE r."id" = c."report_id";--> statement-breakpoint

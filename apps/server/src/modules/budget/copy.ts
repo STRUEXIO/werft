@@ -7,8 +7,8 @@ import { mapArea } from '../areas/copy.js';
 import type { CopyRun } from '../templates/types.js';
 
 /**
- * ADR 0093: Budgetpositionen kommen bei Kopie/neuer Ausgabe mit – Planbeträge nur aus echten Projekten (Vorlagen nie,
- * ADR 0087), nie Zusagen, Ausgaben oder Belege. Nur wer das Budget sieht, kopiert es.
+ * ADR 0093: Budget items come with copy/new edition – plan amounts only from real projects (templates never,
+ * ADR 0087), never commitments, expenses or receipts.
  */
 export async function copyBudget(run: CopyRun) {
   if (!run.include.structure || !seesIntake(run.access)) return;
@@ -39,8 +39,8 @@ export async function copyBudget(run: CopyRun) {
 }
 
 /**
- * ADR 0139: Anteile kommen mit, wenn Position und Aufgabe mitkommen – aus Vorlagen ohne Beträge (wie der Plan, ADR 0087).
- * Läuft nach den Aufgaben (Karte `task` gefüllt).
+ * ADR 0139: Shares come along when position and task come along – from templates without amounts such as the
+ * plan, ADR 0087: Runs according to tasks (card) `task` filled.
  */
 export async function copyAllocations(run: CopyRun) {
   if (!run.include.structure || run.fromTemplate) return;

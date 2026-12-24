@@ -9,7 +9,7 @@ import { leading, optionText } from './pollText.js';
 const days = (a: string, b: string) => Math.round((Date.parse(`${b}T12:00:00Z`) - Date.parse(`${a}T12:00:00Z`)) / 864e5);
 const byDeadline = (a: PollDto, b: PollDto) => (a.deadline ?? '9999').localeCompare(b.deadline ?? '9999') || a.createdAt.localeCompare(b.createdAt);
 
-/** Zahlen der Leiste – nur aus der Liste des Werkzeugs (Rechte, Bereich und Verbergen gelten schon) */
+/** Numbers of the bar – only from the list of the tool (rights, area and hiding already apply) */
 export function pollStats(items: PollDto[], today: string) {
   const open = items.filter((p) => p.state === 'open');
   const expired = open.filter((p) => p.deadline && p.deadline < today);
@@ -24,7 +24,7 @@ export function pollStats(items: PollDto[], today: string) {
     front,
     running: running.length,
     expired: expired.length,
-    /** Frist vorbei, noch offen, darf ich abschließen */
+    /** Deadline past, still open, may I close */
     toClose: expired.filter((p) => p.manage).sort(byDeadline),
     closed: items.length - open.length,
     answers: items.reduce((n, p) => n + p.voters, 0),
@@ -32,9 +32,9 @@ export function pollStats(items: PollDto[], today: string) {
 }
 
 /**
- * ADR 0246/0321: Abstimmungen auf einen Blick – was auf meine Antwort wartet, die nächste Frist mit dem Vorschlag, der
- * gerade vorn liegt (nur wenn die Antworten sichtbar sind), und der Stand: laufend / Frist vorbei ohne Ergebnis /
- * abgeschlossen. Zahlen nur aus der Liste des Werkzeugs.
+ * ADR 0246/0321: Votes at a glance – what awaits my answer, the next deadline with the proposal that is just
+ * ahead (only if the answers are visible), and the status: ongoing / deadline passed without result /
+ * completed.
  */
 export function PollInsights({ items, onOpen }: { items: PollDto[]; onOpen: (id: string) => void }) {
   if (!items.length) return null;

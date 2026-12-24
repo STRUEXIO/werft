@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { addDays, addWorkdays as addWorkdaysAny, holidayCheck, todayIn } from '@werft/domain';
 
-/** ADR 0102: Werktage wie der Server (Feiertagskalender Baden-Württemberg als Vorgabe) */
+/** ADR 0102: Use the same holiday calendar and working days as the server. */
 const addWorkdays = (day: string, n: number) => addWorkdaysAny(day, n, holidayCheck('DE-BW'));
 import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
@@ -10,15 +10,15 @@ type User = { cookie: string; id: string };
 type Note = { kind: string; title: string; intakeId?: string | null; decisionId?: string | null; fileId: string | null; taskId: string | null };
 
 /**
- * A02 Erste Reaktion und A13 Frist überschritten (ADR 0078): Zeitregeln im täglichen Abgleich. Je Anlass genau eine
- * Erinnerung, Eskalation nach weiteren Werktagen, nie eine Entscheidung oder Abnahme durch die Regel; Empfänger nur,
- * wer den Inhalt sieht; Vorschau ohne Titel.
+ * A02 First Response and A13 Deadline Exceeded (ADR 0078): Time Rules in Daily Matching. One Reminder Per
+ * Occasion, Escalation After Further Business Days, Never a Decision or Approval by the Rule; Recipients Only
+ * Who Sees the Content; Preview Without Title.
  */
-dbDescribe('Fristen und erste Reaktion (A02/A13)', () => {
+dbDescribe('Time limits and initial response (A02/A13)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
-  let ana: User; // Leitung
-  let ben: User; // Mitglied
+  let ana: User; // Manager
+  let ben: User; // Member
   let pid: string;
   const as = (u: User) => client(app, u.cookie);
   const today = todayIn('Europe/Berlin');
@@ -46,7 +46,7 @@ dbDescribe('Fristen und erste Reaktion (A02/A13)', () => {
     await as(ana).post(`/api/projects/${pid}/members`, { opId: op(), userId: ben.id });
   });
 
-  it('A02: unbearbeiteter Vorgang nach zwei Werktagen → genau eine Erinnerung an die Zuständige; in Klärung nie', async () => {
+  it('A02: unprocessed process after two working days → exactly a reminder of the responsible person; never in clarification', async () => {
     const a = randomUUID();
     const b = randomUUID();
     const ia = (await as(ana).post(`/api/projects/${pid}/intake`, { opId: op(), id: a, subject: 'Anfrage Schulbesuch' })).data;
@@ -54,7 +54,7 @@ dbDescribe('Fristen und erste Reaktion (A02/A13)', () => {
     expect((await as(ana).patch(`/api/intake/${a}`, { opId: op(), expectedVersion: ia.version, patch: { assigneeId: ben.id } })).status).toBe(200);
     expect((await as(ana).patch(`/api/intake/${b}`, { opId: op(), expectedVersion: ib.version, patch: { state: 'clarify' } })).status).toBe(200);
     const r = await rule('A02', { workdays: 2 });
-    // Vorschau: noch nichts fällig
+    // Preview: nothing due yet
     expect((await as(ana).post(`/api/projects/${pid}/automations/preview`, { recipe: 'A02', params: { workdays: 2 } })).data.wouldRun).toBe(false);
     await sweep(addWorkdays(today, 1));
     expect(await notes(ben)).toHaveLength(0);
@@ -66,12 +66,12 @@ dbDescribe('Fristen und erste Reaktion (A02/A13)', () => {
     expect(n).toHaveLength(1);
     expect(n[0]).toMatchObject({ intakeId: a });
     expect(n[0]!.title).toMatch(/erste Reaktion.*Anfrage Schulbesuch/);
-    expect((await notes(ana)).some((x) => x.title.includes('Rückfrage Rechnung'))).toBe(false); // in Klärung
+    expect((await notes(ana)).some((x) => x.title.includes('Rückfrage Rechnung'))).toBe(false); // In clarification
     const runs = (await as(ana).get(`/api/automations/${r.id}/runs`)).data.items as { state: string; effects: string[] }[];
     expect(runs.filter((x) => x.state === 'done')).toHaveLength(1);
   });
 
-  it('A13: Abnahme und Entscheidung nach Frist → Erinnerung, nach drei Werktagen Hinweis an die anfragende Person; entschieden wird nichts', async () => {
+  it('A13: Approval and decision by deadline → Reminder, after three working days notice to the requesting person; nothing is decided', async () => {
     const due = addDays(today, 3);
     const fileId = (
       await (
@@ -82,28 +82,28 @@ dbDescribe('Fristen und erste Reaktion (A02/A13)', () => {
     expect(ap.status).toBe(201);
     const d = (await as(ana).post(`/api/projects/${pid}/decisions`, { opId: op(), id: randomUUID(), question: 'Welches Papier?', responsibleId: ben.id, dueDate: due })).data;
     await rule('A13', { escalateAfter: 3 });
-    await sweep(due); // am Fälligkeitstag: noch nicht überschritten
-    expect(await notes(ben)).toHaveLength(1); // nur die A02-Erinnerung von oben
+    await sweep(due); // on the maturity date: not yet exceeded
+    expect(await notes(ben)).toHaveLength(1); // only the A02 reminder from above
     const day1 = addDays(due, 1);
     const pv = (await as(ana).post(`/api/projects/${pid}/automations/preview`, { recipe: 'A13', params: { escalateAfter: 3 } })).data;
-    expect(pv.wouldRun).toBe(false); // heute ist die Frist noch nicht vorbei
+    expect(pv.wouldRun).toBe(false); // Today is not the end of the deadline.
     await sweep(day1);
     await sweep(day1);
     let n = (await notes(ben)).filter((x) => x.title.startsWith('Frist überschritten'));
     expect(n.map((x) => (x.fileId ? 'file' : x.decisionId ? 'decision' : '?')).sort()).toEqual(['decision', 'file']);
     expect(n.find((x) => x.decisionId)!.decisionId).toBe(d.id);
     expect((await notes(ana)).some((x) => x.title.includes('offen – bei'))).toBe(false);
-    // nach drei Werktagen: Hinweis an Ana (hat gefragt), Ben bekommt nichts Neues
+    // after three working days: Note to Ana (asked), Ben gets nothing new
     await sweep(addWorkdays(due, 3));
     await sweep(addWorkdays(due, 4));
     const esc = (await notes(ana)).filter((x) => x.title.includes('offen – bei'));
     expect(esc).toHaveLength(2);
     n = (await notes(ben)).filter((x) => x.title.startsWith('Frist überschritten'));
     expect(n).toHaveLength(2);
-    // nichts entschieden oder abgenommen
+    // Nothing decided or taken
     expect((await as(ana).get(`/api/decisions/${d.id}`)).data.state).toBe('open');
     expect((await as(ana).get(`/api/projects/${pid}/approvals?kind=file&id=${fileId}`)).data.items[0].state).toBe('pending');
-    // neue Frist → neue (einmalige) Erinnerung
+    // The new reminder is a new reminder.
     const cur = (await as(ana).get(`/api/decisions/${d.id}`)).data;
     const due2 = addDays(due, 10);
     await as(ana).patch(`/api/decisions/${d.id}`, { opId: op(), expectedVersion: cur.version, patch: { dueDate: due2 } });
@@ -111,7 +111,7 @@ dbDescribe('Fristen und erste Reaktion (A02/A13)', () => {
     expect((await notes(ben)).filter((x) => x.decisionId === d.id && x.title.startsWith('Frist überschritten'))).toHaveLength(2);
   });
 
-  it('A13: nur, wer den Inhalt sieht; Eskalation an die Leitung; Vorschau ohne Titel', async () => {
+  it('A13: only who sees the content; escalation to the line; preview without title', async () => {
     const area = (await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Intern' })).data;
     await as(ana).patch(`/api/areas/${area.id}`, { opId: op(), expectedVersion: area.version, patch: { visibility: 'team' } });
     const due = addDays(today, 20);

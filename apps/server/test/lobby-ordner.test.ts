@@ -5,10 +5,10 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * ADR 0124 (Nachprüfung 0.111 U03 Stufe 2): Lobby-Ordner sind persönlich – sie ordnen nur die eigene Lobby, geben
- * keine Rechte, lassen sich schachteln (höchstens drei Ebenen) und werden aufgelöst statt gelöscht.
+ * ADR 0124 (check 0.111 U03 Level 2): Lobby folders are personal – they only arrange their own lobby, give no
+ * rights, can be nested (maximum three levels) and are dissolved instead of deleted.
  */
-dbDescribe('Persönliche Lobby-Ordner', () => {
+dbDescribe('Personal lobby folders', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -32,36 +32,36 @@ dbDescribe('Persönliche Lobby-Ordner', () => {
     await as(ana).post(`/api/projects/${p1}/members`, { opId: op(), userId: ben.id });
   });
 
-  it('Ordner anlegen, Projekt hineinlegen – nur in der eigenen Lobby', async () => {
+  it('Create folders, put project in – only in your own lobby', async () => {
     const f = (await mk(ana, 'Feste 2026')).data;
     expect(f).toMatchObject({ name: 'Feste 2026', parentId: null });
     expect((await as(ana).put(`/api/projects/${p1}/place`, { opId: op(), folderId: f.id })).data).toEqual({ folderId: f.id });
     expect((await cards(ana)).find((c) => c.id === p1)!.folderId).toBe(f.id);
-    // Ben sieht weder Ana's Ordner noch eine Änderung seiner Lobby
+    // Ben sees neither Ana's folder nor a change in his lobby
     expect(await folders(ben)).toEqual([]);
     expect((await cards(ben)).find((c) => c.id === p1)!.folderId).toBeNull();
-    // fremde Ordner sind nicht nutzbar
+    // Unknown folders are not usable
     expect((await as(ben).put(`/api/projects/${p1}/place`, { opId: op(), folderId: f.id })).status).toBe(404);
     expect((await as(ben).patch(`/api/workspaces/${ws}/lobby-folders/${f.id}`, { opId: op(), name: 'meins' })).status).toBe(404);
-    // Ordner geben keine Rechte: Ben kann ein Projekt, das er nicht sieht, nicht ablegen
+    // Folders don't give rights: Ben can't drop a project he doesn't see
     const own = (await mk(ben, 'Ben')).data;
     expect((await as(ben).put(`/api/projects/${p2}/place`, { opId: op(), folderId: own.id })).status).toBe(404);
   });
 
-  it('Schachteln höchstens drei Ebenen, kein Ordner in sich selbst', async () => {
+  it('Boxes at most three levels, no folder in themselves', async () => {
     const a = (await mk(ana, 'A')).data;
     const b = (await mk(ana, 'B', a.id)).data;
     const c = (await mk(ana, 'C', b.id)).data;
     expect((await mk(ana, 'D', c.id)).status).toBe(422);
     expect((await as(ana).patch(`/api/workspaces/${ws}/lobby-folders/${a.id}`, { opId: op(), parentId: c.id })).status).toBe(422);
     const x = (await mk(ana, 'X')).data;
-    // A (Höhe 3) unter X ergäbe vier Ebenen
+    // A (height 3) below X would give four levels
     expect((await as(ana).patch(`/api/workspaces/${ws}/lobby-folders/${a.id}`, { opId: op(), parentId: x.id })).status).toBe(422);
-    // C unter X ist erlaubt, Umbenennen auch
+    // C below X is allowed, renaming also
     expect((await as(ana).patch(`/api/workspaces/${ws}/lobby-folders/${c.id}`, { opId: op(), parentId: x.id, name: 'C neu' })).data).toMatchObject({ parentId: x.id, name: 'C neu' });
   });
 
-  it('Auflösen: Unterordner und Projekte rücken eine Ebene nach oben', async () => {
+  it('Dissolving: Subfolders and projects move up a level', async () => {
     const top = (await mk(ana, 'Oben')).data;
     const mid = (await mk(ana, 'Mitte', top.id)).data;
     const low = (await mk(ana, 'Unten', mid.id)).data;
@@ -70,11 +70,11 @@ dbDescribe('Persönliche Lobby-Ordner', () => {
     expect(r.data).toEqual({ dissolved: true, projects: 1, folders: 1 });
     expect((await cards(ana)).find((c) => c.id === p2)!.folderId).toBe(top.id);
     expect((await folders(ana)).find((f) => f.id === low.id)!.parentId).toBe(top.id);
-    // oberste Ebene auflösen: Projekt ohne Ordner
+    // Top level resolution: Project without folder
     await as(ana).post(`/api/workspaces/${ws}/lobby-folders/${top.id}/dissolve`, { opId: op() });
     expect((await cards(ana)).find((c) => c.id === p2)!.folderId).toBeNull();
     expect((await folders(ana)).find((f) => f.id === low.id)!.parentId).toBeNull();
-    // zurück auf oberste Ebene per Menü
+    // Back to top level by menu
     await as(ana).put(`/api/projects/${p2}/place`, { opId: op(), folderId: low.id });
     await as(ana).put(`/api/projects/${p2}/place`, { opId: op(), folderId: null });
     expect((await cards(ana)).find((c) => c.id === p2)!.folderId).toBeNull();

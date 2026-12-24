@@ -5,8 +5,8 @@ import { mapArea } from '../areas/copy.js';
 import type { CopyRun } from '../templates/types.js';
 
 /**
- * ADR 0064: Formulare kommen beim Duplizieren/als Vorlage nur als ENTWURF mit neuer Adresse mit – nie offen, nie mit
- * Einreichungen. Vorgänge, Nachrichten und Zustellungen (echte Anfragen, Personen) werden nie kopiert.
+ * ADR 0064: Forms come when duplicating / as a template only as draft with new address with – never open, never
+ * with submissions. processes, messages and deliveries (real requests, people) are never copied.
  */
 export async function copyForms(run: CopyRun) {
   const rows = (await run.tx.select().from(schema.intakeForm).where(eq(schema.intakeForm.projectId, run.from))).filter((f) => run.access.sees(f.areaId));
@@ -25,7 +25,7 @@ export async function copyForms(run: CopyRun) {
       verifyEmail: f.verifyEmail,
       submissionLimit: f.submissionLimit,
       limitText: f.limitText,
-      // 0.315: die Warteliste (ADR 0314) gehört zur Formular-Einstellung
+      // 0.315: the waiting list (ADR 0314) belongs to the form setting
       waitlist: f.waitlist,
       challenge: f.challenge,
       embedOrigins: f.embedOrigins,

@@ -3,7 +3,7 @@ import { resetDraining, startDraining } from '../src/platform/lifecycle.js';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /** ADR 0283: /metrics behind a monitoring token from the administration (environment wins); readiness while draining */
-dbDescribe('Überwachung (ADR 0283)', () => {
+dbDescribe('Monitoring (ADR 0283)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let admin: string;
   let ben: { cookie: string };
@@ -21,13 +21,13 @@ dbDescribe('Überwachung (ADR 0283)', () => {
     resetDraining();
   });
 
-  it('ohne Zugang gibt es /metrics nicht; nur Instanz-Admins legen ihn an', async () => {
+  it('Without access, /metrics does not exist; only instance admins create it', async () => {
     expect((await metrics()).status).toBe(404);
     expect((await client(app, admin).get('/api/admin/monitoring')).data.origin).toBe('off');
     expect((await client(app, ben.cookie).post('/api/admin/monitoring/token', { opId: op() })).status).toBe(403);
   });
 
-  it('Zugang liefert Kennzahlen ohne Namen; falscher Zugang 401; Erneuern macht den alten ungültig', async () => {
+  it('Access provides metrics without names; false access 401; renewing makes the old invalid', async () => {
     const r = await client(app, admin).post('/api/admin/monitoring/token', { opId: op() });
     expect(r.data).toMatchObject({ origin: 'instance', secret: expect.stringMatching(/^wmon_/) });
     const token = r.data.secret as string;
@@ -51,14 +51,14 @@ dbDescribe('Überwachung (ADR 0283)', () => {
     expect(JSON.stringify(log)).not.toContain(next);
   });
 
-  it('WERFT_METRICS_TOKEN hat Vorrang', async () => {
+  it('WERFT_METRICS_TOKEN takes priority', async () => {
     process.env.WERFT_METRICS_TOKEN = 'fest-vom-hoster-123';
     expect((await client(app, admin).get('/api/admin/monitoring')).data.origin).toBe('server');
     expect((await metrics('fest-vom-hoster-123')).status).toBe(200);
     delete process.env.WERFT_METRICS_TOKEN;
   });
 
-  it('beim Herunterfahren meldet der Prozess „nicht bereit“', async () => {
+  it('When shutting down, the process reports “not ready”', async () => {
     expect((await app.request('/api/health/ready')).status).toBe(200);
     startDraining();
     const r = await app.request('/api/health/ready');

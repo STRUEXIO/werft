@@ -11,9 +11,10 @@ import { getProject, touchActivity } from '../projects/repository.js';
 import type { ProjectCtx } from '../tasks/service.js';
 
 /**
- * Budget & Kosten (W6/G08 Stufe 1, ADR 0082). Plan → Zusage → Ist, in Cent und einer Projektwährung. Sichtbar nur
- * für Leitung und Mitglieder mit „Bearbeiten“ (wie der Eingang) und nur im eigenen Bereich – nie für Gäste. Kein
- * Zahlungsverkehr, keine Rechnungsstellung: Werft hält fest, was geplant, zugesagt und angefallen ist.
+ * Budget & costs (W6/G08 Level 1, ADR 0082). Plan → Commitment → Is, in cents and a project currency. Visible
+ * only for management and members with “editing” (like the entrance) and only in their own area – never for
+ * guests. No payment transactions, no invoicing: Werft keeps track of what has been planned, promised and
+ * incurred.
  */
 export type BudgetCtx = ProjectCtx & { role: string; access: Access };
 type Q = Tx | typeof db;
@@ -25,7 +26,7 @@ type Action = 'budget-line-created' | 'budget-line-updated' | 'budget-commitment
 const scopeOf = (projectId: string) => ({ type: 'project' as const, id: projectId });
 export const CURRENCY = 'EUR';
 
-// ADR 0237: Leitung und „Bearbeiten“ (sofern nicht abgewählt); Gäste nur ausdrücklich, dann nur lesen
+// ADR 0237: management and "editing" (unless voted out); guests only expressly, then only read
 export const seesBudget = (ctx: { access?: Access }) => seesData(ctx.access, 'budget');
 function requireBudget(ctx: BudgetCtx) {
   if (!seesBudget(ctx)) throw forbidden('Budget und Kosten sehen nur Leitung, Mitglieder mit „Bearbeiten“ und ausdrücklich freigegebene Gäste.');
@@ -34,9 +35,9 @@ function requireBudget(ctx: BudgetCtx) {
 const euro = new Intl.NumberFormat('de-DE', { style: 'currency', currency: CURRENCY });
 export const formatCents = (c: number) => euro.format(c / 100);
 
-/* ---------- Summen ---------- */
+/* ---------- Totals ---------- */
 
-/** offen = Zusage − bereits realisiert (nie negativ); verfügbar = Plan − Ist − offene Zusagen */
+/** open = promise - already realized (never negative); available = plan - is - open promises */
 export function sumsOf(planCents: number, commitments: Pick<CommitmentDto, 'amountCents' | 'openCents' | 'cancelled'>[], expenses: Pick<ExpenseDto, 'amountCents'>[]): BudgetSumsDto {
   const active = commitments.filter((c) => !c.cancelled);
   const committedCents = active.reduce((s, c) => s + c.amountCents, 0);
@@ -114,7 +115,7 @@ function lineDto(l: Line, commitments: Commitment[], expenses: Expense[], names:
   };
 }
 
-/** ADR 0116: Titel sichtbarer Aufgaben (Aufgaben-genaue Sicht) */
+/** ADR 0116: Title of visible tasks (object-accurate view) */
 async function visibleTaskTitles(q: Q, ctx: BudgetCtx, ids: (string | null)[]): Promise<Map<string, string>> {
   const want = [...new Set(ids.filter((x): x is string => !!x))];
   const m = new Map<string, string>();
@@ -124,7 +125,7 @@ async function visibleTaskTitles(q: Q, ctx: BudgetCtx, ids: (string | null)[]): 
   return m;
 }
 
-/** ADR 0116: Verknüpfungen Position ↔ Aufgabe (content_link, beide Richtungen) */
+/** ADR 0116: Linking Position ↔ Task (content_link, both directions) */
 async function linkedTaskIds(q: Q, projectId: string, lineIds: string[]): Promise<Map<string, string[]>> {
   const out = new Map<string, string[]>();
   if (!lineIds.length) return out;
@@ -140,7 +141,7 @@ async function linkedTaskIds(q: Q, projectId: string, lineIds: string[]): Promis
   return out;
 }
 
-/** Dateinamen nur für Dateien, die der Kontext sieht (nicht gelöscht, Ordnerbereich sichtbar) */
+/** Filenames only for files that the context sees (not deleted, folder area visible) */
 async function visibleFiles(q: Q, ctx: BudgetCtx, ids: (string | null)[]) {
   const want = [...new Set(ids.filter((x): x is string => !!x))];
   const m = new Map<string, string>();
@@ -167,7 +168,7 @@ async function linesDto(q: Q, ctx: BudgetCtx, lines: Line[]): Promise<BudgetLine
   const names = await visibleFiles(q, ctx, [...cs.map((c) => c.fileId), ...es.map((e) => e.receiptFileId)]);
   const links = await linkedTaskIds(q, ctx.projectId, ids);
   const tasks = await visibleTaskTitles(q, ctx, [...cs.map((c) => c.taskId), ...es.map((e) => e.taskId), ...[...links.values()].flat()]);
-  // ADR 0139: Anteile je Aufgabe; die Summe zählt auch verborgene Aufgaben (sonst sähe die Position falsch frei aus)
+  // ADR 0139: Shares per task; the sum also counts hidden tasks (otherwise the position would look falsely free)
   const allocs = await q.select().from(schema.budgetAllocation).where(inArray(schema.budgetAllocation.lineId, ids));
   const share = new Map(allocs.map((a) => [`${a.lineId}:${a.taskId}`, a]));
   return lines.map((l) =>
@@ -230,7 +231,7 @@ function checkPeriod(start: string | null | undefined, end: string | null | unde
   if (start && end && end < start) throw unprocessable('Das Ende liegt vor dem Beginn.', { periodEnd: ['vor Beginn'] });
 }
 
-/* ---------- Positionen ---------- */
+/* ---------- Positions ---------- */
 
 type LineInput = { title: string; category?: string | null; planCents: number; responsibleId?: string | null; periodStart?: string | null; periodEnd?: string | null; note?: string | null };
 
@@ -291,7 +292,7 @@ export async function updateLine(ctx: BudgetCtx, id: string, input: { opId: stri
   });
 }
 
-/** Nur leere Positionen lassen sich löschen – Zusagen und Ist-Kosten bleiben nachvollziehbar */
+/** Only empty positions can be deleted – promises and actual costs remain traceable */
 export async function removeLine(ctx: BudgetCtx, id: string, opId: string) {
   return runOperation<{ id: string }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'budget.line.remove', request: { id } }, 200, async (tx) => {
     requireBudget(ctx);
@@ -305,7 +306,7 @@ export async function removeLine(ctx: BudgetCtx, id: string, opId: string) {
   });
 }
 
-/* ---------- Zusagen ---------- */
+/* ---------- Commitments ---------- */
 
 export async function createCommitment(ctx: BudgetCtx, lineId: string, input: { opId: string; id: string; title: string; vendor?: string | null; amountCents: number; date: string; fileId?: string | null; taskId?: string | null }) {
   const { opId, ...request } = input;
@@ -318,7 +319,7 @@ export async function createCommitment(ctx: BudgetCtx, lineId: string, input: { 
     await requireTask(tx, ctx, input.taskId);
     await tx.insert(budgetCommitment).values({ id: input.id, projectId: ctx.projectId, lineId, title: input.title, vendor: input.vendor || null, amountCents: input.amountCents, date: input.date, fileId: input.fileId ?? null, taskId: input.taskId ?? null, createdBy: ctx.actor.id });
     if (input.taskId) await addLinkTx(tx, ctx, opId, { kind: 'budget', id: lineId }, { kind: 'task', id: input.taskId }, [l.areaId, await taskArea(tx, input.taskId)]);
-    // ADR 0100 (A11 Budget prüfen): neue Zusage
+    // ADR 0100 (check A11 budget): new commitment
     await signal(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, trigger: 'budget.commitment', target: { kind: 'commitment', id: input.id }, key: `${input.id}:1`, actorId: ctx.actor.id });
     await emitBudget(tx, ctx, opId, l, 'budget-commitment', input.title, formatCents(input.amountCents));
     return oneLine(tx, ctx, lineId);
@@ -345,7 +346,7 @@ export async function updateCommitment(ctx: BudgetCtx, id: string, input: { opId
       .set({ ...p, ...(p.vendor !== undefined ? { vendor: p.vendor || null } : {}), version: c.version + 1, updatedAt: new Date() })
       .where(eq(budgetCommitment.id, id));
     const cancelled = p.cancelled === true && !c.cancelled;
-    // A11: nur erhöhte Zusagen prüfen lassen (nie bei Senkung oder Storno)
+    // A11: only check for increased commitments (never in case of reduction or cancellation)
     if (p.amountCents !== undefined && p.amountCents > c.amountCents && !c.cancelled && !p.cancelled) await signal(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, trigger: 'budget.commitment', target: { kind: 'commitment', id }, key: `${id}:${c.version + 1}`, actorId: ctx.actor.id });
     const amount = p.amountCents !== undefined && p.amountCents !== c.amountCents ? `${formatCents(c.amountCents)} → ${formatCents(p.amountCents)}` : null;
     const excerpt = [amount, input.reason].filter(Boolean).join(' – ') || undefined;
@@ -354,7 +355,7 @@ export async function updateCommitment(ctx: BudgetCtx, id: string, input: { opId
   });
 }
 
-/* ---------- Ist-Kosten ---------- */
+/* ---------- Actual costs ---------- */
 
 async function checkCommitment(tx: Tx, lineId: string, commitmentId: string | null | undefined) {
   if (!commitmentId) return;
@@ -363,7 +364,7 @@ async function checkCommitment(tx: Tx, lineId: string, commitmentId: string | nu
   if (c.cancelled) throw unprocessable('Diese Zusage ist storniert.', { commitmentId: ['storniert'] });
 }
 
-/** Derselbe Beleg zählt nur einmal – projektweit */
+/** The same document counts only once – project-wide */
 async function checkReceipt(tx: Tx, ctx: BudgetCtx, fileId: string | null | undefined, except: string) {
   if (!fileId) return;
   await requireFile(tx, ctx, fileId, 'receiptFileId');
@@ -400,7 +401,7 @@ export async function createExpense(ctx: BudgetCtx, lineId: string, input: { opI
   });
 }
 
-/** Korrektur immer mit Grund; der Verlauf hält alt → neu fest */
+/** Always correct with reason; the course keeps old → new */
 export async function updateExpense(ctx: BudgetCtx, id: string, input: { opId: string; expectedVersion: number; patch: Partial<{ title: string; amountCents: number; date: string; receiptFileId: string | null; commitmentId: string | null }>; reason: string }) {
   const { opId, ...request } = input;
   return runOperation<BudgetLineDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'budget.expense.update', request: { id, ...request } }, 200, async (tx) => {
@@ -410,8 +411,8 @@ export async function updateExpense(ctx: BudgetCtx, id: string, input: { opId: s
     const l = await lockLine(tx, ctx, e.lineId);
     if (e.version !== input.expectedVersion) throw versionConflict(await oneLine(tx, ctx, l.id));
     const p = input.patch;
-    // N05 (0.141): Zeitkosten haben EINE führende Korrektur – die Zeit. Ein frei überschriebener Betrag liefe neben der
-    // Übernahmehistorie her und würde spätere Differenzen verfälschen.
+    // N05 (0.141): Correct time costs by adjusting the time. A manual amount would diverge from the
+    // Takeover history and would falsify later differences.
     if (e.origin === 'time' && p.amountCents !== undefined && p.amountCents !== e.amountCents)
       throw unprocessable('Diesen Betrag hat Werft aus freigegebenen Zeiten übernommen. Korrigiere die Zeit und übernimm den neuen Nachweis – oder lege eine eigene Ausgabe als Budgetanpassung an.', { amountCents: ['aus Zeitkosten'] });
     if (p.commitmentId !== undefined) await checkCommitment(tx, l.id, p.commitmentId);
@@ -429,7 +430,7 @@ export async function updateExpense(ctx: BudgetCtx, id: string, input: { opId: s
   });
 }
 
-/** Auswahl für Beleg/Angebot: sichtbare Dateien der Ablage, neueste zuerst */
+/** Selection for receipt/offer: visible files of the storage, latest first */
 export async function fileChoices(ctx: BudgetCtx, query?: string) {
   requireBudget(ctx);
   const q = query?.trim();
@@ -443,7 +444,7 @@ export async function fileChoices(ctx: BudgetCtx, query?: string) {
   return rows.filter((r) => ctxSees(ctx, r.areaId)).slice(0, 30).map((r) => ({ id: r.id, name: r.name }));
 }
 
-/* ---------- Einstellungen ---------- */
+/* ---------- Settlements ---------- */
 
 export async function setBasis(ctx: BudgetCtx, input: { opId: string; basis: BudgetBasis }) {
   return runOperation<{ basis: BudgetBasis }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId: input.opId, kind: 'budget.settings', request: { projectId: ctx.projectId, basis: input.basis } }, 200, async (tx) => {
@@ -466,7 +467,7 @@ export async function reassignArea(tx: Tx, projectId: string, from: string, to: 
     .where(and(eq(budgetLine.projectId, projectId), eq(budgetLine.areaId, from)));
 }
 
-/* ---------- ADR 0116: Kosten an Aufgaben ---------- */
+/* ---------- ADR 0116: Costs of tasks ---------- */
 
 async function requireTask(q: Q, ctx: BudgetCtx, taskId: string | null | undefined) {
   if (!taskId) return;
@@ -479,8 +480,8 @@ async function taskArea(q: Q, taskId: string): Promise<string | null> {
 }
 
 /**
- * Kosten einer Aufgabe: Positionen, die mit ihr verknüpft sind oder Zusagen/Ausgaben für sie haben – dieselben Datensätze
- * wie im Budget, Summen je Position (eine Position an zwei Aufgaben zählt nie doppelt). Nur für Budget-Berechtigte.
+ * Cost of a task: positions linked to it or with commitments/expenses for it – same records as in the budget,
+ * sums per item (one item on two tasks never counts twice).
  */
 export async function taskCosts(ctx: BudgetCtx, taskId: string): Promise<TaskCostsDto> {
   requireBudget(ctx);
@@ -496,9 +497,9 @@ export async function taskCosts(ctx: BudgetCtx, taskId: string): Promise<TaskCos
   const ids = [...new Set([...linked, ...fromC, ...fromE])];
   const rows = ids.length ? (await db.select().from(budgetLine).where(and(eq(budgetLine.projectId, ctx.projectId), inArray(budgetLine.id, ids))).orderBy(asc(budgetLine.category), asc(budgetLine.createdAt))).filter((l) => ctxSees(ctx, l.areaId)) : [];
   const lines = await linesDto(db, ctx, rows);
-  // 0.144: übernommene Arbeitszeit dieser Aufgabe – aus dem Verlauf der Zeitkosten (dieselbe Herkunft wie im Budget).
-  // R146-01 (0.147): nur Beiträge, deren Budgetposition die Person sieht – je Buchungszeile über Ausgabe → Position;
-  // ohne erkennbare Position (Altbestand) zählt der Beitrag nicht. Keine ungefilterte Summe, keine Differenz.
+  // 0.144: Working time taken over by this task – from the course of time costs (same origin as in the budget).
+  // R146-01 (0.147): only contributions whose budget position the person sees – per line of booking about output → position;
+  // Without a recognizable position (old stock), the contribution does not count.
   const tl = schema.timeCostLine;
   const tc = schema.timeCost;
   const visible = (areaId: string | null | undefined, lineId: string | null | undefined) => !!lineId && ctxSees(ctx, areaId ?? null);
@@ -509,7 +510,7 @@ export async function taskCosts(ctx: BudgetCtx, taskId: string): Promise<TaskCos
     .leftJoin(budgetLine, eq(budgetLine.id, budgetExpense.lineId))
     .where(and(eq(tl.projectId, ctx.projectId), eq(tl.taskId, taskId)));
   const shown = lineRows.filter((r) => visible(r.areaId, r.lineId));
-  // Dauer nur für Buchungen, deren Kosten vollständig sichtbar sind – sonst ließe sich aus Dauer und Betrag Verborgenes ableiten
+  // Duration only for bookings whose costs are completely visible – otherwise, hidden information could be derived from duration and amount
   const partly = new Set(lineRows.filter((r) => r.cents !== 0 && !visible(r.areaId, r.lineId)).map((r) => r.entryId));
   const minuteRows = await db
     .select({ entryId: tc.entryId, minutes: tc.minutes })
@@ -519,7 +520,7 @@ export async function taskCosts(ctx: BudgetCtx, taskId: string): Promise<TaskCos
   return { currency: CURRENCY, basis: await basisOf(db, ctx.projectId), lines: lines.map((l) => ({ ...l, linked: linked.includes(l.id) })), time };
 }
 
-/** 0.144: Ausgabe aus Zeitkosten nach Aufgaben aufschlüsseln – Summe der Zeilen = Betrag; verborgene Aufgaben ohne Titel */
+/** 0.144: Break down time costs by task – sum of lines = amount; hidden tasks without title */
 export async function expenseTimeBreakdown(ctx: BudgetCtx, expenseId: string): Promise<ExpenseTimeBreakdownDto> {
   requireBudget(ctx);
   const [e] = await db.select().from(budgetExpense).where(and(eq(budgetExpense.id, expenseId), eq(budgetExpense.projectId, ctx.projectId)));
@@ -548,8 +549,8 @@ export async function expenseTimeBreakdown(ctx: BudgetCtx, expenseId: string): P
 }
 
 /**
- * ADR 0139: Anteil einer Position für eine Aufgabe setzen oder entfernen. Verknüpft Position und Aufgabe, falls nötig.
- * Nur Aufteilung (keine Kosten); mehr als der Plan ist erlaubt, wird aber angezeigt.
+ * ADR 0139: Set or remove a position for a task. Link position to task if necessary. Split only (no cost); more
+ * than the plan is allowed but displayed.
  */
 export async function setAllocation(ctx: BudgetCtx, lineId: string, taskId: string, input: { opId: string; cents: number | null; note?: string | null }) {
   const { opId, ...request } = input;
@@ -572,8 +573,8 @@ export async function setAllocation(ctx: BudgetCtx, lineId: string, taskId: stri
 }
 
 /**
- * ADR 0140: Ausgabe aus einer Kostenübernahme (Arbeitszeit) innerhalb der laufenden Operation der Zeitübernahme. Die
- * Position muss im Projekt sichtbar sein; ein Ereignis informiert Budget-Ansichten.
+ * ADR 0140: Output from a cost assumption (working time) within the ongoing time assumption operation. Position
+ * must be visible in the project; an event informs budget views.
  */
 export async function addTimeCostExpense(tx: Tx, ctx: BudgetCtx, opId: string, lineId: string, e: { id: string; title: string; amountCents: number; date: string }) {
   requireBudget(ctx);

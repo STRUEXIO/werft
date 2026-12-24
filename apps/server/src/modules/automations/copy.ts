@@ -4,15 +4,16 @@ import { schema } from '../../platform/db/index.js';
 import type { CopyRun } from '../templates/types.js';
 
 /**
- * ADR 0066: Regeln kommen beim Duplizieren/als Vorlage nur PAUSIERT mit (nie automatisch aktiv), im Namen der
- * handelnden Person. Verweise auf Listen, Bereiche, Status, Etiketten und Ordner werden auf die Kopie abgebildet;
- * was es dort nicht gibt (Personen außerhalb des neuen Projekts), wird geleert; Formulare (ADR 0100) folgen ihrer Kopie.
+ * ADR 0066: Rules come when duplicated/only as a template paused with (never automatically active), acting on
+ * behalf of the person; references to lists, areas, statuses, labels and folders are displayed on the copy;
+ * what does not exist there (people outside the new project) is emptied; forms (e.g., the folders are not
+ * displayed on the copy)ADR 0100 follow their copy.
  */
 export async function copyRules(run: CopyRun) {
   const rows = await run.tx.select().from(schema.automationRule).where(eq(schema.automationRule.projectId, run.from));
   if (!rows.length) return;
   const maps: Record<string, Map<string, string>> = { listId: run.maps.list, areaId: run.maps.area, statusId: run.maps.status, labelId: run.maps.label, folderId: run.maps.folder, formId: run.maps.form };
-  // ADR 0127: auch verschachtelte Einstellungen (eigene Regeln: Auslöser, Bedingungen, Aktionen) abbilden
+  // ADR 0127: also display nested settings (own rules: triggers, conditions, actions)
   const mapValue = (k: string, v: unknown): unknown => {
     if (k in maps && typeof v === 'string') return maps[k]!.get(v) ?? null;
     if ((k === 'assigneeId' || k === 'userId') && typeof v === 'string') return run.members.has(v) ? v : null;

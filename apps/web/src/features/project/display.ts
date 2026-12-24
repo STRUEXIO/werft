@@ -5,9 +5,9 @@ import { storage } from '../../platform/storage.js';
 import { subscribeDisplay } from '../../platform/display.js';
 
 /**
- * Projektinsel W03/W04: Darstellung von Liste und Board auf drei Ebenen –
- * Projektvorgabe (Projektleitung, für alle) → persönliche Abweichung (nur dieser Browser, je Person) → Vorschau
- * (solange „Darstellung“ offen ist, noch nicht gespeichert; Verwerfen stellt den vorigen Stand wieder her).
+ * Project Island W03/W04: Display of list and board on three levels – Project specification (project
+ * management, for all) → Personal deviation (only this browser, per person) → Preview (as long as
+ * “presentation” is open, not yet saved; discard restores the previous status).
  */
 export type DisplayView = 'list' | 'board';
 type Personal = Partial<{ list: ListDisplay; board: BoardDisplay }>;
@@ -21,11 +21,11 @@ const emit = () => {
   listeners.forEach((l) => l());
 };
 const subscribe = (l: () => void) => (listeners.add(l), () => listeners.delete(l));
-// persönliche Dichte geändert → Listen und Board neu zeichnen
+// personal density changed → Lists and board redrawing
 subscribeDisplay(emit);
 
 export const displayStore = {
-  /** W14: gespeicherte persönliche Darstellung prüfen – Ungültiges (alte Stände, Handarbeit) fällt auf die Vorgabe zurück */
+  /** W14: Check stored personal representation – Invalid (old stands, handwork) falls back to the specification */
   personal(projectId: string): Personal {
     const raw = storage.get<Record<string, unknown>>(key(projectId));
     if (!raw || typeof raw !== 'object') return {};
@@ -53,7 +53,7 @@ export const displayStore = {
 
 export interface DisplayState<T> {
   value: T;
-  /** woher der wirksame Stand kommt */
+  /** Where the effective status comes from */
   source: 'preview' | 'personal' | 'project';
   project: T;
   personal: T | null;
@@ -66,13 +66,13 @@ export function displayOf(project: Pick<ProjectDto, 'id' | 'display'>, view: Dis
   const parentId = project.id.split(':')[0]!;
   const personal = (displayStore.personal(project.id)[view] as ListDisplay | BoardDisplay | undefined) ?? (parentId !== project.id ? displayStore.personal(parentId)[view] : undefined) ?? null;
   const preview = previews.get(`${project.id}.${view}`) ?? (parentId !== project.id ? previews.get(`${parentId}.${view}`) : undefined) ?? null;
-  // 0.151 (ADR 0153): persönliche Dichte „Kompakt“ gilt, solange für diese Ansicht nichts Eigenes gewählt ist
+  // 0.151 (ADR 0153): personal density “compact” applies as long as nothing special is chosen for this view
   const compact = !preview && !personal && document.documentElement.dataset.density === 'compact';
   const effective = compact ? (view === 'list' ? { ...(base as ListDisplay), density: 'compact' as const } : (base as BoardDisplay).mode === 'normal' ? { ...(base as BoardDisplay), mode: 'compact' as const } : base) : base;
   return { value: preview ?? personal ?? effective, source: preview ? 'preview' : personal ? 'personal' : 'project', project: base, personal };
 }
 
-/** Wirksame Darstellung (rendert neu bei persönlicher Änderung und Vorschau) */
+/** Effective presentation (renders new for personal change and preview) */
 export function useDisplay(project: Pick<ProjectDto, 'id' | 'display'>, view: 'list'): DisplayState<ListDisplay>;
 export function useDisplay(project: Pick<ProjectDto, 'id' | 'display'>, view: 'board'): DisplayState<BoardDisplay>;
 export function useDisplay(project: Pick<ProjectDto, 'id' | 'display'>, view: DisplayView): DisplayState<ListDisplay> | DisplayState<BoardDisplay> {
@@ -80,7 +80,7 @@ export function useDisplay(project: Pick<ProjectDto, 'id' | 'display'>, view: Di
   return view === 'list' ? displayOf(project, 'list') : displayOf(project, 'board');
 }
 
-/** Für Zeilen und Karten: welche Angaben gezeigt werden (Warnungen zeigt TaskMeta immer) */
+/** For lines and cards: what information is shown (always shows alerts TaskMeta) */
 export interface Shown {
   heading?: 'icon'|'title'|'both';
   rowColor?: 'none'|'status'|'list';
@@ -92,7 +92,7 @@ export interface Shown {
   wrap: boolean;
   mode: BoardDisplay['mode'];
 }
-/** Ohne Vorgabe (z. B. Mein Tag): wie bisher – Liste ohne Titelbild */
+/** Without specification (e.g. My day): as before – list without title picture */
 export const ALL_SHOWN: Shown = { props: new Set(DEFAULT_DISPLAY.list.props), density: 'comfortable', wrap: false, mode: 'normal' };
 export const DisplayContext = createContext<Shown>(ALL_SHOWN);
 export const useShown = () => useContext(DisplayContext);

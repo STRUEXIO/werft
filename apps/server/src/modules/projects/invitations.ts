@@ -10,7 +10,7 @@ import { getMemberDto } from './repository.js';
 const { invitation: inv, projectInvitation: pending, projectMember: pm, workspaceMember: wm, project } = schema;
 const open = (workspaceId: string) => and(eq(inv.workspaceId, workspaceId), ne(inv.role, 'guest'), isNull(inv.acceptedAt), isNull(inv.revokedAt), gt(inv.expiresAt, sql`now()`));
 
-/** Nur Arbeitsgruppen-Admins oder die einladende Projektleitung sehen offene Adressen. */
+/** Only workgroup admins or the inviting project management will see open addresses. */
 async function maySee(q: Tx | typeof db, workspaceId: string, actorId: string) {
   const [member] = await q.select().from(wm).where(and(eq(wm.workspaceId, workspaceId), eq(wm.userId, actorId), eq(wm.suspended, false)));
   if (!member) throw notFound();
@@ -39,7 +39,7 @@ export async function change(actor: SessionUser, workspaceId: string, projectId:
 }
 
 async function changed(tx: Tx, workspaceId: string, projectId: string, actorId: string, opId?: string) {
-  // Keine E-Mail oder Einladungskennung im allgemein sichtbaren Projektstrom.
+  // No email or invitation identifier in the generally visible project stream.
   await emitEvent(tx, { scope: { type: 'project', id: projectId }, workspaceId, type: 'project.invitation.changed', actorId, opId });
 }
 
@@ -49,7 +49,7 @@ onMemberJoins(async (tx, workspaceId, invitationId, userId) => {
     .where(and(eq(pending.workspaceId, workspaceId), eq(pending.invitationId, invitationId)));
   const [member] = await tx.select().from(wm).where(and(eq(wm.workspaceId, workspaceId), eq(wm.userId, userId)));
   for (const { p, archived, trashed } of rows) {
-    // Rechte erneut prüfen: eine inzwischen entzogene Leitung darf keine späteren Zugänge erteilen.
+    // Re-examine rights: a line that has since been withdrawn may not grant subsequent access.
     const [grantor] = p.createdBy ? await tx.select({ id: pm.userId }).from(pm).innerJoin(wm, and(eq(wm.workspaceId, workspaceId), eq(wm.userId, pm.userId)))
       .where(and(eq(pm.workspaceId, workspaceId), eq(pm.projectId, p.projectId), eq(pm.userId, p.createdBy), eq(pm.role, 'lead'), eq(wm.suspended, false))) : [];
     if (grantor && member && !member.suspended && member.role !== 'guest' && !archived && !trashed) {

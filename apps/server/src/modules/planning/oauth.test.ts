@@ -17,19 +17,19 @@ const runtime: CalendarRuntime = { allowHosts: [], redirectUri: 'https://app.exa
 const jwt = (claims: Record<string, unknown> = {}, aud = 'own-app', issuer = `https://login.microsoftonline.com/${tenant}/v2.0`, key = signing.key) =>
   new SignJWT({ nonce: 'nonce', tid: tenant, oid: 'account-object', ...claims }).setProtectedHeader({ alg: 'RS256', kid: 'calendar-test' }).setSubject('app-specific-subject').setAudience(aud).setIssuer(issuer).setIssuedAt().setExpirationTime('5m').sign(key as Parameters<SignJWT['sign']>[0]);
 
-describe('OAuth-App je Kalenderverbindung', () => {
-  it('verwendet eigene Credentials und feste Providerhosts', () => {
+describe('OAuth app per calendar connection', () => {
+  it('uses own credentials and fixed provider hosts', () => {
     expect(oauthConfig('google', runtime)).toMatchObject({ clientId: 'own-app', clientSecret: 'own-secret', token: 'https://oauth2.googleapis.com/token' });
     expect(oauthConfig('microsoft', runtime)).toMatchObject({ clientId: 'own-app', token: `https://login.microsoftonline.com/${tenant}/oauth2/v2.0/token`, authorize: `https://login.microsoftonline.com/${tenant}/oauth2/v2.0/authorize` });
   });
-  it.each(['common', 'organizations', 'consumers'])('erlaubt Microsoft-Kontobereich %s', (value) => {
+  it.each(['common', 'organizations', 'consumers'])('Allows Microsoft account area %s', (value) => {
     expect(oauthConfig('microsoft', { ...runtime, oauth: { ...runtime.oauth!, tenant: value } }).token).toContain('/'+value+'/oauth2/');
   });
-  it.each(['https://evil.example', '../common', 'common?x=1', 'wrong tenant', 'x'.repeat(512)])('verweigert ungültigen Tenant %s', (value) => {
+  it.each(['https://evil.example', '../common', 'common?x=1', 'wrong tenant', 'x'.repeat(512)])('denied invalid tenant %s', (value) => {
     expect(() => oauthInput.parse({ provider: 'microsoft', zone: 'UTC', application: { clientId: 'app', clientSecret: 'secret', tenant: value } })).toThrow();
     expect(() => oauthConfig('microsoft', { ...runtime, oauth: { ...runtime.oauth!, tenant: value } })).toThrow();
   });
-  it('bindet signierte Identität an Client, Nonce und Tenant', async () => {
+  it('Binds signed identity to client, nonce and tenant', async () => {
     const token = await jwt();
     expect(await calendarIdentity('microsoft', runtime, token, 'nonce')).toMatchObject({ identity: `https://login.microsoftonline.com/${tenant}/v2.0/account-object`, legacyIdentity: `https://login.microsoftonline.com/${tenant}/v2.0/app-specific-subject` });
     await expect(calendarIdentity('microsoft', runtime, token, 'wrong')).rejects.toThrow();
@@ -38,11 +38,11 @@ describe('OAuth-App je Kalenderverbindung', () => {
     const otherKey = (await generateKeyPair('RS256')).privateKey;
     await expect(calendarIdentity('microsoft', runtime, await jwt({}, 'own-app', undefined, otherKey), 'nonce')).rejects.toThrow();
   });
-  it('erhält bei Google die geprüfte Kontoidentität', async () => {
+  it('Google receives the verified account identity', async () => {
     const token = await jwt({}, 'own-app', 'https://accounts.google.com');
     expect((await calendarIdentity('google', runtime, token, 'nonce')).identity).toBe('https://accounts.google.com/app-specific-subject');
   });
-  it('leitet einen stabilen getrennten Schlüssel ab; expliziter Schlüssel hat Vorrang', () => {
+  it('derives a stable separated key; explicit key has priority', () => {
     const secret = 'instance-secret-'.repeat(4);
     expect(planningKey(undefined, secret)).toEqual(planningKey(undefined, secret));
     expect(planningKey(undefined, secret)).not.toEqual(planningKey(undefined, secret+'x'));

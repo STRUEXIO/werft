@@ -50,7 +50,7 @@ export default function ProfilePanel({ onClose }: { onClose: () => void }) {
         </Button>
       </form>
       </DetailSection>
-      {/* 0.151 (ADR 0153): persönliche Darstellung */}
+      {/* 0.151 (ADR 0153): personal presentation */}
       <DetailSection id="profile-display" title={t('look.title')} icon={SlidersHorizontal}>
         <DisplaySettings signedIn />
       </DetailSection>
@@ -58,25 +58,25 @@ export default function ProfilePanel({ onClose }: { onClose: () => void }) {
       {notifyOpen && <Sheet open wide title={t('notify.settings')} onClose={() => setNotifyOpen(false)}><NotifySettings /></Sheet>}
       <HintSettings />
       {!data!.linkAccess && <LoginMethods />}
-      {/* ADR 0095: nur für Mitglieder einer Arbeitsgruppe (keine Gäste, keine Linkgäste) */}
+      {/* ADR 0095: only for members of a workspace (no guests, no link guests) */}
       {!data!.linkAccess && data!.workspaces.some((w) => w.role && w.role !== 'guest') && <ApiTokens />}
-      {/* ADR 0370: Aufgaben-Apps über CalDAV */}
+      {/* ADR 0370: Task Apps via CalDAV */}
       {!data!.linkAccess && data!.workspaces.some((w) => w.role && w.role !== 'guest') && <CalDavAccesses />}
       {/* ADR 0363: own connections to external storage services */}
       {!data!.linkAccess && data!.workspaces.some((w) => w.role && w.role !== 'guest') && <DriveConnections />}
-      {/* F11 (ADR 0289): Arbeitszeit und Abwesenheiten für die Auslastung */}
+      {/* F11 (ADR 0289): Working time and absences for the workload */}
       {!data!.linkAccess && data!.workspaces.some((w) => w.role && w.role !== 'guest') && (
         <DetailSection id="profile-availability" title={t('avail.title')} icon={CalendarClock}>
           <Availability />
         </DetailSection>
       )}
-      {/* F14 (ADR 0287): Auskunft und Löschung */}
+      {/* F14 (ADR 0287): Information and deletion */}
       {!data!.linkAccess && (
         <DetailSection id="profile-data" title={t('privacy.title')} icon={Database}>
           <PersonalData base="/api/me" email={user.email} self onDeleted={() => { queryClient.clear(); window.location.assign('/anmelden'); }} />
         </DetailSection>
       )}
-      {/* ADR 0300: welche Mails Werft dir geschickt hat */}
+      {/* ADR 0300: which mail Werft sent you */}
       {!data!.linkAccess && (
         <DetailSection id="profile-mails" title={t('delivery.ownTitle')} icon={Send}>
           <DeliveriesPanel base="/api/me/deliveries" own />
@@ -87,7 +87,7 @@ export default function ProfilePanel({ onClose }: { onClose: () => void }) {
   );
 }
 
-/** AF10: Produkttipps im Profil aus- und wieder einschalten; Einführungen und abgelehnte Vorschläge zurücksetzen */
+/** AF10: Turning Product Tips Off and Back on in Profile; Resetting Introductions and Rejected Proposals */
 function HintSettings() {
   const [tips, setTips] = useState<boolean | null>(null);
   useEffect(() => {
@@ -126,7 +126,7 @@ function HintSettings() {
       >
         {t('hints.reset')}
       </Button>
-      {/* AF14: „Weiterarbeiten“ beruht auf zuletzt geöffneten Inhalten – auf Wunsch löschen */}
+      {/* AF14: “Continue working” is based on last opened content – delete on request */}
       <Button
         variant="ghost"
         onClick={() =>

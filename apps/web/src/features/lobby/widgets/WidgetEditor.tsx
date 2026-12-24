@@ -35,9 +35,8 @@ function fresh(kind: LobbyWidgetKind, zone: LobbyWidget['zone']): LobbyWidget {
 }
 
 /**
- * ADR 0332: Widgets anordnen – zwei Bereiche (über/unter den Projekten), Reihenfolge per Ziehen oder Pfeilen, Breite,
- * Bild aus der Fotobibliothek, Einstellungen je Art. Gespeichert wird die eigene Anordnung; die Verwaltung der
- * Arbeitsgruppe kann sie als Vorgabe für alle setzen.
+ * ADR 0332: Arrange widgets – two areas (above/below the projects), order by drag or arrow, width, image from
+ * the photo library, settings of each type.
  */
 export function WidgetEditor({ workspaceId, dto, onClose }: { workspaceId: string; dto: LobbyLayoutDto; onClose: () => void }) {
   const [layout, setLayout] = useState<LobbyLayout>(dto.layout);

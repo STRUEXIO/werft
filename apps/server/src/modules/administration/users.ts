@@ -48,7 +48,7 @@ export async function setUserTeam(actor: SessionUser, id: string, teamId: string
   return runOperation({ scope: 'instance', actorId: actor.id, opId: input.opId, kind: 'user.team', request: { id, teamId, ...input } }, 200, async tx => {
     await adminActor(tx, actor);
     const [scope] = await tx.select({ workspaceId: s.team.workspaceId }).from(s.team).where(eq(s.team.id, teamId)); if (!scope) throw notFound();
-    // Dieselbe Sperre wie die bestehende Teamverwaltung: auch dort gelesene Versionen müssen geschützt sein.
+    // The same block as the existing team management: versions read there must also be protected.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${scope.workspaceId}))`);
     const [team] = await tx.select().from(s.team).where(eq(s.team.id, teamId)).for('update'); if (!team) throw notFound();
     if (team.version !== input.expectedVersion) throw versionConflict({ version: team.version });
@@ -61,7 +61,7 @@ export async function setUserTeam(actor: SessionUser, id: string, teamId: string
     await tx.update(s.team).set({ memberIds, version: team.version + 1 }).where(eq(s.team.id, teamId));
     await notifyMeChanged(tx, id);
     await emitEvent(tx, { scope: { type: 'workspace', id: team.workspaceId }, workspaceId: team.workspaceId, type: 'settings.changed', actorId: actor.id, opId: input.opId });
-    // Teambasierte Bereichsrechte müssen auch bereits geöffnete Projekte sofort neu prüfen.
+    // Team-based area rights must also immediately re-examine already opened projects.
     const projects = await tx.select({ id: s.project.id }).from(s.project).where(eq(s.project.workspaceId, team.workspaceId));
     for (const p of projects) await emitEvent(tx, { scope: { type: 'project', id: p.id }, workspaceId: team.workspaceId, type: 'access.changed', actorId: actor.id, opId: input.opId });
     return { version: team.version + 1 };
@@ -79,8 +79,8 @@ export async function resetMail(actor: SessionUser, id: string, input: { opId: s
     await adminActor(tx, actor, id); const u = await lockedUser(tx, id, input.expectedVersion);
     if (isLinkGuestEmail(u.email) || !u.emailVerified) throw unprocessable('Dieser Zugang hat keine bestätigte Anmeldeadresse.');
     const token = randomBytes(32).toString('base64url');
-    // Better Auth 1.7: dokumentierter Reset-Namensraum, Plain-Identifier gemäß konfiguriertem Adapter.
-    // Token und Mail entstehen atomar; die Auth-Bibliothek prüft/verbraucht den Token und setzt das Passwort.
+    // Better Auth 1.7: documented reset namespace, plain identifier according to configured adapter.
+    // Token and mail are created atomically; the Auth library checks/consumes the token and sets the password.
     await tx.insert(s.verification).values({ id: crypto.randomUUID(), identifier: 'reset-password:' + token, value: id, expiresAt: new Date(Date.now() + 3600000) });
     await enqueueMail(tx, { to: u.email, log: { kind: 'password-reset', actorId: actor.id }, subject: 'Passwort für Werft zurücksetzen', lines: ['Hallo ' + u.name + ',', 'Die Administration hat einen Link zum Zurücksetzen deines Passworts angefordert. Der Link ist eine Stunde gültig.', 'Wenn du dein Passwort nicht ändern möchtest, kannst du diese E-Mail ignorieren.'], button: { label: 'Neues Passwort festlegen', url: config.publicUrl + '/passwort-zuruecksetzen?token=' + token } });
     return { queued: true };
@@ -111,7 +111,7 @@ export async function requestEmailChange(actor: SessionUser, id: string, input: 
     return { queued: true };
   });
 }
-/** Token ist die Berechtigung. GET ist bewusst wirkungslos (Mail-Scanner); Bestätigung nur per POST. */
+/** Token is the authorization. GET is deliberately ineffective (mail scanner); confirmation only by POST. */
 export async function confirmEmailChange(token: string, opId: string) {
   const identifier = emailIdentifier(token);
   const [record] = await db.select().from(s.verification).where(and(eq(s.verification.identifier, identifier), gt(s.verification.expiresAt, new Date())));
@@ -129,7 +129,7 @@ export async function confirmEmailChange(token: string, opId: string) {
     await tx.update(s.verification).set({ value: JSON.stringify({ ...target, consumed: true }) }).where(eq(s.verification.id, r.id));
     await tx.delete(s.verification).where(and(like(s.verification.identifier, 'reset-password:%'), eq(s.verification.value, u.id)));
     await tx.delete(s.session).where(eq(s.session.userId, u.id)); await notifyMeChanged(tx, u.id);
-    // Datensatz bleibt bis Ablauf für idempotente Wiederholung derselben Operation, kann nicht erneut ändern.
+    // Record remains until expiration for idempotent repetition of the same operation, cannot change again.
     await enqueueMail(tx, { to: target.previous, log: { kind: 'email-changed', actorId: target.actorId ?? null }, subject: 'Deine Werft-Anmeldeadresse wurde geändert', lines: ['Die Anmeldeadresse deines Werft-Kontos wurde nach Bestätigung auf ' + target.email + ' geändert.', 'Falls du das nicht veranlasst hast, wende dich bitte an deine Administration.'] });
     return { changed: true };
   });

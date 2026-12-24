@@ -11,11 +11,11 @@ import { randomUUID } from 'node:crypto';
 type User = { cookie: string; id: string };
 
 /**
- * F15 (ADR 0294): KI optional mit eigener Schnittstelle – nur nach erfolgreichem Test gespeichert, Schlüssel nie
- * zurück; Zusammenfassung und Aufgabenvorschläge senden nur Sichtbares (Titel, Status, Termine, Namen), keine
- * Beschreibungen; Richtlinie „KI-Funktionen“ schaltet ab; Gäste nie; jede Anfrage im Audit-Log ohne Inhalt.
+ * F15 (ADR 0294): AI with its own interface – only saved after successful testing, keys never returned; summary
+ * and task suggestions only send visible (title, status, events, names), no descriptions; AI functions policy
+ * switches off; guests never; any request in the audit log without content.
  */
-dbDescribe('KI (F15)', () => {
+dbDescribe('AI (F15)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let admin: string;
@@ -57,12 +57,12 @@ dbDescribe('KI (F15)', () => {
   });
   afterAll(() => server?.close());
 
-  it('Vorschläge aus JSON oder Listen lesen', () => {
+  it('Suggestions from JSON or Read Lists', () => {
     expect(parseSuggestions('Hier: [{"title":"Stand buchen","note":"früh"},{"title":"Flyer drucken"}]')).toEqual([{ title: 'Stand buchen', note: 'früh' }, { title: 'Flyer drucken', note: null }]);
     expect(parseSuggestions('Aufgaben:\n1. **Stand buchen** – früh dran sein\n- Flyer drucken')).toEqual([{ title: 'Stand buchen', note: 'früh dran sein' }, { title: 'Flyer drucken', note: null }]);
   });
 
-  it('ohne Schnittstelle aus; Einrichtung nur Instanz-Admin, nur nach Test, Schlüssel nie zurück', async () => {
+  it('without interface off; setup only instance admin, only after test, key never back', async () => {
     expect((await as(ana).get(`/api/projects/${pid}/ai`)).data).toEqual({ enabled: false, host: null, model: null, journal: false });
     expect((await as(ana).post(`/api/projects/${pid}/ai/summary`, {})).status).toBe(404);
     expect((await as(ana).get('/api/admin/integrations/ai')).status).toBe(403);
@@ -75,7 +75,7 @@ dbDescribe('KI (F15)', () => {
     expect(got[0]!.path).toBe('/v1/chat/completions');
   });
 
-  it('Zusammenfassung: nur Titel, Status, Termine, Namen – keine Beschreibung; im Audit-Log ohne Inhalt', async () => {
+  it('Summary: only title, status, dates, names – no description; in the audit log without content', async () => {
     expect((await as(ben).get(`/api/projects/${pid}/ai`)).data).toMatchObject({ enabled: true, model: 'llama3', host: expect.stringContaining('127.0.0.1') });
     const r = await as(ben).post(`/api/projects/${pid}/ai/summary`, {});
     expect(r.data).toMatchObject({ text: 'Alles im Plan.', model: 'llama3' });
@@ -90,7 +90,7 @@ dbDescribe('KI (F15)', () => {
     expect(JSON.stringify(entry)).not.toContain('Stand buchen');
   });
 
-  it('Statusbericht entwerfen: Vorschlag für Projektstatus und Bericht, nie automatisch übernommen', async () => {
+  it('Design status report: proposal for project status and report, never automatically adopted', async () => {
     const { parseReport } = await import('../src/modules/ai/service.js');
     expect(parseReport('Text ohne JSON')).toEqual({ health: null, note: null, text: 'Text ohne JSON' });
     answer = '{"health":"at_risk","note":"Stand buchen ist überfällig.","report":"Stand\\n- läuft"}';
@@ -103,7 +103,7 @@ dbDescribe('KI (F15)', () => {
     expect((await as(ana).get(`/api/projects/${pid}`)).data.health ?? null).toEqual(before);
   });
 
-  it('Wochenbericht per E-Mail nur an sich selbst; Aufgabe zusammenfassen', async () => {
+  it('Weekly report by email only to yourself; task summarize', async () => {
     const { config } = await import('../src/app/config.js');
     const smtp = config.smtp;
     config.smtp = smtp ?? { host: 'localhost', port: 25, secure: false, user: null, password: null, from: 'werft@test' };
@@ -114,7 +114,7 @@ dbDescribe('KI (F15)', () => {
       const { runOneJob } = await import('../src/platform/jobs.js');
       const { sentMails } = await import('../src/platform/mail.js');
       sentMails.length = 0;
-      // Montag 7. Dezember 2026, 9 Uhr in Berlin – Sonntag nicht
+      // Monday 7 December 2026, 9 o'clock in Berlin – Sunday not
       expect(await runWeekly(new Date('2026-12-06T09:00:00Z'))).toBe(0);
       expect(await runWeekly(new Date('2026-12-07T08:00:00Z'))).toBe(1);
       expect(await runWeekly(new Date('2026-12-07T09:00:00Z'))).toBe(0);
@@ -138,7 +138,7 @@ dbDescribe('KI (F15)', () => {
     expect(sent).toContain('Angebot liegt vor');
   });
 
-  it('ADR 0309: Aufgaben aus Text lesen – nur echte Tage, nur Projektmitglieder', () => {
+  it('ADR 0309: Reading tasks from text – only real days, only project members', () => {
     const m = [{ id: 'u1', name: 'Ben Berg' }];
     expect(parseExtracted('[{"title":"Angebot schicken","note":"an Messe","due":"2027-02-30","person":"ben berg"},{"title":"Raum buchen","due":"2027-03-01","person":"Fremd"}]', m)).toEqual([
       { title: 'Angebot schicken', note: 'an Messe', due: null, assigneeId: 'u1', assigneeName: 'Ben Berg' },
@@ -147,7 +147,7 @@ dbDescribe('KI (F15)', () => {
     expect(parseExtracted('- Flyer drucken', m)).toEqual([{ title: 'Flyer drucken', note: null, due: null, assigneeId: null, assigneeName: null }]);
   });
 
-  it('0.371.3: Antwort im ```json-Block und abgeschnittene Antwort – vollständige Aufgaben bleiben, kein JSON als Titel', () => {
+  it('0.371.3: Answer in the ```json block and cut-off answer – complete tasks remain, no JSON as title', () => {
     const m = [{ id: 'u1', name: 'Ben Berg' }];
     const fenced = '```json\n[{"title":"Logs prüfen","note":"Pfad [a]/{b}","due":null,"person":null},{"title":"DEBUG prüfen"}]\n```';
     expect(parseExtractedFull(fenced, m)).toEqual({ tasks: [
@@ -158,11 +158,11 @@ dbDescribe('KI (F15)', () => {
     expect(parseExtractedFull(cut, m)).toEqual({ tasks: [
       { title: 'Konto prüfen', note: 'Passwort "root" {alt}', due: '2026-12-15', assigneeId: 'u1', assigneeName: 'Ben Berg' },
     ], cut: true });
-    // nur Bruchstücke: keine Zeile mit JSON-Syntax wird zur Aufgabe
+    // only fragments: no line with JSON syntax becomes a task
     expect(parseSuggestions('```json\n[\n{"title": "Kaputt').map((x) => x.title)).toEqual([]);
   });
 
-  it('ADR 0309: Aufgaben aus Text – Vorschau, Mitgliederliste ohne Gäste, Audit ohne Inhalt', async () => {
+  it('ADR 0309: Text tasks – preview, list of members without guests, audit without content', async () => {
     const gast = await inviteNewUser(app, admin, ws, 'gast@werft.test');
     await as(ana).post(`/api/projects/${pid}/members`, { opId: op(), userId: gast.id, role: 'member' });
     const { db, schema } = await import('../src/platform/db/index.js');
@@ -189,12 +189,12 @@ dbDescribe('KI (F15)', () => {
     expect(JSON.stringify((await as(ana).get(`/api/projects/${pid}/snapshot`)).data)).not.toContain('Standplan');
   });
 
-  it('ADR 0310: Einordnungsvorschlag lesen', () => {
+  it('ADR 0310: Read the classification proposal', () => {
     expect(parseTriage('Klar: {"summary":"Workshop-Anfrage","area":"Schulen","person":"Ben","state":"maybe","needsReply":true,"reason":"Termin fehlt"}')).toEqual({ summary: 'Workshop-Anfrage', reason: 'Termin fehlt', area: 'Schulen', person: 'Ben', state: null, needsReply: true });
     expect(parseTriage('nur Text')).toMatchObject({ summary: 'nur Text', area: null, person: null, state: null, needsReply: null });
   });
 
-  it('ADR 0310: Eingang einordnen – nur ausführbare Vorschläge, keine internen Notizen, nichts geändert, Audit ohne Inhalt', async () => {
+  it('ADR 0310: Classify input – only executable proposals, no internal notes, nothing changed, audit without content', async () => {
     const { db, schema } = await import('../src/platform/db/index.js');
     const { eq } = await import('drizzle-orm');
     const p = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.project;
@@ -225,7 +225,7 @@ dbDescribe('KI (F15)', () => {
     expect(log).not.toContain('ANFRAGETEXT');
   });
 
-  it('ADR 0315: Aufgaben aus einem Vorgang – nur Eingänge gesendet, im Bereich des Vorgangs, verknüpft, Zuständige geprüft', async () => {
+  it('ADR 0315: Tasks from a task – only sent inputs, linked to the task, checked for the responsible person', async () => {
     const { db, schema } = await import('../src/platform/db/index.js');
     const { and, eq } = await import('drizzle-orm');
     const area = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.areas.find((a: { name: string }) => a.name === 'Schulen');
@@ -269,7 +269,7 @@ dbDescribe('KI (F15)', () => {
     expect((await as(ana).post(`/api/intake/${id}/tasks/batch`, { opId: op(), tasks: [] })).status).toBe(400);
   });
 
-  it('ADR 0311: Formularentwurf säubern – gültig für die normale Prüfung', () => {
+  it('ADR 0311: Clean Form Draft – Valid for Normal Exam', () => {
     const f = cleanForm(JSON.stringify({ title: 'Anmeldung', intro: 'Hallo', confirm: 'Danke', verifyEmail: true, fields: [
       { key: 'Name!', label: 'Dein Name', kind: 'text', required: true, role: 'name' },
       { label: 'E-Mail', kind: 'email', required: true, role: 'email' },
@@ -294,7 +294,7 @@ dbDescribe('KI (F15)', () => {
     expect(cleanForm('{"fields":[{"label":"A","kind":"section"}]}')).toBeNull();
   });
 
-  it('ADR 0311: Formular aus Beschreibung – nur Leitung, legt nichts an, Ergebnis passt zum Anlegen', async () => {
+  it('ADR 0311: Form from description – only line, does not create anything, result fits to create', async () => {
     answer = JSON.stringify({ title: 'Helfer für das Sommerfest', intro: 'Trag dich ein.', confirm: 'Danke!', fields: [{ label: 'Name', kind: 'text', required: true, role: 'name' }, { label: 'Schicht', kind: 'multi', required: true, options: ['Aufbau', 'Abbau'] }] });
     expect((await as(ben).post(`/api/projects/${pid}/ai/form`, { description: 'Helferanmeldung fürs Sommerfest mit Schichten' })).status).toBe(403);
     const before = got.length;
@@ -310,14 +310,14 @@ dbDescribe('KI (F15)', () => {
     expect(JSON.stringify((await client(app, admin).get(`/api/admin/audit?action=ai.form`)).data)).not.toContain('Sommerfest');
   });
 
-  it('ADR 0312: Schreibhilfe – Antwort ohne Beiwerk', () => {
+  it('ADR 0312: Writing aid – Answer without accessories', () => {
     expect(cleanWritten('Hier ist der gekürzte Text:\n\nKurz und gut.')).toBe('Kurz und gut.');
     expect(cleanWritten('„Kurz und gut.“')).toBe('Kurz und gut.');
     expect(cleanWritten('```\nA\n\nB\n```')).toBe('A\n\nB');
     expect(cleanWritten('Er sagte „ja“ und „nein“.')).toBe('Er sagte „ja“ und „nein“.');
   });
 
-  it('ADR 0312: Schreibhilfe – nur der markierte Text, Übersetzungsziel, Audit ohne Inhalt, nie Gäste', async () => {
+  it('ADR 0312: Writing help – only the marked text, translation goal, audit without content, never guests', async () => {
     answer = 'Here is the translation:\n\nThe stand is booked.';
     const before = got.length;
     const r = await as(ana).post(`/api/projects/${pid}/ai/write`, { text: 'Der Stand ist gebucht. MARKIERT', action: 'translate', target: 'en' });
@@ -339,7 +339,7 @@ dbDescribe('KI (F15)', () => {
     expect(JSON.stringify((await client(app, admin).get(`/api/admin/audit?action=ai.write`)).data)).not.toContain('MARKIERT');
   });
 
-  it('ADR 0369: Notiz zusammenfassen – nur der Notiztext, Vorschau, Audit ohne Inhalt; vorhandene Aufgaben erkannt', async () => {
+  it('ADR 0369: Summary note – only the notebook, preview, audit without content; existing tasks detected', async () => {
     answer = 'Hier ist die Zusammenfassung:\n\nDer Messestand ist gebucht.\n\nNächste Schritte\n- Flyer drucken';
     const before = got.length;
     const note = 'Besprechung Messe. Der Stand ist gebucht, Flyer fehlen noch. NOTIZINHALT-77';
@@ -352,7 +352,7 @@ dbDescribe('KI (F15)', () => {
     expect(JSON.stringify(m)).not.toContain('GEHEIME BESCHREIBUNG');
     expect((await as(ben).post(`/api/projects/${pid}/ai/note-summary`, { text: 'zu kurz' })).status).toBe(400);
     expect(JSON.stringify((await client(app, admin).get(`/api/admin/audit?action=ai.note_summary`)).data)).not.toContain('NOTIZINHALT');
-    // Aufgaben aus der Notiz: „Stand buchen“ gibt es schon – nur der Titelvergleich in Werft, die Liste geht nicht an die KI
+    // Tasks from the note: “Book stand” already exists – only the title comparison in Werft, the list does not go to AI
     answer = '[{"title":"Stände buchen"},{"title":"Flyer drucken"}]';
     const x = await as(ana).post(`/api/projects/${pid}/ai/extract`, { text: note });
     expect(x.status).toBe(200);
@@ -361,13 +361,13 @@ dbDescribe('KI (F15)', () => {
     expect(JSON.stringify(got[got.length - 1]!.body.messages)).not.toContain('Stand buchen');
   });
 
-  it('ADR 0313: Protokoll lesen – Listen säubern, Aufgaben wie bei „Aufgaben aus Text“', () => {
+  it('ADR 0313: Reading the log – cleaning up lists, tasks as in “tasks from text”', () => {
     const r = parseMinutes('{"discussed":["- **Haushalt** besprochen", ""],"decisions":[{"text":"Budget 2027 beschlossen"}],"tasks":[{"title":"Angebot einholen","due":"2027-02-30","person":"ben"}]}', [{ id: 'u1', name: 'Ben' }]);
     expect(r).toEqual({ discussed: ['Haushalt besprochen'], decisions: ['Budget 2027 beschlossen'], open: [], tasks: [{ title: 'Angebot einholen', note: null, due: null, assigneeId: 'u1', assigneeName: 'Ben' }] });
     expect(parseMinutes('kein JSON', [])).toEqual({ discussed: [], decisions: [], open: [], tasks: [] });
   });
 
-  it('ADR 0313: Protokoll-Assistent – Termin, Vorschau, Notiz mit Inhalten am Termin', async () => {
+  it('ADR 0313: Protocol Assistant – event, preview, note with content on the event', async () => {
     const p = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.project;
     expect((await as(ana).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: [...new Set([...p.tools, 'events', 'docs'])] } })).status).toBe(200);
     const ev = randomUUID();
@@ -392,7 +392,7 @@ dbDescribe('KI (F15)', () => {
     expect(JSON.stringify((await client(app, admin).get(`/api/admin/audit?action=ai.minutes`)).data)).not.toContain('STICHPUNKT-GEHEIM');
   });
 
-  it('Aufgabenvorschläge; Richtlinie schaltet ab', async () => {
+  it('Task proposals; Directive switches off', async () => {
     answer = '[{"title":"Standfläche reservieren","note":"bis Ende Januar"},{"title":"Personal planen"}]';
     expect((await as(ben).post(`/api/projects/${pid}/ai/tasks`, { goal: 'zu kurz' })).status).toBe(400);
     const r = await as(ben).post(`/api/projects/${pid}/ai/tasks`, { goal: 'Wir stellen im März auf einer Fachmesse aus.' });

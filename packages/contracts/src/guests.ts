@@ -3,8 +3,8 @@ import { DAY_PATTERN, GUEST_ACCESS, GUEST_CHOICES, isPlausibleDay, LINK_CHOICES,
 import { emailSchema, opIdSchema, patchOf, uuidSchema } from './common.js';
 
 /**
- * Gäste (P15, ADR 0018): eingeladen auf ein ganzes Projekt oder einzelne Bereiche (samt Unterbereichen), mit einer
- * Stufe Ansehen / Kommentieren / Bearbeiten. Verwaltet von der Projektleitung.
+ * Guests (P15, ADR 0018): invited to an entire project or individual areas (including sub-areas), with one
+ * level Viewing / Commenting / Editing. Managed by the project management.
  */
 export const guestAccessSchema = z.enum(GUEST_ACCESS);
 
@@ -13,25 +13,25 @@ export interface GuestDto {
   name: string;
   email: string;
   access: GuestAccess;
-  /** ganzes Projekt (inkl. „Allgemein“ und Chat) – sonst nur `areaIds` */
+  /** entire project (incl. “general” and chat) – otherwise only `areaIds` */
   wholeProject: boolean;
   areaIds: string[];
-  /** P21: einzelne Aufgaben (auch außerhalb der Bereiche, nie aus „nur fürs Team“) */
+  /** P21: individual tasks (even outside the areas, never “only for the team”) */
   tasks: { id: string; title: string }[];
-  /** P21/ADR 0063: innerhalb der Freigabe nur eigene Aufgaben (zugewiesen, ausdrücklich freigegeben) */
+  /** P21/ADR 0063: within the release only own tasks (assigned, expressly released) */
   onlyAssigned: boolean;
-  /** ADR 0063: bei „nur eigene Aufgaben“ auch selbst angelegte */
+  /** ADR 0063: for "only own tasks" also self-created */
   ownCreated: boolean;
-  /** ADR 0063: Material der Bereiche (Dateien, Notizen, Gespräche) sichtbar – aus = nur Aufgaben samt Anhängen */
+  /** ADR 0063: Material of the areas (files, notes, conversations) visible – from = only tasks including attachments */
   material: boolean;
-  /** ADR 0235: freigegebene Werkzeuge (null = alle, die Gäste sehen dürfen); Aufgaben sind immer dabei */
+  /** ADR 0235: shared tools (zero = all guests are allowed to see); tasks are always included */
   tools: GuestChoice[] | null;
-  /** W09: gilt bis einschließlich diesem Tag (null = unbefristet) – der Server beendet den Zugang danach */
+  /** W09: valid until this day (zero = permanent) – the server terminates access thereafter */
   until: string | null;
   version: number;
 }
 
-/** W10: ruhender Gastzugang – abgelaufen oder durch die Notfallsperre angehalten */
+/** W10: Guest access at rest – expired or stopped by emergency block */
 export interface HeldGuestDto {
   userId: string;
   name: string;
@@ -61,21 +61,21 @@ export interface GuestInvitationDto {
 export interface GuestsDto {
   guests: GuestDto[];
   invitations: GuestInvitationDto[];
-  /** W10: abgelaufene bzw. gesperrte Zugänge (verlängern/wieder öffnen) */
+  /** W10: Expired or blocked accesses (extend/reopen) */
   held: HeldGuestDto[];
 }
 
-/** Ergebnis: bestehende Gäste des Workspaces kommen sofort dazu, alle anderen bekommen eine Einladung */
+/** Result: existing guests of the workspace are immediately added, everyone else gets an invitation */
 export interface InviteGuestResultDto {
   guest?: GuestDto;
   invitation?: GuestInvitationDto;
-  /** nur in der ersten Antwort (wie bei Workspace-Einladungen) */
+  /** only in the first response (as with Workspace invitations) */
   acceptUrl?: string;
 }
 
-/** ADR 0235/0237: Werkzeugauswahl für Gäste – null = alle üblichen; leer = nur Aufgaben; Datenwerkzeuge ausdrücklich */
+/** ADR 0235/0237: Selection of tools for guests – zero = all usual; empty = only tasks; data tools explicit */
 export const guestToolsSchema = z.array(z.enum(GUEST_CHOICES)).max(GUEST_CHOICES.length).nullable();
-/** ADR 0237: Projektlinks – ohne Personen und Eingang */
+/** ADR 0237: Project links – without people and entrance */
 export const linkToolsSchema = z.array(z.enum(LINK_CHOICES, { message: 'Personen und Eingang lassen sich nicht über einen Projektlink teilen.' })).max(LINK_CHOICES.length).nullable();
 
 export const guestUntilSchema = z.string().regex(DAY_PATTERN).refine(isPlausibleDay, 'Ungültiges Datum').nullable();
@@ -105,22 +105,22 @@ export const updateGuestInput = z.object({
 });
 
 /**
- * ADR 0063 (G17): Zugangsprofil eines Mitglieds – Stufe und Umfang wie bei Gästen. Ohne Profil (null) arbeitet ein
- * Mitglied wie bisher (Bearbeiten, alle Aufgaben seiner Bereiche, Material sichtbar).
+ * ADR 0063 (G17): Member access profile – level and scope as for guests. Without profile (zero) a member works
+ * as before (editing, all tasks of his areas, material visible).
  */
-/** Nachprüfung 0.111 F02 (ADR 0113): `intake` – Vorgänge im Eingang: alle sichtbaren oder nur mir zugewiesene (fehlt = alle) */
+/** Check 0.111 F02 (ADR 0113): `intake` – processes in the input: all visible or only assigned to me (misses = all) */
 export const INTAKE_SCOPES = ['all', 'assigned'] as const;
-/** ADR 0236: `tools` – freigegebene Werkzeuge (fehlt/null = alle); Aufgaben immer */
+/** ADR 0236: `tools` – tools released (missing/zero = all); tasks always */
 export const memberProfileSchema = z.object({ access: guestAccessSchema, onlyAssigned: z.boolean(), ownCreated: z.boolean(), material: z.boolean(), intake: z.enum(INTAKE_SCOPES).optional(), tools: z.array(z.enum(MEMBER_TOOLS)).max(MEMBER_TOOLS.length).nullable().optional() });
 export type MemberProfile = z.infer<typeof memberProfileSchema>;
 
-/** W10: abgelaufenen Zugang verlängern bzw. ruhenden wieder öffnen (neues Ende oder unbefristet) */
+/** W10: Extended access or reopen dormant access (new end or indefinite) */
 export const restoreGuestInput = z.object({ opId: opIdSchema, until: guestUntilSchema });
 
-/** P21: eine Aufgabe für einen bestehenden Gast freigeben oder die Freigabe entziehen (aus den Aufgabendetails) */
+/** P21: Share a task for an existing guest or withdraw the release (from the task details) */
 export const grantTaskInput = z.object({ opId: opIdSchema, on: z.boolean() });
 
-/** P21: wer nicht mehr im Projekt ist – Name als Schnappschuss (Kommentare, Beiträge, Verlauf) */
+/** P21: who is no longer in the project – name as a snapshot (comments, contributions, progress) */
 export interface FormerMemberDto {
   userId: string;
   name: string;

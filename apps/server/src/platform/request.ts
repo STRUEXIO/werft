@@ -2,13 +2,14 @@ import { AsyncLocalStorage } from 'node:async_hooks';
 import { resolveClientIp } from './clientip.js';
 
 /**
- * Anfrage-Kontext (P15): Methode und Pfad der laufenden HTTP-Anfrage, damit die Rechteprüfung für Gäste
- * (`requireProject`) Schreibwege gegen eine feste Liste prüfen kann – ohne dass jede Route daran denken muss.
+ * Request context (P15): Method and path of the current HTTP-Request so that the rights check for guests
+ * ()`requireProject` can check writing paths against a fixed list – without each route having to think about
+ * it.
  */
 export interface RequestInfo {
   method: string;
   path: string;
-  /** P21: „Als Gast ansehen“ – User-ID des Gastes (nur für die Projektleitung, nur lesen) */
+  /** P21: “View as a guest” – User ID of the guest (for project management only, read only) */
   viewAs?: string | null;
   /** ADR 0244: language of the request (generated texts such as exports, note templates, default names) */
   lang?: 'en' | 'de';

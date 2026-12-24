@@ -60,7 +60,7 @@ export function WorkspaceSwitcher({ list, current, onPick }: { list: WorkspaceDt
 }
 
 /** Greeting with one sentence about the projects (lively style) */
-export function LobbyGreeting({ name, projects, today, onCover = false, line }: { name: string; projects: ProjectCardDto[]; today: string; onCover?: boolean; /** ADR 0332: persönlicher Satz (KI) statt der Kurzbilanz */ line?: string }) {
+export function LobbyGreeting({ name, projects, today, onCover = false, line }: { name: string; projects: ProjectCardDto[]; today: string; onCover?: boolean; /** ADR 0332: personal sentence (AI) instead of short balance */ line?: string }) {
   const lively = useLively();
   if (!lively && !line) return null;
   const h = new Date().getHours();
@@ -139,7 +139,7 @@ export function ProjectCard({ p, all, today, onFav, onMove }: { p: ProjectCardDt
   const late = lateReasons(p, today);
   const color = p.color ?? 'var(--color-accent)';
   const until = p.nextMilestone ? daysBetween(today, p.nextMilestone.dueDate) : null;
-  // ADR 0250: ohne Meilenstein zeigt die Fußzeile die letzte Aktivität statt einer leeren Trennlinie
+  // ADR 0250: without a milestone, the footer shows the last activity instead of an empty dividing line
   const activeDay = p.lastActivityAt ? new Date(p.lastActivityAt).toLocaleDateString('en-CA') : null;
   const ago = activeDay ? daysBetween(activeDay, today) : null;
   const activity = ago === null ? null : ago <= 0 ? t('lobby.activeToday') : ago === 1 ? t('lobby.activeYesterday') : ago < 30 ? t('lobby.activeDays', { n: ago }) : t('lobby.activeOn', { date: formatDue(activeDay!) });

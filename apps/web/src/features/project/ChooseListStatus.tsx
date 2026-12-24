@@ -6,7 +6,7 @@ import { Sheet } from '../../ui/Sheet.js';
 import { Button, Select } from '../../ui/ui.js';
 import { t } from '../../i18n/index.js';
 
-/** Auch aus Mein Tag nutzbar; die Auswahl ändert noch keine Aufgabe. */
+/** Also usable from My day; the selection does not change any task. */
 export function chooseListStatus(columns: TaskStatusDto[], suggested?: string): Promise<string | null> {
   return new Promise(resolve => {
     const container = document.createElement('div');
@@ -34,7 +34,7 @@ export function chooseListStatus(columns: TaskStatusDto[], suggested?: string): 
   });
 }
 
-/** Eine gemeinsame Zuordnung für alle Spalten vor dem Zusammenführen. */
+/** A common assignment for all columns before merging. */
 export function chooseWorkflowMapping(source: TaskStatusDto[], target: TaskStatusDto[]): Promise<Record<string, string> | null> {
   return new Promise(resolve => {
     const container = document.createElement('div'); document.body.append(container);

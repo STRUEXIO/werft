@@ -5,11 +5,11 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * Basisplan und Statusbericht (G11, ADR 0091): Basisplan friert Fristen ein; Vergleich zeigt Verschiebungen, Entfallenes
- * und Neues; Bericht fasst Aufgaben, Meilensteine, Entscheidungen, Ziele, Risiken und Budget zusammen – Gäste sehen nur
- * freigegebene Ziele/Risiken, kein Budget, keinen Basisplan.
+ * Basic Plan and Status Report (G11, ADR 0091): Basic Plan freezes deadlines; comparison shows postponements,
+ * expirations and new; Report summarizes tasks, milestones, decisions, goals, risks and budget – guests only
+ * see shared goals/risks, no budget, no basic plan.
  */
-dbDescribe('Basisplan und Statusbericht', () => {
+dbDescribe('Basic plan and status report', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -37,7 +37,7 @@ dbDescribe('Basisplan und Statusbericht', () => {
     gast.id = (await as(gast).get('/api/me')).data.user.id;
   });
 
-  it('Basisplan festhalten; Vergleich: später, entfallen, neu; Meilenstein mit Abweichung', async () => {
+  it('Stick to basic plan; comparison: later, eliminated, new; milestone with deviation', async () => {
     const launch = await task('Launch', '2027-06-01', true);
     const texte = await task('Texte liefern', '2027-05-01');
     const alt = await task('Alte Seite sichern', '2027-04-01');
@@ -58,7 +58,7 @@ dbDescribe('Basisplan und Statusbericht', () => {
     expect(r.milestones.find((m: { title: string }) => m.title === 'Launch')).toMatchObject({ planned: '2027-06-01', due: '2027-06-15', deltaDays: 14 });
   });
 
-  it('Bericht: Gast sieht nur freigegebene Ziele/Risiken, kein Budget, keinen Basisplan', async () => {
+  it('Report: Guest sees only shared goals/risks, no budget, no base plan', async () => {
     await as(ana).post(`/api/projects/${pid}/budget/lines`, { opId: op(), id: randomUUID(), title: 'Agentur', planCents: 500000 });
     const g1 = (await as(ana).post(`/api/projects/${pid}/goals`, { opId: op(), id: randomUUID(), title: 'Anfragen über die Website', unit: 'Anfragen', baseline: 5, target: 20 })).data;
     await as(ana).post(`/api/projects/${pid}/goals/${g1.id}/measurements`, { opId: op(), id: randomUUID(), value: 9, date: '2026-10-01' });

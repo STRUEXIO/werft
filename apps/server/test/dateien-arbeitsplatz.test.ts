@@ -5,10 +5,10 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * Projektinsel W08: Datei als Arbeitsplatz – Rückmeldungen an einer Fassung (bleiben bei neuer Fassung offen),
- * Antworten, klären, „Als Aufgabe“ (verknüpft), Rechte (Gäste, Verfasser, Leitung), Zähler und „neu“ in der Ablage.
+ * Project Island W08: File as Workstation – Feedback on one version (remain open with new version), Answers,
+ * clarify, “As a task” (associated), Rights (guests, author, line), counter and “new” in the shelf.
  */
-dbDescribe('Datei als Arbeitsplatz (W08)', () => {
+dbDescribe('File as Workstation (W08)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -42,31 +42,31 @@ dbDescribe('Datei als Arbeitsplatz (W08)', () => {
     gina = { cookie, id: (await client(app, cookie).get('/api/me')).data.user.id };
   });
 
-  it('Rückmeldung bindet sich an die Fassung; neue Fassung lässt sie offen; Antworten gehören dazu', async () => {
+  it('Feedback is linked to the version; new version leaves it open; answers include', async () => {
     const c = await comment(gina, { body: 'Logo bitte größer', anchor: { page: 1, x: 0.5, y: 0.2 } });
     expect(c.status).toBe(201);
     expect(c.data).toMatchObject({ versionNumber: 1, versionId: v1, state: 'open', anchor: { page: 1 } });
     expect((await fileOf(ana)).openComments).toBe(1);
     const up = await put(ana, `/api/projects/${pid}/files?same=version&opId=${op()}`, 'Entwurf.txt', 'zwei');
     expect(up.status, await up.clone().text()).toBe(201);
-    // Hinweis an die Person, die die Fassung abgelegt hat – mit Datei-Bezug
+    // Note to the person who filed the version – with file reference
     const inbox = (await as(ana).get('/api/notifications')).data;
     expect(JSON.stringify(inbox)).toContain(fid);
     const reply = await comment(ana, { body: 'Ist in Fassung 2 drin', parentId: c.data.id });
     expect(JSON.stringify((await as(gina).get('/api/notifications')).data)).toContain('reply');
     expect(reply.data).toMatchObject({ versionNumber: 1, parentId: c.data.id });
-    // Antwort auf Antwort geht nicht
+    // Answer to Answer is not
     expect((await comment(ben, { body: 'x', parentId: reply.data.id })).status).toBe(422);
     const items = (await as(ben).get(`/api/files/${fid}/comments`)).data.items;
     expect(items.map((x: { body: string }) => x.body)).toEqual(['Logo bitte größer', 'Ist in Fassung 2 drin']);
     const f = await fileOf(ana);
     expect(f.openComments).toBe(1);
-    // Neue Rückmeldung ohne Angabe: aktuelle Fassung
+    // New feedback without indication: current version
     const c2 = await comment(ben, { body: 'Farbe passt' });
     expect(c2.data.versionNumber).toBe(2);
   });
 
-  it('Klären: Gast mit „Kommentieren“ nur eigene; Mitglied jede; Text ändert nur die Verfasserin', async () => {
+  it('Clarification: Guest with “Comment” only own; member each; text only changes the author', async () => {
     const items = (await as(ana).get(`/api/files/${fid}/comments`)).data.items as { id: string; body: string; version: number; authorId: string }[];
     const own = items.find((x) => x.authorId === gina.id)!;
     const bens = items.find((x) => x.body === 'Farbe passt')!;
@@ -74,14 +74,14 @@ dbDescribe('Datei als Arbeitsplatz (W08)', () => {
     expect((await as(ana).patch(`/api/files/${fid}/comments/${bens.id}`, { opId: op(), expectedVersion: bens.version, patch: { body: 'anders' } })).status).toBe(403);
     const r = await as(gina).patch(`/api/files/${fid}/comments/${own.id}`, { opId: op(), expectedVersion: own.version, patch: { state: 'resolved' } });
     expect(r.data).toMatchObject({ state: 'resolved', resolvedBy: gina.id });
-    // veraltete Version = Konflikt
+    // Outdated version = conflict
     expect((await as(ana).patch(`/api/files/${fid}/comments/${own.id}`, { opId: op(), expectedVersion: own.version, patch: { state: 'open' } })).status).toBe(409);
     const b = await as(ana).patch(`/api/files/${fid}/comments/${bens.id}`, { opId: op(), expectedVersion: bens.version, patch: { state: 'resolved' } });
     expect(b.status).toBe(200);
     expect((await fileOf(ana)).openComments).toBe(0);
   });
 
-  it('„Als Aufgabe“: Aufgabe mit Rückverweis, Datei verknüpft, nur einmal; Gast mit „Kommentieren“ darf nicht', async () => {
+  it('“As a task”: task with reference back, file linked, only once; guest with “Comment” may not', async () => {
     const c = await comment(gina, { body: 'Impressum fehlt' });
     expect((await as(gina).post(`/api/files/${fid}/comments/${c.data.id}/task`, { opId: op(), title: 'Impressum' })).status).toBe(403);
     const r = await as(ben).post(`/api/files/${fid}/comments/${c.data.id}/task`, { opId: op(), title: 'Impressum ergänzen' });
@@ -94,7 +94,7 @@ dbDescribe('Datei als Arbeitsplatz (W08)', () => {
     expect((await as(ben).post(`/api/files/${fid}/comments/${c.data.id}/task`, { opId: op(), title: 'nochmal' })).status).toBe(422);
   });
 
-  it('Löschen: Verfasserin oder Leitung; Wurzel mit Antworten bleibt als Platzhalter; Gäste nie', async () => {
+  it('Delete: author or director; root with answers remains as placeholder; guests never', async () => {
     const root = await comment(ben, { body: 'Weg damit' });
     await comment(ana, { body: 'Antwort', parentId: root.data.id });
     expect((await as(gina).del(`/api/files/${fid}/comments/${root.data.id}`, { opId: op() })).status).toBe(403);
@@ -107,7 +107,7 @@ dbDescribe('Datei als Arbeitsplatz (W08)', () => {
     expect(JSON.stringify((await as(ana).get(`/api/files/${fid}/comments`)).data)).not.toContain('Allein');
   });
 
-  it('„neu“ je Person: fremde Rückmeldung seit dem letzten Öffnen; Öffnen setzt zurück', async () => {
+  it('‘new’ per person: third-party feedback since last opening; opening resets', async () => {
     expect((await as(gina).put(`/api/files/${fid}/seen`, {})).status).toBe(204);
     expect((await fileOf(gina)).unread).toBe(false);
     await comment(ben, { body: 'Noch ein Punkt' });
@@ -116,25 +116,25 @@ dbDescribe('Datei als Arbeitsplatz (W08)', () => {
     expect(listing[0].unread).toBe(true);
     await as(gina).put(`/api/files/${fid}/seen`, {});
     expect((await fileOf(gina)).unread).toBe(false);
-    // eigene Rückmeldung macht nichts „neu“
+    // Your own feedback does not make anything “new”
     await as(ben).put(`/api/files/${fid}/seen`, {});
     await comment(ben, { body: 'Selbst' });
     expect((await fileOf(ben)).unread).toBe(false);
   });
 
-  it('Abnahme-Stand der Datei in der Ablage', async () => {
+  it('Approval status of the file in the storage', async () => {
     expect((await fileOf(ana)).approval).toBeNull();
     await as(ana).post(`/api/projects/${pid}/approvals`, { opId: op(), id: randomUUID(), kind: 'file', targetId: fid, approverId: gina.id });
     expect((await fileOf(ana)).approval).toMatchObject({ state: 'pending', versionNumber: 2 });
   });
 
-  it('fremde Person sieht weder Datei noch Rückmeldungen (404)', async () => {
+  it('An unrelated user sees neither file nor feedback (404)', async () => {
     const carl = await inviteNewUser(app, admin, ws, 'carl@werft.test');
     expect((await as(carl).get(`/api/files/${fid}/comments`)).status).toBe(404);
     expect((await comment(carl, { body: 'x' })).status).toBe(404);
   });
 
-  it('ADR 0094: Markierung als Punkt oder Rahmen; ungültige abgelehnt; Antworten ohne eigene Markierung', async () => {
+  it('ADR 0094: Marking as point or frame; invalid rejected; answers without own marking', async () => {
     const box = await comment(gina, { body: 'Diesen Absatz kürzen', anchor: { page: 2, x: 0.1, y: 0.3, w: 0.5, h: 0.2 } });
     expect(box.status).toBe(201);
     expect(box.data.anchor).toEqual({ page: 2, x: 0.1, y: 0.3, w: 0.5, h: 0.2 });

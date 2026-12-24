@@ -5,11 +5,11 @@ import type { ServerMessage } from '@werft/contracts';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /**
- * Paket P12 „Notizen und Dokumente“: Schema und Umwandlungen, Seitenbaum, gemeinsames Schreiben über den
- * WebSocket, Versionen mit Wiederherstellen, Kommentare an Textstellen mit Benachrichtigung, Export, Suche,
- * Papierkorb und Projektgrenzen.
+ * Package P12 “Notes and documents”: scheme and conversions, page tree, joint writing via the WebSocket,
+ * versions with restore, comments to text passages with notification, export, search, trash and project
+ * boundaries.
  */
-dbDescribe('Notizen', () => {
+dbDescribe('Notes', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let base: string;
   let close: () => Promise<void>;
@@ -55,7 +55,7 @@ dbDescribe('Notizen', () => {
 
   afterAll(async () => close?.());
 
-  /** Ein Browser im Raum: hält ein eigenes Y.Doc, schickt Änderungen und übernimmt die der anderen */
+  /** A browser in the room: keeps its own Y.Doc, sends changes and takes over those of the others */
   function writer(user: { cookie: string }) {
     const messages: ServerMessage[] = [];
     const doc = new Y.Doc();
@@ -94,7 +94,7 @@ dbDescribe('Notizen', () => {
         send({ type: 'y-join', pageId: id, docId: null, sv: null });
         return until((m) => (m.type === 'y-joined' || m.type === 'y-error') && m.pageId === id);
       },
-      /** Absatz ans Ende schreiben (so wie y-prosemirror Absätze ablegt) */
+      /** Write paragraph to the end (just as y-prosemirror puts paragraphs) */
       write(text: string) {
         const p = new Y.XmlElement('paragraph');
         p.insert(0, [new Y.XmlText(text)]);
@@ -107,7 +107,7 @@ dbDescribe('Notizen', () => {
     };
   }
 
-  it('Schema: jeder Knotentyp übersteht Yjs → HTML/Text/Markdown/Word; unsichere Links und Bilder fliegen raus', async () => {
+  it('Schema: each node type survives Yjs → HTML/Text/Markdown/Word; insecure links and images fly out', async () => {
     const rt = await import('../src/modules/docs/richtext.js');
     const json = {
       type: 'doc',
@@ -159,12 +159,12 @@ dbDescribe('Notizen', () => {
     expect(md).toContain('[Link](https://example.org)');
     const docx = await rt.jsonToDocx(back, 'Plan', async () => null);
     expect(docx.subarray(0, 2).toString()).toBe('PK');
-    // Bildmaße für Word
+    // Image dimensions for Word
     const png = Buffer.from('89504e470d0a1a0a0000000d4948445200000280000001e0', 'hex');
     expect(rt.imageSize(Buffer.concat([png, Buffer.alloc(8)]))).toEqual({ width: 640, height: 480 });
   });
 
-  it('Seitenbaum: anlegen, Unterseite, umbenennen mit Version, verschieben ohne Zyklus', async () => {
+  it('Side tree: create, underside, renaming with version, move without cycle', async () => {
     const opId = op();
     const a = await c().post(`/api/projects/${pid}/pages`, { opId, title: 'Protokolle' });
     expect(a.status).toBe(201);
@@ -182,7 +182,7 @@ dbDescribe('Notizen', () => {
     expect(items.map((p: { title: string }) => p.title)).toEqual(['Treffen 1', 'Protokolle']);
   });
 
-  it('gemeinsames Schreiben: Änderungen kommen live an, werden gespeichert und bestätigt; Mitschreibende', async () => {
+  it('common letters: changes arrive live, are saved and confirmed; co-writers', async () => {
     const page = (await c().post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Packliste' })).data;
     const a = writer(ana);
     const b = writer(ben);
@@ -204,13 +204,13 @@ dbDescribe('Notizen', () => {
     expect(body).toContain('Schlafsack');
     expect(body).toContain('Taschenlampe');
     expect(md.headers.get('content-disposition')).toContain('Packliste.md');
-    // Erste Speicherung legt eine automatische Version an
+    // First storage creates an automatic version
     expect((await c().get(`/api/pages/${page.id}/versions`)).data.items[0]).toMatchObject({ number: 1, kind: 'auto' });
     a.close();
     b.close();
   });
 
-  it('Fremde und Nicht-Mitglieder kommen nicht in den Raum; gelöschte Seiten auch nicht', async () => {
+  it('Strangers and non-members do not enter the room; deleted pages also do not', async () => {
     const page = (await c().post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Geheim' })).data;
     const x = writer(cara);
     const m = await x.join(page.id);
@@ -219,7 +219,7 @@ dbDescribe('Notizen', () => {
     expect((await as(cara).get(`/api/pages/${page.id}`)).status).toBe(404);
     expect((await as(cara).get(`/api/pages/${page.id}/export?format=md`)).status).toBe(404);
     expect((await as(cara).get(`/api/projects/${pid}/pages`)).status).toBe(404);
-    // Wer drin ist, fliegt beim Löschen hinaus
+    // Whoever is inside, flies out when extinguished
     const a = writer(ana);
     await a.join(page.id);
     await c().del(`/api/pages/${page.id}`, { opId: op() });
@@ -228,7 +228,7 @@ dbDescribe('Notizen', () => {
     a.close();
   });
 
-  it('Versionen: von Hand sichern, vergleichen, wiederherstellen (vorher gesichert, alle beginnen neu)', async () => {
+  it('Versions: backup by hand, compare, restore (previously backed up, all start new)', async () => {
     const page = (await c().post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Konzept' })).data;
     const a = writer(ana);
     await a.join(page.id);
@@ -238,7 +238,7 @@ dbDescribe('Notizen', () => {
     const v = await c().post(`/api/pages/${page.id}/versions`, { opId: op(), label: 'Entwurf' });
     expect(v.data).toMatchObject({ kind: 'manual', label: 'Entwurf' });
     a.write('Zweiter Absatz');
-    // Version sichern speichert vorher den offenen Raum
+    // Secure version saves the open space before
     const v2 = await c().post(`/api/pages/${page.id}/versions`, { opId: op() });
     const d = (await c().get(`/api/pages/${page.id}/versions/${v.data.id}`)).data;
     expect(d.text).toBe('Erste Fassung');
@@ -248,7 +248,7 @@ dbDescribe('Notizen', () => {
     await a.until((m) => m.type === 'y-reset');
     const list = (await c().get(`/api/pages/${page.id}/versions`)).data.items;
     expect(list[0]).toMatchObject({ kind: 'restore', number: v2.data.number + 1 });
-    // Neu betreten: neues Dokument (fresh), Inhalt der Version
+    // Enter new: new document (fresh), content of the version
     a.messages.length = 0;
     const fresh = writer(ana);
     const j = await fresh.join(page.id);
@@ -259,7 +259,7 @@ dbDescribe('Notizen', () => {
     fresh.close();
   });
 
-  it('Kommentare: an Textstellen, Antworten, Erwähnung benachrichtigt, nur eigene bearbeiten, Thread erledigen', async () => {
+  it('Comments: Notified to text, answers, mention, edit only your own, do thread', async () => {
     const page = (await c().post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Ablauf' })).data;
     const root = crypto.randomUUID();
     const r = await as(ben).post(`/api/pages/${page.id}/comments`, { opId: op(), id: root, body: `Passt das, <@${ana.id}>?`, quote: 'Ankunft 9 Uhr' });
@@ -275,13 +275,13 @@ dbDescribe('Notizen', () => {
     const done = await as(ben).patch(`/api/page-comments/${root}`, { opId: op(), expectedVersion: 1, patch: { resolved: true } });
     expect(done.data.resolvedBy).toBe(ben.id);
     expect((await c().get(`/api/pages/${page.id}`)).data.openComments).toBe(0);
-    // Löschen: Projektleitung darf fremde, der erste Kommentar nimmt den Thread mit
+    // Delete: Project management may be foreign, the first comment takes the thread with it
     await c().del(`/api/page-comments/${root}`, { opId: op() });
     expect((await c().get(`/api/pages/${page.id}/comments`)).data.items).toEqual([]);
     expect((await as(cara).get(`/api/pages/${page.id}/comments`)).status).toBe(404);
   });
 
-  it('Bilder: nur Rasterbilder, eingebettet mit Sandbox; Word-Export bindet sie ein', async () => {
+  it('Images: only raster images, embedded with sandbox; Word-Export integrates them', async () => {
     const page = (await c().post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Bilder' })).data;
     const up = (type: string, body: Uint8Array) =>
       Promise.resolve(
@@ -304,7 +304,7 @@ dbDescribe('Notizen', () => {
     expect(docx.headers.get('content-type'), await docx.clone().text()).toContain('wordprocessingml');
   });
 
-  it('0.309: Druckansicht und PDF im Corporate Design des Projekts', async () => {
+  it('0.309: Printed view and PDF in the project’s corporate design', async () => {
     const page = (await c().post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Gestaltet' })).data;
     const html = (await as(ana).get(`/api/pages/${page.id}/export?format=html`)).data;
     expect(html.brand.color).toMatch(/^#[0-9a-f]{6}$/i);
@@ -316,7 +316,7 @@ dbDescribe('Notizen', () => {
     expect((await as(cara).get(`/api/pages/${page.id}/export?format=pdf`)).status).toBe(404);
   });
 
-  it('Videos: Typprüfung, Teilabruf und dieselben Zugriffsrechte für jeden Abruf', async () => {
+  it('Videos: Type check, partial retrieval and same access rights for each retrieval', async () => {
     const page = (await c().post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Videos' })).data;
     const headers = { cookie: ana.cookie, origin: 'http://localhost:3999', 'content-type': 'video/mp4', 'x-werft-upload': '1' };
     const fake = await app.request(`/api/pages/${page.id}/assets?opId=${op()}`, { method: 'POST', headers, body: '<html>Kein Video</html>' });
@@ -337,7 +337,7 @@ dbDescribe('Notizen', () => {
     expect((await app.request(a.src, { headers: { range: 'bytes=0-1' } })).status).not.toBe(206);
   });
 
-  it('Suche findet Seiten (Titel und Inhalt) nur mit zugeschalteten Notizen', async () => {
+  it('Search finds pages (title and content) only with connected notes', async () => {
     let s = (await c().get('/api/search?q=Taschenlampe')).data;
     expect(s.pages).toEqual([]);
     const p = (await c().get(`/api/projects/${pid}`)).data;
@@ -348,7 +348,7 @@ dbDescribe('Notizen', () => {
     expect((await as(cara).get('/api/search?q=Taschenlampe')).data.pages).toEqual([]);
   });
 
-  it('Papierkorb: mit Unterseiten löschen, zurückholen, nach der Frist endgültig weg', async () => {
+  it('Recycle bin: with undersides delete, retrieve, after the period finally gone', async () => {
     const top = (await c().post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Alt' })).data;
     const sub = (await c().post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Alt-Unter', parentId: top.id })).data;
     await c().del(`/api/pages/${top.id}`, { opId: op() });

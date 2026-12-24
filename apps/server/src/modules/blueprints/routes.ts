@@ -11,7 +11,7 @@ import * as manage from './manage.js';
 import * as manageRepo from './manageRepository.js';
 import { planManageInput, planTaskBindingInput, planModulePublishInput, planModuleApplyInput } from '@werft/contracts';
 
-/** Vorlagenkatalog (ADR 0062): lesen für Mitglieder der Arbeitsgruppe (keine Gäste), Projektplan im Projekt */
+/** Template catalogue (ADR 0062): read for members of the workspace (no guests), project plan in the project */
 export const blueprintRoutes = new Hono<AppEnv>();
 const key = (k: string | undefined) => {
   if (!k || !BLUEPRINT_KEY.test(k)) throw notFound();
@@ -46,7 +46,7 @@ blueprintRoutes.post('/workspaces/:wid/blueprints/:key/install', async (c) => {
 blueprintRoutes.get('/admin/blueprint-industries', async (c) => c.json(await service.industriesDto(requireUser(c))));
 blueprintRoutes.put('/admin/blueprint-industries', async (c) => c.json(await service.setIndustries(requireUser(c), await parseJson(c, blueprintIndustriesInput))));
 
-/* ---------- im Projekt ---------- */
+/* ---------- In the project ---------- */
 
 blueprintRoutes.get('/projects/:pid/plan/manage', async c => {
   return c.json(await manage.editable(await projectCtx(c, c.req.param('pid'))));
@@ -97,7 +97,7 @@ blueprintRoutes.get('/projects/:pid/plan', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   if (ctx.role === 'guest') throw notFound();
   const row = await projects.getProject((await import('../../platform/db/index.js')).db, ctx.projectId);
-  // ADR 0121: Einrichtungsschritte nur für die Leitung (Formular-/Regelnamen, Rollenbesetzung)
+  // ADR 0121: Setting up steps for the line only (form/rule name, cast)
   return c.json({ ...service.projectPlan(row!), ...(ctx.role === 'lead' ? { setup: await service.setupSteps(row!) } : {}) });
 });
 
@@ -130,7 +130,7 @@ blueprintRoutes.post('/projects/:pid/modules/:key', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** Nachprüfung 0.111 F03: fehlende Werkzeuge installierter Bausteine zuschalten */
+/** Check 0.111 F03: Connecting missing tools to installed building blocks */
 blueprintRoutes.post('/projects/:pid/plan/tools', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   if (ctx.role !== 'lead') throw forbidden('Werkzeuge schaltet die Projektleitung zu.');

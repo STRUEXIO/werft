@@ -9,8 +9,8 @@ import { Button, Input } from '../../ui/ui.js';
 import { optionText } from './pollText.js';
 
 /**
- * ADR 0308: abstimmen ohne Konto. Name frei, keine Namen anderer sichtbar. Id und Geheimnis der eigenen Antwort
- * bleiben nur in diesem Browser (localStorage) – damit lässt sie sich später ändern oder zurückziehen.
+ * ADR 0308: vote without account. Name free, no names of others visible. ID and secret of one's own answer
+ * remain only in this browser (localStorage) - so it can be changed or withdrawn later.
  */
 const storeKey = (token: string) => `werft:poll:${token}`;
 type Saved = { voteId: string; secret: string };
@@ -28,7 +28,7 @@ function save(token: string, v: Saved | null) {
     if (v) window.localStorage.setItem(storeKey(token), JSON.stringify(v));
     else window.localStorage.removeItem(storeKey(token));
   } catch {
-    /* privater Modus: Antwort gilt trotzdem, nur Ändern geht dann nicht */
+    /* private mode: Answer still applies, only change is not possible */
   }
 }
 
@@ -167,7 +167,7 @@ export default function PublicPoll({ token }: { token: string }) {
                   <span className="text-sm font-medium">{t('polls.comment')}</span>
                   <Input value={comment} maxLength={500} onChange={(e) => setComment(e.target.value)} />
                 </label>
-                {/* Honigtopf – für Menschen unsichtbar */}
+                {/* Honeypot – invisible to people */}
                 <div aria-hidden className="absolute -left-[9999px] h-px w-px overflow-hidden">
                   <label>
                     Website

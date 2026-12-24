@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { beforeAll, beforeEach, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-dbDescribe('Eigene Listenabläufe und unabhängiger Abschluss', () => {
+dbDescribe('Own list processes and independent financial statements', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, api: ReturnType<typeof client>, ws: string, pid: string, admin: string;
   const snapshot = async () => (await api.get(`/api/projects/${pid}/snapshot`)).data;
   const create = async (listId?: string) => (await api.post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Planen', listId })).data;
@@ -15,7 +15,7 @@ dbDescribe('Eigene Listenabläufe und unabhängiger Abschluss', () => {
   });
   beforeEach(async () => { pid = (await api.post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Planung' })).data.id; });
 
-  it('Abhaken ohne Automation erhält die Spalte; Wiederöffnen ebenfalls', async () => {
+  it('Tick off without automation gets the column; reopening as well', async () => {
     const task = await create();
     const done = await update(task, { completed: true });
     expect(done.status).toBe(200);
@@ -25,7 +25,7 @@ dbDescribe('Eigene Listenabläufe und unabhängiger Abschluss', () => {
     expect(reopened.data).toMatchObject({ statusId: task.statusId, completedAt: null });
   });
 
-  it('Kein Pflichtstatus; höchstens eine Erledigt-Markierung, auch bei belegten Spalten', async () => {
+  it('No mandatory status; at most one completed marking, even for occupied columns', async () => {
     const snap = await snapshot();
     const done = snap.statuses.find((s: any) => s.category === 'done');
     const active = snap.statuses.find((s: any) => s.category === 'active');
@@ -41,7 +41,7 @@ dbDescribe('Eigene Listenabläufe und unabhängiger Abschluss', () => {
     expect((await update(next, { completed: true })).data.completedAt).not.toBeNull();
   });
 
-  it('Abtrennen kopiert Spalten und Aufgabenbezüge, fremde Listenspalten werden abgewiesen', async () => {
+  it('Separate copies columns and task salaries, foreign list columns are rejected', async () => {
     const snap = await snapshot(), first = snap.lists[0];
     const second = (await api.post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Wochenplan' })).data;
     const task = await create(second.id);
@@ -56,7 +56,7 @@ dbDescribe('Eigene Listenabläufe und unabhängiger Abschluss', () => {
     expect((await update(moved, { statusId: snap.statuses[0].id })).status).toBe(422);
   });
 
-  it('Felder sind auf Listen begrenzt; ein nicht verwendetes Feld ist nicht neu beschreibbar', async () => {
+  it('Fields are limited to lists; an unused field is not rewritable', async () => {
     const first = (await snapshot()).lists[0];
     const second = (await api.post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Tag' })).data;
     const field = (await api.post(`/api/projects/${pid}/fields`, { opId: op(), name: 'Woche', kind: 'text', listIds: [first.id] })).data;
@@ -66,7 +66,7 @@ dbDescribe('Eigene Listenabläufe und unabhängiger Abschluss', () => {
     expect((await api.patch(`/api/tasks/${other.id}/fields`, { opId: op(), set: { [field.id]: 'Nein' } })).status).toBe(422);
   });
 
-  it('Optionale Automationen verschieben beim Abhaken und Wiederöffnen ohne den Abschluss umzuschalten', async () => {
+  it('Move optional automations when checking and reopening without switching to the closing', async () => {
     const snap = await snapshot(), list = snap.lists[0], target = snap.statuses.find((s: any) => s.category === 'active');
     const rule = await api.post(`/api/projects/${pid}/automations`, { opId: op(), id: randomUUID(), recipe: 'A14', name: 'Abgehakt einsortieren', state: 'active', params: {
       when: { kind: 'completed' }, if: { listId: list.id, openOnly: false }, then: [{ kind: 'status', statusId: target.id }],
@@ -89,7 +89,7 @@ dbDescribe('Eigene Listenabläufe und unabhängiger Abschluss', () => {
     expect((await api.get(`/api/tasks/${task.id}`)).data).toMatchObject({ statusId: task.statusId, completedAt: null });
     expect((await api.get(`/api/automations/${reopenRule.data.id}/runs`)).data.items[0].state).toBe('done');
   });
-  it('Abschluss-Spalte nach Art: wirkt in jeder Liste, auch wenn die Spalte dort anders heißt (ADR 0299)', async () => {
+  it('Final Column by type: appears in each list, even if the column is called differently (ADR 0299)', async () => {
     const snap = await snapshot(), first = snap.lists[0];
     const second = (await api.post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Redaktion' })).data;
     await api.put(`/api/lists/${second.id}/workflow`, { opId: op(), expectedVersion: second.version, own: true });
@@ -108,7 +108,7 @@ dbDescribe('Eigene Listenabläufe und unabhängiger Abschluss', () => {
     const runs = (await api.get(`/api/automations/${rule.id}/runs`)).data.items;
     expect(runs.map((r: any) => r.state)).toEqual(['done', 'done']);
     expect(runs.some((r: any) => r.effects.includes('Nach „Ausgespielt“ verschieben'))).toBe(true);
-    // Listenbedingung nennt beide Listen
+    // List condition calls both lists
     const limited = (await api.post(`/api/projects/${pid}/automations`, { opId: op(), id: randomUUID(), recipe: 'A14', name: 'Nur Redaktion', state: 'active', params: {
       when: { kind: 'completed' }, if: { listId: second.id, openOnly: false }, then: [{ kind: 'column', role: 'done' }],
     } })).data;
@@ -118,7 +118,7 @@ dbDescribe('Eigene Listenabläufe und unabhängiger Abschluss', () => {
     expect(why.reason).toContain('„Redaktion“');
   });
 
-  it('Listenwechsel mit Zielspalte erhält Unteraufgaben, Abschluss und historische Feldwerte', async () => {
+  it('Change of list with target column receives subtasks, closure and historical field values', async () => {
     const snap = await snapshot(), first = snap.lists[0];
     const target = (await api.post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Ziel' })).data;
     await api.put(`/api/lists/${target.id}/workflow`, { opId: op(), expectedVersion: target.version, own: true });
@@ -138,7 +138,7 @@ dbDescribe('Eigene Listenabläufe und unabhängiger Abschluss', () => {
     expect((await api.post(`/api/tasks/${task.id}/move`, { opId: op(), expectedVersion: move.data.version, listId: first.id, targetStatusId: chosen.id })).status).toBe(422);
   });
 
-  it('Listenbezogene Automationen folgen beim Abtrennen und Rückweg den Spalten-IDs', async () => {
+  it('List-related automations follow column IDs when disconnecting and returning', async () => {
     const snap = await snapshot(), list = snap.lists[0], goal = snap.statuses.find((s: any) => s.category === 'active');
     const rule = (await api.post(`/api/projects/${pid}/automations`, { opId: op(), id: randomUUID(), recipe: 'A14', name: 'Listenregel', state: 'active', params: {
       when: { kind: 'completed' }, if: { listId: list.id, openOnly: false }, then: [{ kind: 'status', statusId: goal.id }],
@@ -158,7 +158,7 @@ dbDescribe('Eigene Listenabläufe und unabhängiger Abschluss', () => {
     expect((await api.get(`/api/automations/${rule.id}/runs`)).data.items[0].state).toBe('done');
   });
 
-  it('Projektkopie erhält Listenabläufe und Feldzuordnungen mit neuen IDs', async () => {
+  it('Project copy receives list flows and field assignments with new IDs', async () => {
     const list = (await snapshot()).lists[0];
     await api.put(`/api/lists/${list.id}/workflow`, { opId: op(), expectedVersion: list.version, own: true });
     const field = (await api.post(`/api/projects/${pid}/fields`, { opId: op(), name: 'Datum', kind: 'date', listIds: [list.id] })).data;
@@ -175,7 +175,7 @@ dbDescribe('Eigene Listenabläufe und unabhängiger Abschluss', () => {
     expect(copied.statuses.some((s: any) => s.id === tasks[0].statusId && s.listId === newList.id)).toBe(true);
   });
 
-  it('Wiederholung und Rückgängig funktionieren ohne Erledigt-Spalte', async () => {
+  it('Repetition and undo work without a completed column', async () => {
     const snap = await snapshot(); const done = snap.statuses.find((s: any) => s.category === 'done');
     await api.patch(`/api/statuses/${done.id}`, { opId: op(), expectedVersion: done.version, patch: { category: 'active' } });
     let task = await create(); task = (await update(task, { repeat: { unit: 'week', interval: 1, basis: 'due' }, dueDate: '2027-01-11' })).data;
@@ -186,7 +186,7 @@ dbDescribe('Eigene Listenabläufe und unabhängiger Abschluss', () => {
     expect(undo.status).toBe(200); expect(undo.data).toMatchObject({ successor: 'removed', task: { statusId: task.statusId, completedAt: null } });
   });
 
-  it('Private Listenspalten und Felder sind verborgen; bewusst verschobene Werte bleiben lesbar', async () => {
+  it('Private list columns and fields are hidden; deliberately shifted values remain readable', async () => {
     const user = await inviteNewUser(app, admin, ws, `mitglied-${randomUUID()}@werft.test`);
     await api.post(`/api/projects/${pid}/members`, { opId: op(), userId: user.id });
     const other = client(app, user.cookie);

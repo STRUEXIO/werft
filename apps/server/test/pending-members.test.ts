@@ -2,7 +2,7 @@ import { beforeAll, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-dbDescribe('Projektzugänge vor Annahme der Einladung', () => {
+dbDescribe('Project access before acceptance of the invitation', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, admin: ReturnType<typeof client>, ws: string, pid: string;
   let outsider: { cookie: string; id: string }, modules: typeof import('../src/platform/db/index.js');
   const invite = async (email: string) => {
@@ -18,7 +18,7 @@ dbDescribe('Projektzugänge vor Annahme der Einladung', () => {
     outsider = await inviteNewUser(app, setup.cookie, ws, 'member@werft.test');
     pid = (await admin.post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Vorbereiteter Zugang' })).data.id;
   });
-  it('ordnet vorab zu, übernimmt erst bei Annahme und bestätigt genau einmal an die Administration', async () => {
+  it('assigns in advance, takes over only upon acceptance and confirms exactly once to the administration', async () => {
     const i = await invite('new@werft.test');
     const body = { opId: op() };
     expect((await admin.put(url(i.id), body)).status).toBe(200);
@@ -39,7 +39,7 @@ dbDescribe('Projektzugänge vor Annahme der Einladung', () => {
     expect(inbox).toContainEqual(expect.objectContaining({ kind: 'member_joined', targetPath: `/w/${ws}/einstellungen`, title: 'Neue Person (new@werft.test)' }));
     expect((await join(i.token)).status).toBe(404);
   });
-  it('entfernte und widerrufene Vormerkungen vergeben keine Rechte; fremde Arbeitsgruppen und Nicht-Leitungen bleiben ausgeschlossen', async () => {
+  it('Removed and revoked prior notices do not grant rights; foreign workspaces and non-directions remain excluded', async () => {
     const i = await invite('removed@werft.test');
     expect((await client(app, outsider.cookie).put(url(i.id), { opId: op() })).status).toBe(404);
     await admin.put(url(i.id), { opId: op() });
@@ -54,7 +54,7 @@ dbDescribe('Projektzugänge vor Annahme der Einladung', () => {
     const foreign = await admin.post(`/api/workspaces/${otherWs}/invitations`, { opId: op(), email: 'foreign@werft.test' });
     expect((await admin.put(url(foreign.data.invitation.id), { opId: op() })).status).toBe(404);
   });
-  it('erneutes Einladen behält Vormerkungen; abgelaufene Links vergeben keine Rechte', async () => {
+  it('Re-invitation retains pre-notations; expired links do not grant rights', async () => {
     const old = await invite('renewed@werft.test');
     await admin.put(url(old.id), { opId: op() });
     const renewed = await invite('renewed@werft.test');
@@ -69,7 +69,7 @@ dbDescribe('Projektzugänge vor Annahme der Einladung', () => {
     expect((await join(expired.token)).status).toBe(404);
     expect((await admin.get(`/api/projects/${pid}/pending-members`)).data.items.some((i: {id:string})=>i.id===expired.id)).toBe(false);
   });
-  it('eine inzwischen entzogene Projektleitung kann keine zukünftigen Zugänge mehr freigeben', async () => {
+  it('a now withdrawn project management can no longer release future access', async () => {
     const i = await invite('no-lead@werft.test');
     await admin.put(url(i.id), { opId: op() });
     const { db, schema } = modules;

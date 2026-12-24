@@ -1,9 +1,9 @@
 /**
- * Zugriff auf localStorage, der nie wirft (privates Fenster, gesperrter Speicher, Kontingent voll).
- * `ok` meldet, ob dauerhaft gespeichert werden kann – sonst warnt die App vor dem Schließen.
+ * Access to localStorage, which never throws (private window, locked storage, quota full). `ok` reports whether
+ * it can be stored permanently – otherwise the app warns against closing.
  */
-// 0.315.1: Darf der Browser nichts speichern (Safari mit gesperrten Cookies/Website-Daten), gilt der letzte Stand
-// wenigstens, solange die Seite offen ist – sonst springt z. B. die Ansicht bei jedem Wechsel auf „Liste“ zurück.
+// 0.315.1: If the browser is not allowed to store anything (safari with blocked cookies/website data), the last state applies
+// At least as long as the page is open – otherwise, for example, the view jumps back to “List” every time it changes.
 const memory = new Map<string, string>();
 
 export const storage = {
@@ -33,7 +33,7 @@ export const storage = {
     try {
       localStorage.removeItem(key);
     } catch {
-      /* egal */
+      /* Any */
     }
   },
 };
@@ -49,7 +49,7 @@ function probe(): boolean {
   }
 }
 
-/** Kennung dieses Tabs; bleibt über Neuladen erhalten (sessionStorage), ist aber je Tab verschieden */
+/** Identifier of this tab; remains via reload (sessionStorage), but is different per tab */
 export function tabId(): string {
   try {
     let id = sessionStorage.getItem('werft.tab');

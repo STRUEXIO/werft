@@ -5,11 +5,11 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * ADR 0129 (Nachprüfung 0.111 U05): lebende Einbettungen – die Seite speichert nur Verweise, jede Person sieht nur, was
- * sie selbst sehen darf, nie aus einem anderen Projekt; Export friert den Stand mit Datum und Quelle ein, Freigabelinks
- * und gespeichertes HTML zeigen nur einen Hinweis.
+ * ADR 0129 (check 0.111 U05): Living embeds – the page only stores references, each person only sees what they
+ * are allowed to see, never from another project; export freezes the status with date and source, share links
+ * and saved HTML show only a hint.
  */
-dbDescribe('Lebende Einbettungen in Notizen', () => {
+dbDescribe('Living Embeddings in Notes', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -44,7 +44,7 @@ dbDescribe('Lebende Einbettungen in Notizen', () => {
     gast = { cookie, id: (await client(app, cookie).get('/api/me')).data.user.id };
   });
 
-  it('Aufgabenliste: nur offene oder alle, mit Zählern', async () => {
+  it('Task list: open or all, with counters only', async () => {
     const open = (await as(ana).get(`/api/projects/${pid}/embeds/tasks/${listId}`)).data;
     expect(open).toMatchObject({ kind: 'tasks', open: 2, done: 1, more: 0 });
     expect(open.items.map((x: { title: string }) => x.title)).toEqual(['Stand bauen', 'Prospekte']);
@@ -52,7 +52,7 @@ dbDescribe('Lebende Einbettungen in Notizen', () => {
     expect(all.items).toHaveLength(3);
   });
 
-  it('ADR 0229: nur eine Spalte – Zähler und Einträge dieser Spalte; fremde Spalte zeigt wieder die ganze Liste', async () => {
+  it('ADR 0229: only one column – counters and entries of this column; another column shows the whole list again', async () => {
     const snap = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data as { statuses: { id: string; name: string; category: string; listId: string | null }[] };
     const columns = snap.statuses.filter((x) => x.listId === null);
     const first = columns.find((x) => x.category !== 'done')!;
@@ -65,7 +65,7 @@ dbDescribe('Lebende Einbettungen in Notizen', () => {
     expect(only.items.map((x: { title: string }) => x.title)).toEqual(['Stand bauen']);
     const fremd = (await as(ana).get(`/api/projects/${pid}/embeds/tasks/${listId}?status=${randomUUID()}`)).data;
     expect(fremd).toMatchObject({ status: null, open: 2 });
-    // Export nennt die Spalte
+    // Export calls the column
     const page = (await as(ana).post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Tagesordnung' })).data.id;
     const { jsonToState } = await import('../src/modules/docs/richtext.js');
     const { db, schema } = await import('../src/platform/db/index.js');
@@ -78,14 +78,14 @@ dbDescribe('Lebende Einbettungen in Notizen', () => {
     expect(md).not.toContain('Prospekte');
   });
 
-  it('Rechte je Betrachter: Gast sieht Aufgaben, aber kein Budget; Insel: kein fremdes Projekt', async () => {
+  it('Rights per viewer: Guest sees tasks, but no budget; Island: no another project', async () => {
     expect((await as(ana).get(`/api/projects/${pid}/embeds/budget`)).data).toMatchObject({ kind: 'budget', planCents: 250000, lines: 1 });
     expect((await as(gast).get(`/api/projects/${pid}/embeds/budget`)).status).toBe(404);
     expect((await as(gast).get(`/api/projects/${pid}/embeds/tasks/${listId}`)).status).toBe(200);
     expect((await as(ana).get(`/api/projects/${pid}/embeds/tasks/${otherList}`)).status).toBe(404);
   });
 
-  it('Seite speichert nur Verweise; Export friert mit Stand und Quelle ein; HTML zeigt nur den Hinweis', async () => {
+  it('Page only stores references; export freezes with status and source; HTML only shows the hint', async () => {
     const rt = await import('../src/modules/docs/richtext.js');
     const { db, schema } = await import('../src/platform/db/index.js');
     const { eq } = await import('drizzle-orm');
@@ -111,7 +111,7 @@ dbDescribe('Lebende Einbettungen in Notizen', () => {
     expect(md).toMatch(/Aufgabenliste .* 2 offen, 1 erledigt \(Stand .*, Quelle: Werft\)/);
     expect(md).toContain('- [ ] Stand bauen');
     expect(md).toMatch(/Budget \(Stand .*\): Plan 2\.500,00\s€/);
-    // Gast exportiert: Budget bleibt Hinweis, Aufgaben eingefroren
+    // Guest exported: budget remains note, tasks frozen
     const mdGast = await (await app.request(`/api/pages/${pageId}/export?format=md`, { headers: { cookie: gast.cookie } })).text();
     expect(mdGast).not.toContain('2.500');
     expect(mdGast).toContain('Eingebetteter Inhalt (Budget)');

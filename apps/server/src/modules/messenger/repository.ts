@@ -60,7 +60,7 @@ export async function inbox(actor: SessionUser): Promise<MessengerInboxDto> {
           kind: active ? d.kind(active) : 'member', active: !!active, status: active ? statusOf(p.id, profiles.find(x => x.userId === p.id)?.status) : 'offline',
         }; });
         const last = lasts.find(m => m.conversationId === c.id), unread = counts.find(m => m.cid === c.id);
-        // ADR 0364: Gelesen-Status gegenseitig – nur wer selbst teilt, sieht ihn, und nur von Personen, die ihn teilen
+        // ADR 0364: Read status mutually – only those who share see it, and only those who share it
         const reads = mine ? people.filter(p => p.id !== actor.id && (profiles.find(x => x.userId === p.id)?.receipts ?? true)).map(p => ({ userId: p.id, seq: p.readSeq })) : undefined;
         conversations.push({ id: c.id, workspaceId: ws.id, workspaceName: ws.name, kind: c.kind, name: c.kind === 'direct' ? participants.filter(p => p.id !== actor.id).map(p => p.name).join(', ') : c.name ?? '', participants, ownerId: c.ownerId,
           unread: unread?.n ?? 0, lastSeq: c.lastSeq, lastMessage: last ? { body: last.body.slice(0, 180), authorId: last.authorId, at: last.createdAt.toISOString(), ...(last.bot ? { bot: true } : {}) } : null,

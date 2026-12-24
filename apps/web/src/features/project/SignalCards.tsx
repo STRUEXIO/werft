@@ -13,16 +13,16 @@ import { snoozeStep, useSnoozedSteps } from './NextSteps.js';
 import { updateProject } from './projectActions.js';
 
 /**
- * 0.155 (ADR 0157): Signale der Werkzeuge – gemeinsame Karten für alle im Projekt (getrennt vom persönlichen „Jetzt
- * wichtig“). Nur gefüllte Karten; jede Zahl klappt zu genau den betroffenen Inhalten auf, jede Zeile öffnet ihren Inhalt.
- * Zurückstellen ist persönlich (wie bei „Jetzt wichtig“) und ändert nichts am Projekt.
+ * 0.155 (ADR 0157): Signals of the tools – common cards for all in the project (separate from the personal
+ * “important now”). Only filled cards; each number opens to the contents affected, each line opens its
+ * contents. Reset is personal (as in “important now”) and does not change anything about the project.
  */
 const ICON: Record<OverviewCard, typeof Clock> = { schedule: CalendarDays, budget: Wallet, time: Clock, docs: Library, goals: Goal, people: UserRoundSearch };
 const SHOWN = 3;
 
 const keyOf = (c: OverviewCard, x: SignalItemDto) => `signal:${c}:${x.kind}:${x.id}:${x.reasons.map((r) => `${r.reason}${r.n ?? ''}`).join(',')}`;
 
-/** Einzahl über einen eigenen Schlüssel `…1` (falls vorhanden): „1 Zusage offen“ statt „1 Zusagen offen“ */
+/** Deposit via its own key `…1` (Where applicable): “1 Commitment open” instead of “1 Commitments open” */
 const tn = (key: string, n: number, vars: Record<string, string | number> = {}) => {
   const one = `${key}1` as MessageKey;
   return n === 1 && t(one) !== one ? t(one, { n, ...vars }) : t(key as MessageKey, { n, ...vars });
@@ -43,9 +43,9 @@ export function SignalCards({ project, area, onOpenTask }: { project: ProjectDto
   if (!d) return null;
   const lead = project.role === 'lead';
   const hidden = (c: OverviewCard) => (x: SignalItemDto) => snoozed.has(keyOf(c, x));
-  // eine Karte bleibt, solange (nach dem Zurückstellen) etwas sichtbar ist oder weitere Teile nachzuladen sind
+  // a card remains as long as (after resetting) something is visible or further parts are to be reloaded
   const cards = d.signals.filter((c) => c.items.some((x) => !hidden(c.card)(x)) || c.total > c.items.length);
-  // Kleines Projekt: keine Karte, kein Rahmen. Die Leitung findet „Übersicht anpassen“, sobald es etwas zu wählen gibt.
+  // Small project: no card, no frame. The line finds "Adjust overview" as soon as there is something to choose.
   if (!cards.length && !(lead && d.available.length)) return null;
   const pid = project.id;
   const open = (x: SignalItemDto) => {
@@ -60,7 +60,7 @@ export function SignalCards({ project, area, onOpenTask }: { project: ProjectDto
     else if (x.kind === 'goal') void navigate({ to: '/p/$projectId/ziele', params, search: { ziel: x.id } });
     else if (x.kind === 'risk') void navigate({ to: '/p/$projectId/ziele', params, search: { risiko: x.id } });
   };
-  // ADR 0168 (W2): Handlung zum Signal – öffnet den bestehenden Weg (mit Vorschau), bucht oder ändert nichts selbst
+  // ADR 0168 (W2): Action to signal – opens the existing path (with preview), booking or changing nothing itself
   const act = (x: SignalItemDto) => {
     if (x.action === 'costs') {
       rememberReturn(pid);
@@ -71,7 +71,7 @@ export function SignalCards({ project, area, onOpenTask }: { project: ProjectDto
     <section aria-label={t('signals.title')} data-signals="" className="space-y-3">
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="text-sm font-semibold text-zinc-600 dark:text-zinc-400">{t('signals.title')}</h2>
-        {/* gemeinsame Projektkarte ≠ persönliche Empfehlung („Jetzt wichtig“ ist „Für dich“) */}
+        {/* common project card ≠ personal recommendation (“important now” is “for you”) */}
         <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300" data-signals-shared="">
           {t('signals.shared')}
         </span>
@@ -99,10 +99,10 @@ export function SignalCards({ project, area, onOpenTask }: { project: ProjectDto
 
 function SignalCard({ c, hidden, more, open, act, snooze }: { c: SignalCardDto; hidden: (x: SignalItemDto) => boolean; more: (offset: number) => Promise<ProjectSignalsDto>; open: (x: SignalItemDto) => void; act: (x: SignalItemDto) => void; snooze: (x: SignalItemDto) => void }) {
   const [all, setAll] = useState(false);
-  // G156-01: weitere Teile desselben Bestands nachladen – die ganze Arbeit bleibt aus der Karte erreichbar
+  // G156-01: reloading more parts of the same stock – all work remains accessible from the card
   const [extra, setExtra] = useState<SignalItemDto[]>([]);
   const [busy, setBusy] = useState(false);
-  // W2: Bestand hat sich zwischen Zahl und Nachladen geändert – erklären statt eine alte Zahl zu erzwingen
+  // W2: Stock has changed between number and reload – explain instead of forcing an old number
   const [changed, setChanged] = useState<{ was: number; now: number } | null>(null);
   const loaded = [...c.items, ...extra.filter((x) => !c.items.some((y) => y.kind === x.kind && y.id === x.id))];
   const items = loaded.filter((x) => !hidden(x));
@@ -180,7 +180,7 @@ function SignalCard({ c, hidden, more, open, act, snooze }: { c: SignalCardDto; 
   );
 }
 
-/** „Übersicht anpassen“ (nur Leitung): Karten ein/aus, Reihenfolge, zurücksetzen. Ändert weder Werkzeug noch Rechte. */
+/** "Adjust Overview" (only line): Cards on/off, order, reset. Does not change tools or rights. */
 function CustomizeSheet({ project, available, cards, configured, onClose }: { project: ProjectDto; available: OverviewCard[]; cards: OverviewCard[]; configured: boolean; onClose: () => void }) {
   const [order, setOrder] = useState<OverviewCard[]>(() => [...cards, ...available.filter((c) => !cards.includes(c))]);
   const [on, setOn] = useState<Set<OverviewCard>>(() => new Set(cards));

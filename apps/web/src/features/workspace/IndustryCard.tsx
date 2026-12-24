@@ -7,7 +7,7 @@ import { keys, queryClient } from '../../platform/queries.js';
 import { toast } from '../../platform/toast.js';
 import { Card, Select } from '../../ui/ui.js';
 
-/** ADR 0345: Branche der Arbeitsgruppe – der Vorlagenkatalog öffnet dort; ändert sonst nichts */
+/** ADR 0345: Industry of the workspace – the template catalogue opens there; changes nothing else */
 export function IndustryCard({ ws }: { ws: WorkspaceDto }) {
   const [busy, setBusy] = useState(false);
   async function save(v: BlueprintIndustry | null) {

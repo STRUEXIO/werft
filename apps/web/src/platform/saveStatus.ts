@@ -4,41 +4,38 @@ import { t, type MessageKey } from '../i18n/index.js';
 import type { Outbox, OutboxEntry } from './outbox.js';
 
 /**
- * Briefing „Seitenleisten“ S3 (ADR 0175): objektbezogener Speicherstatus. KEINE zweite Speicherengine – die
- * fachlichen Wege bleiben (Ausgangskorb, SerialSaver, direkte Aufrufe mit Bestätigung). Diese Schicht registriert nur
- * deren Zustand je Inhalt (`task:<id>`, `file:<id>`, `page:<id>` …) und Vorgang und fasst ihn für den Kopf zusammen.
- *
- * Regeln:
- * - „Gespeichert“ erst, wenn für den Inhalt nichts mehr offen ist und mindestens eine eigene Änderung bestätigt wurde.
- * - Fehler/Konflikte bleiben stehen, bis sie behoben (erneut versucht, erfolgreich nachgespeichert) oder bewusst
- *   ausgeblendet werden – eine spätere Erfolgsmeldung eines ANDEREN Vorgangs verdeckt sie nicht.
- * - Priorität: Konflikt/Fehler > Übertragung ausstehend/offline > speichert > gespeichert > unverändert.
- * - Fachliche Handlungen (Kommentar senden, Abnahme, Buchung, Upload) melden sich hier nicht als „gespeichert“.
+ * Briefing “Sidebars” S3 (ADR 0175): object-related memory status. no second memory engine - the technical
+ * paths remain (outgoing basket, serialsaver, direct calls with confirmation)`task:<id>`, `file:<id>`,
+ * `page:<id>` ... and process and summarizes it for the head. * Rules: - "Saved" only if nothing is left open
+ * for the content and at least one own change has been confirmed. - Errors / conflicts remain until they are
+ * fixed (re-tried, successfully re-stored) or deliberately hidden - a later success message of a other Process
+ * does not obscure it. - Priority: Conflict/Error > Pending transfer/offline > saves > saved > unchanged. -
+ * Professional actions (send comment, approval, booking, upload) do not log in here as "stored".
  */
-/** `waiting`: Entwurf dauerhaft auf dem Gerät, Übertragung später (eigener Weg, z. B. SerialSaver offline) */
-/** `dirty`: Eingabe geändert, aber noch kein Speichervorgang geplant (R01: „Änderung offen“, nie „Gespeichert“) */
+/** `waiting`: design permanently on the device, transmission later (own way, e.g. SerialSaver offline) */
+/** `dirty`: Entry changed, but no storage operation planned yet (R01: "Change open", never "Stored") */
 export type OpState = 'dirty' | 'saving' | 'waiting' | 'saved' | 'failed' | 'conflict';
 export interface SaveOp {
-  /** Vorgang innerhalb des Inhalts, z. B. `title`, `description`, `fields` – gleiche ID ersetzt den alten Stand */
+  /** Process within the content, e.g. `title`, `description`, `fields` – same ID replaces the old state */
   id: string;
   label: string;
   state: OpState;
   reason?: string;
   retry?: () => void;
   /**
-   * R04: liegt die Eingabe dauerhaft auf dem Gerät (Entwurf/Ausgangskorb)? `false` = nur im Arbeitsspeicher – dann
-   * nie „lokal gesichert“ zusagen, sondern „Nicht gesichert · geöffnet lassen“ und Kopieren anbieten.
+   * R04: is the input permanently on the device (draft/outgoing basket)? `false` = only in memory – then never
+   * agree to "locally secured", but "Do not secured · leave open" and offer copying.
    */
   durable?: boolean;
-  /** Text zum Kopieren, solange er nirgends dauerhaft liegt */
+  /** Text to copy as long as it is nowhere permanently */
   copy?: () => string;
-  /** Entwurf bewusst verwerfen (z. B. Saver auf den Serverstand zurücksetzen) – getrennt von „Ausblenden“ */
+  /** Deliberately discard the draft (e.g., reset Saver to server status) – separate from “hide” */
   discard?: () => void;
-  /** Meldung ausgeblendet; ein ungesicherter Entwurf bleibt trotzdem geschützt (Warnung, globaler Hinweis) */
+  /** Message hidden; an unsecured draft still remains protected (warning, global warning) */
   hidden?: boolean;
   /**
-   * R03: Sendeversuch. Eine Antwort mit kleinerer Generation als der zuletzt gestartete Versuch desselben Vorgangs
-   * wird ignoriert – eine alte Antwort bestätigt nie eine neuere Änderung und löscht nie deren Fehler.
+   * R03: Send attempt. A response smaller than the last attempt of the same operation is ignored - an old
+   * response never confirms a newer change and never erases its error.
    */
   gen?: number;
   at: number;
@@ -46,21 +43,21 @@ export interface SaveOp {
 export type Aggregate = 'idle' | 'dirty' | 'saving' | 'saved' | 'pending' | 'offline' | 'local-only' | 'failed' | 'conflict';
 export interface ContentStatus {
   state: Aggregate;
-  /** ungelöste Fehler/Konflikte (für das Status-Detail) */
+  /** Unresolved errors/conflicts (for the status detail) */
   problems: SaveOp[];
-  /** offene Vorgänge (Ausgangskorb + laufend) */
+  /** open operations (outgoing basket + continuous) */
   open: number;
-  /** R04: Eingaben, die nur im Arbeitsspeicher liegen (zum Kopieren anbieten) */
+  /** R04: Inputs that are only in memory (provide for copying) */
   unsafe: SaveOp[];
 }
 
 type Listener = () => void;
 const ops = new Map<string, Map<string, SaveOp>>();
 const confirmed = new Set<string>();
-/** zuletzt gestartete Generation je Inhalt+Vorgang (R03) */
+/** Recently launched generation per content + operation (R03) */
 const gens = new Map<string, number>();
 let trackGen = 0;
-/** Projekt je Inhalt – für „Aufgabe öffnen“ aus dem globalen Hinweis nach dem Schließen */
+/** Project per content – for “Open task” from the global note after closing */
 const projectOf = new Map<string, string>();
 let problemCache: { key: string; projectId: string | null; labels: string[]; ops: SaveOp[] }[] | null = null;
 const listeners = new Set<Listener>();
@@ -72,7 +69,7 @@ const emit = () => {
   listeners.forEach((l) => l());
 };
 
-/** Vorgänge, die als ausdrückliche Handlung eigene Rückmeldung haben (A12) */
+/** Processes that have their own feedback as an explicit act (A12) */
 const EXPLICIT = /^(comment|approval|attachment|talk|time|budget)/;
 
 const LABELS: Record<string, MessageKey> = {
@@ -102,10 +99,10 @@ const KIND_LABEL: Record<string, MessageKey> = {
 };
 const label = (k: string) => (LABELS[k] ? t(LABELS[k]!) : k);
 
-/** Zu welchem Inhalt gehört ein Eintrag des Ausgangskorbs? */
+/** What is the content of an entry in the starting basket? */
 export function contentOf(e: Pick<OutboxEntry, 'kind' | 'url' | 'overlay' | 'meta'> & { body?: unknown }): string | null {
   if (EXPLICIT.test(e.kind)) return null;
-  // Verknüpfungen gehören zum Inhalt, an dem sie gesetzt wurden (Nachprüfung 0.167.1: Abdeckung über Aufgaben hinaus)
+  // Linking is part of the content on which it was placed (check 0.167.1: Coverage beyond tasks)
   if (e.kind === 'link.set') {
     const from = (e.body as { from?: { kind?: string; id?: string } } | undefined)?.from;
     return from?.kind && from.id ? `${from.kind}:${from.id}` : null;
@@ -125,7 +122,7 @@ export function contentOf(e: Pick<OutboxEntry, 'kind' | 'url' | 'overlay' | 'met
   return null;
 }
 
-/** Vorgangs-ID und Beschriftung eines Eintrags (je Feld, damit ein späterer Erfolg eines anderen Felds nichts verdeckt) */
+/** Task ID and labeling of an entry (per field so that a later success of another field does not obscure anything) */
 export function opOf(e: Pick<OutboxEntry, 'kind' | 'body' | 'overlay'>): { id: string; label: string } {
   const patch = (e.body as { patch?: Record<string, unknown> } | undefined)?.patch;
   if (patch && Object.keys(patch).length) {
@@ -146,11 +143,11 @@ function reasonOf(err: unknown): { state: OpState; reason: string } {
   return { state: 'failed', reason: err instanceof Error ? err.message : t('error.unknown') };
 }
 
-/** Vorgang setzen (direkte Wege, SerialSaver). `saved` entfernt einen offenen/fehlgeschlagenen Vorgang derselben ID. */
+/** Set task (direct paths, SerialSaver). `saved` removes an open/failed task of the same ID. */
 export function setOp(key: string, op: Omit<SaveOp, 'at'>, projectId?: string) {
   if (op.gen !== undefined) {
     const g = `${key}\u0000${op.id}`;
-    if (op.gen < (gens.get(g) ?? -Infinity)) return; // verspätete Antwort eines älteren Versuchs
+    if (op.gen < (gens.get(g) ?? -Infinity)) return; // Delayed response of an older attempt
     gens.set(g, op.gen);
   }
   if (projectId) projectOf.set(key, projectId);
@@ -165,8 +162,8 @@ export function setOp(key: string, op: Omit<SaveOp, 'at'>, projectId?: string) {
 }
 
 /**
- * „Ausblenden“ (Nachprüfung 0.167.2, Punkt 1): blendet nur die MELDUNG aus. Liegt die Eingabe nirgends dauerhaft,
- * bleibt der Eintrag als ungesicherter Entwurf bestehen – mit Warnung beim Verlassen und im globalen Hinweis.
+ * ‘Hide’ (check 0.167.2, point 1): only dazzles the message If the input is nowhere permanent, the entry
+ * remains as an unsecured draft – with warning on leaving and in the global note.
  */
 export function hideOp(key: string, id: string) {
   const op = ops.get(key)?.get(id);
@@ -177,13 +174,13 @@ export function hideOp(key: string, id: string) {
   } else dismissOp(key, id);
 }
 
-/** Entwurf bewusst verwerfen: eigene Aktion, nie Nebenwirkung von „Ausblenden“ */
+/** Design consciously discard: own action, never side effect of “hides” */
 export function discardOp(key: string, id: string) {
   ops.get(key)?.get(id)?.discard?.();
   dismissOp(key, id);
 }
 
-/** Vorgang ohne Bestätigung auflösen (intern, z. B. Titel zurück auf den bestätigten Wert, R01) */
+/** Resolve without confirmation (internally, e.g., return title to the confirmed value, R01) */
 export function dismissOp(key: string, id: string) {
   const m = ops.get(key);
   if (!m?.has(id)) return;
@@ -192,7 +189,7 @@ export function dismissOp(key: string, id: string) {
   emit();
 }
 
-/** Direkten Speicheraufruf verfolgen – erst die Serverantwort bestätigt */
+/** Track direct memory call – only the server response confirmed */
 export function track<T>(key: string, id: string, label: string, p: Promise<T>, opts: { retry?: () => void; projectId?: string } = {}): Promise<T> {
   const gen = ++trackGen;
   setOp(key, { id, label, state: 'saving', gen }, opts.projectId);
@@ -203,13 +200,13 @@ export function track<T>(key: string, id: string, label: string, p: Promise<T>, 
   return p;
 }
 
-/** Ausgangskorb anbinden: offene Einträge zählen, Ergebnisse je Vorgang festhalten */
+/** Connecting the starting basket: counting open entries, recording results per process */
 export function connectOutbox(o: Outbox) {
   if (box === o) return;
   box = o;
   let user = o.getUser();
   o.subscribe(() => {
-    // Konto gewechselt/abgemeldet: keine Bestätigung oder Fehlermeldung einer anderen Person übernehmen
+    // Changed/Exited Account: Do not accept another person’s confirmation or error message
     if (o.getUser() !== user) {
       user = o.getUser();
       ops.clear();
@@ -222,13 +219,13 @@ export function connectOutbox(o: Outbox) {
     const key = contentOf(e);
     if (!key) return;
     const { id, label } = opOf(e);
-    // Generation = Zeitpunkt des Eintrags: eine spätere Antwort auf einen älteren Eintrag verdeckt nichts Neueres
+    // Generation = time of entry: a later response to an older entry does not conceal anything new
     if (ok) setOp(key, { id, label, state: 'saved', gen: e.createdAt }, e.projectId);
     else setOp(key, { id, label, ...reasonOf(err), gen: e.createdAt }, e.projectId);
   });
 }
 
-/** Abmelden/anderes Konto: nichts von vorher übernehmen */
+/** Logging out/other account: not accepting anything from before */
 export function resetSaveStatus() {
   ops.clear();
   confirmed.clear();
@@ -245,7 +242,7 @@ export function statusOf(key: string): ContentStatus {
   const saving = mine.filter((x) => x.state === 'saving').length;
   const waitingOps = mine.filter((x) => x.state === 'waiting').length;
   const dirty = mine.filter((x) => x.state === 'dirty').length;
-  // R04: offene Eingabe, die nirgends dauerhaft liegt – nie „lokal gesichert“ melden
+  // R04: open input that is nowhere permanently located – never report “locally secured”
   const unsafeOps = mine.filter((x) => x.durable === false);
   const unsafe = unsafeOps.length > 0;
   const status = box?.getStatus();
@@ -281,10 +278,10 @@ export function useContentStatus(key: string | null): ContentStatus {
 }
 const IDLE: ContentStatus = { state: 'idle', problems: [], open: 0, unsafe: [] };
 
-/** Alle Inhalte mit ungelösten Problemen (globaler Hinweis nach dem Schließen, A09) */
+/** All content with unresolved issues (global note after closing, A09) */
 export function problemList() {
   if (problemCache) return problemCache;
-  // Punkt 2: auch ungesicherte Entwürfe (offline wartend, nur im Arbeitsspeicher, ausgeblendete Fehler) bleiben erreichbar
+  // Point 2: unsecured designs (waiting offline, only in memory, hidden errors) remain accessible
   problemCache = [...ops.entries()]
     .map(([key, m]) => {
       const list = [...m.values()].filter((x) => ((x.state === 'failed' || x.state === 'conflict') && !x.hidden) || x.durable === false);
@@ -295,7 +292,7 @@ export function problemList() {
 }
 export const useProblems = () => useSyncExternalStore(subscribe, problemList);
 
-/** R04: gibt es Eingaben, die nur im Arbeitsspeicher liegen? (Warnung beim Verlassen der Seite) */
+/** R04: Are there any inputs that are only in memory? (warning when leaving the page) */
 export function hasUnsafe(): boolean {
   for (const m of ops.values()) for (const op of m.values()) if (op.durable === false) return true;
   return false;

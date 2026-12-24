@@ -5,8 +5,8 @@ import { ConfirmDialog } from '../../ui/Dialog.js';
 import { setArchived } from './projectActions.js';
 
 /**
- * ADR 0122: Archivieren mit klarer Wirkung – keine Mischung aus unsichtbar und weiterhin aktiv. Wiederherstellen jederzeit
- * (Hinweis im Projekt, Lobby › Archiv).
+ * ADR 0122: Archiving with clear effect – not a mixture of invisible and still active. Restore at any time
+ * (Note in the project, Lobby › Archive).
  */
 export function ArchiveDialog({ project, onClose }: { project: ProjectDto; onClose: () => void }) {
   return (

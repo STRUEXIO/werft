@@ -6,8 +6,8 @@ import { outbox } from '../../platform/sync.js';
 import { toast } from '../../platform/toast.js';
 
 /**
- * Gespeicherte Ansichten (P25, ADR 0028): Filter der Tabelle unter einem Namen. „me“ steht für die Person, die die
- * Ansicht öffnet – so passt „Meine Aufgaben“ für alle. Eingebaut: „Alle offenen“ und „Meine Aufgaben“.
+ * Saved Views (P25, ADR 0028): Filter the table under a name. “me” stands for the person who opens the view –
+ * so “My Tasks” fits for everyone.
  */
 export interface Filters {
   sort: TableSort;
@@ -20,10 +20,10 @@ export interface Filters {
   due: '' | TableDue;
   field: string;
   milestones: boolean;
-  /** Audit 0.36 F07: nur blockierte bzw. dringende (Einstieg aus „Braucht Aufmerksamkeit“) */
+  /** Audit 0.36 F07: only blocked or urgent (entry from “Needs attention”) */
   blocked: boolean;
   urgent: boolean;
-  /** ADR 0227: beteiligter Kontakt bzw. „none“, optional mit Rolle */
+  /** ADR 0227: involved contact or “none”, optionally with role */
   contact: string;
   role: string;
 }
@@ -33,7 +33,7 @@ const FILTER_KEYS = Object.keys(BLANK) as (keyof Filters)[];
 export const BUILTIN = { all: 'alle', mine: 'meine' } as const;
 export const builtinFilters = (id: string): ViewFilters | null => (id === BUILTIN.all ? {} : id === BUILTIN.mine ? { assignee: 'me' } : null);
 
-/** Gespeicherte Filter → aktuelle Tabellen-Filter (fehlende Werte = leer, „me“ = ich) */
+/** Saved filters → current table filters (missing values = empty, “me” = me) */
 export function toPrefs(f: ViewFilters, me: string): Filters {
   const out: Filters = { ...BLANK };
   for (const k of FILTER_KEYS) if (f[k] !== undefined) (out as unknown as Record<string, unknown>)[k] = f[k];
@@ -41,7 +41,7 @@ export function toPrefs(f: ViewFilters, me: string): Filters {
   return out;
 }
 
-/** Aktuelle Filter → speicherbare Form (nur Gesetztes; ich = „me“) */
+/** Current filters → storable form (only assuming; i = “me”) */
 export function fromPrefs(p: Filters, me: string): ViewFilters {
   const out: Record<string, unknown> = {};
   for (const k of FILTER_KEYS) if (p[k] !== BLANK[k]) out[k] = k === 'assignee' && p[k] === me ? 'me' : p[k];
@@ -50,10 +50,10 @@ export function fromPrefs(p: Filters, me: string): ViewFilters {
 
 export const sameFilters = (a: Filters, b: Filters) => FILTER_KEYS.every((k) => a[k] === b[k]);
 
-/** Schränken die Filter den Umfang ein? (Sortierung zählt nicht – Audit F16) */
+/** Do the filters restrict the scope? (Sorting does not count – Audit F16) */
 export const narrows = (p: Partial<Filters>) => FILTER_KEYS.some((k) => k !== 'sort' && k !== 'dir' && p[k] !== undefined && p[k] !== BLANK[k]);
 
-/* ---------- Schreibwege (Ausgangskorb) ---------- */
+/* ---------- Writing paths (outgoing basket) ---------- */
 
 const failed = (projectId: string) => (_e: unknown, err: unknown) => {
   void queryClient.invalidateQueries({ queryKey: keys.views(projectId) });
@@ -66,7 +66,7 @@ outbox.register('view.create', {
   done: (e, r) => {
     const temp = (e.meta as { temp: string }).temp;
     setViews(e.projectId, (items) => [...items.filter((v) => v.id !== temp), r as SavedViewDto]);
-    // die Tabelle tauscht die vorläufige ID gegen die echte
+    // the table exchanges the provisional ID for the real
     window.dispatchEvent(new CustomEvent('werft:view-saved', { detail: { temp, id: (r as SavedViewDto).id } }));
   },
   fail: (e, err) => failed(e.projectId)(e, err),
@@ -77,7 +77,7 @@ outbox.register('view.update', {
 });
 outbox.register('view.remove', { done: () => {}, fail: (e, err) => failed(e.projectId)(e, err) });
 
-/** Neue Ansicht; gibt die vorläufige ID zurück (die echte kommt nach dem Speichern) */
+/** New view; returns the preliminary ID (the real one comes after saving) */
 export function createView(projectId: string, me: string, name: string, filters: ViewFilters, shared: boolean): string {
   const opId = newOpId();
   const temp = `tmp-${opId}`;

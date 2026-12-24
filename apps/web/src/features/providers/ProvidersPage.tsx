@@ -21,9 +21,9 @@ import { Button, Field, Input, Notice, Select } from '../../ui/ui.js';
 const ExportSheet = lazy(() => import('../export/ExportSheet.js'));
 
 /**
- * ADR 0348: Dienstleisterverzeichnis der Arbeitsgruppe – Firmen mit Gewerk, Ansprechperson, Vertrag und Erfahrungen
- * aus Projekten. Mitglieder lesen und pflegen; in Projekten stehen die Namen als Vorschläge bereit und lassen sich als
- * Kontakt übernehmen.
+ * ADR 0348: Service provider directory of the workspace – companies with trades, contact person, contract and
+ * experience from projects. Members read and maintain; in projects, the names are available as suggestions and
+ * can be taken over as contact.
  */
 const key = (ws: string) => ['providers', ws] as const;
 type Form = Pick<ProviderDto, 'name' | 'trade' | 'contactName' | 'email' | 'phone' | 'website' | 'address' | 'notes' | 'contractUntil' | 'contractNote'>;
@@ -42,7 +42,7 @@ export function Stars({ value, label }: { value: number | null; label?: string }
   );
 }
 
-/** Logo im Browser verkleinern (längste Seite ≤ 320 px, Form bleibt, WebP mit Transparenz) – nie das Original hochladen */
+/** Reduce logo in browser (longest page ≤ 320 px, form remains, WebP with transparency) – never upload the original */
 async function smallLogo(file: File): Promise<string> {
   const url = URL.createObjectURL(file);
   try {
@@ -67,7 +67,7 @@ async function smallLogo(file: File): Promise<string> {
   }
 }
 
-/** Logo oder farbige Initialen – Logos behalten ihre Form (nicht beschnitten) */
+/** Logo or Colored Initials – Logos retain their shape (not cropped) */
 function ProviderLogo({ p, className = '', big = false }: { p: Pick<ProviderDto, 'name' | 'logoUrl'>; className?: string; big?: boolean }) {
   const h = hueOf(p.name);
   if (p.logoUrl) return <span className={`grid place-items-center overflow-hidden bg-white ${className}`}><img src={p.logoUrl} alt="" loading="lazy" draggable={false} className={`max-h-full max-w-full object-contain ${big ? 'p-4' : 'p-1'}`} data-provider-logo="" /></span>;
@@ -83,7 +83,7 @@ function ContractNote({ day }: { day: string | null }) {
   return <span className={`text-xs ${day < new Date().toISOString().slice(0, 10) ? 'text-red-700' : 'text-zinc-500'}`}>{t('prov.contractUntil', { day: formatDate(day) })}</span>;
 }
 
-/** Excel, CSV oder vCard ins Verzeichnis übernehmen – vorhandene Namen werden übersprungen, nie überschrieben */
+/** Add Excel, CSV or vCard to the directory – existing names are skipped, never overwritten */
 async function importProviders(ws: string, file: File) {
   const r = await fetch(`/api/workspaces/${ws}/providers/import?opId=${newOpId()}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream', 'x-werft-upload': '1', 'x-file-name': encodeURIComponent(file.name) }, body: file });
   const data = (await r.json()) as ProviderImportDto & { message?: string };
@@ -109,7 +109,7 @@ export default function ProvidersPage({ selected }: { selected?: string }) {
   const me = useMe().data;
   const navigate = useNavigate();
   const workspaces = (me?.workspaces ?? []).filter((w) => w.role && w.role !== 'guest');
-  // aus einem Projekt kommend (?w=…) oder zuletzt gewählt – nie einfach die erste Arbeitsgruppe der Sortierung
+  // coming from a project (?w=...) or last chosen – never simply the first workspace of sorting
   const [picked, setPicked] = useState<string | null>(null);
   const ws = (picked && workspaces.some((w) => w.id === picked) ? picked : lobbyWorkspace(workspaces, me?.user.id, selected)?.id) ?? '';
   const pick = (id: string) => {
@@ -131,7 +131,7 @@ export default function ProvidersPage({ selected }: { selected?: string }) {
   const trades = useMemo(() => [...new Set(items.map((x) => x.trade).filter(Boolean))].sort(), [items]);
   const needle = find.trim().toLowerCase();
   const shown = items.filter((x) => x.archived === archived && (!trade || x.trade === trade) && (!needle || [x.name, x.trade, x.contactName, x.notes].join(' ').toLowerCase().includes(needle)));
-  // „Ansicht exportieren“: genau die angezeigten Einträge; die Überschriften liest der Import wieder ein
+  // “Export view”: the exact items displayed; the headings are read back by the import
   useExportSource(
     shown.length
       ? () => ({
@@ -430,7 +430,7 @@ function ProviderSheet({ ws, item, trades, onClose, onCreated }: { ws: string; i
   );
 }
 
-/** Wer von diesem Dienstleister in Projekten Gastzugang hat (nur Projekte, die du leitest) – erscheint nur, wenn es welche gibt */
+/** Who has guest access from this service provider in projects (only projects you lead) – only appears if there are any */
 function ProviderAccess({ ws, id }: { ws: string; id: string }) {
   const q = useQuery({ queryKey: ['providers', ws, id, 'access'], queryFn: () => api.get<{ items: ProviderAccessDto[] }>(`/api/workspaces/${ws}/providers/${id}/access`), retry: false });
   const items = q.data?.items ?? [];

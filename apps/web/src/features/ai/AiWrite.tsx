@@ -17,11 +17,11 @@ import { modelOf } from './aiModel.js';
 type Action = (typeof AI_WRITE_ACTIONS)[number];
 
 /**
- * ADR 0312: writing help on the selected passage – shorten, rephrase, plain language, correct, translate.
- * Only the passage is sent; the result is a preview. „Ersetzen“ only when the passage is unchanged (shared editing);
- * otherwise „Darunter einfügen“ or copy. Replacing is one editor step (undo works).
+ * ADR 0312: writing help on the selected passage – shorten, rephrase, plain language, correct, translate. Only
+ * the passage is sent; the result is a preview. “Replace” only when the passage is unchanged (shared editing);
+ * otherwise “Insert below” or copy. Replacing is one editor step (undo works).
  */
-export function AiWrite({ editor, sel, projectId, status, pageId, onClose }: { editor: Editor; sel: WriteSel; projectId: string; status: AiStatusDto; /** 0.307: in a note – „Aufgaben herauslesen“, linked to the note */ pageId?: string; onClose: () => void }) {
+export function AiWrite({ editor, sel, projectId, status, pageId, onClose }: { editor: Editor; sel: WriteSel; projectId: string; status: AiStatusDto; /** 0.307: in a note – “Read tasks” linked to the note */ pageId?: string; onClose: () => void }) {
   const [tasks, setTasks] = useState(false);
   // 0.371.4: for reading out tasks, the selection with its structure (tables, lists) – rewriting keeps plain text
   const [structured] = useState(() => fragmentText(editor.state.doc.slice(sel.from, sel.to).content).slice(0, 75_000) || sel.text);

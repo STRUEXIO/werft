@@ -1,13 +1,13 @@
 /**
- * Audit 0.36 F10: „Teilen“ klärt zuerst die Absicht. Wer jemanden ins Projekt holen oder als Gast einladen will, landet
- * in „Personen“ – von überall, auch aus einer Aufgabe heraus (Ereignis, das `ProjectPage` öffnet). Klein und statisch
- * ladbar: kein Dialog-Code im Startpaket.
+ * Audit 0.36 F10: “Share” clarifies the intention first. If you want to bring someone into the project or
+ * invite them as a guest, you end up in “persons” – from anywhere, even from a task (event that opens
+ * `ProjectPage`).
  */
 export interface PeopleRequest {
   projectId: string;
-  /** Abschnitt in „Personen“, der vorne stehen soll */
+  /** Section in “People” to be in front */
   focus: 'members' | 'guests';
-  /** Gast für genau diese Aufgabe einladen (Vorauswahl der Freigabe) */
+  /** Invite guest for exactly this task (pre-selection of the release) */
   guestTask?: { id: string; title: string };
 }
 export const PEOPLE_EVENT = 'werft:people';

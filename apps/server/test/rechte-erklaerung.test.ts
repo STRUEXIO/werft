@@ -6,18 +6,19 @@ type User = { cookie: string; id: string };
 type Why = { summary: string; reasons: { kind: string; text: string }[] };
 
 /**
- * ADR 0103: „Warum hat diese Person Zugriff?“ (Leitung für alle, sonst nur für sich), „Bereich koordinieren“ als
- * Bereichsleitung, Fachrolle → Team (Teammitglieder werden zuständig, nicht berechtigt).
+ * ADR 0103: “Why does this person have access?” (management for everyone, otherwise only for themselves),
+ * “Coordination area” as division management, specialist role → Team (team members are responsible, not
+ * authorized).
  */
-dbDescribe('Rechte: Erklärung, Koordination, Rolle → Team', () => {
+dbDescribe('Rights: Declaration, Coordination, Role → Team', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let admin: string;
-  let ana: User; // Leitung
-  let ben: User; // Mitglied, koordiniert „Technik“
-  let cem: User; // Mitglied, nicht im Team
-  let dora: User; // Arbeitsgruppe, nicht im Projekt
-  let gina: User; // Gast
+  let ana: User; // Manager
+  let ben: User; // Member, coordinates “Technology”
+  let cem: User; // Member, not on the team
+  let dora: User; // Workspace, not in the project
+  let gina: User; // Guest
   let pid: string;
   let teamId: string;
   const as = (u: User | string) => client(app, typeof u === 'string' ? u : u.cookie);
@@ -41,12 +42,12 @@ dbDescribe('Rechte: Erklärung, Koordination, Rolle → Team', () => {
     expect((await as(admin).put(`/api/workspaces/${ws}/teams`, { opId: op(), expectedVersion: 0, id: teamId, name: 'Technik-Team', memberIds: [ben.id, cem.id, dora.id], projectIds: [] })).status).toBeLessThan(300);
   });
 
-  it('Bereich koordinieren und „Warum Zugriff?“: Leitung, Koordination, verborgene Teambereiche, Gast mit Befristung', async () => {
+  it('Coordinating area and “Why access?”: management, coordination, hidden team areas, guest with limited time', async () => {
     const technik = (await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Technik' })).data;
     const personal = (await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Personal' })).data;
     await as(ana).patch(`/api/areas/${personal.id}`, { opId: op(), expectedVersion: personal.version, patch: { visibility: 'team' } });
     expect((await as(ana).put(`/api/areas/${technik.id}/members/${ben.id}`, { opId: op(), role: 'lead' })).status).toBe(200);
-    // Koordination: Ben verwaltet „Technik“ (Unterbereich anlegen), nicht „Personal“
+    // Coordination: Ben manages “Technology” (create sub-area), not “Personnel”
     expect((await as(ben).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Licht', parentId: technik.id })).status).toBe(201);
     expect((await as(ben).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Gehälter', parentId: personal.id })).status).toBeGreaterThanOrEqual(400);
 
@@ -56,17 +57,17 @@ dbDescribe('Rechte: Erklärung, Koordination, Rolle → Team', () => {
     const b = await why(ana, ben.id);
     expect(b.data.reasons.find((r) => r.kind === 'coordinate')!.text).toContain('„Technik“');
     expect(b.data.reasons.find((r) => r.kind === 'hidden')!.text).toContain('„Personal“');
-    // nur für sich selbst
+    // Only for themselves
     expect((await why(ben, ben.id)).status).toBe(200);
     expect((await why(ben, cem.id)).status).toBe(404);
     const g = await why(gina, gina.id);
     expect(g.status).toBe(200);
     expect(g.data.reasons.map((r) => r.kind)).toEqual(expect.arrayContaining(['grant', 'until', 'profile', 'hidden']));
     expect(g.data.reasons.find((r) => r.kind === 'until')!.text).toContain('31.12.2099');
-    expect(JSON.stringify(g.data)).not.toContain('Personal'); // wer einen Teambereich nicht sieht, erfährt seinen Namen auch hier nicht
+    expect(JSON.stringify(g.data)).not.toContain('Personal'); // Who does not see a team area, does not know his name here either
   });
 
-  it('Fachrolle → Team (Vorlage): Teammitglieder werden Mitglied und zuständig; Rolle später im Projekt auf das Team setzen', async () => {
+  it('Team (template): Team members become a member and responsible; role later in the project on the team', async () => {
     const plan = (await as(ana).post(`/api/workspaces/${ws}/blueprints/T05/plan`, { roleTeams: { moderation: teamId } })).data;
     expect(plan.openRoles).toEqual([]);
     expect(plan.members.map((m: { userId: string }) => m.userId).sort()).toEqual([ben.id, cem.id, dora.id].sort());
@@ -80,12 +81,12 @@ dbDescribe('Rechte: Erklärung, Koordination, Rolle → Team', () => {
     expect(members.filter((m) => [ben.id, cem.id, dora.id].includes(m.userId)).every((m) => m.role === 'member')).toBe(true);
     const planDto = (await as(ana).get(`/api/projects/${p2}/plan`)).data;
     expect(planDto.roles[0]).toMatchObject({ key: 'moderation', userId: null, teamId });
-    // Erklärung nennt die Fachrolle über das Team – ohne Rechtewirkung
+    // Declaration names the professional role about the team – without legal effect
     expect((await as(ana).get(`/api/projects/${p2}/members/${dora.id}/access`)).data.reasons.find((x: { kind: string }) => x.kind === 'role').text).toMatch(/Team „Technik-Team“.*ändert keine Rechte/);
 
-    // im bestehenden Projekt: Rolle auf das Team – nur Teammitglieder im Projekt werden zuständig; Rest gezählt
+    // in the existing project: role on the team – only team members in the project are responsible; rest counted
     const plan1 = (await as(ana).get(`/api/projects/${pid}/plan`)).data;
-    expect(plan1.roles).toEqual([]); // kein Vorlagenprojekt → keine Rollen
+    expect(plan1.roles).toEqual([]); // No template project → no roles
     const p3 = (await as(ana).post(`/api/workspaces/${ws}/blueprints/T05/install`, { opId: op(), name: 'Runde 2', anchors: {}, roles: {}, modules: [] })).data.id;
     await as(ana).post(`/api/projects/${p3}/members`, { opId: op(), userId: ben.id });
     const v = (await as(ana).get(`/api/projects/${p3}/plan`)).data.version;
@@ -94,7 +95,7 @@ dbDescribe('Rechte: Erklärung, Koordination, Rolle → Team', () => {
     expect(set.data).toMatchObject({ assigned: 2, outside: 2 });
     const t3 = (await as(ana).get(`/api/projects/${p3}/tasks?state=open`)).data.items as { assigneeIds: string[] }[];
     expect(t3.every((t) => t.assigneeIds.length === 0 || t.assigneeIds.join() === ben.id)).toBe(true);
-    // Person und Team zugleich: abgelehnt
+    // Person and team at the same time: rejected
     expect((await as(ana).put(`/api/projects/${p3}/roles/moderation`, { opId: op(), expectedVersion: set.data.plan.version, userId: ben.id, teamId })).status).toBe(400);
   });
 });

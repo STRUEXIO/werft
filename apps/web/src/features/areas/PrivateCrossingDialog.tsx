@@ -3,7 +3,7 @@ import { t } from '../../i18n/index.js';
 import { ConfirmDialog } from '../../ui/Dialog.js';
 import { settleCrossing, type CrossingAsk } from './privateCrossing.js';
 
-/** ADR 0210: Rückfrage beim Verschieben von Aufgaben über die Grenze des privaten Bereichs */
+/** ADR 0210: Query when moving tasks across the private domain boundary */
 export function PrivateCrossingDialog({ ask }: { ask: CrossingAsk }) {
   const hide = ask.kind === 'hide';
   const target = ask.areaName ?? t('areas.general');

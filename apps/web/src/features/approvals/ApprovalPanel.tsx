@@ -15,11 +15,11 @@ import { decideApproval, requestApproval, withdrawApproval } from './approvalAct
 const ApprovalRuns = lazy(() => import('./ApprovalRuns.js').then((m) => ({ default: m.ApprovalRuns })));
 
 /**
- * Abnahme (Audit 0.36 Etappe C, ADR 0035) – derselbe Baustein an Aufgabe, Notiz und Datei. Ohne Abnahmen und ohne
- * Recht, eine anzufragen: nichts (Regel R2). Keine rechtliche Signatur – ein Nachweis, wer wann welche Fassung
- * abgenommen hat.
+ * Approval (Audit 0.36 Stage C, ADR 0035) – same building block of task, note and file. Without approvals and
+ * without right to request one: nothing (Rule R2). No legal signature – a proof of who accepted which version
+ * when.
  */
-export function ApprovalPanel({ projectId, kind, targetId, title, currentVersion, startAsking, bare }: { projectId: string; kind: ApprovalKind; targetId: string; title: string; currentVersion?: number | null; /** über „Hinzufügen“ geöffnet: gleich anfragen */ startAsking?: boolean; /** im eigenen Abschnitt (ADR 0175): keine zweite Überschrift */ bare?: boolean }) {
+export function ApprovalPanel({ projectId, kind, targetId, title, currentVersion, startAsking, bare }: { projectId: string; kind: ApprovalKind; targetId: string; title: string; currentVersion?: number | null; /** Open via “Add”: same request */ startAsking?: boolean; /** in its own section (ADR 0175): no second heading */ bare?: boolean }) {
   const rights = useRights();
   const me = useMe().data?.user.id ?? '';
   const snap = useProjectSnapshot(projectId).data;
@@ -29,7 +29,7 @@ export function ApprovalPanel({ projectId, kind, targetId, title, currentVersion
   const [showAll, setShowAll] = useState(false);
   const items = q.data?.items ?? [];
   const canAsk = rights.edit && !rights.guest && (snap?.members.length ?? 0) > 1;
-  // Allein im Projekt: nicht stumm verschwinden, sondern sagen, was fehlt
+  // Alone in the project: not disappear silently, but say what is missing
   const alone = rights.edit && !rights.guest && !!snap && snap.members.length <= 1;
   if (!items.length && !canAsk && !alone) return null;
   if (!items.length && alone)
@@ -41,7 +41,7 @@ export function ApprovalPanel({ projectId, kind, targetId, title, currentVersion
     );
   const names = new Map((snap?.members ?? []).map((m) => [m.userId, m.name]));
   const lead = snap?.project.role === 'lead';
-  // offene zuerst, dann die jüngste Entscheidung; ältere auf Wunsch
+  // open first, then the most recent decision; older on request
   const open = items.filter((a) => a.state === 'pending');
   const done = items.filter((a) => a.state !== 'pending');
   const shown = [...open, ...(showAll ? done : done.slice(0, 1))];
@@ -60,7 +60,7 @@ export function ApprovalPanel({ projectId, kind, targetId, title, currentVersion
           </Button>
         )}
       </div>
-      {/* ADR 0086: Freigabeverfahren (getrennt geladen) */}
+      {/* ADR 0086: Approval procedure (loaded separately) */}
       {(starting || items.some((a) => a.runId)) && (
         <Suspense fallback={null}>
           <ApprovalRuns projectId={projectId} kind={kind} targetId={targetId} title={title} startOpen={starting} onStartClose={() => setStarting(false)} />
@@ -182,7 +182,7 @@ export function ApprovalItem({ a, names, me, lead }: { a: ApprovalDto; names: Ma
 
 function AskSheet({ projectId, kind, targetId, title, currentVersion, me, onClose }: { projectId: string; kind: ApprovalKind; targetId: string; title: string; currentVersion?: number | null; me: string; onClose: () => void }) {
   const snap = useProjectSnapshot(projectId).data;
-  // N01: Linkgäste (Name selbst angegeben) nehmen nicht verbindlich ab
+  // N01: Link guests (name self-indicated) do not accept binding
   const people = (snap?.members ?? []).filter((m) => m.userId !== me && !m.viaLink);
   const [approverId, setApproverId] = useState('');
   const [message, setMessage] = useState('');

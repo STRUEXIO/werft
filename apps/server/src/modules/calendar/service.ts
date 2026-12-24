@@ -13,8 +13,8 @@ import { projectAccess } from '../projects/policy.js';
 import { toIcs } from './ics.js';
 
 /**
- * Kalender-Abo (P16, ADR 0019): Kalender-Apps schicken keine Anmeldung – die geheime Adresse ist der Zugang. Sie
- * zeigt bei jedem Abruf nur, was die Person JETZT im Projekt sieht (Zugriffsbereich); ohne Mitgliedschaft 404.
+ * calendar subscription (P16), ADR 0019: Calendar apps don't send you a login -- the secret address is the
+ * access now sees in the project (access area); without membership 404.
  */
 const { calendarFeed, task, project } = schema;
 const hash = (token: string) => createHash('sha256').update(token).digest('hex');
@@ -26,7 +26,7 @@ export async function feedState(projectId: string, userId: string): Promise<Cale
   return { active: !!row, createdAt: row?.createdAt.toISOString() ?? null };
 }
 
-/** Anlegen bzw. erneuern – die alte Adresse wird ungültig; die neue steht nur in dieser Antwort */
+/** Create or renew – the old address becomes invalid; the new one is only in this answer */
 export async function createFeed(ctx: Ctx, opId: string) {
   await requirePolicy(ctx.workspaceId, 'calendarFeeds');
   return runOperation<CalendarFeedDto>(
@@ -49,7 +49,7 @@ export async function revokeFeed(ctx: Ctx, opId: string) {
   });
 }
 
-/** Inhalt des Abos (oder null: unbekannte Adresse, kein Zugang mehr, archiviertes Projekt) */
+/** Content of the subscription (or zero: unknown address, no longer accessed, archived project) */
 export async function feedIcs(token: string): Promise<string | null> {
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
   const [feed] = await db.select().from(calendarFeed).where(eq(calendarFeed.tokenHash, hash(token)));
@@ -60,7 +60,7 @@ export async function feedIcs(token: string): Promise<string | null> {
   if (!p || p.archivedAt) return null;
   // ADR 0282: policy off = existing subscriptions rest as well
   if (!(await policyAllows(p.workspaceId, 'calendarFeeds'))) return null;
-  // Rückblick 60 Tage, alles Kommende (höchstens 2000)
+  // Review 60 days, all coming (at most 2000)
   const from = addDays(new Date().toISOString().slice(0, 10), -60);
   const rows = await db
     .select({ id: task.id, title: task.title, due: task.dueDate, done: task.completedAt, milestone: task.milestone, updatedAt: task.updatedAt })
@@ -72,14 +72,14 @@ export async function feedIcs(token: string): Promise<string | null> {
     const url = `${config.publicUrl}/p/${feed.projectId}?aufgabe=${r.id}`;
     return { uid: `${r.id}@werft`, day: r.due!, summary: `${r.done ? '✓ ' : ''}${r.milestone ? '◆ ' : ''}${r.title}`, description: url, url, stamp: r.updatedAt };
   });
-  // ADR 0072: Projekttermine (geplant und abgesagt), nur Sichtbares; keine Personen, keine Notizen. ADR 0076: der Ablauf
-  // (Programmpunkte) steht in der Beschreibung vor dem Link.
+  // ADR 0072: Project dates (planned and cancelled), only visible; no people, no notes. ADR 0076: the sequence
+  // (Program points) is in the description before the link.
   const events = (await feedEvents(db, feed.projectId, access))
     .filter((e) => e.endDay! >= from)
     .map((e) => {
       const url = `${config.publicUrl}/p/${feed.projectId}/termine?termin=${e.id}`;
       const agenda = (e.agenda ?? []).map((x) => (x.time ? `${x.time} ${x.title}` : `– ${x.title}`)).join('\n');
-      // ADR 0231: Teilnahmelink zuerst in der Beschreibung (alle Kalender machen ihn anklickbar), ohne Ort auch als Ort
+      // ADR 0231: Participation link first in the description (all calendars make it clickable), without location also as a location
       const meeting = meetingLink(e.onlineUrl);
       const join = meeting && e.onlineUrl ? `${meeting.known ? `${meeting.provider} – ` : ''}Online teilnehmen: ${e.onlineUrl}` : '';
       const text = [join, agenda, url].filter(Boolean).join('\n\n');

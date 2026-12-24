@@ -5,11 +5,11 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * Ressourcen & Einsätze (W6/G09, ADR 0083): R1 – zwei bestätigen gleichzeitig denselben letzten Slot, genau eine
- * Buchung gewinnt; halb offene Intervalle und Puffer; Mengen; Terminabsage gibt frei; Helfer sieht nur eigene Einsätze,
- * sagt zu/ab; Helferwechsel ändert keine Rechte.
+ * Resources & Assignments (W6/G09, ADR 0083): R1 – two simultaneously confirm the same last slot, exactly one
+ * booking wins; half open intervals and buffers; quantities; cancellation releases; helper only sees own
+ * assignments, says to / off; helper change does not change rights.
  */
-dbDescribe('Ressourcen & Einsätze', () => {
+dbDescribe('Resources and Operations', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -43,21 +43,21 @@ dbDescribe('Ressourcen & Einsätze', () => {
     raum = (await as(ana).post(`/api/projects/${pid}/resources`, { opId: op(), id: randomUUID(), name: 'Seminarraum', kind: 'room' })).data.id;
   });
 
-  it('R1: gleichzeitige Bestätigung desselben Slots – genau eine gewinnt, die andere bekommt eine Konfliktmeldung', async () => {
+  it('R1: simultaneous confirmation of the same slot – exactly one wins, the other gets a conflict message', async () => {
     const [a, b] = await Promise.all([book(ana, raum, slot('10:00', '12:00')), book(ben, raum, slot('11:00', '13:00'))]);
     expect([a.status, b.status].sort()).toEqual([201, 422]);
     const lost = a.status === 422 ? a : b;
     expect(lost.data.code).toBe('resource_conflict');
     expect(lost.data.message).toMatch(/Seminarraum“ ist in dieser Zeit schon belegt/);
-    // halb offen: bis 12 Uhr kollidiert nicht mit ab 12 Uhr (wenn die gewonnene 10–12 war, sonst 13–14)
+    // Half open: until 12 o'clock does not collide with from 12 o'clock (if the won was 10-12, otherwise 13-14)
     const won = a.status === 201 ? a.data : b.data;
     const next = won.endTime;
     expect((await book(ana, raum, { startDay: '2027-03-08', startTime: next, endTime: `${String(Number(next.slice(0, 2)) + 1).padStart(2, '0')}:00` })).status).toBe(201);
-    // angefragt reserviert nichts
+    // Asked for nothing reserved
     expect((await book(ana, raum, slot('10:30', '11:30'), { state: 'requested' })).status).toBe(201);
   });
 
-  it('Puffer beidseitig; Mengenressource; weniger Einheiten nur, wenn alles weiter passt; Gäste planen nicht', async () => {
+  it('Buffers on both sides; quantity resource; fewer units only if everything goes further; guests do not plan', async () => {
     const bus = (await as(ana).post(`/api/projects/${pid}/resources`, { opId: op(), id: randomUUID(), name: 'Transporter', kind: 'vehicle', bufferMinutes: 30 })).data;
     expect((await book(ana, bus.id, slot('08:00', '09:00', '2027-03-09'))).status).toBe(201);
     const near = await book(ana, bus.id, slot('09:15', '10:00', '2027-03-09'));
@@ -78,20 +78,20 @@ dbDescribe('Ressourcen & Einsätze', () => {
     expect(forGast).toMatchObject({ planner: false, resources: [], bookings: [] });
   });
 
-  it('Terminabsage gibt die Buchungen des Termins nachvollziehbar frei', async () => {
+  it('Terminabsage makes the bookings of the event comprehensible', async () => {
     const ev = (await as(ana).post(`/api/projects/${pid}/events`, { opId: op(), id: randomUUID(), title: 'Aufbau', when: { allDay: false, startDay: '2027-03-11', startTime: '08:00', endTime: '12:00' } })).data;
     const b = await book(ana, raum, slot('08:00', '12:00', '2027-03-11'), { eventId: ev.id });
     expect(b.data).toMatchObject({ eventTitle: 'Aufbau', state: 'confirmed' });
     await as(ana).post(`/api/events/${ev.id}/cancel`, { opId: op(), reason: 'Halle gesperrt' });
     const list = (await as(ana).get(`/api/projects/${pid}/resources?from=2027-03-11&to=2027-03-11`)).data;
     expect(list.bookings.find((x: { id: string }) => x.id === b.data.id)).toMatchObject({ state: 'cancelled', cancelReason: 'Termin „Aufbau“ abgesagt' });
-    // Slot ist wieder frei
+    // Slot is free again
     expect((await book(ben, raum, slot('09:00', '10:00', '2027-03-11'))).status).toBe(201);
     const act = JSON.stringify((await as(ana).get(`/api/projects/${pid}/activity`)).data);
     expect(act).toContain('booking-cancelled');
   });
 
-  it('Einsätze: Helfer sieht nur eigene, sagt zu/ab; Wechsel ändert keine Rechte; Hinweis an die eingeteilte Person', async () => {
+  it('Assignments: Helper sees only his own, says to / off; change does not change rights; note to the assigned person', async () => {
     const before = (await as(gast2).get(`/api/projects/${pid}`)).data;
     const s = await as(ana).post(`/api/projects/${pid}/shifts`, { opId: op(), id: randomUUID(), title: 'Standdienst', userId: gast.id, when: slot('09:00', '13:00', '2027-03-12'), location: 'Halle 4, Stand B12', instructions: 'Treffpunkt Eingang Nord', material: 'Flyer, Namensschild' });
     expect(s.status).toBe(201);
@@ -101,20 +101,20 @@ dbDescribe('Ressourcen & Einsätze', () => {
     expect(mine.shifts.map((x: { title: string }) => x.title)).toEqual(['Standdienst']);
     expect(mine.shifts[0]).toMatchObject({ location: 'Halle 4, Stand B12', instructions: 'Treffpunkt Eingang Nord', material: 'Flyer, Namensschild' });
     expect((await as(gast).get('/api/notifications')).data.items.some((n: { kind: string; shiftId: string }) => n.kind === 'shift' && n.shiftId === s.data.id)).toBe(true);
-    // fremder Helfer kann nicht antworten
+    // A foreign helper cannot answer
     expect((await as(gast2).post(`/api/projects/${pid}/shifts/${s.data.id}/respond`, { opId: op(), expectedVersion: s.data.version, answer: 'confirmed' })).status).toBe(404);
     const yes = await as(gast).post(`/api/projects/${pid}/shifts/${s.data.id}/respond`, { opId: op(), expectedVersion: s.data.version, answer: 'confirmed' });
     expect(yes.data.state).toBe('confirmed');
     expect((await as(gast).patch(`/api/projects/${pid}/shifts/${s.data.id}`, { opId: op(), expectedVersion: yes.data.version, patch: { title: 'x' } })).status).toBe(403);
-    // Wechsel an Helga: Zusage gilt nicht mehr, keine Rechteänderung
+    // Change to Helga: promise no longer applies, no change of rights
     const sw = await as(ana).patch(`/api/projects/${pid}/shifts/${s.data.id}`, { opId: op(), expectedVersion: yes.data.version, patch: { userId: gast2.id } });
     expect(sw.data).toMatchObject({ state: 'assigned', userName: 'Helga Hilfe' });
     const after = (await as(gast2).get(`/api/projects/${pid}`)).data;
     expect(after.guest).toEqual(before.guest);
     expect((await as(gast).get(`/api/projects/${pid}/resources?from=2027-03-12&to=2027-03-12`)).data.shifts).toEqual([]);
-    // Verlauf der Planung nie für Helfer
+    // Planning never for helpers
     expect(JSON.stringify((await as(gast).get(`/api/projects/${pid}/activity`)).data)).not.toContain('shift-');
-    // nicht im Projekt: abgelehnt
+    // not in the project: rejected
     expect((await as(ana).patch(`/api/projects/${pid}/shifts/${s.data.id}`, { opId: op(), expectedVersion: sw.data.version, patch: { userId: 'gibt-es-nicht' } })).status).toBe(422);
   });
 });

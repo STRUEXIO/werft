@@ -12,7 +12,7 @@ import { emitTask as emitTaskChange, reload as reloadTask } from './service.js';
 import { task } from './schema.js';
 import * as repo from './repository.js';
 
-/** Kleine abgeleitete Vorschaubilder (der Browser verkleinert vor dem Hochladen) – nie das Original je Karte */
+/** Small derived preview images (the browser shrinks before uploading) – never the original per card */
 export const COVER_MAX_BYTES = 400 * 1024;
 const COVER_TYPES = ['image/webp', 'image/jpeg', 'image/png'] as const;
 
@@ -23,9 +23,8 @@ async function removeUnusedPreview(key: string) {
 }
 
 /**
- * Projektinsel W03: Titelbild setzen. Quelle ist eine für die Person sichtbare Bilddatei des Projekts (nicht im
- * Papierkorb). Ohne Bild-Bytes werden nur Ausschnitt und Alternativtext geändert (gleiche Quelle). Das alte
- * Vorschaubild wird nach dem Speichern entfernt; die Quelldatei bleibt immer unberührt.
+ * Project Island W03: Set title image. Source is a project image file visible to the person (not in the trash).
+ * Without image bytes, only the clip and alternative text are changed (same source).
  */
 export async function setCover(ctx: ProjectCtx, taskId: string, input: { opId: string; fileId: string; y: number; ratio: number; alt: string; mime: string; upload: files.Upload | null }) {
   const thumbKey = input.upload ? `${ctx.workspaceId}/${randomUUID()}` : null;
@@ -42,7 +41,7 @@ export async function setCover(ctx: ProjectCtx, taskId: string, input: { opId: s
       async (tx) => {
         const row = await repo.getTaskRow(tx, ctx.projectId, taskId, true);
         if (!row) throw notFound('Diese Aufgabe gibt es nicht mehr.');
-        // Quelle: im Projekt, für diese Person sichtbar, ein Bild, nicht im Papierkorb
+        // Source: in the project, visible to this person, a picture, not in the waste paper bin
         const source = await fileRepo.visibleFile(tx, ctx.projectId, input.fileId, ctx.access);
         if (!source) throw unprocessable('Diese Datei ist nicht (mehr) verfügbar.', { fileId: ['unbekannt'] });
         if (!(INLINE_IMAGE_TYPES as readonly string[]).includes(source.mime)) throw unprocessable('Als Titelbild eignen sich nur Bilder.', { fileId: ['kein Bild'] });
@@ -74,7 +73,7 @@ export async function setCover(ctx: ProjectCtx, taskId: string, input: { opId: s
   }
 }
 
-/** Titelbild entfernen – nur Verweis und Vorschaubild, nie die Quelldatei */
+/** Remove the cover image – only reference and preview image, never the source file */
 export async function removeCover(ctx: ProjectCtx, taskId: string, opId: string) {
   let old: string | null = null;
   const r = await runOperation<TaskDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'task.cover.remove', request: { taskId } }, 200, async (tx) => {
@@ -92,8 +91,8 @@ export async function removeCover(ctx: ProjectCtx, taskId: string, opId: string)
 }
 
 /**
- * Vorschaubild ausliefern – nur über die geprüfte Aufgabe (Sichtbarkeit wie die Aufgabe selbst). Liegt die Quelldatei
- * im Papierkorb oder ist sie gelöscht, gibt es kein Bild mehr (keine dauerhaft öffentliche Bildadresse).
+ * Deliver a thumbnail image – only about the task being tested (visibility like the task itself).If the source
+ * file is in the trash or is deleted, there is no image anymore (no permanently public image address).
  */
 export async function coverForServe(projectId: string, taskId: string) {
   const row = await repo.getTaskRow(db, projectId, taskId);

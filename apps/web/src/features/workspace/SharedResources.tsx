@@ -8,13 +8,13 @@ import { queryClient } from '../../platform/queries.js';
 import { toast } from '../../platform/toast.js';
 import { Button, Card, Input, Select } from '../../ui/ui.js';
 
-/** Werte gespiegelt (keine Laufzeit-Importe aus contracts in Lazy-Teilen) */
+/** Values mirrored (no maturity imports from contracts in lazy parts) */
 const KINDS: ResourceKind[] = ['room', 'material', 'vehicle', 'other'];
 const fail = (x: unknown) => toast(x instanceof ApiError ? x.message : t('error.generic'), { kind: 'error' });
 
 /**
- * Ressourcen der Arbeitsgruppe (G09, ADR 0096): Räume, Fahrzeuge oder Technik, die mehrere Projekte buchen. Hier
- * nur anlegen, ändern, archivieren – gebucht wird im Projekt. Die Liste nennt nur, wie viele Buchungen anstehen.
+ * Resources of the workspace (G09, ADR 0096): rooms, vehicles or technology that book several projects. Create,
+ * change, archive – booked in the project. The list only indicates how many bookings are pending.
  */
 export function SharedResources({ workspaceId }: { workspaceId: string }) {
   const key = ['ws', workspaceId, 'resources'];

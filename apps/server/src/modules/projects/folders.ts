@@ -7,8 +7,8 @@ import { db, schema, type Tx } from '../../platform/db/index.js';
 import { runOperation } from '../../platform/ops.js';
 
 /**
- * ADR 0124: persönliche Lobby-Ordner. Sie gehören einer Person in einer Arbeitsgruppe, ordnen nur ihre eigene Lobby
- * und geben keine Rechte. Auflösen statt löschen – Unterordner und Projekte rücken eine Ebene nach oben.
+ * ADR 0124: personal lobby folders. They belong to one person in a workgroup, just arrange their own lobby and
+ * give no rights. Dissolve instead of delete – subfolders and projects move up one level.
  */
 const { lobbyFolder, projectPlace } = schema;
 type Q = Tx | typeof db;
@@ -23,7 +23,7 @@ export async function listFolders(workspaceId: string, userId: string) {
   return (await own(db, workspaceId, userId)).map(dto);
 }
 
-/** Tiefe eines Ordners (oberste Ebene = 1) und Höhe seines Teilbaums (nur er selbst = 1) */
+/** Depth of a folder (upper level = 1) and height of its subtree (only it itself = 1) */
 function depthOf(all: { id: string; parentId: string | null }[], id: string | null): number {
   let d = 0;
   for (let cur = id; cur; cur = all.find((f) => f.id === cur)?.parentId ?? null) d++;
@@ -55,7 +55,7 @@ export async function updateFolder(actor: SessionUser, workspaceId: string, id: 
     if (input.name !== undefined) patch.name = input.name;
     if (input.parentId !== undefined && input.parentId !== me.parentId) {
       if (input.parentId && !all.some((f) => f.id === input.parentId)) throw notFound();
-      // kein Ordner in sich selbst oder einen eigenen Unterordner
+      // No folder in itself or its own subfolder
       for (let cur = input.parentId; cur; cur = all.find((f) => f.id === cur)?.parentId ?? null) if (cur === id) throw unprocessable('Ein Ordner kann nicht in sich selbst liegen.');
       if (depthOf(all, input.parentId) + heightOf(all, id) > LOBBY_FOLDER_DEPTH) throw unprocessable(`Ordner lassen sich höchstens ${LOBBY_FOLDER_DEPTH} Ebenen tief schachteln.`);
       patch.parentId = input.parentId;
@@ -66,7 +66,7 @@ export async function updateFolder(actor: SessionUser, workspaceId: string, id: 
   });
 }
 
-/** Auflösen: Unterordner und Projekte rücken in den übergeordneten Ordner (bzw. auf die oberste Ebene) */
+/** Resolution: Subfolders and projects move to the higher folder (or to the top level) */
 export async function dissolveFolder(actor: SessionUser, workspaceId: string, id: string, opId: string) {
   return runOperation<{ dissolved: true; projects: number; folders: number }>({ scope: workspaceId, actorId: actor.id, opId, kind: 'lobby.folder.dissolve', request: { id } }, 200, async (tx) => {
     const all = await own(tx, workspaceId, actor.id);
@@ -86,7 +86,7 @@ export async function dissolveFolder(actor: SessionUser, workspaceId: string, id
   });
 }
 
-/** Projekt in einen eigenen Ordner legen (null = oberste Ebene). Wer das Projekt sieht, darf es in seiner Lobby ordnen. */
+/** Put the project in its own folder (zero = top level). */
 export async function placeProject(actor: SessionUser, workspaceId: string, projectId: string, input: { opId: string; folderId: string | null }) {
   return runOperation<{ folderId: string | null }>({ scope: workspaceId, actorId: actor.id, opId: input.opId, kind: 'lobby.place', request: { projectId, ...input } }, 200, async (tx) => {
     if (input.folderId) {
@@ -98,7 +98,7 @@ export async function placeProject(actor: SessionUser, workspaceId: string, proj
   });
 }
 
-/** Für die Projektkarten: Ordner je Projekt (nur eigene Plätze) */
+/** For the project cards: folders per project (only own seats) */
 export async function placesOf(q: Q, userId: string, projectIds: string[]) {
   if (!projectIds.length) return new Map<string, string>();
   const rows = await q.select({ projectId: projectPlace.projectId, folderId: projectPlace.folderId }).from(projectPlace).where(and(eq(projectPlace.userId, userId), inArray(projectPlace.projectId, projectIds)));

@@ -1,8 +1,8 @@
 /*
- * Mehrere Aufgaben auf einmal (0.63, aus KaBa 0.88): Einfügen ins Aufgabenfeld mit Rückfrage und Dialog
- * „Aufgaben importieren …“. Die Leser liefern einen Plan mit Board-Spalten; hier wird er zu Werft-Werten
- * (Kalendertage, Priorität 1–4) und den Status und Labels des Projekts zugeordnet. Browser (Vorschau) und Server
- * (verbindlich) rechnen mit denselben Funktionen.
+ * Multiple tasks at once (0.63, from KaBa 0.88): Insert into the task field with query and dialogue “Import
+ * tasks...”. The readers provide a plan with board columns; here it is assigned to Werft values (calendar days,
+ * priority 1–4) and the statuses and labels of the project. Browser (preview) and server (mandatory) expect the
+ * same functions.
  */
 import type { StatusCategory } from '../tasks.js';
 import { BULK_MAX, TASK_TITLE_MAX } from '../tasks.js';
@@ -10,23 +10,23 @@ import type { ColorValue } from '../colors.js';
 import { localDateKey, looksLikeTable, parseTextImport, type ParsedImport } from './parse.js';
 import type { ImportPlan } from './types.js';
 
-/** Höchstzahl je Import – wie beim bisherigen Mehrzeilen-Einfügen */
+/** Maximum number per import – as with the previous multiline insertion */
 export const TASK_IMPORT_MAX = BULK_MAX;
-/** Statusnamen (wie im Status-Dialog) */
+/** Status Names (as in the Status Dialogue) */
 const STATUS_NAME_MAX = 60;
 
 export interface ImportTask {
   key: string;
-  /** Spalte (= Status) im Plan */
+  /** Column (= Status) in the plan */
   columnKey: string;
   title: string;
-  /** Klartext */
+  /** Plain text */
   description: string;
   labelKeys: string[];
   memberKeys: string[];
   dueDate: string | null;
   startDate: string | null;
-  /** 1 = dringend … 4 = niedrig, null = keine */
+  /** 1 = urgent... 4 = low, zero = none */
   priority: number | null;
   completed: boolean;
   checklist: { text: string; done: boolean }[];
@@ -42,17 +42,17 @@ export interface TaskImportPlan {
 export interface ParsedTaskImport {
   plan: TaskImportPlan;
   warnings: string[];
-  /** Tabelle: erkannte Spalten („Titel ← Aufgabe“) */
+  /** Table: recognized columns (“Title”) */
   mapping?: ParsedImport['mapping'];
   source?: ParsedImport['source'];
-  /** Quelle bringt eigene Spalten mit (Überschriften, Status/Bucket) */
+  /** Source brings its own columns (headings, status/bucket) */
   hasColumns: boolean;
 }
 
-/** KaBa-Priorität 0 (keine) … 4 (dringend) → Werft 1 (dringend) … 4 (niedrig) */
+/** KaBa priority 0 (none)... 4 (urgent) → Werft 1 (urgent)... 4 (low) */
 const priorityOf = (p: number | undefined): number | null => (p && p >= 1 && p <= 4 ? 5 - p : null);
 
-/** Zeitpunkt aus dem Leser → Kalendertag (ganztägig: Datumsteil; mit Uhrzeit: lokaler Tag) */
+/** Time from the reader → calendar day (full day: part of the date; with time: local day) */
 function dayOf(iso: string | null, allDay: boolean | undefined): { day: string | null; hadTime: boolean } {
   if (!iso) return { day: null, hadTime: false };
   if (allDay !== false) return { day: iso.slice(0, 10), hadTime: false };
@@ -60,8 +60,8 @@ function dayOf(iso: string | null, allDay: boolean | undefined): { day: string |
 }
 
 /**
- * Bringt der Plan eigene Spalten mit? Ein Text ohne Überschriften hat nur die Ersatzspalte „Offen“ – dann
- * gehört alles in den gewählten Status, auch wenn das Projekt zufällig einen Status „Offen“ hat.
+ * Does the plan bring its own columns? A text without headings has only the replacement column “Open” – then
+ * everything belongs in the selected status, even if the project randomly has a status “Open”.
  */
 function sourceHasColumns(parsed: ParsedImport): boolean {
   if (parsed.mapping?.some((m) => m.field === 'column')) return true;
@@ -69,7 +69,7 @@ function sourceHasColumns(parsed: ParsedImport): boolean {
   return !(cols.length <= 1 && (cols[0]?.title ?? 'Offen') === 'Offen');
 }
 
-/** Leser-Ergebnis → Werft-Plan (Termine als Tage, Priorität umgedreht, Beschreibung als Klartext) */
+/** Reader Result → Werft Plan (dates as days, priority reversed, description as plain text) */
 export function toTaskPlan(parsed: ParsedImport): ParsedTaskImport {
   const p: ImportPlan = parsed.plan;
   let times = 0;
@@ -105,14 +105,14 @@ export function toTaskPlan(parsed: ParsedImport): ParsedTaskImport {
   };
 }
 
-/** Text aus dem Dialog (Liste oder eingefügte Tabelle) */
+/** Text from the dialog (list or inserted table) */
 export function parseTaskText(text: string, now = new Date()): ParsedTaskImport {
   return toTaskPlan(parseTextImport(text, now));
 }
 
 /**
- * Eingefügter Text im Aufgabenfeld: Sind es mehrere Aufgaben? Ab zwei Aufgaben (Zeilen oder Tabellenzeilen)
- * gibt es den Plan, sonst null (dann bleibt es EINE Aufgabe wie bisher).
+ * Inserted text in the task field: Is it several tasks? From two tasks (lines or table lines) there is the
+ * plan, otherwise zero (then it remains) one task as before.
  */
 export function pastedTasks(text: string, now = new Date()): ParsedTaskImport | null {
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
@@ -121,10 +121,10 @@ export function pastedTasks(text: string, now = new Date()): ParsedTaskImport | 
   return parsed.plan.tasks.length >= 2 ? parsed : null;
 }
 
-/** Namen vergleichen: Groß/klein, Leerraum und Unicode-Form egal */
+/** Compare names: Large/small, empty space and Unicode form no matter */
 export const importNameKey = (s: string) => s.normalize('NFC').trim().replace(/\s+/g, ' ').toLowerCase();
 
-/** Kategorie eines neuen Status aus seinem Namen (nur die üblichen Wörter; sonst offen) */
+/** Category of a new status from its name (only the usual words; otherwise open) */
 export function guessStatusCategory(name: string): StatusCategory {
   const k = importNameKey(name);
   if (/^(erledigt|fertig|abgeschlossen|done|closed|completed|complete|geschlossen|gelöst|resolved)$/.test(k)) return 'done';
@@ -133,20 +133,20 @@ export function guessStatusCategory(name: string): StatusCategory {
 }
 
 export interface TaskImportTargets {
-  /** Plan-Spalte → bestehender Status oder neuer Status (Name + Kategorie) */
+  /** Plan column → Existing status or new status (name + category) */
   statusFor: Record<string, { id: string } | { newName: string; category: StatusCategory }>;
   newStatuses: { name: string; category: StatusCategory }[];
   labelFor: Record<string, { id: string } | { newName: string; color: ColorValue }>;
   newLabels: { name: string; color: ColorValue }[];
-  /** Aufgaben je Ziel – für die Vorschau (Schlüssel: Status-ID oder `neu:name`) */
+  /** Tasks per goal – for preview (key: Status ID or `neu:name`) */
   counts: { target: string; name: string; isNew: boolean; tasks: number }[];
 }
 
 /**
- * Plan → Projekt. `useSourceColumns`: Spalten des Plans per Namen den Status zuordnen, fehlende neu anlegen
- * (Kategorie aus dem Namen; nur Abgehaktes → Erledigt); sonst landen alle Aufgaben im Status `statusId` (null = erster offener Status).
- * Labels immer per Namen, fehlende neu. Erledigte Aufgaben behalten ihre Quellspalte. Höchstens eine neue Spalte
- * darf die Bedeutung „erledigt“ erhalten, sofern diese im Ziel noch nicht vergeben ist.
+ * Plan → Project. `useSourceColumns`: Assign status to columns of the plan by name, recreate missing ones
+ * (category from the name; only checked-out → done); otherwise, all tasks will end up in status `statusId`
+ * (zero = first open status). Labels always by name, missing new ones. Tasks completed will keep their source
+ * column.
  */
 export function matchImportTargets(
   plan: Pick<TaskImportPlan, 'columns' | 'labels' | 'tasks'>,
@@ -159,7 +159,7 @@ export function matchImportTargets(
   const statusByName = new Map<string, string>();
   for (const s of project.statuses) if (!statusByName.has(importNameKey(s.name))) statusByName.set(importNameKey(s.name), s.id);
   const used = new Set(plan.tasks.map((t) => t.columnKey));
-  // Spalte nur mit abgehakten Aufgaben (z. B. „Abgerechnet“) wird ein Erledigt-Status
+  // Column only with ticked-off tasks (e.g. “billed”) will have a completed status
   const allDone = new Set(plan.columns.filter((c) => used.has(c.key) && plan.tasks.every((t) => t.columnKey !== c.key || t.completed)).map((c) => c.key));
   const statusFor: TaskImportTargets['statusFor'] = {};
   const newStatuses: TaskImportTargets['newStatuses'] = [];

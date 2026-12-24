@@ -1,8 +1,8 @@
 import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-/** Etappe D: Anlegen einer Aufgabe lehnt unbekannte Felder ab, statt sie still zu ignorieren */
-dbDescribe('Eingaben beim Anlegen', () => {
+/** Stage D: Creating a task rejects unkncustom fields instead of silently ignoring them */
+dbDescribe('Entries at creation', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let cookie: string;
   let pid: string;
@@ -14,7 +14,7 @@ dbDescribe('Eingaben beim Anlegen', () => {
     pid = (await client(app, cookie).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Messe' })).data.id;
   });
 
-  it('unbekannte Felder → 400 mit Hinweis, bekannte gehen', async () => {
+  it('unkncustom fields → 400 with indication, known go', async () => {
     const bad = await client(app, cookie).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Strom', repeat: { unit: 'week' } });
     expect(bad.status).toBe(400);
     expect(JSON.stringify(bad.data.fieldErrors)).toContain('repeat');
@@ -22,7 +22,7 @@ dbDescribe('Eingaben beim Anlegen', () => {
     expect(ok.status).toBe(201);
   });
 
-  it('W05: Priorität und Labels gleich beim Anlegen; unbekanntes Label → 422, nichts angelegt', async () => {
+  it('W05: Priority and labels at the same time; unknown label → 422, nothing created', async () => {
     const label = (await client(app, cookie).post(`/api/projects/${pid}/labels`, { opId: op(), name: 'Technik', color: 'blue' })).data;
     const created = await client(app, cookie).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Kabel', priority: 2, labelIds: [label.id] });
     expect(created.status).toBe(201);

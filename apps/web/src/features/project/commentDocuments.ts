@@ -5,7 +5,7 @@ import { drafts } from '../../platform/drafts.js';
 const PREFIX = '\u001ewerft-comment-v1:';
 export function commentDocument(value: string): DescriptionNode {
   if (value.startsWith(PREFIX)) {
-    try { const doc = normalizeDescriptionLinks(JSON.parse(value.slice(PREFIX.length))); if (validDescription(doc)) return doc; } catch { /* alten Entwurf als Text erhalten */ }
+    try { const doc = normalizeDescriptionLinks(JSON.parse(value.slice(PREFIX.length))); if (validDescription(doc)) return doc; } catch { /* Old draft received as text */ }
   }
   const doc = descriptionFromText(value);
   for (const paragraph of doc.content ?? []) {

@@ -9,9 +9,9 @@ import { outbox } from '../../platform/sync.js';
 import { toast } from '../../platform/toast.js';
 
 /**
- * Bereiche und Teams (Paket P14). Verwalten über den Ausgangskorb (Overlay am Snapshot); Inhalte zuordnen nutzt die
- * Overlays der jeweiligen Werkzeuge. Die Auswahl „welcher Bereich ist offen“ gilt je Projekt für alle Werkzeuge und
- * wird im Browser gemerkt.
+ * Areas and teams (package P14). Manage via the source basket (overlay on the snapshot); Assign content uses
+ * the overlays of the respective tools. The selection "which area is open" applies to all tools per project and
+ * is noted in the browser.
  */
 
 const failed = (pid: string, err: unknown) => {
@@ -47,7 +47,7 @@ outbox.register('area.assign', {
 
 export type AssignKind = 'list' | 'folder' | 'page' | 'topic';
 
-/** Liegt der Bereich (oder einer darüber) „nur fürs Team“? (P15) */
+/** Is the area (or one above) “only for the team”? (P15) */
 export function teamOnly(areas: AreaDto[], id: string | null): AreaDto | null {
   for (let a = id ? areas.find((x) => x.id === id) : undefined, n = 0; a && n < 10; a = a.parentId ? areas.find((x) => x.id === a!.parentId) : undefined, n++) {
     if (a.visibility === 'team') return a;
@@ -55,9 +55,9 @@ export function teamOnly(areas: AreaDto[], id: string | null): AreaDto | null {
   return null;
 }
 
-/* ---------- Gewählter Bereich (je Projekt, für alle Werkzeuge) ---------- */
+/* ---------- Selected area (per project, for all tools) ---------- */
 
-/** 'alle' = ganzes Projekt, 'allgemein' = ohne Bereich, sonst Bereichs-ID */
+/** 'all' = whole project, 'general' = without area, otherwise area ID */
 export type AreaFilter = string;
 const key = (pid: string) => `werft.area.${pid}`;
 const listeners = new Set<() => void>();
@@ -74,9 +74,9 @@ export function setAreaFilter(pid: string, v: AreaFilter) {
 }
 
 /**
- * 0.203.5: Wahl in der Bereichsleiste (Klick, auch auf den schon gewählten Bereich). Anders als `setAreaFilter`
- * (auch für Links mit ?bereich=…) meldet sie sich bei Ansichten mit eigener Tiefe – die Ablage verlässt dann den
- * geöffneten Ordner und zeigt die oberste Ebene des gewählten Bereichs.
+ * 0.203.5: Selection in the area bar (click, also on the area already selected). Unlike `setAreaFilter` (also
+ * for links with?area=...), it logs in to views with its own depth - the tray then leaves the open folder and
+ * shows the top level of the selected area.
  */
 const chosenListeners = new Set<(pid: string) => void>();
 export function chooseArea(pid: string, v: AreaFilter) {
@@ -100,14 +100,14 @@ export function useAreaFilter(pid: string, areas: AreaDto[], generalHidden = fal
     },
     () => getAreaFilter(pid),
   );
-  // Ohne Bereiche oder mit einem inzwischen aufgelösten Bereich: ganzes Projekt
+  // Without areas or with a now dissolved area: whole project
   if (!areas.length) return 'alle';
   if (generalHidden && v === 'allgemein') return 'alle';
   if (v !== 'alle' && v !== 'allgemein' && !areas.some((a) => a.id === v)) return 'alle';
   return v;
 }
 
-/** Bereich samt Unterbereichen */
+/** Area and sub-areas */
 export function subtreeOf(areas: AreaDto[], id: string): Set<string> {
   const out = new Set([id]);
   let grew = true;
@@ -118,7 +118,7 @@ export function subtreeOf(areas: AreaDto[], id: string): Set<string> {
   return out;
 }
 
-/** Passt ein Inhalt mit diesem `areaId` zur Auswahl? */
+/** Does a content with this `areaId` fit to choose from? */
 export function areaMatcher(areas: AreaDto[], filter: AreaFilter): (areaId: string | null) => boolean {
   if (filter === 'alle') return () => true;
   if (filter === 'allgemein') return (x) => !x;
@@ -131,23 +131,23 @@ export function areaMatcher(areas: AreaDto[], filter: AreaFilter): (areaId: stri
 }
 
 /**
- * 0.199.0: „nur diese Ebene“ – der wirksame Filter trägt dann ein `!` am Ende (`<id>!`). So wirkt die Wahl ohne
- * Umbau in allen Werkzeugen, Abfrageschlüsseln und Serveransichten (`areaScope`). Die Bereichsleiste selbst bekommt
- * immer die reine Auswahl (`areaBase`).
+ * 0.199.0: “only this level” – the effective filter then enters `!` at the end ()`<id>!`This makes the choice
+ * without conversion in all tools, query keys and server views ()`areaScope`The area bar itself always gets the
+ * pure choice (`areaBase`).
  */
 export const isExactArea = (filter: AreaFilter) => filter.endsWith('!');
 export const areaBase = (filter: AreaFilter): AreaFilter => (isExactArea(filter) ? filter.slice(0, -1) : filter);
 
-/** Wirksamer Filter: `!` nur, wenn der gewählte Bereich überhaupt Unterbereiche hat (sonst gleich – Cache bleibt stabil) */
+/** Effective filter: `!` only if the selected area has sub-areas at all (otherwise the same – cache remains stable) */
 export function scopedAreaFilter(areas: AreaDto[], filter: AreaFilter, includeSub: boolean): AreaFilter {
   if (includeSub || filter === 'alle' || filter === 'allgemein') return filter;
   return areas.some((a) => a.parentId === filter) ? `${filter}!` : filter;
 }
 
-/** Neue Inhalte landen im gewählten Bereich */
+/** New content lands in the selected area */
 export const newAreaId = (filter: AreaFilter): string | null => (filter === 'alle' || filter === 'allgemein' ? null : areaBase(filter));
 
-/* ---------- Unterbereiche einbeziehen (persönlich, je Projekt; Vorgabe: ja) ---------- */
+/* ---------- Include sub-areas (personal, per project; target: yes) ---------- */
 
 const subKey = (pid: string) => `werft.areaSub.${pid}`;
 const subCurrent = new Map<string, boolean>();
@@ -170,12 +170,12 @@ export function useAreaSubInclude(pid: string): boolean {
   );
 }
 
-/** ADR 0210: privater Bereich (gehört immer mir – fremde sehe ich gar nicht) */
+/** ADR 0210: private area (always belongs to me – I don’t see strangers) */
 export const isPrivateArea = (areas: AreaDto[], id: string | null): boolean => !!id && areas.find((a) => a.id === id)?.visibility === 'private';
-/** Mein privater Bereich in diesem Projekt (höchstens einer) */
+/** My private area in this project (at most one) */
 export const ownPrivateArea = (areas: AreaDto[], meId: string): AreaDto | undefined => areas.find((a) => a.visibility === 'private' && a.ownerId === meId);
 
-/** Darf ich diesen Bereich verwalten? (Projektleitung oder Leitung hier bzw. darüber; privat: nur ich) */
+/** Can I manage this area? (project management or management here or above; private: only me) */
 export function canManageArea(areas: AreaDto[], areaId: string | null, meId: string, isProjectLead: boolean): boolean {
   const own = areaId ? areas.find((a) => a.id === areaId) : undefined;
   if (own?.visibility === 'private') return own.ownerId === meId;
@@ -195,7 +195,7 @@ export const depthOf = (areas: AreaDto[], id: string | null): number => {
   return n;
 };
 
-/* ---------- Auswahl „In Bereich verschieben“ (ein Fenster für alle Werkzeuge) ---------- */
+/* ---------- Selection “Move to area” (a window for all tools) ---------- */
 
 export interface AssignTarget {
   kind: AssignKind;
@@ -226,7 +226,7 @@ export function useAreaPicker(): AssignTarget | null {
   );
 }
 
-/* ---------- Bereichsleiste ein-/ausklappen (Audit F15, je Gerät) ---------- */
+/* ---------- In/out of the range bar (audit F15, per unit) ---------- */
 
 const barKey = 'werft.areaBar.collapsed';
 const barListeners = new Set<() => void>();

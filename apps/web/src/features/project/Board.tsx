@@ -14,10 +14,10 @@ import { Check, CheckCircle2, GripVertical, MoreHorizontal, Plus } from 'lucide-
 import { COLUMN_WIDTH, useBoardHeight, useColumnResize, useColumnWidth } from './boardLayout.js';
 import './board.css';
 
-// ADR 0126: „Spalte bearbeiten“ (Name und Bedeutung) erst beim Öffnen laden
+// ADR 0126: “Edit Column” (name and meaning) load only when opened
 const ColumnSheet = lazy(() => import('./ColumnSheet.js').then((m) => ({ default: m.ColumnSheet })));
 const ColumnAppearance = lazy(() => import('./ColumnAppearance.js').then((m) => ({ default: m.ColumnAppearance })));
-// W-R05: Entfernen mit Vorschau der Voraussetzungen – erst beim Öffnen laden
+// W-R05: Remove with pre-requisites previewed – loading only when opened
 const RemoveColumnDialog = lazy(() => import('./RemoveColumnDialog.js').then((m) => ({ default: m.RemoveColumnDialog })));
 import { DEFAULT_DISPLAY } from '@werft/contracts';
 import type { ProjectDto, DisplayProp, LabelDto, ProjectMemberDto, TaskDto, TaskListDto, TaskStatusDto } from '@werft/contracts';
@@ -45,15 +45,15 @@ import { boardCompare, dropIndex } from './boardOrder.js';
 import { openNextStep } from './nextStep.js';
 
 /**
- * Board als zweite Ansicht derselben Aufgaben (Paket P4, ADR 0006): Spalten = Status. Keine Datenkopie – Liste und
- * Board lesen dieselben Aufgaben, eine Änderung hier ist sofort in der Liste sichtbar und umgekehrt.
- * ADR 0172: Reihenfolge in einer Spalte = eigene Boardposition je Status (`boardCompare`, auch „Erledigt“), unabhängig
- * von der Listenreihenfolge. Ziehen legt Status + Stelle in EINEM Vorgang ab (`boardMove`); die Stelle kommt aus der
- * Geometrie unter dem Zeiger (`dropAt`) – Linie = gespeicherte Stelle. Ohne Ziehen: Menü und Alt+Pfeiltasten.
+ * Board as a second view of the same tasks (package P4), ADR 0006: Columns = Status. No copy of data - list and
+ * board read the same tasks, a change here is immediately visible in the list and vice versa. ADR 0172: Order
+ * in a column = own board position per status ()`boardCompare`, also "Done" regardless of the order of the list
+ * one Procedure from ()`boardMove`; the location comes from the geometry under the pointer (`dropAt`) – Line =
+ * saved location. Without dragging: menu and alt + arrow keys.
  */
 const PAGE = 50;
 
-// Zuerst das Ziel unter dem Zeiger. Ohne Treffer (Lücke/außerhalb) kein fremdes Ziel erraten.
+// First, the target under the pointer. Without hit (gap/outside), no strange target can be guessed.
 const boardCollision: CollisionDetection = (args) => {
   if (String(args.active.id).startsWith('col:')) {
     return closestCenter({ ...args, droppableContainers: args.droppableContainers.filter(c => String(c.id).startsWith('col:')) });
@@ -64,10 +64,10 @@ const boardCollision: CollisionDetection = (args) => {
   return cards.length ? cards : hits;
 };
 
-/** Während des Ziehens bleiben alle Karten stehen – die Einfügelinie zeigt die Stelle, nichts springt unter dem Zeiger */
+/** During the drag, all cards remain – the insert line shows the spot, nothing jumps under the pointer */
 const noShift: SortingStrategy = () => null;
 
-/** Zeigerhöhe aus dem auslösenden Ereignis (Maus oder Touch) plus Verschiebung */
+/** Pointer height from the triggering event (mouse or touch) plus displacement */
 function pointerY(e: DragOverEvent | DragEndEvent): number | null {
   const a = e.activatorEvent as (MouseEvent & TouchEvent) | null;
   const start = a && 'touches' in a && a.touches?.length ? a.touches[0]!.clientY : a && 'clientY' in a ? a.clientY : null;
@@ -92,7 +92,7 @@ export interface BoardProps {
   onOpen: DetailOpen;
 }
 
-/** Status-Wechsel mit sofort passender Erledigt-Anzeige */
+/** Change status with immediately matching display */
 export function changeStatus(task: TaskDto, status: TaskStatusDto) {
   if (task.statusId === status.id) return;
   const completedAt = completionAfterStatus(task, status);
@@ -100,15 +100,15 @@ export function changeStatus(task: TaskDto, status: TaskStatusDto) {
 }
 
 /**
- * Mitscrollen beim Ziehen: schmaler Randbereich und sanfte Beschleunigung – am Handy sonst nach einem halben Moment
- * schon am Ende des Boards (Rückmeldung vom iPhone, 13.12.).
+ * Scrolling along when pulling: narrow edge area and gentle acceleration – otherwise on the mobile phone after
+ * half a moment already at the end of the board (return from iPhone, 13.12.).
  */
 const BOARD_AUTO_SCROLL = { threshold: { x: 0.1, y: 0.12 }, acceleration: 3 } as const;
 
 export function Board(props: BoardProps) {
   const root = useRef<HTMLDivElement>(null);
   useBoardHeight(root);
-  // Persönliche Darstellung kann auch in „Alle Listen“ eine eigene Boardgruppe benötigen.
+  // Personal presentation can also require a separate board group in "All Lists".
   useDisplay(props.project ?? { id: props.projectId, display: DEFAULT_DISPLAY }, 'board');
   const groups = new Map<string, TaskListDto[]>();
   for (const list of props.lists) {
@@ -150,16 +150,16 @@ function SingleBoard(props: BoardProps) {
   const [addingColumn, setAddingColumn] = useState(false);
   const [dragging, setDragging] = useState<{ task: TaskDto; width: number; height: number } | null>(null);
   const [draggingColumn, setDraggingColumn] = useState<{ status: TaskStatusDto; width: number } | null>(null);
-  // Während des Ziehens: kein Einrasten der Spalten (würde gegen das Mitscrollen arbeiten und flackern) und keine
-  // ein-/ausblendende Kopfzeile (verschiebt sonst alles unter dem Finger) – Rückmeldung vom iPhone, 13.12.
+  // During pulling: no latching of the columns (would work against scrolling and flickering) and no
+  // Header (otherwise moves everything under the finger) – feedback from iPhone, 13.12.
   const isDragging = !!dragging || !!draggingColumn;
   useEffect(() => {
     document.documentElement.toggleAttribute('data-dragging', isDragging);
     return () => document.documentElement.removeAttribute('data-dragging');
   }, [isDragging]);
-  // AF17: Ziel während des Ziehens – Spalte und genaue Einfügestelle, wie sie nach dem Ablegen tatsächlich gilt
+  // AF17: Target during drag – column and exact insertions as it actually applies after being dropped
   const [hint, setHint] = useState<DropHint | null>(null);
-  // AF17: kurze Bestätigung am Ziel
+  // AF17: short confirmation at the target
   const [flash, setFlash] = useState<string | null>(null);
   useEffect(() => {
     if (!flash) return;
@@ -172,7 +172,7 @@ function SingleBoard(props: BoardProps) {
   const firstDone = statuses.find((s) => s.category === 'done');
   const defaultList = lists.find((l) => !l.id.startsWith('tmp-'));
 
-  /** Spalten mit ihren Aufgaben – vorläufige Aufgaben ohne Status landen in der ersten offenen bzw. Erledigt-Spalte */
+  /** Columns with their tasks – provisional tasks without status end up in the first open or completed column */
   const columns = useMemo(() => {
     const listIndex = new Map(lists.map((l, i) => [l.id, i]));
     const known = new Set(statuses.map((s) => s.id));
@@ -185,7 +185,7 @@ function SingleBoard(props: BoardProps) {
   const tabbable = active && all.some((x) => x.id === active) ? active : all[0]?.id;
   const latest = useRef({ columns, onOpen: props.onOpen, filtered:props.filtered });
   latest.current = { columns, onOpen: props.onOpen, filtered:props.filtered };
-  // Stabile Handlungen: Karten zeichnen per `memo` nur neu, wenn sich ihre Aufgabe ändert (P5-Messung)
+  // Stable actions: cards are only redrawn via `memo` when their task changes (P5 measurement)
   const actions = useMemo<CardActions>(
     () => ({
       focus: (id) => setActive(id),
@@ -213,7 +213,7 @@ function SingleBoard(props: BoardProps) {
     }
   }, [focus, columns]);
 
-  /** Ablegen mit Rückweg: Status + Stelle zwischen `above`/`below` als ein Vorgang (Ziehen und Tastatur) */
+  /** Drop with return: status + position between `above`/`below` as a process (pull and keyboard) */
   function place(task: TaskDto, target: (typeof columns)[number], above: TaskDto | null, below: TaskDto | null) {
     const cols = latest.current.columns;
     const source = cols.find((c) => c.tasks.some((x) => x.id === task.id));
@@ -230,7 +230,7 @@ function SingleBoard(props: BoardProps) {
     setFlash(task.id);
   }
 
-  /** Innerhalb einer Spalte um einen Platz (Alt+↑/↓) */
+  /** Within a column around a place (Alt+↑/↓) */
   function reorder(task: TaskDto, column: TaskDto[], to: number) {
     if (latest.current.filtered) return;
     const from = column.indexOf(task);
@@ -240,7 +240,7 @@ function SingleBoard(props: BoardProps) {
     if (target) place(task, target, rest[to - 1] ?? null, rest[to] ?? null);
   }
 
-  /** Zielspalte und Stelle – aus dem Treffer (Spalte) und der Geometrie der Karten darin (Stelle) */
+  /** The goal column and the location – from the hit (column) and the geometry of the cards in it (place) */
   function targetOf(e: DragOverEvent | DragEndEvent) {
     if (!e.over) return null;
     const task = all.find((x) => x.id === e.active.id);
@@ -256,11 +256,11 @@ function SingleBoard(props: BoardProps) {
       const r = el.getBoundingClientRect();
       return r.top + r.height / 2;
     });
-    // Nur gezeigte Karten haben Geometrie; unterhalb der gezeigten = hinter die letzte gezeigte
+    // Only shown cards have geometry; below the shown = behind the last shown
     const index = y == null ? rest.length : Math.min(rest.length, dropIndex(centers, y));
     const above = rest[index - 1] ?? null;
     const below = rest[index] ?? null;
-    // Stelle in der gezeigten Spalte (mit der gezogenen Karte) für die Linie
+    // Position in the column shown (with the drawn card) for the line
     const at = below ? target.tasks.indexOf(below) : above ? target.tasks.indexOf(above) + 1 : 0;
     return { task, target, above, below, at };
   }
@@ -270,7 +270,7 @@ function SingleBoard(props: BoardProps) {
     setHint(x ? { statusId: x.target.status.id, at: x.at, name: x.target.status.name } : null);
   }
 
-  // Zeiger bewegt sich innerhalb einer Karte/Lücke ohne neuen Treffer: Linie trotzdem nachführen
+  // Pointer moves within a card/gap without new hit: track line anyway
   function onDragMove(e: DragOverEvent) {
     const x = targetOf(e);
     if (!x) return;
@@ -297,7 +297,7 @@ function SingleBoard(props: BoardProps) {
     if (e.target !== e.currentTarget) return;
     const columns = latest.current.columns;
     const go = (c: number, i: number) => {
-      // Leere Spalten überspringen
+      // Skip empty columns
       for (let step = 0; c >= 0 && c < columns.length && step < columns.length; step++) {
         const list = columns[c]!.tasks;
         if (list.length) {
@@ -311,13 +311,13 @@ function SingleBoard(props: BoardProps) {
     };
     const column = columns[col]!.tasks;
     const pending = task.id.startsWith('tmp-');
-    // Gäste (P15): ohne „Bearbeiten“ nur ansehen; löschen nie
+    // Guests (P15): view only without “editing”; never delete
     if (!rights.edit && (e.altKey || ![...['ArrowDown', 'ArrowUp', 'ArrowLeft', 'ArrowRight', 'j', 'k', 'h', 'l', 'Enter'], ...(rights.execute ? [' ', 'x'] : [])].includes(e.key))) return;
     if (!rights.remove && (e.key === 'Delete' || e.key === 'Backspace')) return;
     let handled = true;
     if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
       const target = columns[col + (e.key === 'ArrowLeft' ? -1 : 1)];
-      // ans Ende der Nachbarspalte – derselbe Vorgang wie Ziehen
+      // to the end of the neighboring column – the same process as pulling
       if (target && !pending) place(task, target, target.tasks.at(-1) ?? null, null);
     } else if (e.altKey && e.key === 'ArrowUp') reorder(task, column, idx - 1);
     else if (e.altKey && e.key === 'ArrowDown') reorder(task, column, idx + 1);
@@ -331,7 +331,7 @@ function SingleBoard(props: BoardProps) {
     else if (e.key === 'f') setPicker({ id: task.id, kind: 'due' });
     else if (e.key === 'z') setPicker({ id: task.id, kind: 'people' });
     else if (e.key === 'p') setPicker({ id: task.id, kind: 'priority' });
-    // AF17: dieselben kleinen Fenster wie in der Liste
+    // AF17: same small windows as in the list
     else if (e.key === 'u' && task.subtaskCount > 0) setPicker({ id: task.id, kind: 'subtasks' });
     else if (e.key === 'c' && task.checklistCount > 0) setPicker({ id: task.id, kind: 'checklist' });
     else if (e.key === 'Delete' || e.key === 'Backspace') {
@@ -357,7 +357,7 @@ function SingleBoard(props: BoardProps) {
         <p className="sr-only" aria-live="polite">
           {hint ? t('board.dropInto', { name: hint.name }) : ''}
         </p>
-        {/* relative: absolut positionierte Teile der Karten (z. B. sr-only) bleiben im Scrollbereich – sonst verbreitern sie am Handy die Seite */}
+        {/* relative: absolute positioned parts of the cards (e.g. sr-only) remain in the scroll area – otherwise they widen the page on the mobile phone */}
         <div className="kanban-scroller" data-board-scroll="" data-dragging={dragging || draggingColumn ? '' : undefined}>
           <SortableContext items={columnIds} strategy={horizontalListSortingStrategy}>
           {columns.map((c) => (
@@ -433,12 +433,12 @@ function Column(
   const isDone = status.category === 'done';
   const [editingWip, setEditingWip] = useState(false);
   const index = p.statuses.findIndex((x) => x.id === status.id);
-  // Erledigte Karten können in jeder Spalte bleiben und zählen nicht zur laufenden Arbeit.
+  // Completed cards can remain in each column and do not count towards ongoing work.
   const activeCount = tasks.filter(task => !task.completedAt).length;
   const over = !!status.wipLimit && !isDone && activeCount > status.wipLimit;
   const wipBar = useInsights('tasks');
-  // Lange Spalten zeigen zuerst 50 Karten (P5-Messung: Aufbau von hunderten Karten dauert am Handy Sekunden)
-  // Etappe D: zuerst nur sichtbare Karten (Bildschirmhöhe), die übrigen der ersten 50 unterbrechbar danach
+  // Long columns show 50 cards first (P5 measurement: building hundreds of cards takes seconds on mobile)
+  // Stage D: first only visible cards (screen height), the remaining ones of the first 50 interruptible thereafter
   const [limit, setLimit] = useState(() => Math.min(PAGE, Math.ceil(viewportHeight() / 72) + 2));
   useEffect(() => {
     const id = requestAnimationFrame(() => startTransition(() => setLimit((l) => Math.max(l, PAGE))));
@@ -490,7 +490,7 @@ function Column(
             </button>
           </h2>
         )}
-        {/* ADR 0126: Bedeutung sichtbar – abgeschlossene Spalten tragen ein Zeichen, egal wie sie heißen */}
+        {/* ADR 0126: Meaning visible – closed columns carry a sign, no matter what they are called */}
         {isDone && (
           <span title={t('column.isDone')} className="text-green-700 dark:text-green-400" data-column-meaning="done">
             <CheckCircle2 className="size-4" aria-hidden />
@@ -564,7 +564,7 @@ function Column(
           <ColumnSheet projectId={p.projectId} status={status} statuses={p.statuses} cards={tasks.length} onClose={() => setEditing(false)} />
         </Suspense>
       )}
-      {/* AF17: benanntes Ziel – auch ohne Farbe erkennbar */}
+      {/* AF17: named target – even without color recognizable */}
       {p.hint && <p className="mb-1 px-1 text-xs font-medium text-[var(--color-accent-text)]">{t('board.dropHere', { name: status.name })}</p>}
       <div className="kanban-cards">
       <SortableContext items={itemIds} strategy={noShift}>
@@ -617,14 +617,14 @@ function Column(
   );
 }
 
-/** Ziel beim Ziehen: `at` = Stelle in der gezeigten Spalte, an der die Karte nach dem Ablegen steht */
+/** Aim at drag: `at` = place in the column shown where the card stands after being placed */
 interface DropHint {
   statusId: string;
   at: number | null;
   name: string;
 }
 
-/** Ohne eigene Höhe: die Linie liegt in der Lücke, die Karten bleiben stehen (sonst wandert das Ziel unter dem Zeiger) */
+/** Without own height: the line is in the gap, the cards remain standing (otherwise the target will move under the pointer) */
 function DropLine() {
   return (
     <li aria-hidden data-drop-line="" className="relative !mt-0 !mb-0 h-0">
@@ -640,7 +640,7 @@ interface CardActions {
   keyDown(e: KeyboardEvent<HTMLLIElement>, task: TaskDto): void;
 }
 
-/** Kompakt: Titel, Abschluss und nur Warnungen (überfällig, heute, wartet) – keine weiteren Angaben */
+/** Compact: title, conclusion and only warnings (overdue, today, waiting) – no further information */
 const COMPACT_PROPS: ReadonlySet<DisplayProp> = new Set();
 
 const Card = memo(function Card(p: {
@@ -675,7 +675,7 @@ const Card = memo(function Card(p: {
       tabIndex={p.tabbable ? 0 : -1}
       onFocus={(e) => e.target === e.currentTarget && actions.focus(task.id)}
       onKeyDown={(e) => actions.keyDown(e, task)}
-      // Mehrfachauswahl auch auf dem Board (P9): Strg/⌘+Klick, Umschalt+Klick, Auswahlmodus
+      // Multiple selection also on board (P9): Ctrl/➳+Click, Switch+Click, Selection mode
       onClickCapture={(e) => {
         if (pending || !e.currentTarget.contains(e.target as Node) || (e.target as HTMLElement).closest('[data-done]')) return;
         if (!(e.ctrlKey || e.metaKey) && !e.shiftKey && !selection.mode) return;
@@ -691,13 +691,13 @@ const Card = memo(function Card(p: {
         selected ? 'border-[var(--color-accent)] bg-[var(--color-accent)]/5 ring-1 ring-[var(--color-accent)]' : 'border-zinc-200 dark:border-zinc-800'
       } ${pending ? 'opacity-60' : ''} ${p.flash ? 'card-flash' : ''}`}
     >
-      {/* W03/W04: Akzent als Streifen (kompakt links, sonst oben), Titelbild nur bewusst gewählt und mit fester Höhe */}
+      {/* W03/W04: Accent as stripe (compact left, otherwise above), title picture only deliberately chosen and with fixed height */}
       <AccentBar accent={task.accent} className={shown.mode === 'compact' ? 'inset-y-0 left-0 w-1' : 'inset-x-0 top-0 h-1'} />
       {shown.mode !== 'compact' && shown.props.has('cover') && task.cover && (
         <TaskCover task={task} decorative={shown.mode !== 'visual'} className={`-mx-2 -mt-2 mb-2 w-[calc(100%+1rem)] max-w-none ${shown.mode === 'visual' ? 'aspect-video max-h-48' : 'h-20'}`} />
       )}
       <div className="flex items-start gap-1">
-        {/* W02: Erledigt-Steuerung an fester Stelle links oben – auch außerhalb einer „Erledigt“-Spalte erkennbar */}
+        {/* W02: Completed control at a fixed location on the left top – also visible outside a “Completed” column */}
         {rights.execute || pending ? (
           <label data-done="" className="-my-0.5 -ml-1 flex size-11 shrink-0 cursor-pointer items-center justify-center" onPointerDown={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
             <input
@@ -713,7 +713,7 @@ const Card = memo(function Card(p: {
         ) : (
           <DoneMark task={task} className="-my-0.5 -ml-1 size-11" />
         )}
-        {/* U02: Auswahlkästchen im Auswahlmodus – getrennt vom Erledigt-Haken */}
+        {/* U02: Selection boxes in Selection mode – separate from the completed hook */}
         {selecting && (
           <button type="button" role="checkbox" aria-checked={selected} aria-label={t('select.row', { title: task.title })} data-select-box="" className="-my-0.5 grid size-11 shrink-0 place-items-center rounded-lg">
             <span className={`grid size-5 place-items-center rounded-full border-2 ${selected ? 'border-[var(--color-accent)] bg-[var(--color-accent)] text-white' : 'border-zinc-400 dark:border-zinc-500'}`}>
@@ -735,7 +735,7 @@ const Card = memo(function Card(p: {
           <Menu label={t('task.menu', { title: task.title })} trigger={<MoreHorizontal className="size-4" aria-hidden />}>
             {() => {
               const others = p.statuses.filter((s) => s.id !== task.statusId);
-              // 0.150 (ADR 0152): gleiche Ordnung wie die Listenzeile; wenige Spalten direkt, viele über den Zielwähler
+              // 0.150 (ADR 0152): same order as the list line; few columns directly, many via the target selector
               return (
                 <MenuGroups
                   groups={[
@@ -810,22 +810,22 @@ const Card = memo(function Card(p: {
           </>
         )}
       </div>
-      {/* Bildbetont: Fortschritt von Unteraufgaben/Checkliste als ruhige Leiste */}
+      {/* Picture emphasises: Progress of subtasks/checklist as a calm bar */}
       {shown.mode === 'visual' && shown.props.has('progress') && task.subtaskCount + task.checklistCount > 0 && (
         <div className="mx-1 mt-1 h-1 overflow-hidden rounded-full bg-zinc-200 dark:bg-zinc-800" aria-hidden data-card-progress="">
           <div className="h-full bg-emerald-600" style={{ width: `${Math.round((100 * (task.subtaskDone + task.checklistDone)) / (task.subtaskCount + task.checklistCount))}%` }} />
         </div>
       )}
-      {/* ADR 0239: eigene Felder mit Namen (im Feld „Auf Karten zeigen“) */}
+      {/* ADR 0239: custom fields with names (in the field “Show on cards”) */}
       {shown.mode !== 'compact' && (
-        // bündig unter dem Titel: Platzhalter in der Breite von Haken (und Auswahlkästchen)
+        // flush under the title: placeholders in the width of hooks (and select boxes)
         <CardFields task={task} className="mt-1 mb-1 mr-1" lead={<span aria-hidden className={`shrink-0 ${selecting ? 'w-[5.5rem]' : 'w-10'}`} />} />
       )}
       {(list || task.dueDate || task.blockers > 0 || task.assigneeIds.length > 0 || task.commentCount > 0 || task.attachmentCount > 0 || task.labelIds.length > 0 || task.priority !== null || task.subtaskCount > 0 || task.checklistCount > 0 || p.picker) && (
         <div className={`flex items-center gap-1 ${shown.mode === 'compact' ? '-mt-1' : 'mt-1'}`}>
           {list && shown.mode !== 'compact' && (
             <span className="flex min-w-0 flex-1 items-center gap-1 px-1 text-xs text-zinc-500">
-              {/* ADR 0232: Unterbereich der Liste als Punkt, Pfad im Tooltip (die Karte ist zum Ziehen da) */}
+              {/* ADR 0232: Sub-area of the list as point, path in the tooltip (the card is there to drag) */}
               <AreaOriginChip areaId={list.areaId} dot />
               <span className="truncate">{listName(list)}</span>
             </span>

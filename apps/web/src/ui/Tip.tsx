@@ -2,10 +2,10 @@ import { useEffect, useState, type FocusEvent, type PointerEvent, type ReactNode
 import { createPortal } from 'react-dom';
 
 /**
- * 0.198.1: Sofort-Hinweis statt Browser-`title` (der erscheint erst nach rund einer Sekunde und lässt sich nicht
- * beschleunigen). Erscheint ohne Verzögerung bei Maus-Hover und Tastaturfokus, nie bei Touch. Mit `clipped` nur,
- * wenn der Text in diesem Element tatsächlich abgeschnitten ist. Der Hinweis ist `aria-hidden` – der volle Text
- * steht ohnehin im zugänglichen Namen des Elements.
+ * 0.198.1: Instant notification instead of browser`title` (appears only after about a second and cannot be
+ * accelerated.) Appears without delay in mouse hover and keyboard focus, never in touch `clipped` only if the
+ * text in this element is actually cut off `aria-hidden` – the full text is in the accessible name of the
+ * element anyway.
  */
 export function useTip(text: string, opts: { clipped?: () => HTMLElement | null; lead?: ReactNode } = {}) {
   const [at, setAt] = useState<{ x: number; y: number } | null>(null);
@@ -27,7 +27,7 @@ export function useTip(text: string, opts: { clipped?: () => HTMLElement | null;
       const c = opts.clipped();
       if (!c || (c.scrollHeight <= c.clientHeight + 1 && c.scrollWidth <= c.clientWidth + 1)) return;
     }
-    // Waagerecht an der Kante des umgebenden Rahmens (`data-tip-edge`, z. B. Seitenleiste), senkrecht am Element
+    // Horizontal to the edge of the surrounding frame ()`data-tip-edge`, e.g. side strip, perpendicular to the element
     const r = el.getBoundingClientRect();
     const edge = (el.closest('[data-tip-edge]') ?? el).getBoundingClientRect();
     setAt({ x: edge.right + 10, y: r.top + r.height / 2 });
@@ -50,8 +50,8 @@ export function useTip(text: string, opts: { clipped?: () => HTMLElement | null;
 }
 
 /**
- * 0.198.2: Optik wie Menüs/Popover (weiße Karte, zarter Rahmen, Schatten), mit Spitze zum Element. `below`: unter dem
- * Element, waagerecht mittig (Werkzeugleiste); sonst rechts daneben (Seitenleisten).
+ * 0.198.2: Optics such as menus/popover (white card, delicate frame, shadow), with a point to the element.
+ * `below`: below the element, horizontally central (tool bar); otherwise to the right (side bars).
  */
 export function TipBubble({ text, at, lead, below }: { text: string; at: { x: number; y: number }; lead?: ReactNode; below?: boolean }) {
   return createPortal(

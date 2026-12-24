@@ -7,11 +7,11 @@ type User = { cookie: string; id: string };
 type Task = { id: string; title: string; dueDate: string | null; version: number; binding?: { eventId: string; offset: number; unit: string } | null };
 
 /**
- * ADR 0114 (Nachprüfung 0.111 F04): „Vorbereitung n Tage vor dem Termin“ ist eine Regel, kein einmaliges Datum. Termin
- * verschieben → gebundene Aufgaben wandern mit (Vorschau zeigt sie), feste bleiben, erledigte bleiben; von Hand geändertes
- * Datum löst die Bindung; Bindung lässt sich setzen und lösen; Kopien binden an die kopierten Termine.
+ * ADR 0114 (check 0.111 F04): “Preparation n days before the event” is a rule, not a one-time date. Move event
+ * → Move tied tasks (preview shows them), stay fixed, stay completed; date changed by hand releases the
+ * binding; binding can be set and released; copies tied to the copied events.
  */
-dbDescribe('Termine und Aufgaben: Bindung statt Doppelpflege', () => {
+dbDescribe('Dates and tasks: Retention instead of double care', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -34,7 +34,7 @@ dbDescribe('Termine und Aufgaben: Bindung statt Doppelpflege', () => {
     await as(ana).post(`/api/projects/${pid}/events`, { opId: op(), id: ev, title: 'Workshop', when: when('2026-11-20') });
   });
 
-  it('Bericht: Workshop 20.11., Vorbereitung 3 Tage vorher; Verschieben auf 27.11. → Aufgabe am 24.11.', async () => {
+  it('Report: Workshop 20.11., preparation 3 days before; postponement to 27.11. → task on 24.11.', async () => {
     const bound = (await as(ana).post(`/api/events/${ev}/tasks`, { opId: op(), title: 'Material packen', daysBefore: 3 })).data as Task;
     expect(bound).toMatchObject({ dueDate: '2026-11-17', binding: { eventId: ev, offset: -3, unit: 'days' } });
     const fixed = (await as(ana).post(`/api/events/${ev}/tasks`, { opId: op(), title: 'Anmeldeschluss Kammer', daysBefore: 10, bind: false })).data as Task;
@@ -44,7 +44,7 @@ dbDescribe('Termine und Aufgaben: Bindung statt Doppelpflege', () => {
     const done = (await as(ana).post(`/api/events/${ev}/tasks`, { opId: op(), title: 'Raum anfragen', daysBefore: 14 })).data as Task;
     await as(ana).patch(`/api/tasks/${done.id}`, { opId: op(), expectedVersion: done.version, patch: { completed: true } });
 
-    // Vorschau nennt die gebundenen offenen Aufgaben – nichts ändert sich dabei
+    // Preview lists the bound open tasks – nothing changes
     const pv = (await as(ana).post(`/api/events/${ev}/move-preview`, { when: when('2026-11-27') })).data;
     expect(pv.tasks.map((x: { title: string; from: string; to: string }) => `${x.title}:${x.from}→${x.to}`).sort()).toEqual(['Material packen:2026-11-17→2026-11-24', 'Unterlagen drucken:2026-11-18→2026-11-25']);
     expect((await task(bound.id)).dueDate).toBe('2026-11-17');
@@ -53,11 +53,11 @@ dbDescribe('Termine und Aufgaben: Bindung statt Doppelpflege', () => {
     expect((await as(ana).patch(`/api/events/${ev}`, { opId: op(), expectedVersion: e.version, patch: { when: when('2026-11-27') } })).status).toBe(200);
     expect((await task(bound.id)).dueDate).toBe('2026-11-24');
     expect((await task(work.id)).dueDate).toBe(fromAnchor('2026-11-27', -2, 'workdays', holidayCheck('DE-BW')));
-    expect((await task(fixed.id)).dueDate).toBe('2026-11-10'); // feste externe Frist bleibt
-    expect((await task(done.id)).dueDate).toBe('2026-11-06'); // erledigt bleibt
+    expect((await task(fixed.id)).dueDate).toBe('2026-11-10'); // Fixed external deadline remains
+    expect((await task(done.id)).dueDate).toBe('2026-11-06'); // Remains in the
   });
 
-  it('Datum von Hand ändern löst die Bindung (keine spätere Überschreibung); Bindung wieder setzen mit jetzigem Abstand', async () => {
+  it('Change date by hand releases the bond (no later overwrite); reset bond with current distance', async () => {
     const t = (await as(ana).post(`/api/events/${ev}/tasks`, { opId: op(), title: 'Catering bestätigen', daysBefore: 5 })).data as Task;
     expect(t.dueDate).toBe('2026-11-22');
     const r = await as(ana).patch(`/api/tasks/${t.id}`, { opId: op(), expectedVersion: t.version, patch: { dueDate: '2026-11-19' } });
@@ -65,25 +65,25 @@ dbDescribe('Termine und Aufgaben: Bindung statt Doppelpflege', () => {
     let e = (await as(ana).get(`/api/events/${ev}`)).data;
     await as(ana).patch(`/api/events/${ev}`, { opId: op(), expectedVersion: e.version, patch: { when: when('2026-12-04') } });
     expect((await task(t.id)).dueDate).toBe('2026-11-19');
-    // wieder binden: jetziger Abstand (19.11. zu 04.12. = −15 Tage)
+    // tied again: current distance (19.11. to 04.12. = −15 days)
     const cur = await task(t.id);
     const b = await as(ana).put(`/api/tasks/${t.id}/binding`, { opId: op(), expectedVersion: cur.version, eventId: ev });
     expect(b.status).toBe(200);
     expect(b.data.binding).toMatchObject({ eventId: ev, offset: -15 });
-    // ausdrücklicher Abstand
+    // Explicit distance
     const b2 = await as(ana).put(`/api/tasks/${t.id}/binding`, { opId: op(), expectedVersion: b.data.version, eventId: ev, offset: -1, unit: 'days' });
     expect(b2.data.dueDate).toBe('2026-12-03');
-    // lösen: Datum bleibt
+    // Solve: date remains
     const b3 = await as(ana).put(`/api/tasks/${t.id}/binding`, { opId: op(), expectedVersion: b2.data.version, eventId: null });
     expect(b3.data).toMatchObject({ binding: null, dueDate: '2026-12-03' });
     e = (await as(ana).get(`/api/events/${ev}`)).data;
     await as(ana).patch(`/api/events/${ev}`, { opId: op(), expectedVersion: e.version, patch: { when: when('2026-12-11') } });
     expect((await task(t.id)).dueDate).toBe('2026-12-03');
-    // veraltete Version: Konflikt statt stiller Überschreibung
+    // Outdated version: conflict instead of silent overwriting
     expect((await as(ana).put(`/api/tasks/${t.id}/binding`, { opId: op(), expectedVersion: b2.data.version, eventId: ev })).status).toBe(409);
   });
 
-  it('Projekt duplizieren: Bindung zeigt auf den kopierten Termin', async () => {
+  it('Duplicate project: binding points to the copied date', async () => {
     const copy = (await as(ana).post(`/api/projects/${pid}/duplicate`, { opId: op(), name: 'Workshop 2', include: {} })).data.id as string;
     const tasks = (await as(ana).get(`/api/projects/${copy}/tasks?state=open`)).data.items as Task[];
     const events = (await as(ana).get(`/api/projects/${copy}/events`)).data.items as { id: string }[];

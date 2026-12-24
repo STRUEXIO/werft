@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { t } from '../../i18n/index.js';
 import { loadSvgImage } from './svg.js';
 
-/** Gemeinsame, nicht interaktive Bildvorschau für Ablage und Anhänge. */
+/** Common, non-interactive image preview for storage and attachments. */
 export function SvgPreview({ url, children }: { url: string; children: (src: string, onError: () => void) => ReactNode }) {
   const [state, setState] = useState<{ url: string; src?: string; failed?: boolean } | null>(null);
   useEffect(() => {

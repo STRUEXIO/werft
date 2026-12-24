@@ -4,8 +4,8 @@ import { ts } from '../../platform/db/types.js';
 import { project } from '../projects/schema.js';
 
 /**
- * Protokoll der Notfallzugriffe (Paket P10, ADR 0003/0013): wer als Workspace-Administration ohne Einladung in ein
- * Projekt eingetreten ist, wann und warum. Wird nie geändert oder gelöscht (nur mit dem Projekt).
+ * Protocol of emergency accesses (package P10, ADR 0003/0013): who entered a project as a workspace
+ * administration without an invitation, when and why. Never changed or deleted (only with the project).
  */
 export const emergencyAccess = pgTable(
   'emergency_access',

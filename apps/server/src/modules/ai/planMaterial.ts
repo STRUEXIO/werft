@@ -1,8 +1,9 @@
 /*
- * ADR 0336: material for „Mit KI planen“ – files the person attaches (task lists as Excel/CSV, last year's documents).
- * Each file is read once on upload: tables as rows (every sheet), everything else as text (PDF, Word, ODF, plain text).
- * Only the extracted text is kept, as an `ai_result` of kind `material`, for one day and only for the uploader; the file
- * itself stays in the browser and – if wanted – is put into the new project's files afterwards.
+ * ADR 0336: material for “Plan with AI” – files the person attaches (task lists as Excel/CSV, last year's
+ * documents). Each file is read once on upload: tables as rows (every sheet), everything else as text (PDF,
+ * Word, ODF, plain text). Only the extracted text is kept, as an `ai_result` of kind `material`, for one day
+ * and only for the uploader; the file itself stays in the browser and – if wanted – is put into the new
+ * project's files afterwards.
  */
 import { and, eq, gt, inArray } from 'drizzle-orm';
 import { randomUUID } from 'node:crypto';

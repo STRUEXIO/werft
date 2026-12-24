@@ -15,11 +15,10 @@ import { FileThumbnail } from './FileThumbnail.js';
 import { TagChips } from './FileTags.js';
 
 /**
- * Raster – dieselbe Sammlung, Reihenfolge und dieselben Rechte wie die Liste. Kleine Inhaltsvorschauen laden
- * begrenzt und erst in Sichtnähe; Öffnen, Menü und Auswahl laufen weiterhin über die vorhandenen Wege.
- * ADR 0250: Ordner als farbige Kacheln zuerst, Vorschauen im festen Format (zugeschnitten), Typ und Größe als
- * Plakette, Status-Symbole (Fassung, Abnahme, Rückmeldungen) und Schnellaktionen beim Überfahren. Kartengröße
- * klein/mittel/groß per Regler, gemerkt je Gerät.
+ * Grid – same collection, order and rights as the list. Small content previews load limited and only close to
+ * sight; open, menu and selection continue to run through the available paths. ADR 0250: folders as colored
+ * tiles first, previews in fixed format (cut), type and size as plaque, status icons (version, approval,
+ * feedback) and quick actions when traversed. Card size small/medium/large by control, noted per device.
  */
 export type GridSize = 1 | 2 | 3;
 const COLS: Record<GridSize, string> = {
@@ -56,7 +55,7 @@ async function copyLink(f: FileDto) {
   else toast(url);
 }
 
-export function FileGrid({ folders, files, tags, onOpenFolder, onOpenFile, selected, size = 2, projectId, allFolders = folders }: { folders: FolderDto[]; files: FileDto[]; tags: FileTagDto[] | undefined; onOpenFolder: (id: string) => void; onOpenFile: (f: FileDto) => void; /** 0.153: im Auswahlmodus wählt Antippen aus */ selected?: Set<string>; size?: GridSize; projectId: string; allFolders?: FolderDto[] }) {
+export function FileGrid({ folders, files, tags, onOpenFolder, onOpenFile, selected, size = 2, projectId, allFolders = folders }: { folders: FolderDto[]; files: FileDto[]; tags: FileTagDto[] | undefined; onOpenFolder: (id: string) => void; onOpenFile: (f: FileDto) => void; /** 0.153: Select tapping in Selection mode */ selected?: Set<string>; size?: GridSize; projectId: string; allFolders?: FolderDto[] }) {
   const small = size === 1;
   return (
     <div className="space-y-3" data-files-grid-wrap="">

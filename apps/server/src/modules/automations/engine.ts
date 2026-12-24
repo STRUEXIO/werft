@@ -21,11 +21,11 @@ import * as intake from '../intake/service.js';
 import { insertPageWithText } from '../docs/service.js';
 
 /**
- * Automations-Engine (G02, ADR 0066). Fachdienste melden einen Anlass (`signal`) in IHRER Transaktion – daraus wird ein
- * dauerhafter Auftrag; ausgeführt wird nach dem Commit, im Namen der Regel-Eigentümerin, mit deren HEUTIGEN Rechten.
- * Jede Aktion läuft über die normalen Dienste mit einer aus dem Laufschlüssel abgeleiteten opId: Wiederholungen
- * liefern das gespeicherte Ergebnis statt einer zweiten Wirkung. Ketten sind auf MAX_DEPTH begrenzt; eine Regel löst
- * sich nie selbst aus. Nie: Abnahmen erteilen, einladen, Links erzeugen, externe Mails.
+ * automation engine (G02); ADR 0066: Specialised services report an event ()`signal` their Transaction – this
+ * becomes a permanent order; executed after the commit, on behalf of the rule owner, with their today Right.
+ * Each action runs through the normal services with a derivative from the run key opId: Repetitions give the
+ * stored result instead of a second effect MAX_DEPTH It's a rule that never triggers itself. It's never:
+ * accepting, inviting, creating links, external mail.
  */
 
 const { automationRule, automationRun, task, projectMember } = schema;
@@ -41,13 +41,13 @@ registerJob('automation.signal', async (payload) => {
   for (const rule of rules) if (concerns(rule, p)) await execute(rule, p, p.depth, p.chain);
 });
 
-/** ADR 0127: eigene Regeln nur für ihre Spalte bzw. Person ins Protokoll – andere Wechsel betreffen sie nicht */
+/** ADR 0127: own rules only for your column or person in the protocol – other changes do not affect them */
 function concerns(rule: { recipe: string; params: Record<string, unknown> }, s: Signal) {
   if (rule.recipe !== 'A14' || !s.detail) return true;
   const when = rule.params.when as { kind?: string; statusId?: string; userId?: string | null; from?: string[]; labelId?: string | null; change?: string; fieldId?: string } | undefined;
   if (s.trigger === 'task.status') return when?.statusId === s.detail;
   if (s.trigger === 'task.assigned') return !when?.userId || when.userId === s.detail;
-  // ADR 0377: nur die angehakten Herkünfte, die gewählte Spalte, das gewählte Etikett/Feld bzw. die gewählte Art der Änderung
+  // ADR 0377: only the linked origins, the selected column, the selected label/field or the selected type of change
   if (s.trigger === 'task.created') return (when?.from ?? DEFAULT_TASK_ORIGINS).includes(s.detail);
   if (s.trigger === 'task.statusLeft') return when?.statusId === s.detail;
   if (s.trigger === 'task.labeled' || s.trigger === 'task.unlabeled') return !when?.labelId || when.labelId === s.detail;
@@ -62,7 +62,7 @@ type Plan = { ok: true; target: { kind: string; id: string; title: string | null
 
 const opIdFor = (runKey: string, i: number) => `auto_${createHash('sha256').update(`${runKey}#${i}`).digest('hex').slice(0, 40)}`;
 
-/** Ausführungsidentität: die Eigentümerin – nur solange sie Projektleitung und aktiv im Workspace ist */
+/** Execution identity: the owner – only as long as she is project management and active in the workspace */
 async function executor(rule: Rule): Promise<(ProjectCtx & { role: string; access: Access }) | null> {
   if (!rule.ownerId) return null;
   const [u] = await db.select({ id: schema.user.id, name: schema.user.name, email: schema.user.email }).from(schema.user).where(eq(schema.user.id, rule.ownerId));
@@ -85,8 +85,7 @@ async function record(rule: Rule, runKey: string, depth: number, state: 'done' |
 }
 
 /**
- * Eine Regel für einen Anlass ausführen (oder den Grund festhalten, warum nicht). Ergebnis: Laufzustand.
- * `force` = manuell erneut versuchen (fehlgeschlagener Lauf).
+ * Run a rule for an occasion (or hold the reason why not). `force` = manually try again (failed run).
  */
 export async function execute(rule: Rule, s: Signal, depth: number, chain: string[], opts: { force?: boolean } = {}): Promise<{ state: 'done' | 'skipped' | 'failed'; reason: string; effects: string[] }> {
   const runKey = `${rule.id}:${rule.version}:${s.key}`;
@@ -134,17 +133,17 @@ export async function execute(rule: Rule, s: Signal, depth: number, chain: strin
   }
 }
 
-/** Vorschau/Testlauf: dieselbe Planung, ohne Schreibwirkung */
+/** Preview/test run: same planning, without writing effect */
 export async function preview(ctx: ProjectCtx & { role: string; access: Access }, recipe: RecipeKey, params: unknown, s: Signal): Promise<AutomationPreviewDto> {
   const plan = await planRule(recipe, params, s, ctx);
   return plan.ok ? { wouldRun: true, reason: 'Würde ausgeführt.', effects: plan.effects.map((e) => e.text), target: plan.target } : { wouldRun: false, reason: plan.reason, effects: [], target: plan.target };
 }
 
-/* ---------- Bausteine ---------- */
+/* ---------- Building blocks ---------- */
 
 const userName = async (id: string) => (await db.select({ name: schema.user.name }).from(schema.user).where(eq(schema.user.id, id)))[0]?.name ?? 'jemand';
 
-/** Empfänger einer erzeugten Aufgabe – nur Projektmitglieder, die das Ziel sehen dürfen (Gäste nie automatisch) */
+/** Recipients of a generated task – only project members who are allowed to see the target (guests never automatically) */
 async function resolveAssignee(ctx: ProjectCtx, a: AssignTo | undefined, actorId: string | null, areaId: string | null): Promise<string | null> {
   let id: string | null = null;
   if (!a || a.kind === 'none') return null;
@@ -162,8 +161,8 @@ async function resolveAssignee(ctx: ProjectCtx, a: AssignTo | undefined, actorId
 }
 
 /**
- * Liste für erzeugte Arbeit: nie in einen offeneren Bereich als die Quelle (Datenfluss). Mit `listId` muss die Liste
- * zum Bereich der Quelle passen; ohne die erste Liste in genau diesem Bereich.
+ * List for created work: never in a more open area than the source (data flow). `listId` requires the list to
+ * fit the area of the source; without the first list in that area.
  */
 async function targetList(ctx: ProjectCtx, sourceArea: string | null, listId: string | null | undefined): Promise<{ id: string; areaId: string | null } | null> {
   const lists = await db.select({ id: schema.taskList.id, areaId: schema.taskList.areaId }).from(schema.taskList).where(and(eq(schema.taskList.projectId, ctx.projectId), isNull(schema.taskList.archivedAt))).orderBy(asc(schema.taskList.position));
@@ -175,7 +174,7 @@ async function targetList(ctx: ProjectCtx, sourceArea: string | null, listId: st
   return lists.find((l) => l.areaId === sourceArea) ?? lists.find(fits) ?? null;
 }
 
-/** Aufgabenpaket: Aufgabe (+ Checkliste) und Herkunft in EINER Operation */
+/** Task package: task (+ checklist) and origin in one Operation */
 function packageEffect(ctx: ProjectCtx, input: { title: string; description?: string | null; listId: string; assigneeId: string | null; dueDate: string | null; checklist: string[]; origin?: { kind: 'task' | 'page' | 'intake'; id: string; areaId: string | null }; fileId?: string }) {
   return async (opId: string) =>
     runOperation({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'automation.package', request: { projectId: ctx.projectId, ...input } }, 201, async (tx) => {
@@ -193,7 +192,7 @@ function packageEffect(ctx: ProjectCtx, input: { title: string; description?: st
 
 const fill = (tpl: string, vars: Record<string, string>) => tpl.replace(/\{(\w+)\}/g, (_, k: string) => vars[k] ?? '');
 
-/* ---------- Rezepte ---------- */
+/* ---------- Recipes ---------- */
 
 export async function planRule(recipe: RecipeKey, raw: unknown, s: Signal & { ruleId?: string }, ctx: ProjectCtx & { access: Access }): Promise<Plan> {
   const parsed = recipeParams[recipe].safeParse(raw);
@@ -229,7 +228,7 @@ export async function planRule(recipe: RecipeKey, raw: unknown, s: Signal & { ru
   return { ok: false, reason: 'Unbekanntes Rezept.', target: null };
 }
 
-/** A01 Anfrage sortieren: passende Vorgänge in einen Bereich legen und zuweisen – ungültiges Ziel bleibt in der Triage */
+/** Sort A01 request: place and assign appropriate tasks in an area – invalid destination remains in the triage */
 async function planA01(p: RecipeParams['A01'], s: Signal, ctx: ProjectCtx & { access: Access }): Promise<Plan> {
   const [item] = await db.select().from(schema.intakeItem).where(and(eq(schema.intakeItem.id, s.target.id), eq(schema.intakeItem.projectId, ctx.projectId)));
   if (!item) return { ok: false, reason: 'Den Vorgang gibt es nicht mehr.', target: null };
@@ -271,7 +270,7 @@ async function planA01(p: RecipeParams['A01'], s: Signal, ctx: ProjectCtx & { ac
   };
 }
 
-/** Antworten einer Formular-Einreichung (Originalfassung in der Zustellquittung) */
+/** Responses of a form submission (original version in the delivery receipt) */
 async function answersOf(itemId: string): Promise<Record<string, unknown>> {
   const [rc] = await db.select({ payload: schema.intakeReceipt.payload }).from(schema.intakeReceipt).where(and(eq(schema.intakeReceipt.itemId, itemId), sql`${schema.intakeReceipt.externalId} like 's:%'`));
   return ((rc?.payload ?? {}) as { answers?: Record<string, unknown> }).answers ?? {};
@@ -282,9 +281,8 @@ const answerMatches = (v: unknown, want: string) => {
 };
 
 /**
- * A09 Helfer einsetzen (ADR 0100): Einreichung eines bestimmten Formulars → Einsatzaufgabe mit Checkliste für die
- * benannte Person/Rolle, als „Entstanden aus“ mit dem Vorgang verbunden (Vorgang → Zugeordnet). Einmal je Vorgang;
- * keine Einladung, keine Rollenänderung, keine Mail nach außen.
+ * Use helpers (ADR 0100): Submit a specific form → task with checklist for the named person/role, as
+ * “Originated from” associated with the task (operation → Assigned).
  */
 async function planA09(p: RecipeParams['A09'], s: Signal, ctx: ProjectCtx & { access: Access }): Promise<Plan> {
   const [item] = await db.select().from(schema.intakeItem).where(and(eq(schema.intakeItem.id, s.target.id), eq(schema.intakeItem.projectId, ctx.projectId)));
@@ -326,8 +324,8 @@ async function planA09(p: RecipeParams['A09'], s: Signal, ctx: ProjectCtx & { ac
 }
 
 /**
- * A11 Budget prüfen (ADR 0100): neue oder erhöhte Kostenzusage ab Schwelle oder über dem Plan → Prüfung anfordern
- * (Hinweis an Verantwortliche der Position bzw. Person/Leitung – nur wer Budget sieht). Nie zahlen oder freigeben.
+ * A11 Budget Check (ADR 0100): new or increased cost commitment from threshold or above the plan → Request
+ * audit (Note to the person or person responsible – only those who see budget).
  */
 async function planA11(p: RecipeParams['A11'], s: Signal, ctx: ProjectCtx & { access: Access }): Promise<Plan> {
   const [c] = await db.select().from(schema.budgetCommitment).where(and(eq(schema.budgetCommitment.id, s.target.id), eq(schema.budgetCommitment.projectId, ctx.projectId)));
@@ -366,12 +364,12 @@ async function planA11(p: RecipeParams['A11'], s: Signal, ctx: ProjectCtx & { ac
 
 const formatEuro = (cents: number) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(cents / 100);
 
-/** Wer Budget und Kosten dieser Position sieht (Leitung, „Bearbeiten“, Bereich) */
+/** Who sees budget and costs of this position (heading, “Edit”, area) */
 async function budgetReaders(projectId: string, userIds: string[], areaId: string | null) {
   return intakeReaders(projectId, userIds, areaId);
 }
 
-/** A03 Paket per Knopf: eine Aufgabe mit Checkliste; mit „einmal“ kein zweites Paket */
+/** A03 package by button: one task with checklist; with “once” no second package */
 async function planA03(p: RecipeParams['A03'], s: Signal & { ruleId?: string }, ctx: ProjectCtx & { access: Access }): Promise<Plan> {
   const target = { kind: 'project', id: ctx.projectId, title: null };
   if (p.once && s.ruleId) {
@@ -394,7 +392,7 @@ async function planA03(p: RecipeParams['A03'], s: Signal & { ruleId?: string }, 
   };
 }
 
-/** A04 Bereit zur Arbeit: alle Vorgänger erledigt → Status/Etikett (der Hinweis an Zuständige besteht schon) */
+/** A04 Ready to work: all predecessors are done → Status/label (the reference to the responsible person already exists) */
 async function planA04(p: RecipeParams['A04'], s: Signal, ctx: ProjectCtx & { access: Access }): Promise<Plan> {
   const [t] = await db.select().from(task).where(and(eq(task.id, s.target.id), eq(task.projectId, ctx.projectId), isNull(task.archivedAt)));
   if (!t) return { ok: false, reason: 'Die Aufgabe gibt es nicht mehr.', target: null };
@@ -418,7 +416,7 @@ async function planA04(p: RecipeParams['A04'], s: Signal, ctx: ProjectCtx & { ac
   return { ok: true, target, effects };
 }
 
-/** A05 Entwurf prüfen: neue Dateifassung → Prüfaufgabe genau für diese Fassung (mit der Datei verknüpft) */
+/** Check A05 Draft: new file version → Check task exactly for this version (linked to the file) */
 async function planA05(p: RecipeParams['A05'], s: Signal, ctx: ProjectCtx & { access: Access }): Promise<Plan> {
   const [f] = await db
     .select({ id: schema.file.id, name: schema.file.name, folderId: schema.file.folderId, deletedAt: schema.file.deletedAt, areaId: schema.folder.areaId })
@@ -447,7 +445,7 @@ async function planA05(p: RecipeParams['A05'], s: Signal, ctx: ProjectCtx & { ac
   };
 }
 
-/** A06 Änderungen angefragt: Nacharbeit vorbereiten und zurückverknüpfen – nichts wird automatisch entschieden */
+/** A06 Changes requested: Prepare and link back work – nothing is decided automatically */
 async function planA06(p: RecipeParams['A06'], s: Signal, ctx: ProjectCtx & { access: Access }): Promise<Plan> {
   const [a] = await db.select().from(schema.approval).where(and(eq(schema.approval.id, s.target.id), eq(schema.approval.projectId, ctx.projectId)));
   if (!a) return { ok: false, reason: 'Die Abnahme gibt es nicht mehr.', target: null };
@@ -483,7 +481,7 @@ async function planA06(p: RecipeParams['A06'], s: Signal, ctx: ProjectCtx & { ac
   };
 }
 
-/** A07 Übergabe vorbereiten (Knopf an einer Aufgabe): erforderliche Angaben prüfen – Fehlendes erklären, nichts erfinden */
+/** A07 Prepare handover (button on a task): check required information – explain missing, do not invent anything */
 async function planA07(p: RecipeParams['A07'], s: Signal, ctx: ProjectCtx & { access: Access }): Promise<Plan> {
   const [t] = await db.select().from(task).where(and(eq(task.id, s.target.id), eq(task.projectId, ctx.projectId), isNull(task.archivedAt)));
   if (!t) return { ok: false, reason: 'Die Aufgabe gibt es nicht mehr.', target: null };
@@ -519,7 +517,7 @@ async function planA07(p: RecipeParams['A07'], s: Signal, ctx: ProjectCtx & { ac
   return { ok: true, target, effects };
 }
 
-/** A10 Nachbereitung: Meilenstein erledigt → Auswertungspaket; Frist ab heute (nie alte Fristen kopieren) */
+/** A10 Follow-up: Milestone completed → Evaluation package; deadline from today (never copy old deadlines) */
 async function planA10(p: RecipeParams['A10'], s: Signal, ctx: ProjectCtx & { access: Access }): Promise<Plan> {
   const [t] = await db.select().from(task).where(and(eq(task.id, s.target.id), eq(task.projectId, ctx.projectId), isNull(task.archivedAt)));
   if (!t) return { ok: false, reason: 'Den Meilenstein gibt es nicht mehr.', target: null };
@@ -543,12 +541,12 @@ async function planA10(p: RecipeParams['A10'], s: Signal, ctx: ProjectCtx & { ac
   };
 }
 
-/* ---------- A14: eigene Regel (ADR 0127) ---------- */
+/* ---------- A14: Own Rule ADR 0127 ---------- */
 
 /**
- * A14 Eigene Regel: Auslöser „Aufgabe kommt in Spalte“ bzw. „jemand wird zuständig“, Bedingungen über stabile IDs, bis zu
- * drei Aktionen. Jede Aktion läuft über den normalen Dienst und liest den Stand beim Ausführen neu (Version). Statusaktionen erhalten
- * den Abschluss. Keine Abnahmen, Buchungen oder Nachrichten nach außen.
+ * A14 Own rule: trigger "Task comes in column" or "someone becomes responsible", conditions over stable IDs, up
+ * to three actions. Each action runs on the normal service and reads the status when executed (version). Status
+ * actions get the conclusion. No approvals, bookings or messages to the outside.
  */
 async function planA14(p: RecipeParams['A14'], s: Signal, ctx: ProjectCtx & { access: Access }): Promise<Plan> {
   const [t] = await db.select().from(task).where(and(eq(task.id, s.target.id), eq(task.projectId, ctx.projectId), isNull(task.archivedAt)));
@@ -556,7 +554,7 @@ async function planA14(p: RecipeParams['A14'], s: Signal, ctx: ProjectCtx & { ac
   const target = { kind: 'task', id: t.id, title: t.title };
   if (!seesTask(ctx.access, { id: t.id, areaId: t.areaId })) return { ok: false, reason: 'Die Aufgabe liegt außerhalb der Sicht der Regel.', target };
   const assignees = (await db.select({ id: schema.taskAssignee.userId }).from(schema.taskAssignee).where(eq(schema.taskAssignee.taskId, t.id))).map((x) => x.id);
-  // Auslöser gegen den HEUTIGEN Stand prüfen (der Anlass kann überholt sein)
+  // The trigger against the today Check stand (the occasion may be obsolete)
   if (p.when.kind === 'status' && t.statusId !== p.when.statusId) return { ok: false, reason: 'Die Aufgabe ist nicht mehr in dieser Spalte.', target };
   if (p.when.kind === 'assigned') {
     const who = s.detail ?? null;
@@ -564,7 +562,7 @@ async function planA14(p: RecipeParams['A14'], s: Signal, ctx: ProjectCtx & { ac
     if (p.when.userId && who !== p.when.userId) return { ok: false, reason: 'Bedingung nicht erfüllt: eine andere Person wurde zuständig.', target };
   }
   if ((p.when.kind === 'completed' && !t.completedAt) || (p.when.kind === 'reopened' && t.completedAt)) return { ok: false, reason: 'Der Abschlusszustand hat sich inzwischen geändert.', target };
-  // ADR 0377: die neuen Auslöser ebenfalls gegen den heutigen Stand prüfen
+  // ADR 0377: Check the new triggers against today's status
   const w = p.when;
   if (w.kind === 'created' && s.detail && !w.from.includes(s.detail as (typeof w.from)[number])) return { ok: false, reason: 'Bedingung nicht erfüllt: Die Aufgabe kommt aus einer anderen Quelle.', target };
   if (w.kind === 'statusLeft' && t.statusId === w.statusId) return { ok: false, reason: 'Die Aufgabe ist wieder in dieser Spalte.', target };
@@ -591,7 +589,7 @@ async function planA14(p: RecipeParams['A14'], s: Signal, ctx: ProjectCtx & { ac
   }
   if (w.kind === 'fieldChanged' && s.detail && s.detail !== w.fieldId) return { ok: false, reason: 'Bedingung nicht erfüllt: ein anderes Feld wurde geändert.', target };
   if (p.if.openOnly && t.completedAt) return { ok: false, reason: 'Bedingung nicht erfüllt: Die Aufgabe ist erledigt.', target };
-  // 0.292: die Namen nennen – „andere Liste“ allein lässt offen, welche Bedingung die Regel einschränkt
+  // 0.292: name the names – “other list” alone leaves open which condition restricts the rule
   if (p.if.listId && t.listId !== p.if.listId) {
     const names = await db.select({ id: schema.taskList.id, name: schema.taskList.name }).from(schema.taskList).where(inArray(schema.taskList.id, [p.if.listId, t.listId].filter((x): x is string => !!x)));
     const nameOf = (id: string | null) => names.find((n) => n.id === id)?.name;
@@ -607,7 +605,7 @@ async function planA14(p: RecipeParams['A14'], s: Signal, ctx: ProjectCtx & { ac
   const version = async () => (await db.select({ v: task.version }).from(task).where(eq(task.id, t.id)))[0]?.v ?? t.version;
   const cal = await calendarOf(ctx.workspaceId);
   const effects: Effect[] = [];
-  // Zuständige nach den Aktionen dieser Regel (ein Hinweis „an die Zuständigen“ erreicht auch die eben Zugewiesenen)
+  // Competent persons according to the actions of this rule (a note "to the competent persons" also reaches those just assigned)
   const planned = [...assignees];
   for (const a of p.then) {
     if (a.kind === 'assign') {
@@ -624,7 +622,7 @@ async function planA14(p: RecipeParams['A14'], s: Signal, ctx: ProjectCtx & { ac
         return updateTask(ctx, t.id, { opId, expectedVersion: fresh.version, patch: { statusId: column.id, completed: !!fresh.completedAt } });
       } });
     } else if (a.kind === 'column') {
-      // ADR 0299: in jeder Liste die Spalte dieser Art – Listen mit eigenem Ablauf heißen oft anders („Ausgespielt“ statt „Erledigt“)
+      // ADR 0299: in each list the column of this type – lists with their own process are often called differently (“played out” instead of “done”)
       const { firstStatusOf } = await import('../tasks/repository.js');
       const column = await firstStatusOf(db, ctx.projectId, a.role, t.listId);
       if (!column) return { ok: false, reason: a.role === 'done' ? 'Die Liste der Aufgabe hat keine Abschluss-Spalte.' : 'Die Liste der Aufgabe hat keine offene Spalte.', target };
@@ -644,7 +642,7 @@ async function planA14(p: RecipeParams['A14'], s: Signal, ctx: ProjectCtx & { ac
       effects.push({ text: `Etikett „${l.name}“ ergänzen`, run: (opId) => changeLabels(ctx, t.id, { opId, add: [a.labelId], remove: [] }) });
     } else if (a.kind === 'notify') {
       const wanted = a.to.kind === 'assignees' ? planned : [await resolveAssignee(ctx, a.to, s.actorId, t.areaId)].filter((x): x is string => !!x);
-      // nur, wer die Aufgabe sieht
+      // Only those who see the task
       const to: string[] = [];
       for (const u of wanted) {
         const [m] = await db.select({ role: projectMember.role }).from(projectMember).where(and(eq(projectMember.projectId, ctx.projectId), eq(projectMember.userId, u)));
@@ -676,12 +674,12 @@ async function planA14(p: RecipeParams['A14'], s: Signal, ctx: ProjectCtx & { ac
   return { ok: true, target, effects };
 }
 
-/* ---------- A08: Zeitregel (täglicher Abgleich) ---------- */
+/* ---------- A08: Time rule (daily reconciliation) ---------- */
 
 /**
- * A08 Vor Stichtag erinnern: N Werktage vor jedem Stichtag (Meilensteine oder ein Vorlagen-Stichtag) je Person EINE
- * Zusammenfassung ihrer offenen, sichtbaren Vorbereitung. Zeitjobs prüfen Datum, Status und Rechte erneut;
- * verpasste Tage werden höchstens einmal nachgeholt (bis zum Stichtag), nie als Lawine.
+ * A08: Send each person one summary of open, visible preparation tasks N working days before a milestone or
+ * template deadline. Scheduled jobs recheck dates, status and permissions. Catch up only once before the
+ * deadline.
  */
 export async function sweepTimeRules(today = todayIn(config.timeZone)) {
   const rules = await db.select().from(automationRule).where(and(inArray(automationRule.trigger, ['time.anchor', 'time.intake', 'time.due', 'time.waiting', 'time.taskDue']), eq(automationRule.state, 'active')));
@@ -720,8 +718,8 @@ export async function sweepTimeRules(today = todayIn(config.timeZone)) {
 }
 
 /**
- * ADR 0377: eigene Regel „Fälligkeit erreicht“ – N Tage vor/nach der Fälligkeit offener Aufgaben. Jede Aufgabe je
- * Fälligkeit und Abstand höchstens einmal (Laufschlüssel); verpasste Tage werden nicht nachgeholt.
+ * ADR 0377: own rule “Date reached” – N days before/after the due date of open tasks. Each task per due date
+ * and interval is not more than once (run key); missed days are not made up.
  */
 async function sweepTaskDue(rule: Rule, today: string) {
   const parsed = recipeParams.A14.safeParse(rule.params);
@@ -771,14 +769,14 @@ async function executeA08(rule: Rule, s: Signal, a: { key: string; name: string;
   await record(rule, runKey, 0, effects.length ? 'done' : 'skipped', effects.length ? 'Ausgeführt.' : 'Keine offene Vorbereitung mit Zuständigen.', target, effects);
 }
 
-/* ---------- A02/A13: einmalige Erinnerungen nach Frist (täglicher Abgleich) ---------- */
+/* ---------- A02/A13: one-time reminders by deadline (daily reconciliation) ---------- */
 
 type Notice = Omit<Parameters<typeof notify>[1], 'workspaceId' | 'projectId' | 'kind' | 'actorId'>;
 type Reminder = { key: string; target: { kind: string; id: string; title: string | null }; text: string; notices: Notice[]; draft?: { itemId: string; body: string } };
 const dayOf = (at: Date) => utcToZoned(at, config.timeZone).day;
 const leadsOf = async (projectId: string) => (await db.select({ id: projectMember.userId }).from(projectMember).where(and(eq(projectMember.projectId, projectId), eq(projectMember.role, 'lead')))).map((m) => m.id);
 
-/** Wer einen Vorgang im Eingang sieht (Leitung, Mitglieder mit „Bearbeiten“, Bereich) – nur an diese Personen */
+/** Who sees a process in the entrance (direction, members with "edit", area) - only to these people */
 async function intakeReaders(projectId: string, userIds: string[], areaId: string | null) {
   const out: string[] = [];
   for (const id of new Set(userIds)) {
@@ -790,10 +788,10 @@ async function intakeReaders(projectId: string, userIds: string[], areaId: strin
   return out;
 }
 
-/** Was eine Erinnerungsregel heute tun würde (Vorschau = Ergebnis); `done` = schon erledigte Laufschlüssel */
+/** What a reminder rule would do today (preview = result); `done` = already completed run key */
 export async function remindersFor(projectId: string, recipe: 'A02' | 'A12' | 'A13', raw: unknown, today: string): Promise<Reminder[]> {
   const out: Reminder[] = [];
-  // ADR 0102: Werktage nach dem Feiertagskalender der Arbeitsgruppe
+  // ADR 0102: Use the same holiday calendar and working days as the server.
   const { isHoliday } = await calendarOfProject(projectId);
   const addWorkdays = (day: string, n: number) => addWorkdaysIn(day, n, isHoliday);
   if (recipe === 'A12') {
@@ -802,7 +800,7 @@ export async function remindersFor(projectId: string, recipe: 'A02' | 'A12' | 'A
     const p = parsed.data;
     const project = await getProject(db, projectId);
     if (!project?.settings?.tools?.includes('intake')) return out;
-    // In Klärung und die letzte Nachricht nach außen war unsere: wir warten auf Antwort
+    // In clarification and the last message to the outside was ours: we are waiting for answer
     const rows = await db.execute<{ id: string; subject: string; area_id: string | null; assignee_id: string | null; receipt: string; last_id: string; last_at: Date }>(sql`
       select i.id, i.subject, i.area_id, i.assignee_id, i.receipt, m.id as last_id, m.created_at as last_at
       from ${schema.intakeItem} i
@@ -903,7 +901,7 @@ export async function remindersFor(projectId: string, recipe: 'A02' | 'A12' | 'A
   return out;
 }
 
-/** Jede Erinnerung genau einmal (Laufschlüssel je Inhalt, Frist und Stufe); Rechte prüft `notify` beim Zustellen */
+/** Each reminder exactly once (key per content, deadline and level); rights check `notify` when delivered */
 async function sweepReminders(rule: Rule, today: string) {
   const project = await getProject(db, rule.projectId);
   if (!project || project.archivedAt || projectSettings(project).template) return;
@@ -921,7 +919,7 @@ async function sweepReminders(rule: Rule, today: string) {
     await automationScope.run({ depth: 1, chain: [rule.id], ruleName: rule.name }, () =>
       db.transaction(async (tx) => {
         for (const n of r.notices) sent += (await notify(tx, { workspaceId: rule.workspaceId, projectId: rule.projectId, kind: 'automation', actorId: null, ...n })).length;
-        // A12: Entwurf als interne, automatisch erzeugte Notiz – nie gesendet
+        // A12: Draft as an internal, automatically generated note – never sent
         if (sent && r.draft) {
           await tx.insert(schema.intakeMessage).values({ id: randomUUID(), workspaceId: rule.workspaceId, projectId: rule.projectId, itemId: r.draft.itemId, direction: 'internal', body: r.draft.body, auto: true, fromName: rule.name });
           const [it] = await tx.select({ areaId: schema.intakeItem.areaId }).from(schema.intakeItem).where(eq(schema.intakeItem.id, r.draft.itemId));
@@ -929,7 +927,7 @@ async function sweepReminders(rule: Rule, today: string) {
         }
       }),
     );
-    // Protokoll ohne Titel: wer Regeln sieht, sieht nicht zwingend den Inhalt
+    // Protocol without title: who sees rules, does not necessarily see the content
     await record(rule, runKey, 0, sent ? 'done' : 'skipped', sent ? 'Ausgeführt.' : 'Niemand, der den Inhalt sieht.', { ...r.target, title: null }, sent ? [r.text] : []);
   }
 }

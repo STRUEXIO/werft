@@ -9,7 +9,7 @@ const PREFIX = '\u001ewerft-talk-v1:';
 export type TalkDraft = { text: string; doc: DescriptionNode | null; attachments: TalkAttachmentDto[] };
 export function talkDraft(value: string, members: ProjectMemberDto[], rich: boolean): TalkDraft {
   if (value.startsWith(PREFIX)) {
-    try { const d = JSON.parse(value.slice(PREFIX.length)); if (d.doc) d.doc = normalizeDescriptionLinks(d.doc); if ((!d.doc || validDescription(d.doc)) && typeof d.text === 'string' && Array.isArray(d.attachments)) return d; } catch { /* alten Text erhalten */ }
+    try { const d = JSON.parse(value.slice(PREFIX.length)); if (d.doc) d.doc = normalizeDescriptionLinks(d.doc); if ((!d.doc || validDescription(d.doc)) && typeof d.text === 'string' && Array.isArray(d.attachments)) return d; } catch { /* Old text preserved */ }
   }
   const text = toBody(value, members);
   return { text, doc: rich ? commentDocument(text) : null, attachments: [] };
@@ -20,7 +20,7 @@ export function talkPayload(value: string, members: ProjectMemberDto[], rich = t
   return { body: (d.doc ? descriptionText(d.doc) : toBody(d.text, members)).trim(), bodyDoc: rich ? d.doc : undefined, attachments: d.attachments, attachmentIds: d.attachments.map(a => a.id) };
 }
 export function existingTalkDraft(x: { body: string; bodyDoc?: DescriptionNode | null; attachments?: TalkAttachmentDto[] }, rich: boolean) { return encodeTalkDraft({ text: x.body, doc: rich ? x.bodyDoc ?? commentDocument(x.body) : null, attachments: x.attachments ?? [] }); }
-/** Abgelehnte Ausgangskorb-Einträge zurück in den passenden Entwurf, einschließlich Dateien und Formatierung. */
+/** Rejected output basket entries back into the appropriate design, including files and formatting. */
 export function recoverTalkDraft(key: string, value: { body: string; title?: string; bodyDoc?: DescriptionNode | null; attachments?: TalkAttachmentDto[] }, rich: boolean) {
   if (value.title && key.endsWith(':new:body')) { const titleKey = key.replace(/:body$/, ':title'); if (!drafts.get<string>(titleKey)) drafts.replaceText(titleKey, value.title); }
   const current = talkDraft(drafts.get<string>(key) ?? '', [], rich);

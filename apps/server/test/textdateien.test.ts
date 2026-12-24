@@ -1,7 +1,7 @@
 import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-dbDescribe('Textdateien in der Ablage', () => {
+dbDescribe('Text files in the storage', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let user: { cookie: string; id: string }, stranger: { cookie: string; id: string }, pid: string, ws: string;
   const c = () => client(app, user.cookie);
@@ -13,7 +13,7 @@ dbDescribe('Textdateien in der Ablage', () => {
     stranger = await inviteNewUser(app, setup.cookie, ws, 'fremd@werft.test');
     pid = (await c().post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Datei-Editor' })).data.id;
   });
-  it('legt auch leere UTF-8-Dateien im gewählten Ordner idempotent an und ersetzt Namensgleiches nicht', async () => {
+  it('also creates empty UTF-8 files in the selected idempotent folder and does not replace name-like files', async () => {
     const folder = (await c().post(`/api/projects/${pid}/folders`, { opId: op(), name: 'Texte' })).data;
     const id = op(), r = await create('Leer.txt', '', folder.id, id);
     expect(r.status).toBe(201);
@@ -22,7 +22,7 @@ dbDescribe('Textdateien in der Ablage', () => {
     expect((await create('Leer.txt', 'Nicht überschreiben', folder.id)).status).toBe(409);
     expect((await c().get(`/api/files/${r.data.file.id}/text`)).data.content).toBe('');
   });
-  it('erhält Markdown und Zeilenumbrüche exakt; neue Fassung, alter Download und Konfliktschutz', async () => {
+  it('receives Markdown and line breaks exactly; new version, old download and conflict protection', async () => {
     const source = '\ufeff# Überschrift\r\n\r\n**Fett** und [Link](https://example.org)\r\n\r\n- [ ] Prüfen\r\n';
     const first = await create('Plan.md', source);
     expect(first.status).toBe(201);
@@ -43,7 +43,7 @@ dbDescribe('Textdateien in der Ablage', () => {
     const old = await app.request(`/api/files/${f.id}/download?version=${versions[1].id}`, { headers: { cookie: user.cookie } });
     expect(Buffer.from(await old.arrayBuffer()).toString('utf8')).toBe(source);
   });
-  it('verweigert fremde Projekte, unbekannte Ordner, Pfade, Binärnamen und zu große UTF-8-Inhalte', async () => {
+  it('denies another projects, unknown folders, paths, binary names and too large UTF-8 content', async () => {
     const f = (await create('Privat.txt', 'Privat')).data.file;
     const other = client(app, stranger.cookie);
     expect((await other.get(`/api/files/${f.id}/text`)).status).toBe(404);
@@ -55,7 +55,7 @@ dbDescribe('Textdateien in der Ablage', () => {
     expect((await create('Groß.txt', '🌱'.repeat(140_000))).status).toBe(422);
     expect((await create('Unbekannt.txt', 'x', '00000000-0000-4000-8000-000000000001')).status).toBe(422);
   });
-  it('bearbeitet keine Binärdatei allein wegen ihrer TXT-Endung', async () => {
+  it('does not edit a binary file solely because of its TXT extension', async () => {
     const r = await app.request(`/api/projects/${pid}/files?opId=${op()}`, { method: 'POST', headers: { cookie: user.cookie, origin: 'http://localhost:3999', 'content-type': 'image/png', 'x-file-name': 'KeinText.txt', 'x-werft-upload': '1' }, body: 'Binaer' });
     const f = (await r.json()).file;
     expect((await c().get(`/api/files/${f.id}/text`)).status).toBe(422);

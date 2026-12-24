@@ -13,8 +13,8 @@ import { Button, Field, Input, Notice, Select } from '../../ui/ui.js';
 import { formatMinutes } from './timeShared.js';
 
 /**
- * ADR 0140: Stundensätze (nur Leitung, mit Gültigkeit) und bewusste Übernahme eines freigegebenen Nachweises als
- * Kosten in eine Budgetposition – mit Vorschau, nichts doppelt, Korrekturen als Differenz.
+ * ADR 0140: hourly rates (only line, with validity) and conscious assumption of a released proof as costs in a
+ * budget position – with preview, nothing double, corrections as difference.
  */
 const euro = (c: number) => new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' }).format(c / 100);
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t('error.generic'), { kind: 'error' });
@@ -124,7 +124,7 @@ export function CostSheet({ pid, report, onClose }: { pid: string; report: TimeR
             {p.stale > 0 && p.rows.length > 0 && <p className="text-xs text-zinc-500" data-cost-stale={p.stale}>{t('costs.stale', { n: p.stale })}</p>}
             {p.mismatchCents !== 0 && <Notice kind="error">{t('costs.mismatch', { v: euro(p.mismatchCents) })}</Notice>}
             {p.taskMismatch > 0 && <Notice>{t('costs.taskMismatch', { n: p.taskMismatch })}</Notice>}
-            {/* R146-02: Umordnungen zwischen Aufgaben verständlich nennen */}
+            {/* R146-02: Calling tasks intelligible */}
             {p.moves.length > 0 && (
               <ul className="space-y-0.5 text-sm" data-cost-moves={p.moves.length}>
                 {p.moves.map((m, i) => (
@@ -177,13 +177,13 @@ export function CostSheet({ pid, report, onClose }: { pid: string; report: TimeR
   );
 }
 
-/** 0.144: offene Kostenübernahmen je Nachweis (Betrag) – nur Leitung mit Budget */
+/** 0.144: Open cost assumptions per proof (amount) – only line with budget */
 export function useOpenCosts(pid: string, enabled: boolean): Map<string, number> {
   const q = useQuery({ queryKey: ['p', pid, 'time', 'costs', 'open'], queryFn: () => api.get<TimeCostOpenDto>(`/api/projects/${pid}/time-costs/open`), enabled, staleTime: 10_000 });
   return new Map((q.data?.items ?? []).map((i) => [i.reportId, i.totalCents]));
 }
 
-/** 0.144: „Nachweis freigegeben. 90 € als Kosten übernehmen?“ – nie still buchen, „Später“ lässt die Übernahme offen */
+/** 0.144: “Proof released. €90 as costs?” – never book silently, “Later” leaves the takeover open */
 export function CostOffer({ pid, reportId, onOpen, onLater }: { pid: string; reportId: string; onOpen: (reportNumber: number) => void; onLater: () => void }) {
   const plan = useQuery({ queryKey: ['p', pid, 'time', 'costs', reportId], queryFn: () => api.get<TimeCostPlanDto>(`/api/projects/${pid}/time-reports/${reportId}/costs`), retry: false, staleTime: 0 });
   const p = plan.data;

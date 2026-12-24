@@ -3,7 +3,7 @@ import { user } from '../../platform/db/authSchema.js';
 import { ts } from '../../platform/db/types.js';
 import { project } from '../projects/schema.js';
 
-/** Integrationen (G12, ADR 0095): persönliche API-Zugänge (nur Prüfsumme) und Webhooks je Projekt */
+/** Integrations (G12, ADR 0095): personal API access (checksum only) and webhooks per project */
 export const apiToken = pgTable(
   'api_token',
   {
@@ -13,7 +13,7 @@ export const apiToken = pgTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
     prefix: text('prefix').notNull(),
-    /** SHA-256 des Geheimnisses (hex) */
+    /** SHA-256 of the Secret (hex) */
     hash: text('hash').notNull(),
     scope: text('scope').$type<'read' | 'write'>().notNull(),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -31,7 +31,7 @@ export const projectWebhook = pgTable(
     workspaceId: uuid('workspace_id').notNull(),
     projectId: uuid('project_id').notNull(),
     url: text('url').notNull(),
-    /** Signaturschlüssel, verschlüsselt mit WERFT_SECRET */
+    /** Signature key encrypted with WERFT_SECRET */
     secretSealed: text('secret_sealed').notNull(),
     groups: text('groups').array().notNull(),
     /** F10 (ADR 0290): 'werft' (signed JSON) or 'teams' (message card in a Teams channel) */
@@ -39,13 +39,13 @@ export const projectWebhook = pgTable(
     /** F10 (ADR 0291): created by the workspace channel – the workspace keeps address and kinds, the project lead can pause */
     managed: boolean('managed').notNull().default(false),
     active: boolean('active').notNull().default(true),
-    /** zuletzt zugestellte Ereignisnummer (seq) des Projekts */
+    /** Last event number (seq) of the project */
     cursor: bigint('cursor', { mode: 'number' }).notNull().default(0),
     failingSince: ts('failing_since'),
     nextAttemptAt: ts('next_attempt_at'),
     stoppedAt: ts('stopped_at'),
     lastDeliveryAt: ts('last_delivery_at'),
-    /** letzte Zustellungen (höchstens 10) – Status, Fehlertext, Art */
+    /** Last delivery (maximum 10) – status, error text, type */
     deliveries: jsonb('deliveries').$type<{ at: string; type: string; status: number | null; ok: boolean; error: string | null }[]>().notNull().default([]),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: ts('created_at').notNull().defaultNow(),

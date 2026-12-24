@@ -3,10 +3,10 @@ import type { ProjectSnapshotDto } from '@werft/contracts';
 import { keys, queryClient } from '../../platform/queries.js';
 
 /**
- * ADR 0210: Aufgaben, die über die Grenze des privaten Bereichs wandern (Listenwahl in den Details, Ziehen in eine
- * andere Liste, „In Liste verschieben“, Mehrfachauswahl), erst nach Rückfrage verschieben – wie „In Bereich
- * verschieben“. Eine Rückfrage für alle Wege: `crossingOk` gibt sofort `true`, wenn keine Grenze überschritten wird.
- * Das Fenster samt Texten lädt erst, wenn es gebraucht wird (Startpaket).
+ * ADR 0210: Tasks that move across the private domain (list selection in the details, drag to another list,
+ * move to list, multiple selection), move only after query – such as move to domain. A query for all paths:
+ * `crossingOk` immediately gives `true` if no border is crossed. The window with texts loads only when it is
+ * needed (start package).
  */
 
 export type CrossingAsk = { kind: 'publish' | 'hide'; count: number; areaName: string | null; resolve: (ok: boolean) => void };
@@ -14,7 +14,7 @@ let current: CrossingAsk | null = null;
 const listeners = new Set<() => void>();
 const emit = () => listeners.forEach((l) => l());
 
-/** Liegt die Liste in einem privaten Bereich? (Der eigene ist der einzige, den ich sehe.) */
+/** Is the list in a private area? (The one I see is the only one I see.) */
 function privateList(snap: ProjectSnapshotDto, listId: string): boolean {
   const list = snap.lists.find((l) => l.id === listId);
   return !!list?.areaId && snap.areas.find((a) => a.id === list.areaId)?.visibility === 'private';
@@ -49,7 +49,7 @@ export function settleCrossing(ok: boolean) {
 
 const Dialog = lazy(() => import('./PrivateCrossingDialog.js').then((m) => ({ default: m.PrivateCrossingDialog })));
 
-/** Einmal im Projektrahmen eingebunden */
+/** Once involved in the project framework */
 export function PrivateCrossingHost() {
   const ask = useSyncExternalStore(
     (fn) => {

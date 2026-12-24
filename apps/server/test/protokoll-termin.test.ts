@@ -1,3 +1,4 @@
+import { requestContext } from '../src/platform/request.js';
 import { randomUUID } from 'node:crypto';
 import { beforeAll, expect, it } from 'vitest';
 import { templateContent } from '../src/modules/docs/noteMetadata.js';
@@ -5,16 +6,21 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 
 type User = { cookie: string; id: string };
 
-it('ADR 0226: Besprechungsvorlage mit Termin – Einbettung oben, Programmpunkte unter „Besprochen“', () => {
-  const json = templateContent('meeting', { id: 'e1', agenda: [{ time: '18:00', title: 'Begrüßung' }, { time: null, title: 'Haushalt 2027' }] });
-  expect(json.content![0]).toEqual({ type: 'werftEmbed', attrs: { kind: 'event', ref: 'e1', filter: 'open' } });
-  const heads = json.content!.filter((n) => n.type === 'heading').map((n) => `${n.attrs!.level}:${n.content![0]!.text}`);
-  expect(heads).toEqual(['2:Vorbereitung', '2:Besprochen', '3:18:00 Begrüßung', '3:Haushalt 2027', '2:Entscheidungen', '2:Aufgaben']);
-  // ohne Ablauf bleibt die Vorlage wie bisher (nur die Einbettung kommt dazu)
-  expect(templateContent('meeting', { id: 'e1', agenda: [] }).content!.length).toBe(templateContent('meeting').content!.length + 1);
+it.each([
+  ['en', 'Preparation', 'Discussed', 'Decisions', 'Tasks'],
+  ['de', 'Vorbereitung', 'Besprochen', 'Entscheidungen', 'Aufgaben'],
+] as const)('ADR 0226: the %s meeting template places the event first and the agenda under discussion', (lang, prep, discussion, decisions, tasks) => {
+  requestContext.run({ method: 'GET', path: '/', lang }, () => {
+    const json = templateContent('meeting', { id: 'e1', agenda: [{ time: '18:00', title: 'Welcome' }, { time: null, title: 'Budget 2027' }] });
+    expect(json.content![0]).toEqual({ type: 'werftEmbed', attrs: { kind: 'event', ref: 'e1', filter: 'open' } });
+    const heads = json.content!.filter((n) => n.type === 'heading').map((n) => `${n.attrs!.level}:${n.content![0]!.text}`);
+    expect(heads).toEqual([`2:${prep}`, `2:${discussion}`, '3:18:00 Welcome', '3:Budget 2027', `2:${decisions}`, `2:${tasks}`]);
+    // With no agenda, only the event embed is added.
+    expect(templateContent('meeting', { id: 'e1', agenda: [] }).content!.length).toBe(templateContent('meeting').content!.length + 1);
+  });
 });
 
-dbDescribe('ADR 0226: Protokoll zu einem Termin', () => {
+dbDescribe('ADR 0226: Meeting minutes for an event', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: User;
   let ben: User;
@@ -41,7 +47,7 @@ dbDescribe('ADR 0226: Protokoll zu einem Termin', () => {
     area = a.id;
   });
 
-  it('legt die Notiz mit Ablauf und Einbettung an und verknüpft sie mit dem Termin', async () => {
+  it('creates the note with expiration and embedding and links it to the event', async () => {
     const ev = randomUUID();
     expect((await as(ana).post(`/api/projects/${pid}/events`, { opId: op(), id: ev, title: 'Vorstandssitzung', when: { allDay: true, startDay: '2027-01-20' } })).status).toBe(201);
     const e = (await as(ana).get(`/api/events/${ev}`)).data;
@@ -58,7 +64,7 @@ dbDescribe('ADR 0226: Protokoll zu einem Termin', () => {
     expect(links.some((l) => l.kind === 'page' && l.id === id)).toBe(true);
   });
 
-  it('Termin aus anderem Projekt oder ohne Sicht: 404, keine Seite', async () => {
+  it('Date from another project or without sight: 404, no page', async () => {
     const foreign = randomUUID();
     await as(ana).post(`/api/projects/${other}/events`, { opId: op(), id: foreign, title: 'Fremd' });
     const id1 = randomUUID();

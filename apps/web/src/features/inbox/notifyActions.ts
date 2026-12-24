@@ -6,8 +6,7 @@ import { outbox } from '../../platform/sync.js';
 import { toast } from '../../platform/toast.js';
 
 /**
- * Schreibwege für Benachrichtigungen (P23) über den Ausgangskorb: Einstellungen und Erinnerungen wirken sofort und
- * überleben Funklöcher. Bei Konflikt oder Fehler gilt der Stand des Servers.
+ * Source basket notification writing paths (P23): Settings and reminders are instant and survive radio holes.
  */
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : t('task.failed'));
 

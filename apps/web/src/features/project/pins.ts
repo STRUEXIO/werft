@@ -9,8 +9,8 @@ import { toast } from '../../platform/toast.js';
 import { savedNote } from '../../platform/undo.js';
 
 /**
- * Audit F07: Seiten, Dateien und Themen an die Projektübersicht heften – gleichwertig mit angehefteten Aufgaben.
- * Über den Ausgangskorb; die sichtbare Wirkung (angeheftet ja/nein) als Overlay.
+ * Audit F07: Stick pages, files and topics to the project overview – equivalent to stuck tasks. About the
+ * starting basket; the visible effect (stuck yes/no) as an overlay.
  */
 const reload = (pid: string) => {
   void queryClient.invalidateQueries({ queryKey: keys.pins(pid) });
@@ -33,7 +33,7 @@ export function setItemPinned(projectId: string, kind: PinKind, targetId: string
   pinnedFeedback(projectId, title, on);
 }
 
-/** AF11: „An Übersicht angeheftet“ mit dem Weg dorthin; Lösen geht über denselben Menüeintrag am Inhalt */
+/** AF11: “Attached to overview” with the way there; Solving goes via the same menu entry on the content */
 export function pinnedFeedback(projectId: string, title: string, on: boolean) {
   if (!on) return void toast(savedNote(t('pin.undone', { title })));
   toast(savedNote(t('pin.done', { title })), {
@@ -44,7 +44,7 @@ export function pinnedFeedback(projectId: string, title: string, on: boolean) {
   });
 }
 
-/** Ist ein Inhalt angeheftet? Serverstand plus offene Änderungen */
+/** Is a content attached? Server status plus open changes */
 export function usePinned(projectId: string, enabled = true): (kind: PinKind, id: string) => boolean {
   const q = usePins(projectId, enabled);
   const pending = useOutboxEntries(outbox, projectId);

@@ -2,8 +2,9 @@ import { useConfig } from '../platform/queries.js';
 import { forwardRef, type ButtonHTMLAttributes, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 
 /**
- * Grundbausteine der Oberfläche. Tippziele mindestens 44 px (KaBa-Konvention), sichtbarer Fokus, Dunkelmodus.
- * Erst bei echtem Bedarf mehrerer Apps in ein eigenes Paket `packages/ui` verschieben (ADR 0002).
+ * Basic building blocks of the interface. Type targets at least 44 px (KaBa convention), visible focus, dark
+ * mode. Move multiple apps into a package `packages/ui` (ADR 0002) only if there is a real need for several
+ * apps.
  */
 const cx = (...c: (string | false | null | undefined)[]) => c.filter(Boolean).join(' ');
 
@@ -78,7 +79,7 @@ export function Notice({ kind = 'info', children, ...data }: { kind?: 'info' | '
   );
 }
 
-/** Zentrierte Seite für Anmeldung, Einrichtung, Einladung */
+/** Centered page for registration, setup, invitation */
 export function AuthLayout({ title, children }: { title: string; children: ReactNode }) {
   const config = useConfig();
   return (

@@ -61,7 +61,7 @@ function toTaskDto(r: typeof task.$inferSelect, assigneeIds: string[], counts: C
 }
 
 interface Counts {
-  /** P26: offene Aufgaben, auf die diese wartet */
+  /** P26: open tasks that it is waiting for */
   blockers: number;
   comments: number;
   attachments: number;
@@ -72,7 +72,7 @@ interface Counts {
 }
 const NO_COUNTS: Counts = { blockers: 0, comments: 0, attachments: 0, subtasks: 0, subtasksDone: 0, checklist: 0, checklistDone: 0 };
 
-/** Zähler je Aufgabe (Kommentare, Anhänge, Unteraufgaben, Checkliste) – eine Abfrage für eine ganze Seite */
+/** Counter per task (comments, attachments, subtasks, checklist) – one query for an entire page */
 async function countsOf(q: Q, taskIds: string[]): Promise<Map<string, Counts>> {
   const map = new Map<string, Counts>();
   if (!taskIds.length) return map;
@@ -91,7 +91,7 @@ async function countsOf(q: Q, taskIds: string[]): Promise<Map<string, Counts>> {
   return map;
 }
 
-/** P26: worauf Aufgaben warten (IDs) */
+/** P26: What tasks are waiting for (IDs) */
 async function dependsOnOf(q: Q, taskIds: string[]): Promise<Map<string, string[]>> {
   const map = new Map<string, string[]>();
   if (!taskIds.length) return map;
@@ -153,7 +153,7 @@ export async function getStatus(q: Q, projectId: string, statusId: string) {
   return row ?? null;
 }
 
-/** Wirksame Spalten einer Liste; ohne Liste nur die Projektvorgabe. */
+/** Effective columns of a list; without a list only the project specification. */
 export async function statusesForList(q: Q, projectId: string, listId?: string | null) {
   const list = listId ? await getList(q, projectId, listId) : null;
   return q.select().from(taskStatus).where(and(eq(taskStatus.projectId, projectId),
@@ -176,13 +176,13 @@ export async function defaultList(q: Q, projectId: string) {
   return row ?? null;
 }
 
-/** Projekt einer Aufgabe – nur zur Rechteprüfung; Inhalte erst danach laden */
+/** Project of a task – only for rights checking; load content only afterwards */
 export async function projectIdOfTask(q: Q, taskId: string): Promise<string | null> {
   const [row] = await q.select({ projectId: task.projectId }).from(task).where(and(eq(task.id, taskId), isNull(task.archivedAt)));
   return row?.projectId ?? null;
 }
 
-/** Auch archivierte Aufgaben (für Wiederherstellen) */
+/** Also archived tasks (for recovery) */
 export async function projectIdOfTaskIncludingArchived(q: Q, taskId: string): Promise<string | null> {
   const [row] = await q.select({ projectId: task.projectId }).from(task).where(eq(task.id, taskId));
   return row?.projectId ?? null;
@@ -193,7 +193,7 @@ export async function projectIdOfStatus(q: Q, statusId: string): Promise<string 
   return row?.projectId ?? null;
 }
 
-/** Auch ausgeblendete Listen: eine wiederholte Zusammenführung muss ihr gespeichertes Ergebnis bekommen */
+/** Also hidden lists: a repeated merger must get its saved result */
 export async function projectIdOfListIncludingArchived(q: Q, listId: string): Promise<string | null> {
   const [row] = await q.select({ projectId: taskList.projectId }).from(taskList).where(eq(taskList.id, listId));
   return row?.projectId ?? null;
@@ -210,14 +210,14 @@ export async function getTaskRow(q: Q, projectId: string, taskId: string, forUpd
   return row ?? null;
 }
 
-/** Viele Zeilen auf einmal in DTOs wandeln (Zuständige und Zähler in je einer Abfrage) */
+/** Convert many lines at once into DTOs (responsible and counters in a query each) */
 export async function taskDtos(q: Q, rows: (typeof task.$inferSelect)[]): Promise<TaskDto[]> {
   const ids = rows.map((r) => r.id);
   const a = await assigneesOf(q, ids);
   const counts = await countsOf(q, ids);
   const labels = await labelsOf(q, ids);
   const deps = await dependsOnOf(q, ids);
-  // W03: Titelbild nur, solange die Quelldatei existiert und nicht im Papierkorb liegt
+  // W03: Cover image only as long as the source file exists and is not in the trash
   const coverFiles = [...new Set(rows.flatMap((r) => (r.cover ? [r.cover.fileId] : [])))];
   const live = coverFiles.length
     ? new Set((await q.select({ id: schema.file.id }).from(schema.file).where(and(inArray(schema.file.id, coverFiles), isNull(schema.file.deletedAt)))).map((f) => f.id))
@@ -241,7 +241,7 @@ export async function lastPositionInList(q: Q, listId: string, excludeId?: strin
   return row?.position ?? null;
 }
 
-/** Nachfolger einer Position in der Liste (für „einfügen nach …“) */
+/** Successor to a list item (for “insert after...”) */
 export async function nextPositionAfter(q: Q, listId: string, position: string, excludeId?: string): Promise<string | null> {
   const [row] = await q
     .select({ position: task.position })
@@ -278,8 +278,8 @@ export function decodeCursor(s: string | undefined): PageCursor | null {
 }
 
 /**
- * Aufgaben seitenweise (Leitlinie, Seite 9): stabile Sortierung nach Position und ID, opaker Cursor, feste
- * Obergrenze. `state` trennt offene und erledigte Aufgaben – Erledigtes wird nicht mit der offenen Liste geladen.
+ * Tasks Page by page (guideline, page 9): Stable sorting by position and ID, opaque cursor, fixed upper limit.
+ * `state` separates open and completed tasks – what is done is not loaded with the open list.
  */
 export async function taskPage(
   q: Q,
@@ -295,7 +295,7 @@ export async function taskPage(
         isNull(task.archivedAt),
         opts.access ? taskCondition(opts.access) : undefined,
         opts.listId ? eq(task.listId, opts.listId) : undefined,
-        // Unteraufgaben stehen in ihrer Aufgabe, nicht in der Liste (P8)
+        // Subtasks are in their task, not in the list (P8)
         opts.parentId ? eq(task.parentId, opts.parentId) : isNull(task.parentId),
         opts.state === 'open' ? isNull(task.completedAt) : isNotNull(task.completedAt),
         opts.state === 'done' && opts.doneSince ? gte(task.completedAt, opts.doneSince) : undefined,
@@ -330,9 +330,9 @@ export async function labels(q: Q, projectId: string): Promise<LabelDto[]> {
   return rows.map(toLabelDto);
 }
 
-/** Listen mit Fortschritt (Aufgaben der obersten Ebene, ohne Gelöschte) – für den Snapshot */
+/** Lists with progress (top level tasks, without deleted) – for the snapshot */
 export async function listsWithCounts(q: Q, projectId: string, access?: Access): Promise<TaskListDto[]> {
-  // Zähler nur über sichtbare Aufgaben (P21: Gäste mit Aufgaben-Sicht)
+  // Counter only for visible tasks (P21: Guests with tasks view)
   const cond = access ? taskCondition(access) : undefined;
   const rows = await q
     .select({
@@ -344,35 +344,35 @@ export async function listsWithCounts(q: Q, projectId: string, access?: Access):
     .where(and(eq(task.projectId, projectId), isNull(task.archivedAt), isNull(task.parentId), cond))
     .groupBy(task.listId);
   const by = new Map(rows.map((r) => [r.list_id, r]));
-  // Listen: sichtbarer Bereich – oder (Aufgaben-Sicht) eine sichtbare Aufgabe darin
+  // Lists: visible area – or (tasks view) a visible task in it
   const withTasks = access?.tasks ? new Set((await q.selectDistinct({ id: task.listId }).from(task).where(and(eq(task.projectId, projectId), cond))).map((r) => r.id)) : null;
   const all = (await lists(q, projectId)).filter((l) => !access || seesStructure(access, l.areaId) || !!withTasks?.has(l.id));
   return all.map((l) => ({ ...l, openCount: by.get(l.id)?.open ?? 0, doneCount: by.get(l.id)?.done ?? 0 }));
 }
 
 /**
- * Projektübersicht (P9): nächste Termine (offen, heute bis + 14 Tage, höchstens 5), Überfälliges getrennt (höchstens 3, Anzahl gesamt),
- * Angeheftetes und Gesamtfortschritt. `today` kommt vom Browser (Zeitzone der Person).
+ * Project overview (P9): next dates (open, today up to + 14 days, maximum 5), overdue separately (maximum 3,
+ * total number), tacked on and overall progress. `today` comes from the browser (person’s time zone).
  */
-/** Audit 0.36 F07: offene Aufgabe mit mindestens einem offenen Vorgänger */
+/** Audit 0.36 F07: open task with at least one open predecessor */
 export const blockedCondition = () =>
   dsql`exists (select 1 from ${schema.taskDependency} d join ${task} b on b.id = d.depends_on_id where d.task_id = ${task.id} and b.completed_at is null and b.archived_at is null)`;
-/** Audit 0.36 F07: dringend = Priorität dringend/hoch oder bis `soon` fällig (auch überfällig) */
+/** Audit 0.36 F07: urgent = priority urgent/high or due until `soon` (also past due) */
 export const urgentCondition = (soon: string) => dsql`(${task.priority} in (1, 2) or ${task.dueDate} <= ${soon})`;
 
 export async function overview(q: Q, projectId: string, today: string, access?: Access, scope?: AreaScope): Promise<Omit<ProjectOverviewDto, 'items'>> {
   const soon = addDays(today, 3);
   const until = addDays(today, 14);
-  // Audit 0.36 F01: gewählter Bereich (samt Unterbereichen) zusätzlich zum Zugriffsbereich
+  // Audit 0.36 F01: selected area (including sub-areas) in addition to the access area
   const live = and(eq(task.projectId, projectId), isNull(task.archivedAt), access ? taskCondition(access) : undefined, scopeCondition(scope, task.areaId));
-  // Nachprüfung R2: Kommendes und Überfälliges getrennt und knapp – die Übersicht soll nicht von Terminen verdrängt werden
+  // Review R2: What is coming and overdue separately and tightly – the overview should not be displaced by events
   const upcomingRows = await q
     .select()
     .from(task)
     .where(and(live, isNull(task.completedAt), dsql`${task.dueDate} >= ${today} and ${task.dueDate} <= ${until}`))
     .orderBy(asc(task.dueDate), asc(task.position), asc(task.id))
     .limit(5);
-  // Überfällig: das zuletzt fällig Gewordene zuerst (das Älteste ist meist schon bekannt)
+  // Overdue: the last due first (the oldest is usually already known)
   const overdueRows = await q
     .select()
     .from(task)
@@ -393,7 +393,7 @@ export async function overview(q: Q, projectId: string, today: string, access?: 
     })
     .from(task)
     .where(live);
-  // Audit 0.36 F08: nächster offener Meilenstein, unabhängig vom 14-Tage-Fenster (Überfälliges zuerst); alle am selben Tag
+  // Audit 0.36 F08: next open milestone, regardless of the 14-day window (overdue first); all on the same day
   const [nextDay] = await q
     .select({ d: task.dueDate })
     .from(task)
@@ -408,7 +408,7 @@ export async function overview(q: Q, projectId: string, today: string, access?: 
         .orderBy(asc(task.position), asc(task.id))
         .limit(5)
     : [];
-  // Audit 0.36 F07: was stockt – blockiert (offener Vorgänger) und dringend ohne Zuständige
+  // Audit 0.36 F07: what is faltering – blocked (open predecessor) and urgently without responsible
   const open = and(live, isNull(task.completedAt), isNull(task.parentId));
   const blockedWhere = and(open, blockedCondition());
   const unassignedWhere = and(open, urgentCondition(soon), dsql`not exists (select 1 from ${taskAssignee} a where a.task_id = ${task.id})`);
@@ -420,7 +420,7 @@ export async function overview(q: Q, projectId: string, today: string, access?: 
     .from(task)
     .where(open);
   const blockedRows = att?.blocked ? await q.select().from(task).where(blockedWhere).orderBy(dsql`${task.dueDate} asc nulls last`, asc(task.position), asc(task.id)).limit(3) : [];
-  // Briefing AF15: je blockierter Aufgabe der (sichtbare) offene Vorgänger, auf den sie wartet – direkt zu öffnen
+  // Briefing AF15: per blocked task of the (visible) open predecessor it is waiting for – to open directly
   const dep = schema.taskDependency;
   const waits = blockedRows.length
     ? await q
@@ -456,16 +456,16 @@ export async function overview(q: Q, projectId: string, today: string, access?: 
   };
 }
 
-/* ---------- Ansichten (P16): Tabelle und Kalender ---------- */
+/* ---------- Views (P16): Table and calendar ---------- */
 
 /**
- * Tabelle: filtern und sortieren auf dem Server, seitenweise über `offset` (Ansicht, kein Live-Cursor – Clients laden
- * bei Ereignissen neu). Nur Aufgaben der obersten Ebene; Zugriffsbereich wie überall.
+ * Table: filter and sort on the server, page by page via `offset` (view, no live cursor – clients reload at
+ * events).
  */
 export async function taskTable(q: Q, projectId: string, query: TableQuery, access?: Access, area?: AreaScope): Promise<TaskTablePageDto> {
   const today = query.today ?? new Date().toISOString().slice(0, 10);
   const like = query.q ? `%${query.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%` : null;
-  // P25: „42“, „#42“ oder „KURS-42“ findet auch die Aufgabe mit dieser Nummer
+  // P25: "42", "#42" or "course-42" also finds the task with this number
   const num = query.q ? /^(?:#|[A-Za-z][A-Za-z0-9]{1,5}-)?(\d{1,7})$/.exec(query.q)?.[1] : undefined;
   const where = and(
     eq(task.projectId, projectId),
@@ -484,7 +484,7 @@ export async function taskTable(q: Q, projectId: string, query: TableQuery, acce
         ? dsql`exists (select 1 from ${taskAssignee} a where a.task_id = ${task.id} and a.user_id = ${query.assignee})`
         : undefined,
     query.priority === 'none' ? isNull(task.priority) : query.priority ? eq(task.priority, Number(query.priority)) : undefined,
-    // ADR 0227: Beteiligte (Kontakte ohne Konto, `link_role`); die Route lässt das nur mit Personendaten-Recht durch
+    // ADR 0227: Participants (contacts without an account, `link_role`); the route allows this only with personal data rights
     query.contact === 'none'
       ? dsql`not exists (select 1 from ${schema.linkRole} r where r.target_kind = 'task' and r.target_id = ${task.id} and r.contact_id is not null${query.role ? dsql` and lower(r.role) = lower(${query.role})` : dsql``})`
       : query.contact || query.role
@@ -506,11 +506,11 @@ export async function taskTable(q: Q, projectId: string, query: TableQuery, acce
     query.milestone ? eq(task.milestone, true) : undefined,
     query.unplanned ? and(isNull(task.dueDate), isNull(task.startDate)) : undefined,
   );
-  // P18: Filter auf ein eigenes Feld (Auswahl, Person, Ja/Nein oder leer)
+  // P18: Filter to a separate field (selection, person, yes/no or blank)
   let fieldFilter: SQL | undefined;
   if (query.field) {
     const [fid, value] = [query.field.slice(0, 36), query.field.slice(37)];
-    // ADR 0239: Listen (mehrere Personen) enthalten den Wert
+    // ADR 0239: Lists (several people) contain the value
     fieldFilter = value === 'none' ? dsql`not (${task.fields} ? ${fid}::text)` : value === 'true' ? dsql`(${task.fields}->${fid}::text) = 'true'::jsonb` : dsql`(${task.fields}->>${fid}::text = ${value} or (jsonb_typeof(${task.fields}->${fid}::text) = 'array' and ${task.fields}->${fid}::text @> jsonb_build_array(${value}::text)))`;
   }
   const d = query.dir === 'desc' ? 'desc' : 'asc';
@@ -542,7 +542,7 @@ export async function taskTable(q: Q, projectId: string, query: TableQuery, acce
   return { items: await taskDtos(q, rows.map((r) => r.t)), total: Number(c?.n ?? 0), ...(listCounts?{listCounts}:{} ) };
 }
 
-/** Sortieren nach eigenem Feld (P18) je Art; leere Werte zuletzt. Unbekanntes Feld → Listenreihenfolge. */
+/** Sort by field (P18) by species; last empty values. Unknown field → List order. */
 async function fieldOrder(q: Q, projectId: string, fid: string, d: 'asc' | 'desc'): Promise<SQL[]> {
   const [f] = await q.select().from(schema.customField).where(and(eq(schema.customField.projectId, projectId), eq(schema.customField.id, fid)));
   const dir = dsql.raw(`${d} nulls last`);
@@ -556,15 +556,15 @@ async function fieldOrder(q: Q, projectId: string, fid: string, d: 'asc' | 'desc
     date: dsql`(${v})::date`,
     checkbox: dsql`(${v})::boolean`,
     select: dsql`array_position(string_to_array(${f.options.map((o) => o.id).join(',')}, ','), ${v})`,
-    // ADR 0238/0239: Mitglied oder Person ohne Konto (Kontakt); bei mehreren die erste
+    // ADR 0238/0239: Member or person without account (contact); for several, the first
     person: dsql`coalesce((select lower(u.name) from ${schema.user} u where u.id = ${first}), (select lower(c.name) from ${schema.projectContact} c where c.id::text = ${first}))`,
-    // ADR 0239: nach Tag des Termins
+    // ADR 0239: by date
     event: dsql`(select e.start_day from ${schema.projectEvent} e where e.id::text = ${v})`,
   }[f.kind];
   return [dsql`${expr} ${dir}`, ...tail];
 }
 
-/** Kalender: Aufgaben (auch Unteraufgaben und Erledigte) mit Termin im Zeitraum */
+/** Calendar: tasks (also subtasks and completed) with event in the period */
 export async function calendar(q: Q, projectId: string, from: string, to: string, lists: string[] | undefined, access?: Access, span = false): Promise<TaskDto[]> {
   const rows = await q
     .select()
@@ -585,7 +585,7 @@ export async function calendar(q: Q, projectId: string, from: string, to: string
   return taskDtos(q, rows);
 }
 
-/** W13 (Grundlage): eigene offene Aufgaben (zugewiesen), nur Sichtbares, Termin zuerst */
+/** W13 (Basic): own open tasks (assigned), only visible, event first */
 export async function myOpenTasks(q: Q, projectId: string, userId: string, access: Access, limit = 5) {
   return q
     .select({ id: task.id, title: task.title, dueDate: task.dueDate })

@@ -28,8 +28,8 @@ import { areaMatcher, newAreaId, type AreaFilter } from '../areas/areaActions.js
 import { Linked } from '../project/Linked.js';
 
 /**
- * Ziele & Risiken (W6/G11, ADR 0084): zwei einfache Register mit Historie. Erledigte Maßnahmen sagen nichts über die
- * Zielerreichung; Risiken werden in drei verständlichen Stufen eingeschätzt – ohne errechneten Wert.
+ * Objectives & Risks (W6/G11, ADR 0084): two simple registers with history. Actions done do not say anything
+ * about achieving goals; risks are estimated in three understandable stages – without calculated value.
  */
 const key = (pid: string, ...rest: unknown[]) => ['p', pid, 'goals', ...rest];
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t('error.generic'), { kind: 'error' });
@@ -64,14 +64,14 @@ export function GoalsView({ snapshot, areas, areaFilter, goalId, riskId, onOpenT
   if (!q.data) return (q.error ? <LoadError onRetry={() => void q.refetch()} /> : <ViewSkeleton kind="cards" />);
   const allGoals = q.data.goals.filter((g) => match(g.areaId));
   const allRisks = q.data.risks.filter((r) => match(r.areaId));
-  // ADR 0132: Sicht „nur offene“ erst bei vielen Einträgen; kleine Projekte bekommen keine zwei großen leeren Blöcke
+  // ADR 0132: View “only open” only for many entries; small projects do not get two large empty blocks
   const many = allGoals.length + allRisks.length > 6;
   const goals = many && onlyOpen ? allGoals.filter((g) => g.state === 'open') : allGoals;
   const risks = (many && onlyOpen ? allRisks.filter((r) => r.state !== 'closed') : allRisks).filter((r) => !cell || !insights || (r.state !== 'closed' && r.probability === cell.p && r.severity === cell.s));
   const nothing = allGoals.length === 0 && allRisks.length === 0;
   const goal = goalId ? q.data.goals.find((g) => g.id === goalId) : undefined;
   const risk = riskId ? q.data.risks.find((r) => r.id === riskId) : undefined;
-  // ADR 0360: Ziele und Risiken teilen die Wahl Seitenleiste/Vollbild; Blättern geht über beide Listen
+  // ADR 0360: Goals and risks share the choice sidebar/full screen; scrolls across both lists
   const stepTo = (id: string) => open(q.data.goals.some((g) => g.id === id) ? { ziel: id } : { risiko: id });
   const canEdit = q.data.canEdit;
   const members = snapshot.members.filter((m) => m.role !== 'guest' && !m.viaLink);
@@ -260,7 +260,7 @@ function GoalRing({ g, size }: { g: GoalDto; size: number }) {
   );
 }
 
-/** Messwert-Stand: Ausgangswert → aktuell → Zielwert (kein Aufgabenfortschritt) */
+/** Measurement value status: baseline value → current → target value (no progress in the task) */
 function Progress({ g }: { g: GoalDto }) {
   if (g.target === null && !g.current) return g.criterion ? <span className="block text-xs text-zinc-600 dark:text-zinc-400">{g.criterion}</span> : null;
   const cur = g.current?.value ?? null;
@@ -462,13 +462,13 @@ function MeasureAdd({ pid, kind, id }: { pid: string; kind: 'goal' | 'risk'; id:
   );
 }
 
-/** ADR 0091: Freigabe für Gäste im Statusbericht – eigene kleine Änderung, nur Titel und Stand werden sichtbar */
+/** ADR 0091: Release for guests in the status report – own small change, only title and stand will be visible */
 function SharedToggle({ pid, kind, item }: { pid: string; kind: 'goals' | 'risks'; item: { id: string; version: number; shared: boolean } }) {
   const [busy, setBusy] = useState(false);
   async function toggle(shared: boolean) {
     setBusy(true);
     try {
-      // ADR 0176: Eigenschaft – Bestätigung im Kopf statt Toast
+      // ADR 0176: Property – Confirmation in the head instead of toast
       await track(`${kind === 'goals' ? 'goal' : 'risk'}:${item.id}`, `${kind}.shared`, t('goals.shared'), api.patch(`/api/projects/${pid}/${kind}/${item.id}`, { opId: newOpId(), expectedVersion: item.version, patch: { shared } }), { projectId: pid });
       reload(pid);
     } catch (x) {
@@ -519,7 +519,7 @@ function GoalSheet({ pid, snapshot, goal: g, canEdit, nameOf, onOpenTask }: { pi
   }
   return (
     <div className="space-y-4" data-goal-sheet="">
-      {/* ADR 0176 (S4): Eigenschaften und Zustand · Bewertung (Messwerte, Stand) · Maßnahmen und verknüpfte Arbeit */}
+      {/* ADR 0176 (S4): Properties and Condition · Assessment (Measurements, Stand) · Measures and Linked Work */}
       <DetailSection id={`goal-${g.id}-props`} title={t('goals.sec.props')} icon={Target} data-detail-section="eigenschaften" actions={<JournalCapture source={{ projectId: pid, kind: 'goal', id: g.id, title: g.title, areaId: g.areaId }} />}>
         {g.stateReason && <p className="text-xs text-zinc-500">{g.stateReason}</p>}
         {g.criterion ? <p className="text-sm">{t('goals.criterionIs', { text: g.criterion })}</p> : <p className="text-sm text-zinc-500">{t('goals.noCriterion')}</p>}
@@ -603,7 +603,7 @@ function RiskSheet({ pid, snapshot, risk: r, canEdit, nameOf, onOpenTask }: { pi
     );
   return (
     <div className="space-y-4" data-risk-sheet="">
-      {/* ADR 0176 (S4): Eigenschaften und Zustand · Bewertung (Prüfung, Verlauf) · Maßnahmen und verknüpfte Arbeit */}
+      {/* ADR 0176 (S4): Properties and Condition · Assessment (Testing, Course) · Measures and Linked Work */}
       <DetailSection id={`risk-${r.id}-props`} title={t('goals.sec.props')} icon={ShieldAlert} data-detail-section="eigenschaften" actions={<JournalCapture source={{ projectId: pid, kind: 'risk', id: r.id, title: r.title, areaId: r.areaId, entryKind: 'issue' }} />}>
         <p className="text-sm">{t('goals.assessment', { p: level(r.probability), s: level(r.severity) })}</p>
         <dl className="grid grid-cols-1 gap-2 sm:grid-cols-3">

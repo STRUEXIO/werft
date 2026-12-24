@@ -4,7 +4,7 @@ import { notFound } from '../../app/errors.js';
 
 export const VIDEO_TYPES = ['video/mp4', 'video/webm'];
 
-/** Nur passive Medien: Content-Type allein reicht bei Videos nicht. */
+/** Only passive media: Content-Type alone is not enough for videos. */
 export function matchesVideo(mime: string, head: Uint8Array): boolean {
   const b = Buffer.from(head);
   if (mime === 'video/mp4') return b.length >= 12 && b.toString('ascii', 4, 8) === 'ftyp';
@@ -21,7 +21,7 @@ export async function validVideoUpload(mime: string, path: string): Promise<bool
   } finally { await f.close(); }
 }
 
-/** Einzelner Bytebereich für Browser-Medien; null = unzulässig, undefined = vollständiger Abruf. */
+/** Single byte range for browser media; zero = inadmissible, undefined = full retrieval. */
 export function byteRange(value: string | undefined, size: number): { start: number; end: number } | null | undefined {
   if (!value) return undefined;
   const m = /^bytes=(\d*)-(\d*)$/.exec(value);
@@ -34,7 +34,7 @@ export function byteRange(value: string | undefined, size: number): { start: num
   return { start, end };
 }
 
-/** Erst nach der Zugriffsprüfung aufrufen; jeder Teilabruf durchläuft dieselben Rechte. */
+/** Only call after the access check; each partial call passes through the same rights. */
 export async function assetResponse(asset: { storageKey: string; mime: string }, range: string | undefined, cache = 'private, no-cache'): Promise<Response> {
   const size = await files.fileSize(asset.storageKey).catch(() => { throw notFound('Die Mediendatei fehlt im Speicher.'); });
   const part = byteRange(range, size);

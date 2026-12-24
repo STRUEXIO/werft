@@ -6,16 +6,16 @@ type User = { cookie: string; id: string };
 type Item = { id: string; subject: string; assigneeId: string | null };
 
 /**
- * ADR 0113 (Nachprüfung 0.111 F02): Zugangsprofil „Vorgänge: nur mir zugewiesene“. Zwei Auswahlmitglieder, zwei
- * Fälle: jede Person sieht nur ihren Fall – Liste, Zähler, Detail, Nachrichten, Verknüpfungen, Hinweise, Verlauf.
- * Umzuweisen entzieht den alten Zugriff. Die Leitung sieht beide.
+ * ADR 0113 (check 0.111 F02): Access profile "Events: only assigned to me". Two selection members, two cases:
+ * each person sees only his case - list, counter, detail, messages, links, hints, history. Redirected withdraws
+ * the old access. The line sees both.
  */
-dbDescribe('Eingang: nur zugewiesene Vorgänge', () => {
+dbDescribe('Receipt: only assigned operations', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
-  let ana: User; // Leitung
-  let ben: User; // Auswahl, nur zugewiesene
-  let cem: User; // Auswahl, nur zugewiesene
-  let dora: User; // Mitglied ohne Profil
+  let ana: User; // Manager
+  let ben: User; // Selection, only assigned
+  let cem: User; // Selection, only assigned
+  let dora: User; // Member without profile
   let pid: string;
   let fallA: string;
   let fallB: string;
@@ -50,33 +50,33 @@ dbDescribe('Eingang: nur zugewiesene Vorgänge', () => {
     }
   });
 
-  it('jede Person sieht nur ihren Fall; Leitung und Mitglied ohne Profil sehen alle', async () => {
+  it('each person sees only their case; leadership and member without profile see all', async () => {
     expect(await items(ben)).toEqual(['Bewerbung Lea Lang']);
     expect(await items(cem)).toEqual(['Bewerbung Max Moor']);
     expect(await items(ana)).toHaveLength(3);
     expect(await items(dora)).toHaveLength(3);
-    // Detail, Nachrichten, Statuswechsel fremder Fälle: unbekannt
+    // Detail, messages, status changes of foreign cases: unknown
     expect((await as(ben).get(`/api/intake/${fallB}`)).status).toBe(404);
     expect((await as(ben).post(`/api/intake/${fallB}/messages`, { opId: op(), id: randomUUID(), direction: 'internal', body: 'x' })).status).toBe(404);
     expect((await as(ben).patch(`/api/intake/${fallB}`, { opId: op(), expectedVersion: 1, patch: { state: 'closed' } })).status).toBe(404);
     expect((await as(ben).post(`/api/intake/${fallB}/tasks`, { opId: op(), title: 'x' })).status).toBe(404);
-    // eigener Fall: voll bearbeitbar
+    // own case: fully processable
     expect((await as(ben).get(`/api/intake/${fallA}`)).data.messages[0].body).toBe('Lebenslauf anbei');
     expect((await as(ben).post(`/api/intake/${fallA}/messages`, { opId: op(), id: randomUUID(), direction: 'internal', body: 'Gespräch anbieten' })).status).toBe(201);
-    // Zähler: nur eigene
+    // Counters: only own
     const counts = (await as(ben).get(`/api/projects/${pid}/intake?state=`)).data.counts as Record<string, number>;
     expect(Object.values(counts).reduce((a, b) => a + b, 0)).toBe(1);
   });
 
-  it('Hinweise, Verlauf und Verknüpfungen verraten fremde Fälle nicht; Erklärung nennt das Profil', async () => {
+  it('Notes, history and links do not reveal foreign cases; explanation calls the profile', async () => {
     const notes = JSON.stringify((await as(ben).get('/api/notifications')).data);
     expect(notes).toContain('Lea Lang');
     expect(notes).not.toContain('Max Moor');
     const act = JSON.stringify((await as(ben).get(`/api/projects/${pid}/activity`)).data);
     expect(act).not.toContain('Max Moor');
     expect(act).not.toContain('Ute');
-    // Aufgabe aus Fall B (Cem) – Ben sieht die Aufgabe, aber nicht den Vorgang als Anlass
-    // R03 (0.131): ohne ausdrückliche Bestätigung kein stilles Sichtbarmachen für Ben
+    // Task from Case B (Cem) – Ben sees the task, but not the process as an occasion
+    // R03 (0.131): without explicit confirmation no silent visualization for Ben
     expect((await as(cem).post(`/api/intake/${fallB}/tasks`, { opId: op(), title: 'Termin mit Bewerber' })).data.code).toBe('wider_audience');
     const t = (await as(cem).post(`/api/intake/${fallB}/tasks`, { opId: op(), title: 'Termin mit Bewerber', allowWider: true })).data;
     const links = JSON.stringify((await as(ben).get(`/api/projects/${pid}/links?kind=task&id=${t.id}`)).data);
@@ -88,7 +88,7 @@ dbDescribe('Eingang: nur zugewiesene Vorgänge', () => {
     expect(me.profile?.intake).toBe('assigned');
   });
 
-  it('Umzuweisen entzieht den alten Zugriff – auch alte Hinweise; selbst Erfasstes gehört einem selbst', async () => {
+  it('Redirecting withdraws old access – even old hints; even the captured belongs to oneself', async () => {
     const d = (await as(ben).get(`/api/intake/${fallA}`)).data;
     const r = await as(ben).patch(`/api/intake/${fallA}`, { opId: op(), expectedVersion: d.item.version, patch: { assigneeId: cem.id } });
     expect(r.status).toBe(200);

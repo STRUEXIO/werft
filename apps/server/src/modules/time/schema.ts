@@ -6,7 +6,7 @@ import { project } from '../projects/schema.js';
 import { workspace } from '../workspaces/schema.js';
 import { task } from '../tasks/schema.js';
 
-/** Zeit & Nachweise (ADR 0085) */
+/** Time & Evidence (ADR 0085) */
 export const timeEntry = pgTable(
   'time_entry',
   {
@@ -21,7 +21,7 @@ export const timeEntry = pgTable(
     minutes: integer('minutes').notNull(),
     activity: text('activity'),
     note: text('note'),
-    /** 0.131 (R04): Aufgabe beim Verschieben in ein anderes Projekt („SCHLÜSSEL-n Titel“) – Herkunft bleibt lesbar */
+    /** 0.131 (R04): Task when moving to another project (“Key-n title”) – origin remains legible */
     taskLabel: text('task_label'),
     state: text('state').notNull().default('draft'),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -37,7 +37,7 @@ export const timeEntry = pgTable(
   ],
 );
 
-/** Korrektur einer eingereichten Buchung: alt → neu mit Grund (nur anfügen) */
+/** Correction of a submitted booking: old → new with reason (only add) */
 export const timeEntryChange = pgTable(
   'time_entry_change',
   {
@@ -53,7 +53,7 @@ export const timeEntryChange = pgTable(
   (t) => [index('time_entry_change_entry_idx').on(t.entryId)],
 );
 
-/** Laufender Timer – höchstens einer je Person und Projekt */
+/** Ongoing timer – maximum one per person and project */
 export const timeTimer = pgTable(
   'time_timer',
   {
@@ -70,7 +70,7 @@ export const timeTimer = pgTable(
   (t) => [primaryKey({ columns: [t.projectId, t.userId] })],
 );
 
-/** Freigegebener Nachweis: eingefrorene Fassung (nie geändert); eine neue Fassung ersetzt mit Bezug */
+/** Released proof: frozen version (never amended); a new version replaced with reference */
 export const timeReport = pgTable(
   'time_report',
   {
@@ -94,8 +94,8 @@ export const timeReport = pgTable(
 );
 
 /**
- * ADR 0140: Stundensätze je Person (oder Standard für alle: `user_id` null) mit Gültigkeit – nur die Leitung pflegt und
- * sieht sie. Grundlage der kontrollierten Kostenübernahme aus freigegebenen Nachweisen.
+ * ADR 0140: hourly rates per person (or standard for all: `user_id` null) with validity – only the management
+ * maintains and sees them.
  */
 export const timeRate = pgTable(
   'time_rate',
@@ -115,8 +115,8 @@ export const timeRate = pgTable(
 );
 
 /**
- * ADR 0140: welche Buchung mit welchem Betrag schon als Kosten übernommen wurde – je Buchung höchstens einmal; eine
- * spätere Korrektur wird als Differenz übernommen. Bewusst ohne Fremdschlüssel auf die Buchung (Nachweis bleibt Beleg).
+ * ADR 0140: which booking was already taken over as a cost with what amount – at most once per booking; a later
+ * correction is taken over as a difference.
  */
 export const timeCost = pgTable(
   'time_cost',
@@ -127,7 +127,7 @@ export const timeCost = pgTable(
     expenseId: uuid('expense_id').notNull(),
     minutes: integer('minutes').notNull(),
     cents: integer('cents').notNull(),
-    /** N03/N04 (0.141): kostenwirksame Fassung – Person, Tag, angewandter Satz und Nummer des übernehmenden Nachweises */
+    /** N03/N04 (0.141): Cost-effective version – person, day, applied sentence and accepting proof number */
     userId: text('user_id'),
     day: date('day', { mode: 'string' }),
     rateCents: integer('rate_cents'),
@@ -139,8 +139,8 @@ export const timeCost = pgTable(
 );
 
 /**
- * 0.141 (Nachprüfung 0.139.1 N03–N06): Verlauf jeder Kostenbuchung aus Zeit – nur anfügen. Je Buchung und Übernahme
- * eine Zeile mit Differenz und Grund (neu, Minuten, Tag, entfernt); die Summe je Ausgabe ergibt deren Betrag.
+ * 0.141 (check 0.139.1 N03–N06): History of each cost booking from time – attach only. One line with difference
+ * and reason (new, minutes, day, removed) per booking and takeover; the sum per expense gives its amount.
  */
 export const timeCostLine = pgTable(
   'time_cost_line',
@@ -157,7 +157,7 @@ export const timeCostLine = pgTable(
     day: date('day', { mode: 'string' }).notNull(),
     minutes: integer('minutes').notNull(),
     rateCents: integer('rate_cents'),
-    /** Differenz dieser Übernahme (Storno negativ) */
+    /** Difference of this acquisition (cancellation negative) */
     cents: integer('cents').notNull(),
     reason: text('reason').$type<'new' | 'minutes' | 'day' | 'removed' | 'task'>().notNull(),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),

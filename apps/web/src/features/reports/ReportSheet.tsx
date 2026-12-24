@@ -12,15 +12,15 @@ import { Sheet } from '../../ui/Sheet.js';
 import { Button, Input, Select } from '../../ui/ui.js';
 
 /**
- * Statusbericht und Basisplan (G11, ADR 0091): lebende Zusammenfassung aus den Projektobjekten, gefiltert nach der Sicht
- * der Person. Drucken über den Browser (eigene Druckregeln: nur der Bericht).
+ * Status report and base plan (G11, ADR 0091): living summary of the project objects, filtered by the person's
+ * view.
  */
 const euro = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' });
 const money = (c: number) => euro.format(c / 100);
 const day = (d: string | null) => (d ? new Date(`${d.slice(0, 10)}T12:00:00`).toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' }) : '–');
 const num = (v: number | null, unit: string | null) => (v === null ? '–' : `${v.toLocaleString(locale)}${unit ? ` ${unit}` : ''}`);
 
-/** Drucken wie bei Notizen (`html.werft-printing`): eine Kopie des Berichts als eigener Druckbereich */
+/** Printing as if on notes ()`html.werft-printing`: a copy of the report as a separate print area */
 function printReport() {
   const src = document.querySelector('[data-report]');
   if (!src) return;
@@ -66,7 +66,7 @@ export function ReportSheet({ projectId, onClose, ai = false, project = null }: 
               <Printer className="size-4" aria-hidden /> {t('report.print')}
             </Button>
           </div>
-          {/* F15 (ADR 0295): Entwurf mit der KI der Instanz */}
+          {/* F15 (ADR 0295): Draft with the AI of the instance */}
           {ai && !r.guestView && (
             <details className="rounded-lg border border-zinc-200 p-3 print:hidden dark:border-zinc-800" data-report-ai="">
               <summary className="cursor-pointer text-sm font-medium">{t('aiReport.summary')}</summary>

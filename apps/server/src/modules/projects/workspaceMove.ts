@@ -13,7 +13,7 @@ type Q = typeof db | Tx;
 const { project, projectMember, workspaceMember } = schema;
 export const fingerprint = (value: unknown) => createHash('sha256').update(JSON.stringify(value)).digest('hex');
 
-/** Nur Leitung plus Administration beider Mandanten; Instanzadministration alleine reicht nie. */
+/** Only management plus administration of both tenants; instance administration alone is never enough. */
 export async function movePreview(actor: SessionUser, projectId: string, sourceId: string, targetId: string, q: Q = db): Promise<ProjectWorkspacePreviewDto> {
   await requireWorkspace(actor, sourceId, 'admin', q);
   const { workspace: target } = await requireWorkspace(actor, targetId, 'admin', q);
@@ -54,7 +54,7 @@ export async function movePreview(actor: SessionUser, projectId: string, sourceI
 }
 
 export async function moveWorkspace(actor: SessionUser, projectId: string, input: { opId: string; sourceId: string; targetId: string; fingerprint: string }) {
-  // Prüfen auch bei Wiederholungen. Der aktuelle Projektstand darf bereits im Ziel liegen.
+  // Checking also for repetitions. The current status of the project may already be in the goal.
   const [source] = await db.select({ id: schema.workspace.id }).from(schema.workspace).where(eq(schema.workspace.id, input.sourceId));
   if (source) await requireWorkspace(actor, input.sourceId, 'admin');
   else {
@@ -66,22 +66,22 @@ export async function moveWorkspace(actor: SessionUser, projectId: string, input
   if (lead?.role !== 'lead') throw notFound();
   const { opId, ...request } = input;
   return runOperation({ scope: 'instance', actorId: actor.id, opId, kind: 'project.workspace', request: { projectId, ...request } }, 200, async tx => {
-    // Dieselbe Kürzelsperre wie beim Anlegen/Umbenennen, auch für frühere Kürzel ohne UNIQUE-Index.
+    // Same shortcut as when you create/rename, also for earlier shortcuts without UNIQUE index.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'project-key:' + input.targetId}))`);
-    // Gleiche Sperrreihenfolge auch bei entgegengesetzten Umzügen; blockiert neue Projekt-/Mitglied-FKs während der Vorschau.
+    // Same blocking order even when moving in opposite directions; blocks new project/member FCs during preview.
     for (const id of [...new Set([input.sourceId, input.targetId])].sort()) await tx.select().from(schema.workspace).where(eq(schema.workspace.id, id)).for('update');
     await tx.select().from(workspaceMember).where(inArray(workspaceMember.workspaceId, [input.sourceId, input.targetId])).orderBy(workspaceMember.workspaceId, workspaceMember.userId).for('update');
     await tx.select().from(project).where(eq(project.id, projectId)).for('update');
     const preview = await movePreview(actor, projectId, input.sourceId, input.targetId, tx);
     if (preview.fingerprint !== input.fingerprint) throw new AppError(409, 'version_conflict', 'Die Vorschau hat sich geändert. Bitte erneut prüfen.');
     if (preview.blockers.length) throw unprocessable(preview.blockers.join('\n'));
-    // Nur abgelaufene/zurückgezogene Vormerkungen können übrig sein; sie gehören nicht in den Zielmandanten.
+    // Only expired/withdrawn prior reservations may be left; they do not belong in the target tenant.
     await tx.delete(schema.projectInvitation).where(and(eq(schema.projectInvitation.workspaceId, input.sourceId), eq(schema.projectInvitation.projectId, projectId)));
     const [p] = await tx.select().from(project).where(eq(project.id, projectId));
     const settings = { ...p!.settings, teamSeen: {}, teamTaken: {}, roles: p!.settings.roles?.map(r => ({ ...r, teamId: null })) };
-    // Zusammengesetzte FKs übertragen workspace_id atomar (Migration 0090).
+    // Composite FCs transmit workspace_id atomically (migration 0090).
     const [moved] = await tx.update(project).set({ workspaceId: input.targetId, settings, version: p!.version + 1 }).where(eq(project.id, projectId)).returning();
-    // Diese Tabellen referenzieren nur die stabile Projekt-ID, nicht den zusammengesetzten Schlüssel.
+    // These tables only reference the stable project ID, not the composite key.
     for (const table of ['calendar_feed', 'guest_hold', 'section', 'status_rule', 'reminder', 'checklist_item', 'file_comment', 'doc_asset', 'doc_comment', 'event_registration', 'task_import_source']) {
       await tx.execute(sql`update ${sql.identifier(table)} set workspace_id = ${input.targetId} where project_id = ${projectId} and workspace_id = ${input.sourceId}`);
     }

@@ -21,14 +21,14 @@ export interface ConversationDto {
   participants: ChatContactDto[]; ownerId: string | null; unread: number; lastSeq: number;
   lastMessage: { body: string; authorId: string | null; at: string; bot?: boolean } | null;
   pinned: boolean; muted: boolean; archived: boolean; canSend: boolean; version: number;
-  /** ADR 0364: bis wohin die anderen gelesen haben – nur, wenn man selbst Lesebestätigungen teilt, und nur von Personen, die sie teilen */
+  /** ADR 0364: where the others have read – only if you share your own read confirmations, and only from people who share them */
   reads?: { userId: string; seq: number }[];
 }
 export interface ProjectChatDto { id: string; workspaceId: string; name: string; color: string | null; unread: number; lastAt: string | null }
 export interface MessengerInboxDto {
   conversations: ConversationDto[]; projects: ProjectChatDto[];
   workspaces: { id: string; name: string }[];
-  /** `receipts` (ADR 0364): Gelesen-Status und „schreibt …“ teilen (und sehen) */
+  /** `receipts` (ADR 0364): Read status and "writes..." share (and see) */
   status: { status: ChatStatus; version: number; receipts: boolean };
 }
 export interface ChatAccessOptionsDto { settings: ChatAccessDto; people: { id: string; name: string; kind: string }[]; teams: { id: string; name: string }[] }

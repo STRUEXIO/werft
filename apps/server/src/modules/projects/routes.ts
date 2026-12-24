@@ -36,8 +36,8 @@ export const projects = new Hono<AppEnv>();
 const opBody = z.object({ opId: opIdSchema });
 
 /**
- * ADR 0250: „zuletzt aktiv“ für die Mitgliederkarten – nur der Kalendertag der jüngsten Änderung im Projekt, nur für
- * Mitglieder und Leitung (nicht für Gäste), keine Inhalte.
+ * ADR 0250: “last active” for the membership cards – only the calendar day of the recent change in the project,
+ * only for members and management (not for guests), no content.
  */
 projects.get('/projects/:pid/members/activity', async (c) => {
   const actor = requireUser(c);
@@ -85,14 +85,14 @@ projects.get('/workspaces/:wid/projects', async (c) => {
   return c.json({ items: await repo.projectCards(db, c.req.param('wid'), user.id, c.req.query('archived') === '1') });
 });
 
-/** P24: Zeitachse der Lobby (Spannen und Meilensteine der eigenen Projekte) */
+/** P24: timeline of the lobby (ranges and milestones of own projects) */
 projects.get('/workspaces/:wid/portfolio', async (c) => {
   const user = requireUser(c);
   await requireWorkspace(user, c.req.param('wid'), 'guest');
   return c.json(await repo.portfolio(db, c.req.param('wid'), user.id));
 });
 
-/** Jedes aktive Workspace-Mitglied darf Projekte anlegen und wird deren Leitung */
+/** Every active workspace member is allowed to create projects and will lead them */
 projects.post('/workspaces/:wid/projects', async (c) => {
   const user = requireUser(c);
   await requireWorkspace(user, c.req.param('wid'));
@@ -101,7 +101,7 @@ projects.post('/workspaces/:wid/projects', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** 0.322 (ADR 0322): eigenes Bild zum Projektstand – nur wer den Projektstand sieht; versionierte URL aus dem DTO */
+/** 0.322 (ADR 0322): own image of the project status – only who sees the project status; versioned URL from the DTO */
 projects.get('/projects/:pid/status-image', async (c) => {
   const user = requireUser(c);
   const { project, role, access } = await requireProject(user, c.req.param('pid'));
@@ -117,7 +117,7 @@ projects.get('/projects/:pid', async (c) => {
   return c.json(repo.toProjectDto(project, role, access));
 });
 
-/** W1 (ADR 0070): Vorschau beim Zuschalten eines Werkzeugs – rein lesend, nur Projektleitung */
+/** W1 (ADR 0070): Preview when a tool is switched on – read-only, project management only */
 projects.get('/projects/:pid/tools/:tool/audience', async (c) => {
   const { project } = await requireProject(requireUser(c), c.req.param('pid'), 'lead');
   const tool = c.req.param('tool') as ProjectTool;
@@ -145,7 +145,7 @@ projects.patch('/projects/:pid', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** ADR 0122: persönlicher Favorit (Lobby) */
+/** ADR 0122: Personal Favorite (Lobby) */
 projects.put('/projects/:pid/favorite', async (c) => {
   const user = requireUser(c);
   const { project } = await requireProject(user, c.req.param('pid'));
@@ -153,7 +153,7 @@ projects.put('/projects/:pid/favorite', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** ADR 0124: persönliche Lobby-Ordner – nur die eigene Lobby, keine Rechte */
+/** ADR 0124: personal lobby folder – only your own lobby, no rights */
 projects.get('/workspaces/:wid/lobby-folders', async (c) => {
   const user = requireUser(c);
   await requireWorkspace(user, c.req.param('wid'), 'guest');
@@ -185,7 +185,7 @@ projects.put('/projects/:pid/place', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** ADR 0125: Papierkorb – nur die Leitung; im Papierkorb sieht niemand sonst das Projekt */
+/** ADR 0125: Trash – only the line; in the Trash no one else sees the project */
 projects.get('/workspaces/:wid/trash', async (c) => {
   const user = requireUser(c);
   await requireWorkspace(user, c.req.param('wid'));
@@ -215,7 +215,7 @@ projects.get('/projects/:pid/export.json', async (c) => {
   const file = `${project.key}-${new Date().toISOString().slice(0, 10)}.json`;
   return c.body(body, 200, { 'content-type': 'application/json; charset=utf-8', 'content-disposition': `attachment; filename="${file}"`, 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' });
 });
-/** Endgültig löschen – über die Arbeitsgruppe adressiert, damit die Wiederholung das gespeicherte Ergebnis liefert */
+/** Definitively delete – addressed via the workgroup so that the repetition delivers the saved result */
 projects.post('/workspaces/:wid/trash/:pid/purge', async (c) => {
   const user = requireUser(c);
   await requireWorkspace(user, c.req.param('wid'));
@@ -232,7 +232,7 @@ projects.post('/projects/:pid/members', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** Audit 0.36 F02: Teams aus Sicht des Projekts (Vorschau) und mehrere Personen auf einmal übernehmen */
+/** Audit 0.36 F02: Team from the perspective of the project (preview) and several people at once */
 projects.get('/projects/:pid/teams', async (c) => {
   const user = requireUser(c);
   const { project } = await requireProject(user, c.req.param('pid'), 'lead');
@@ -254,7 +254,7 @@ projects.put('/projects/:pid/teams/:tid/seen', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** ADR 0103: „Warum hat diese Person Zugriff?“ – Projektleitung für alle, sonst nur für sich selbst */
+/** ADR 0103: “Why does this person have access?” – Project management for everyone, otherwise only for himself */
 projects.get('/projects/:pid/members/:uid/access', async (c) => {
   const user = requireUser(c);
   const { project, role } = await requireProject(user, c.req.param('pid'));
@@ -263,14 +263,14 @@ projects.get('/projects/:pid/members/:uid/access', async (c) => {
   return c.json(await explainAccess(project.id, uid, role === 'lead'));
 });
 
-/** ADR 0169 (W4): Vorschau vor dem Entfernen – nur Leitung (oder die Person selbst beim Verlassen) */
+/** ADR 0169 (W4): Preview before removal – only line (or the person himself when leaving) */
 projects.get('/projects/:pid/members/:uid/removal', async (c) => {
   const user = requireUser(c);
   const { project, role } = await requireProject(user, c.req.param('pid'));
   const uid = c.req.param('uid');
   if (role !== 'lead' && uid !== user.id) throw notFound();
   const preview = await teams.removalPreview(project.workspaceId, project.id, uid);
-  // Teamnamen nur für die Leitung
+  // Team name only for the lead
   return c.json(role === 'lead' ? preview : { ...preview, viaTeams: [] });
 });
 
@@ -290,7 +290,7 @@ projects.delete('/projects/:pid/members/:uid', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** W13 (Grundlage): „Deine nächsten Schritte“ – eigene offene Aufgaben und Abnahmen, die auf dich warten */
+/** W13 (basic): “Your next steps” – own open tasks and approvals waiting for you */
 projects.get('/projects/:pid/for-me', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   const tasks = await myOpenTasks(db, ctx.projectId, ctx.actor.id, ctx.access);
@@ -298,14 +298,14 @@ projects.get('/projects/:pid/for-me', async (c) => {
   return c.json({ tasks, approvals } satisfies ForMeDto);
 });
 
-/** ADR 0250: Zähler an den Reitern „Eingang“ und „Freigaben“ – nur, was auf mich wartet */
+/** ADR 0250: counters on the tabs “Entrance” and “Releases” – only what is waiting for me */
 projects.get('/projects/:pid/waiting', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   const approvals = (await pendingApprovals(db, ctx.projectId, ctx.access, undefined, ctx.actor.id)).items.length;
   return c.json({ intake: await intakeWaiting(ctx), approvals });
 });
 
-/** Projektinsel W12: begründete nächste Schritte (Übersicht, Gast-Einstieg); `area` wie die Bereichsleiste */
+/** Project Island W12: reasoned next steps (overview, guest entry); `area` like the area bar */
 projects.get('/projects/:pid/next-steps', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   const today = c.req.query('today') ?? '';
@@ -314,20 +314,20 @@ projects.get('/projects/:pid/next-steps', async (c) => {
   return c.json({ items: await nextSteps(db, ctx, today, scope) } satisfies NextStepsDto);
 });
 
-/** 0.155 (ADR 0157): Signale der Werkzeuge für die Übersicht – gleiche Rechte und Bereiche wie die Werkzeuge */
+/** 0.155 (ADR 0157): Signals of the tools for the overview – same rights and ranges as the tools */
 projects.get('/projects/:pid/signals', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   const today = c.req.query('today') ?? '';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) throw badRequest('Bitte das heutige Datum angeben (today=JJJJ-MM-TT).');
   const scope = await areaScope(db, ctx.projectId, c.req.query('area'));
-  // G156-01: weitere Teile einer Karte (`card` + `offset`) – derselbe Bestand, dieselben Rechte
+  // G156-01: additional parts of a card (`card` + `offset`) – same stock, same rights
   const card = c.req.query('card');
   const offset = Number(c.req.query('offset') ?? 0);
   const page = card && (OVERVIEW_CARDS as readonly string[]).includes(card) && Number.isInteger(offset) && offset >= 0 ? { card: card as OverviewCard, offset } : undefined;
   return c.json((await projectSignals(ctx, today, scope, page)) satisfies ProjectSignalsDto);
 });
 
-/* ---------- Gäste (P15) – nur die Projektleitung ---------- */
+/* ---------- Guests (P15) – only the project management ---------- */
 
 projects.get('/projects/:pid/guests', async (c) => {
   const user = requireUser(c);
@@ -350,7 +350,7 @@ projects.patch('/projects/:pid/guests/:uid', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** W10: abgelaufenen Gastzugang verlängern (Projektleitung) */
+/** W10: Extended guest access (project management) */
 projects.post('/projects/:pid/guests/:uid/restore', async (c) => {
   const actor = requireUser(c);
   const { project } = await requireProject(actor, c.req.param('pid'), 'lead');
@@ -358,7 +358,7 @@ projects.post('/projects/:pid/guests/:uid/restore', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** P21: Aufgabe für einen Gast freigeben/entziehen (Projektleitung) */
+/** P21: Release/withdraw task for a guest (project management) */
 projects.put('/projects/:pid/guests/:uid/tasks/:tid', async (c) => {
   const actor = requireUser(c);
   const { project } = await requireProject(actor, c.req.param('pid'), 'lead');

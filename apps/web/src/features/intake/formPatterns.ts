@@ -2,15 +2,15 @@ import type { FormField } from '@werft/contracts';
 import { language } from '../../i18n/index.js';
 
 /**
- * Formularmuster (Entwicklerbericht G03 „Erste vier Formulare“, ADR 0099): jeweils nur die wirklich nötigen Fragen.
- * Muster legen wie jedes neue Formular nur einen ENTWURF an – geöffnet wird erst nach Prüfung.
+ * Form sample (Developer report G03 “First four forms”), ADR 0099: only the really necessary questions.
+ * Patterns, like each new form, only lay one draft on - opens only after examination.
  */
 export interface FormPattern {
   key: 'workshop' | 'helfer' | 'briefing' | 'service';
   title: string;
   intro: string;
   confirm: string;
-  /** E-Mail-Adresse bestätigen lassen (öffentliche Anmeldungen) */
+  /** Have your email address confirmed (public registrations) */
   verifyEmail: boolean;
   fields: FormField[];
 }

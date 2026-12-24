@@ -15,8 +15,8 @@ import { AreaOriginChip } from '../areas/areaOrigin.js';
 import { Linked } from '../project/Linked.js';
 
 /**
- * ADR 0250: Personen als Karten (großes Foto oder farbige Initialen) oder kompakte Zeilen mit aufklappbaren Details.
- * Kontaktsymbole kopieren mit einem Klick; mit Strg/⌘ (oder Mittelklick) wird direkt angerufen, gemailt oder geöffnet.
+ * ADR 0250: People as cards (large photo or color initials) or compact lines with foldable details. Copy
+ * contact icons with one click; Ctrl/➳ (or middle click) is called directly, emailed or opened.
  */
 type Way = { kind: 'email' | 'phone' | 'mobile' | 'website' | 'address' | 'extra'; value: string; label: string; href: string | null; Icon: typeof Mail };
 
@@ -35,7 +35,7 @@ export function waysOf(c: WaysSource): Way[] {
 }
 
 async function copy(text: string, label: string) {
-  // ADR 0251: mit Ersatzweg für iOS und unsichere Kontexte
+  // ADR 0251: with replacement path for iOS and uncertain contexts
   if (await copyText(text)) toast(t('people.copied', { what: label }), { kind: 'success' });
   else toast(text);
 }
@@ -74,7 +74,7 @@ export function ContactWays({ contact, max = 6, className = '' }: { contact: Way
   );
 }
 
-/** Rollen je Kontakt aus den Beteiligungen an Aufgaben: Rolle → Zahl der Aufgaben */
+/** Roles per contact from participation in tasks: Role → Number of tasks */
 export function rolesOf(items: TaskContactDto[], contactId: string) {
   const m = new Map<string, number>();
   for (const i of items) if (i.contactId === contactId) for (const r of i.roles) m.set(r, (m.get(r) ?? 0) + 1);
@@ -241,7 +241,7 @@ function RowDetails({ pid, contact: c, roles, snapshot, onOpenTask, onOpenEvent 
 /* ---------- vCard 4.0 (RFC 6350) ---------- */
 
 const esc = (s: string) => s.replace(/\\/g, '\\\\').replace(/\n/g, '\\n').replace(/([,;])/g, '\\$1');
-/** Zeilen über 75 Oktette falten (RFC 6350 3.2) – vereinfacht über Zeichen */
+/** fold lines over 75 octets (RFC 6350 3.2) – simplified by characters */
 const fold = (line: string) => line.match(/.{1,74}/gu)?.join('\r\n ') ?? line;
 
 export function vcardOf(c: ContactDto, photo?: string | null): string {

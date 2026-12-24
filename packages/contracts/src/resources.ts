@@ -3,22 +3,23 @@ import { TIME_PATTERN } from '@werft/domain';
 import { opIdSchema, patchOf, uuidSchema } from './common.js';
 import { daySchema } from './projects.js';
 
-/* ---------- Ressourcen & Einsätze (W6/G09 Stufe 1, ADR 0083) ---------- */
+/* ---------- Resources & Assignments (W6/G09 Level 1) ADR 0083 ---------- */
 
 /**
- * Ressource (Raum, Material, Fahrzeug …) mit Einheiten: 1 = exklusiv, mehr = Mengenressource. Buchungen sind halb
- * offene Zeitintervalle [Beginn, Ende) – bis 12 Uhr kollidiert nicht mit ab 12 Uhr; Puffer der Ressource gilt
- * beidseitig. Bestätigte Buchungen prüft der Server serialisiert; Aufgaben reservieren nichts.
+ * Resource (room, material, vehicle...) with units: 1 = exclusive, more = quantity resource. Bookings are
+ * semi-open time intervals [Start, End] – until 12 noon does not collide with 12 noon; buffer of the resource
+ * applies on both sides. Confirmed bookings are checked by the server serialized; tasks do not reserve
+ * anything.
  */
 export const RESOURCE_KINDS = ['room', 'material', 'vehicle', 'other'] as const;
 export type ResourceKind = (typeof RESOURCE_KINDS)[number];
 export const BOOKING_STATES = ['requested', 'confirmed', 'cancelled'] as const;
 export type BookingState = (typeof BOOKING_STATES)[number];
-/** Einsatz: offen (unbesetzt) · zugeteilt (wartet auf Zusage) · zugesagt · abgesagt */
+/** Deployment: open (unoccupied) · assigned (waiting for commitment) · promised · cancelled */
 export type ShiftState = 'open' | 'assigned' | 'confirmed' | 'declined';
 
 const timeSchema = z.string().regex(TIME_PATTERN, 'Uhrzeit als HH:MM');
-/** Zeitfenster in der Zone der Installation; Ende leer = gleicher Tag */
+/** Time window in the zone of installation; end empty = same day */
 export const slotSchema = z.object({ startDay: daySchema, startTime: timeSchema, endDay: daySchema.nullable().optional(), endTime: timeSchema, pick: z.enum(['earlier', 'later']).optional() });
 export type Slot = z.infer<typeof slotSchema>;
 
@@ -73,7 +74,7 @@ const shiftFields = {
   when: slotSchema,
   location: z.string().trim().max(500).nullable(),
   eventId: uuidSchema.nullable(),
-  /** gemeinsame Anweisung (Treffpunkt, Ablauf) – sehen alle Eingeteilten */
+  /** common instruction (meeting point, sequence) – see all divided */
   instructions: z.string().trim().max(5000).nullable(),
   material: z.string().trim().max(2000).nullable(),
 };
@@ -95,7 +96,7 @@ export const respondShiftInput = z.object({ opId: opIdSchema, expectedVersion: z
 export interface SlotDto {
   startAt: string;
   endAt: string;
-  /** Ortszeit in `timeZone` */
+  /** Local time in `timeZone` */
   startDay: string;
   startTime: string;
   endDay: string;
@@ -105,7 +106,7 @@ export interface SlotDto {
 
 export interface ResourceDto {
   id: string;
-  /** ADR 0096: null = Ressource der Arbeitsgruppe (buchbar aus allen Projekten, verwaltet von der Administration) */
+  /** ADR 0096: zero = resource of the workspace (bookable from all projects managed by the administration) */
   projectId: string | null;
   areaId: string | null;
   name: string;
@@ -150,12 +151,12 @@ export interface ShiftDto extends SlotDto {
 }
 
 export interface ResourcesDto {
-  /** plant: Leitung/Mitglieder mit „Bearbeiten“ – sonst nur eigene Einsätze */
+  /** plans: management / members with "edit" - otherwise only own assignments */
   planner: boolean;
   resources: ResourceDto[];
   bookings: BookingDto[];
   shifts: ShiftDto[];
-  /** ADR 0096: Belegungen gemeinsamer Ressourcen durch andere Projekte – nur Zeit und Menge, nie Projekt oder Anlass */
+  /** ADR 0096: Assignment of common resources by other projects – only time and amount, never project or occasion */
   busy: BusyDto[];
 }
 
@@ -164,9 +165,9 @@ export interface BusyDto extends SlotDto {
   quantity: number;
 }
 
-/** ADR 0096: Ressourcen der Arbeitsgruppe (Administration) */
+/** ADR 0096: Resources of the Workspace (Administration) */
 export const createSharedResourceInput = createResourceInput.omit({ areaId: true });
 export interface SharedResourceDto extends ResourceDto {
-  /** bestätigte Buchungen ab heute, über alle Projekte (nur Zahl) */
+  /** confirmed bookings from today, across all projects (number only) */
   upcoming: number;
 }

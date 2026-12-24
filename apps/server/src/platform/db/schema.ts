@@ -1,4 +1,4 @@
-/** Gesamtschema für Drizzle (Migrationen). Fachmodule besitzen ihre Tabellen in `modules/<name>/schema.ts`. */
+/** Drizzle overall scheme (migrations). subject modules have their tables in `modules/<name>/schema.ts`. */
 export * from './authSchema.js';
 export * from './platformSchema.js';
 export * from '../../modules/workspaces/schema.js';

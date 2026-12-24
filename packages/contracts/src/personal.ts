@@ -3,78 +3,78 @@ import type { NotificationDto } from './collab.js';
 import { opIdSchema, uuidSchema } from './common.js';
 import type { TaskDto } from './projects.js';
 
-/* ---------- Mein Tag (Paket P7) ---------- */
+/* ---------- My Day (Package P7) ---------- */
 
 export interface MyDayProjectDto {
   id: string;
   name: string;
-  /** P25: Kürzel für Aufgaben-Schlüssel */
+  /** P25: Abbreviation for task keys */
   key: string;
   color: string | null;
-  /** Cursor des Projektstroms zum Lesezeitpunkt – für das Live-Abo */
+  /** Cursor of the project stream at the time of reading – for the live subscription */
   cursor: number;
 }
 
 export interface MyTaskDto extends TaskDto {
-  /** persönlich „für heute vorgemerkt“ */
+  /** Personally “marked for today” */
   pinned: boolean;
-  /** Briefing AF16: vorgemerkt ab diesem Tag (z. B. morgen); null = sofort */
+  /** Briefing AF16: earmarked from this day (e.g. tomorrow); zero = immediately */
   pinnedFor?: string | null;
-  /** Briefing AF16: Reihenfolge im Tagesfokus (kleiner = weiter oben) */
+  /** Briefing AF16: order in the daily focus (smaller = further up) */
   pinRank?: number | null;
   pinnedAt?: string | null;
-  /** Name der Liste, wenn das Projekt mehrere hat */
+  /** Name of the list if the project has several */
   listName: string | null;
-  /** Unteraufgabe: Titel der übergeordneten Aufgabe (P8) */
+  /** Subtask: Title of the higher task (P8) */
   parentTitle?: string | null;
 }
 
 export interface MyDayDto {
   projects: MyDayProjectDto[];
-  /** offene Aufgaben: mir zugewiesen oder von mir vorgemerkt */
+  /** Open tasks: assigned to me or reserved by me */
   items: MyTaskDto[];
-  /** heute (Zeitzone der Anfrage) von mir oder an meinen Aufgaben erledigt */
+  /** today (time zone of request) done by me or on my tasks */
   doneToday: MyTaskDto[];
-  /** ungelesene Erwähnungen */
+  /** Unread mentions */
   mentions: NotificationDto[];
 }
 
 export const myDayInput = z.object({
   opId: opIdSchema,
   on: z.boolean(),
-  /** Briefing AF16: „für morgen vormerken“ – Kalendertag der Person */
+  /** Briefing AF16: “note for tomorrow” – calendar day of the person */
   forDay: z.iso.date().nullable().optional(),
 });
 export const myDayOrderInput = z.object({ opId: opIdSchema, taskIds: z.array(uuidSchema).max(200) });
 
-/* ---------- Suche / Befehlspalette (Paket P7) ---------- */
+/* ---------- Search / Command Palette (Package P7) ---------- */
 
 export interface SearchResultDto {
   approvals?: { id: string; title: string; projectId: string; state: string; versionNumber: number | null; createdAt: string }[];
   comments?: { id: string; title: string; taskId: string; taskTitle: string; projectId: string }[];
   decisions?: { id: string; title: string; projectId: string }[];
-  /** 0.315: Abstimmungen (Titel oder Beschreibung) */
+  /** 0.315: Votes (title or description) */
   polls?: { id: string; title: string; projectId: string; projectName: string; closed: boolean }[];
   journal?: { id: string; title: string; projectId: string; projectName: string }[];
   events?: { id: string; title: string; projectId: string; projectName: string }[];
   contacts?: { id: string; title: string; projectId: string; projectName: string }[];
   projects: { id: string; name: string; color: string | null; archived: boolean }[];
-  /** P25: `key` = Aufgaben-Schlüssel (KURS-42); ein genauer Schlüssel steht vorn */
+  /** P25: `key` = task key (course-42); an exact key is in front */
   tasks: { id: string; key: string; title: string; projectId: string; projectName: string; completed: boolean }[];
-  /** Dateien der Projektablage (P11) – nur aus Projekten, in denen die Ablage zugeschaltet ist */
+  /** Project filing (P11) files – only from projects where the filing is connected */
   files: { id: string; name: string; projectId: string; projectName: string; folderId: string | null }[];
-  /** Seiten (P12) – Titel oder Inhalt, nur aus Projekten mit zugeschalteten Notizen; `excerpt` bei Treffer im Text */
+  /** Pages (P12) – Title or content, only from projects with connected notes; `excerpt` when hit in text */
   pages: { id: string; title: string; projectId: string; projectName: string; excerpt: string | null }[];
-  /** Themen der Gespräche (P13) – Titel oder Eröffnungstext, nur mit zugeschalteten Gesprächen */
+  /** Conversation topics (P13) – title or opening text, only with connected conversations */
   topics: { id: string; title: string; projectId: string; projectName: string; resolved: boolean }[];
 }
 
-/* ---------- Briefing „Arbeitsfreude“ AF08/AF10: Hinweise je Person ---------- */
+/* ---------- Briefing "Jobby" AF08/AF10: Notes per person ---------- */
 
 export interface HintsDto {
-  /** Produkttipps an (situative Vorschläge und Einführungen); technische Fehler sind nie abschaltbar */
+  /** Product tips (situational suggestions and introductions); technical errors are never switched off */
   tips: boolean;
-  /** je Hinweis-Schlüssel: erledigt, abgelehnt oder diese Art ausgeschaltet */
+  /** Per note key: done, rejected or this type switched off */
   states: Record<string, 'done' | 'dismissed' | 'off'>;
 }
 export const setHintInput = z.object({
@@ -83,7 +83,7 @@ export const setHintInput = z.object({
   state: z.enum(['done', 'dismissed', 'off']).nullable(),
 });
 
-/** Briefing „Arbeitsfreude“ AF14: zuletzt selbst geöffnete Inhalte („Weiterarbeiten“) */
+/** Briefing “Jobby” AF14: most recently self-opened content (“Continue working”) */
 export const RECENT_KINDS = ['task', 'page', 'file', 'topic'] as const;
 export type RecentKind = (typeof RECENT_KINDS)[number];
 export interface RecentItemDto {
@@ -92,7 +92,7 @@ export interface RecentItemDto {
   projectId: string;
   projectName: string;
   title: string;
-  /** zuletzt genutzter Bereich (z. B. `kommentare` bei Aufgaben) */
+  /** Recent area e.g. `kommentare` for tasks */
   context: string | null;
   usedAt: string;
 }
@@ -107,19 +107,19 @@ export const touchRecentInput = z.object({
     .optional(),
 });
 
-/* ---------- 0.156 (ADR 0158): Mein Tag – persönliche Bausteine ---------- */
+/* ---------- 0.156 (ADR 0158): My day personal building blocks ---------- */
 
-/** Bausteine von Mein Tag; Standard: Fokus, heutige Agenda, Wartet auf mich (nur gefüllte erscheinen) */
+/** Building blocks of My day; standard: focus, today’s agenda, Wait for me (only appear filled) */
 export const MY_DAY_BLOCKS = ['focus', 'agenda', 'waiting', 'recent', 'done'] as const;
 export type MyDayBlock = (typeof MY_DAY_BLOCKS)[number];
 export const myDayPrefsSchema = z.object({
   blocks: z.array(z.object({ key: z.enum(MY_DAY_BLOCKS), on: z.boolean() })).max(MY_DAY_BLOCKS.length),
   compact: z.boolean(),
-  /** ausgefilterte Projekte – die Oberfläche nennt sie, damit Fehlendes nicht wie „erledigt“ aussieht */
+  /** filtered out projects – the surface calls them so that the missing does not look like “done” */
   hiddenProjects: z.array(uuidSchema).max(200),
-  /** 0.205.0 (ADR 0212): Gruppierung der Aufgaben – nach Datum (Standard) oder nach Projekt */
+  /** 0.205.0 (ADR 0212): Grouping of tasks – by date (standard) or by project */
   groupBy: z.enum(['date', 'project']).optional(),
-  /** 0.205.0 (ADR 0212): „Jetzt dran“ – eine Aufgabe als gerade in Arbeit markiert, gilt nur für diesen Tag */
+  /** 0.205.0 (ADR 0212): “Turn Now” – a task marked as currently in progress, applies only to this day */
   current: z.object({ taskId: uuidSchema, projectId: uuidSchema, day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/) }).nullable().optional(),
 });
 export type MyDayPrefs = z.infer<typeof myDayPrefsSchema>;
@@ -134,7 +134,7 @@ export const DEFAULT_MY_DAY_PREFS: MyDayPrefs = {
   compact: false,
   hiddenProjects: [],
 };
-/** Fehlende Bausteine hinten (mit Standardwert) ergänzen, doppelte entfernen */
+/** Missing building blocks at the back (with default value) supplement, double remove */
 export function normalizeMyDayPrefs(p: Partial<MyDayPrefs> | null | undefined): MyDayPrefs {
   const seen = new Set<string>();
   const blocks = (p?.blocks ?? []).filter((b) => (MY_DAY_BLOCKS as readonly string[]).includes(b.key) && !seen.has(b.key) && seen.add(b.key));
@@ -143,7 +143,7 @@ export function normalizeMyDayPrefs(p: Partial<MyDayPrefs> | null | undefined): 
 }
 export const myDayPrefsInput = z.object({ opId: opIdSchema, prefs: myDayPrefsSchema });
 
-/** Heute eingeplant: eigene Termine (verantwortlich/beteiligt) und Einsätze – kein Aufgaben-Haken */
+/** Scheduled today: own events (responsible / involved) and tasks – no task hook */
 export interface MyDayAgendaItemDto {
   kind: 'event' | 'shift';
   id: string;
@@ -151,31 +151,31 @@ export interface MyDayAgendaItemDto {
   projectName: string;
   title: string;
   allDay: boolean;
-  /** Ortszeit der Person */
+  /** Local time of the person */
   startTime: string | null;
   endTime: string | null;
   location: string | null;
-  /** ADR 0231: nur bei Terminen */
+  /** ADR 0231: only for events */
   onlineUrl?: string | null;
-  /** Funktion beim Termin oder „Einsatz“ */
+  /** Function at the event or “assignment” */
   role: string | null;
 }
 
-/** Wartet auf mich: Abnahmen und Entscheidungen, die ich treffen soll */
+/** Wait for Me: Approvals and Decisions I Should Make */
 export interface MyDayWaitingDto {
   kind: 'approval' | 'decision';
   id: string;
   projectId: string;
   projectName: string;
   title: string;
-  /** Abnahme: abzunehmender Inhalt */
+  /** Approval: content to be accepted */
   target: { kind: string; id: string; folderId: string | null } | null;
   due: string | null;
 }
 
 export interface MyDayBlocksDto {
   prefs: MyDayPrefs;
-  /** R156-06: Projekte mit Einträgen in Agenda/Wartet – mit Cursor für den Live-Abgleich */
+  /** R156-06: Projects with entries in Agenda/Waiting – with cursor for live matching */
   projects: { id: string; cursor: number }[];
   agenda: MyDayAgendaItemDto[];
   waiting: MyDayWaitingDto[];

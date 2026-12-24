@@ -28,8 +28,8 @@ import { Button, Field, Input, Notice, Select } from '../../ui/ui.js';
 import { areaMatcher, newAreaId, type AreaFilter } from '../areas/areaActions.js';
 
 /**
- * Budget & Kosten (W6/G08, ADR 0082): Plan → Zusage → Ist. Verfügbar = Plan − Ist − offene Zusagen. Kein Zahlungsverkehr,
- * keine Buchhaltung – Belege und Angebote sind Dateien der Ablage. Nur Leitung und Mitglieder mit „Bearbeiten“.
+ * Budget & Costs (W6/G08, ADR 0082): Plan → Commitment → Is. Available = Plan − Is − Open Commitments. No
+ * Payment Transactions, No Accounting – Receipts and Offers are Files of the File File.
  */
 export const key = (pid: string, ...rest: unknown[]) => ['p', pid, 'budget', ...rest];
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t('error.generic'), { kind: 'error' });
@@ -37,7 +37,7 @@ const euro = new Intl.NumberFormat(locale, { style: 'currency', currency: 'EUR' 
 export const money = (cents: number) => euro.format(cents / 100);
 const day = (d: string) => new Date(`${d}T12:00:00`).toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' });
 
-/** „1.234,56“, „1234,5“, „1234.50“, „800“ → Cent; sonst null */
+/** “1.234.56”, “1234,5”, “1234.50”, “800” → Cent; otherwise zero */
 export function parseEuro(raw: string): number | null {
   const n = parseDecimal(raw);
   if (n === null || n < 0) return null;
@@ -56,7 +56,7 @@ export function BudgetView({ snapshot, areas, areaFilter, lineId, onOpenTask }: 
   const allowed = rights.edit && !rights.guest;
   const q = useQuery({ queryKey: key(pid, 'overview'), queryFn: () => api.get<BudgetDto>(`/api/projects/${pid}/budget`), enabled: allowed });
   const [creating, setCreating] = useState(false);
-  // ADR 0116: geöffnete Position steht in der Adresse (`?position=`) – Sprünge aus Aufgaben öffnen sie direkt
+  // ADR 0116: open position is in the address (`?position=`) – jumps from tasks open them directly
   const navigate = useNavigate();
   const openId = lineId ?? null;
   const setOpenId = (id: string | null) => void navigate({ to: '/p/$projectId/budget', params: { projectId: pid }, search: id ? { position: id } : {} });
@@ -68,7 +68,7 @@ export function BudgetView({ snapshot, areas, areaFilter, lineId, onOpenTask }: 
     for (const l of lines) m.set(l.category ?? '', [...(m.get(l.category ?? '') ?? []), l]);
     return [...m.entries()].sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : a.localeCompare(b, locale)));
   }, [lines]);
-  // 0.201.0: „Ansicht exportieren“ – Positionen je Kategorie mit Plan, offen zugesagt, Ist, verfügbar und Summenzeile
+  // 0.201.0: “Export View” – positions per category with plan, open promise, is, available and sum line
   useExportSource(allowed && q.data ? async () => {
     const m = await import('../export/taskExport.js');
     const money0 = (c: number) => money(c);
@@ -113,14 +113,14 @@ export function BudgetView({ snapshot, areas, areaFilter, lineId, onOpenTask }: 
         <div className="rounded-xl border border-dashed border-zinc-300 p-6 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400" data-budget-empty="">
           <EmptyArt />
           <p>{t('budget.empty')}</p>
-          {/* ADR 0121: leerer Zustand mit direktem nächsten Schritt */}
+          {/* ADR 0121: empty state with direct next step */}
           <Button variant="secondary" className="mt-3" onClick={() => setCreating(true)} data-empty-action="">
             <Plus className="size-4" aria-hidden /> {t('budget.newLine')}
           </Button>
         </div>
       ) : (
         <div className="space-y-4">
-          {/* U04: echte Spaltenköpfe am Desktop – gleiche Reihenfolge wie die Formel (Plan − offen zugesagt − Ist = verfügbar) */}
+          {/* U04: real column headers on the desktop – same order as the formula (plan − openly promised − Is = available) */}
           <div aria-hidden className={`hidden gap-x-3 border border-transparent px-3 text-xs font-medium text-zinc-500 sm:grid ${COLS}`} data-budget-head="">
             <span>{t('budget.line')}</span>
             <span className="text-right">{t('budget.plan')}</span>
@@ -144,7 +144,7 @@ export function BudgetView({ snapshot, areas, areaFilter, lineId, onOpenTask }: 
                   >
                     <span className="col-span-2 flex min-w-0 items-center gap-1 sm:col-span-1">
                       <span className="min-w-0 truncate font-medium">{l.title}</span>
-                      {/* ADR 0232: in der Zeile (ein Knopf) nur zum Lesen; wählbar im Kopf der Position */}
+                      {/* ADR 0232: in the line (one button) only for reading; selectable in the head of position */}
                       <AreaOriginChip static areaId={l.areaId} className="max-w-32" />
                     </span>
                     <Amount label={t('budget.plan')} cents={l.sums.planCents} />
@@ -162,7 +162,7 @@ export function BudgetView({ snapshot, areas, areaFilter, lineId, onOpenTask }: 
                         ))}
                       </span>
                     )}
-                    {/* ADR 0139: Aufteilung getrennt von den Kosten beschriftet */}
+                    {/* ADR 0139: Division labeled separately from the cost */}
                     {l.allocatedCents > 0 && (
                       <span className={`col-span-2 text-xs sm:col-span-5 ${l.allocatedCents > l.planCents ? 'text-amber-700 dark:text-amber-400' : 'text-zinc-500'}`} data-budget-allocated={l.allocatedCents}>
                         {l.allocatedCents > l.planCents ? t('budget.allocatedOver', { v: money(l.allocatedCents) }) : t('budget.allocated', { v: money(l.allocatedCents), free: money(l.planCents - l.allocatedCents) })}
@@ -186,10 +186,10 @@ export function BudgetView({ snapshot, areas, areaFilter, lineId, onOpenTask }: 
   );
 }
 
-/** Spalten der Positionszeile (Desktop) – Kopf und Zeilen teilen dasselbe Raster */
+/** Position row columns (desktop) – Header and rows share the same grid */
 const COLS = 'sm:grid-cols-[minmax(0,1fr)_repeat(4,8.5rem)]';
 
-/** U04: Betrag rechtsbündig mit fester Ziffernbreite; am Handy mit Beschriftung darüber, am Desktop nur für Vorleser */
+/** U04: amount right aligned with fixed number width; on mobile phone with label above it, on desktop only for readers */
 function Amount({ label, cents, warn }: { label: string; cents: number; warn?: boolean }) {
   return (
     <span className={`flex flex-col tabular-nums sm:text-right ${warn && cents < 0 ? 'font-semibold text-red-700 dark:text-red-400' : ''}`}>
@@ -409,7 +409,7 @@ function LineSheet({ pid, snapshot, areas, line, onClose, onOpen, onOpenTask }: 
       }
     >
       <div className="space-y-4" data-budget-sheet="">
-        {/* ADR 0176 (S4): Stand und Berechnung · Zusagen · Ausgaben · verknüpfte Arbeit. Buchen bleibt ausdrücklich (Formular). */}
+        {/* ADR 0176 (S4): Status and calculation · Commitments · Expenditure · Linked work. Booking remains explicit (form). */}
         <DetailSection id={`budget-${line.id}-sums`} title={t('budget.sec.state')} icon={Calculator} data-detail-section="stand">
           <Sums sums={line.sums} />
           {(line.responsibleId || line.periodStart || line.note) && (
@@ -491,7 +491,7 @@ function LineSheet({ pid, snapshot, areas, line, onClose, onOpen, onOpenTask }: 
                     <span className="block truncate text-xs text-zinc-500">{[day(x.date), x.receiptName ?? t('budget.noReceipt'), x.commitmentId ? line.commitments.find((c) => c.id === x.commitmentId)?.title : null, x.taskTitle].filter(Boolean).join(' · ')}</span>
                   </span>
                   <span className="tabular-nums">{money(x.amountCents)}</span>
-                  {/* N05 (0.141): Beträge aus Zeitkosten korrigiert man über die Zeit, nicht hier */}
+                  {/* N05 (0.141): amounts from time costs are corrected over time, not here */}
                   {x.origin === 'time' ? (
                     <>
                       <span className="rounded-full bg-zinc-100 px-2 py-0.5 text-xs text-zinc-600 dark:bg-zinc-800 dark:text-zinc-400" title={t('budget.fromTimeHint')} data-expense-origin="time">
@@ -513,7 +513,7 @@ function LineSheet({ pid, snapshot, areas, line, onClose, onOpen, onOpenTask }: 
           )}
           {correcting && <CorrectForm pid={pid} expense={correcting} onDone={() => setCorrecting(null)} />}
         </DetailSection>
-        {/* ADR 0116: Aufgaben, die diese Kosten verursachen – derselbe Verknüpfungsweg wie überall */}
+        {/* ADR 0116: Tasks that cause these costs – the same link as everywhere */}
         <DetailSection id={`budget-${line.id}-links`} title={t('budget.sec.links')} icon={Link2} data-detail-section="verknuepft">
           <Linked projectId={pid} self={{ kind: 'budget', id: line.id }} tools={snapshot.project.tools} projectKey={snapshot.project.key} onOpenTask={onOpenTask} />
         </DetailSection>
@@ -630,7 +630,7 @@ export function ExpenseForm({ pid, line, taskId, onDone }: { pid: string; line: 
   );
 }
 
-/** 0.144: Ausgabe aus Zeitkosten nach Aufgaben – dieselbe Herkunft wie an der Aufgabe; Summe = Betrag */
+/** 0.144: Time cost expenses by task – same origin as the task; sum = amount */
 function TimeBreakdown({ pid, expenseId }: { pid: string; expenseId: string }) {
   const q = useQuery({ queryKey: key(pid, 'expense-time', expenseId), queryFn: () => api.get<ExpenseTimeBreakdownDto>(`/api/projects/${pid}/budget/expenses/${expenseId}/time`) });
   if (!q.data) return null;

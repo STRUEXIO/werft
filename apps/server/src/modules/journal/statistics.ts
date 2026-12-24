@@ -7,7 +7,7 @@ import { areaCondition, taskCondition } from '../access/service.js';
 import { areaScope, scopeCondition } from '../areas/service.js';
 import type { JournalCtx } from './policy.js';
 
-/** Aggregationen statt begrenzter Aufgaben-Seiten. Alle Zahlen folgen derselben Sicht und Bereichsauswahl. */
+/** All numbers follow the same view and range selection. */
 export async function statistics(ctx: JournalCtx, today: string, area?: string): Promise<ProjectStatisticsDto> {
   const { task: t, taskStatus: s, taskAssignee: a, user: u, area: ar } = schema;
   const scope = await areaScope(db, ctx.projectId, area);

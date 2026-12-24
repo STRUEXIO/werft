@@ -4,7 +4,7 @@ import { beforeAll, expect, it } from 'vitest';
 import { db, schema } from '../src/platform/db/index.js';
 import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-dbDescribe('Bezüge im Aufgabenprotokoll', () => {
+dbDescribe('Remuneration in the task record', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, admin: string, ws: string, pid: string, tid: string, hidden: string, cid: string, other: string, guest: string, approval: string, decision: string;
   let member: Awaited<ReturnType<typeof inviteNewUser>>;
   const a = () => client(app, admin);
@@ -26,7 +26,7 @@ dbDescribe('Bezüge im Aufgabenprotokoll', () => {
     expect(r.status, JSON.stringify(r.data)).toBe(201); approval = r.data.id;
     decision = randomUUID(); expect((await a().post('/api/projects/' + pid + '/decisions', { opId: op(), id: decision, question: 'Newsletter freigeben?', responsibleId: member.id })).status).toBe(201);
   });
-  it('verknüpft Kommentare, Aufgaben, Notizen, Dateien, Gespräche und beide Freigabearten beidseitig', async () => {
+  it('Link comments, tasks, notes, files, conversations and both sharing modes', async () => {
     const pageId = randomUUID(), topicId = randomUUID();
     expect((await a().post('/api/projects/' + pid + '/pages', { opId: op(), id: pageId, title: 'Newsletter Notiz' })).status).toBe(201);
     expect((await a().post('/api/projects/' + pid + '/topics', { opId: op(), id: topicId, title: 'Newsletter Gespräch', body: 'Besprechen' })).status).toBe(201);
@@ -52,7 +52,7 @@ dbDescribe('Bezüge im Aufgabenprotokoll', () => {
     expect(found.approvals).toHaveLength(3);
     expect(found.decisions.map((x: { id: string }) => x.id)).toContain(decision);
   });
-  it('verrät Gästen weder verborgene Kommentare noch aufgabenbezogene Abnahmen – auch nicht über Rückverweise', async () => {
+  it('Guests do not reveal hidden comments or task-related approvals – not even via back-references', async () => {
     expect((await links(guest, 'comment', other)).status).toBe(404);
     expect((await links(guest, 'comment', cid)).data.items.map((x: { id: string }) => x.id)).not.toContain(other);
     expect((await links(guest, 'comment', cid)).data.items.map((x: { id: string }) => x.id)).not.toContain(approval);
@@ -65,7 +65,7 @@ dbDescribe('Bezüge im Aufgabenprotokoll', () => {
     const events = await db.select().from(schema.event).where(and(eq(schema.event.entityId, other), eq(schema.event.type, 'link.changed')));
     expect(events.length).toBeGreaterThan(0); expect(events.every(e => e.taskId === hidden)).toBe(true);
   });
-  it('öffnen und lösen betrifft exakt den ausgewählten Kommentar, auch außerhalb der letzten Seite', async () => {
+  it('Open and solve affects exactly the selected comment, even outside the last page', async () => {
     await db.update(schema.comment).set({ createdAt: new Date('2020-01-01') }).where(eq(schema.comment.id, cid));
     const result = await a().get('/api/tasks/' + tid + '/comments?commentId=' + cid);
     expect(result.data.items.map((x: { id: string }) => x.id)).toEqual([cid]);
@@ -73,7 +73,7 @@ dbDescribe('Bezüge im Aufgabenprotokoll', () => {
     expect((await link('comment', other, false)).status).toBe(200);
     expect((await links(admin, 'comment', other)).data.items).toHaveLength(0);
   });
-  it('verhindert fremde Projekte und ausgeblendete gelöschte Kommentare als Ziele', async () => {
+  it('prevents external projects and hidden deleted comments as targets', async () => {
     const p = (await a().post('/api/workspaces/' + ws + '/projects', { opId: op(), name: 'Anderswo' })).data.id;
     const task = (await a().post('/api/projects/' + p + '/tasks', { opId: op(), title: 'Fremd' })).data.id;
     const foreign = (await a().post('/api/tasks/' + task + '/comments', { opId: op(), body: 'Fremder Kommentar' })).data.id;

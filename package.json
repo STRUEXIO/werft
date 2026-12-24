@@ -2,7 +2,7 @@
   "name": "werft",
   "private": true,
   "version": "0.376.0",
-  "description": "Werft – selbst gehostetes Projektmanagement",
+  "description": "Werft – self-hosted project management",
   "license": "AGPL-3.0-only",
   "packageManager": "pnpm@10.28.0",
   "engines": {

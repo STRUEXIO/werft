@@ -6,16 +6,16 @@ import { db, schema, type Tx } from '../../platform/db/index.js';
 import * as files from '../../platform/files.js';
 
 /**
- * Uploads in öffentlichen Formularen (W2, ADR 0073). Kein Virenscanner in Werft – die Strategie ist daher eng:
- * Liste erlaubter Arten, Prüfung des Dateianfangs passend zur Endung, Größenbegrenzung, je Einreichung höchstens
- * wenige Dateien, Download immer als Anhang (`nosniff`) und nie eingebettet. Nicht abgeschickte Dateien verfallen.
+ * Uploads in public forms (W2, ADR 0073). No virus scanner in Werft – the strategy is therefore narrow: list of
+ * permitted species, checking the start of the file to match the ending, size limit, maximum number of files
+ * per submission, download always as an attachment (`nosniff`) and never embedded.
  */
 const { intakeUpload } = schema;
 const MAX_PER_SUBMISSION = 10;
 
 const starts = (b: Uint8Array, sig: number[], at = 0) => sig.every((x, i) => b[at + i] === x);
 const ZIP = [0x50, 0x4b, 0x03, 0x04];
-/** Dateianfang passt zur Endung? (Office/ODF sind ZIP-Container; Text muss gültiges UTF-8 ohne NUL sein) */
+/** File start fits the ending? (Office/ODF are ZIP containers; text must be valid UTF-8 without NUL) */
 export function sniff(ext: string, b: Uint8Array): boolean {
   switch (ext) {
     case 'pdf':
@@ -56,7 +56,7 @@ export function cleanName(raw: string): string {
   return base || 'datei';
 }
 
-/** Eine Datei zu einer offenen Einreichung annehmen (nur Formulare mit Datei-Feld) */
+/** Accept a file for an open submission (only forms with file field) */
 export async function accept(form: { id: string; projectId: string; fields: FormField[] }, workspaceId: string, submissionId: string, rawName: string, data: Uint8Array): Promise<FormUploadDto> {
   if (!form.fields.some((f) => f.kind === 'file')) throw unprocessable('Dieses Formular nimmt keine Dateien an.');
   const name = cleanName(rawName);
@@ -74,7 +74,7 @@ export async function accept(form: { id: string; projectId: string; fields: Form
   return { id, name, size: r.size };
 }
 
-/** Beim Absenden: Feldwert (IDs, kommagetrennt) prüfen – nur Uploads dieser Einreichung, noch nicht verwendet */
+/** When submitting: Check field value (IDs, comma separated) – only uploads of this submission, not yet used */
 export async function resolve(tx: Tx, formId: string, submissionId: string, value: string) {
   const ids = [...new Set(value.split(',').map((x) => x.trim()).filter(Boolean))];
   if (ids.length > FORM_UPLOAD_PER_FIELD) return { error: `Höchstens ${FORM_UPLOAD_PER_FIELD} Dateien.` } as const;
@@ -89,10 +89,10 @@ export async function markUsed(tx: Tx, ids: string[]) {
   if (ids.length) await tx.update(intakeUpload).set({ usedAt: new Date() }).where(inArray(intakeUpload.id, ids));
 }
 
-/** ADR 0252: Datei eines nicht verwendeten Uploads entfernen (Formular gelöscht) */
+/** ADR 0252: Remove file of an unused upload (form deleted) */
 export const removeFile = (key: string) => files.remove(key);
 
-/** Aufräumen: nicht abgeschickte Uploads nach 24 h samt Datei entfernen */
+/** Clean up: Remove unsubmitted uploads after 24 hours including file */
 export async function purgeUploads(hours = 24): Promise<number> {
   const old = await db.select({ id: intakeUpload.id, key: intakeUpload.storageKey }).from(intakeUpload).where(and(isNull(intakeUpload.usedAt), lt(intakeUpload.createdAt, new Date(Date.now() - hours * 3_600_000))));
   for (const u of old) await files.remove(u.key).catch(() => {});

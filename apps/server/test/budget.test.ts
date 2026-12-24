@@ -5,10 +5,11 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * Budget & Kosten (W6/G08, ADR 0082): Plan → Zusage → Ist; Szenario B1 (Teilrechnung realisiert eine Zusage teilweise);
- * Beleg zählt nur einmal; Korrektur mit Grund im Verlauf; Gäste und fremde Bereiche sehen nichts.
+ * Budget & Costs (W6/G08, ADR 0082): Plan → Commitment → Is; Scenario B1 (partial accounting realizes a
+ * commitment partly); receipt counts only once; correction with reason in the course; guests and another areas
+ * see nothing.
  */
-dbDescribe('Budget & Kosten', () => {
+dbDescribe('Budget and Costs', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -46,7 +47,7 @@ dbDescribe('Budget & Kosten', () => {
     gast.id = (await as(gast).get('/api/me')).data.user.id;
   });
 
-  it('B1: Budget 1000, Zusage 600, Teilrechnung 200 → offen 400, Ist 200, verfügbar 400', async () => {
+  it('B1: Budget 1000, commitment 600, partial account 200 → open 400, Is 200, available 400', async () => {
     const l = await as(ana).post(`/api/projects/${pid}/budget/lines`, { opId: op(), id: randomUUID(), title: 'Standbau', category: 'Messe', planCents: 100000, responsibleId: ben.id });
     expect(l.status).toBe(201);
     lineId = l.data.id;
@@ -65,22 +66,22 @@ dbDescribe('Budget & Kosten', () => {
     expect(o.lines[0].commitments[0]).toMatchObject({ realizedCents: 20000, openCents: 40000, fileName: 'Angebot Messebau.txt' });
     expect(o.lines[0].expenses[0]).toMatchObject({ receiptName: 'Rechnung 1.txt' });
     expect(o.totals.availableCents).toBe(40000);
-    // derselbe Beleg zählt nur einmal
+    // The same document counts only once
     const twice = await as(ana).post(`/api/projects/${pid}/budget/lines/${lineId}/expenses`, { opId: op(), id: randomUUID(), title: 'nochmal', amountCents: 20000, date: '2027-02-01', receiptFileId: beleg.id });
     expect(twice.status).toBe(422);
-    // gleicher Betrag am gleichen Tag ohne Beleg: angelegt, aber Hinweis
+    // same amount on the same day without receipt: invested but note
     const sim = await as(ana).post(`/api/projects/${pid}/budget/lines/${lineId}/expenses`, { opId: op(), id: randomUUID(), title: 'Fracht', amountCents: 20000, date: '2027-02-01' });
     expect(sim.status).toBe(201);
     expect(sim.data.similar.map((x: { title: string }) => x.title)).toEqual(['Teilrechnung Messebau']);
-    // Storno: offene Zusage fällt weg, Ist bleibt
+    // Cancellation: Open promise is dropped, is left
     const cm = sim.data.line.commitments[0];
     const st = await as(ana).patch(`/api/projects/${pid}/budget/commitments/${cm.id}`, { opId: op(), expectedVersion: cm.version, patch: { cancelled: true }, reason: 'Rest entfällt' });
     expect(st.data.sums).toMatchObject({ committedCents: 0, openCommittedCents: 0, actualCents: 40000, availableCents: 60000 });
-    // Positionen mit Buchungen lassen sich nicht löschen
+    // Positions with bookings cannot be deleted
     expect((await as(ana).del(`/api/projects/${pid}/budget/lines/${lineId}`, { opId: op() })).status).toBe(422);
   });
 
-  it('Korrektur nur mit Grund; Verlauf hält alt → neu fest', async () => {
+  it('Correction only with reason; course keeps old → new', async () => {
     const e = (await overview()).lines[0].expenses.find((x: { title: string }) => x.title === 'Fracht');
     expect((await as(ana).patch(`/api/projects/${pid}/budget/expenses/${e.id}`, { opId: op(), expectedVersion: e.version, patch: { amountCents: 18000 } })).status).toBe(400);
     const r = await as(ana).patch(`/api/projects/${pid}/budget/expenses/${e.id}`, { opId: op(), expectedVersion: e.version, patch: { amountCents: 18000 }, reason: 'Gutschrift Spedition' });
@@ -92,7 +93,7 @@ dbDescribe('Budget & Kosten', () => {
     expect(act).toMatch(/200,00\s€ → 180,00\s€/);
   });
 
-  it('Gäste nie; Mitglied nur sichtbare Bereiche; Verlauf ohne Kosten für Gäste; Einstellung nur Leitung', async () => {
+  it('Guests never; Member only visible areas; history at no cost to guests; setting only lead', async () => {
     expect((await as(gast).get(`/api/projects/${pid}/budget`)).status).toBe(403);
     expect((await as(gast).post(`/api/projects/${pid}/budget/lines`, { opId: op(), id: randomUUID(), title: 'x', planCents: 1 })).status).toBe(403);
     expect(JSON.stringify((await as(gast).get(`/api/projects/${pid}/activity`)).data)).not.toContain('budget');
@@ -105,7 +106,7 @@ dbDescribe('Budget & Kosten', () => {
     expect((await as(ben).put(`/api/projects/${pid}/budget/settings`, { opId: op(), basis: 'net' })).status).toBe(403);
     expect((await as(ana).put(`/api/projects/${pid}/budget/settings`, { opId: op(), basis: 'net' })).status).toBe(200);
     expect((await overview(ben)).basis).toBe('net');
-    // leere Position löschen geht
+    // Delete empty position
     expect((await as(ana).del(`/api/projects/${pid}/budget/lines/${hidden.data.id}`, { opId: op() })).status).toBe(200);
   });
 });

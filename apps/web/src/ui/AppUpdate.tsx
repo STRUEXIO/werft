@@ -6,7 +6,7 @@ import { Button, Notice } from './ui.js';
 export function AppUpdateNotice() {
   const outdated = useAppOutdated();
   return outdated ? (
-    // Über offenen Fenstern klickbar: Radix sperrt den Rest der Seite (pointer-events), ein Klick hier zählt nicht als „daneben“
+    // Clickable over open windows: Radix locks the rest of the page (pointer events), a click here does not count as “next to”
     <aside role="status" data-app-update="" onPointerDownCapture={(e) => { (e.nativeEvent as PointerEvent & { werftToast?: boolean }).werftToast = true; }} className="pointer-events-auto fixed inset-x-3 bottom-3 z-[100] mx-auto flex max-w-xl flex-wrap items-center gap-3 rounded-xl border border-zinc-300 bg-white p-4 text-zinc-900 shadow-xl dark:border-zinc-700 dark:bg-zinc-900 dark:text-zinc-100">
       <p className="min-w-0 flex-1">{t('app.update')}</p>
       <Button variant="primary" onClick={() => location.reload()}>{t('app.reload')}</Button>

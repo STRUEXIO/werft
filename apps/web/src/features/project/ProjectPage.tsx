@@ -54,8 +54,8 @@ import { Popover } from '../../ui/Popover.js';
 import { requestView } from './viewRequest.js';
 import { BUILTIN, narrows, type Filters } from './savedViews.js';
 import type { TalkMode } from '../talk/TalkView.js';
-// Schreibwege der lazy geladenen Werkzeuge früh anmelden: der Ausgangskorb sendet nach dem Neuladen sofort und
-// verwirft Einträge ohne Handler (die Module sind klein, der Editor bleibt lazy)
+// Log in the lazy loaded tools early: the starting basket sends immediately after reloading and
+// discards entries without a trader (the modules are small, the editor remains lazy)
 import '../docs/docActions.js';
 import '../talk/talkActions.js';
 import '../approvals/approvalActions.js';
@@ -71,14 +71,14 @@ import type { HelpView } from '../hints/HelpSheet.js';
 import { handleListDragEnd, loadUndo, ListSection, useDragSensors } from './TaskList.js';
 
 export type View = 'liste' | 'board' | 'tabelle' | 'kalender' | 'zeitachse' | 'abhaengigkeiten';
-// Ausgangskorb: Kommentar-Aktionen müssen beim Start registriert sein, sonst verwirft der Abgleich offline Geschriebenes
+// Starting basket: comment actions must be registered at start, otherwise the comparison discards offline written
 import './collabActions.js';
 import { FirstStepHint } from './FirstStepHint.js';
 import { setArchived } from './projectActions.js';
 const VIEWS: View[] = ['liste', 'board', 'tabelle', 'kalender', 'zeitachse', 'abhaengigkeiten'];
 const DependencyGraphView = lazy(() => import('./DependencyGraphView.js').then(m => ({ default: m.DependencyGraphView })));
 
-/** Notizen (P12) erst bei Bedarf laden: der Editor (Tiptap, Yjs) ist groß und gehört nicht in den Start */
+/** Load notes (P12) only when needed: the editor (Tiptap, Yjs) is large and does not belong in the start */
 import '../journal/journalActions.js';
 import { useJournalCapture, captureJournal } from '../journal/captureState.js';
 import { ToolBanner } from './ToolBanner.js';
@@ -96,26 +96,26 @@ const PlansView = lazy(() => import('../plans/PlansView.js').then((m) => ({ defa
 const ResourcesView = lazy(() => import('../resources/ResourcesView.js').then((m) => ({ default: m.ResourcesView })));
 const BudgetView = lazy(() => import('../budget/BudgetView.js').then((m) => ({ default: m.BudgetView })));
 const PeopleView = lazy(() => import('../people/PeopleView.js').then((m) => ({ default: m.PeopleView })));
-// ADR 0115: Entwurf „nächster Schritt“ erst beim Öffnen laden
+// ADR 0115: Draft “next step” loading only when opened
 const NextStepDialog = lazy(() => import('./NextStepDialog.js').then((m) => ({ default: m.NextStepDialog })));
 const EventsView = lazy(() => import('../schedule/EventsView.js').then((m) => ({ default: m.EventsView })));
-// Verlauf erst beim Öffnen laden (Kommentare, Anhänge, Erwähnungen gehören nicht ins Startpaket)
+// Load history only when opened (comments, attachments, mentions do not belong in the starting package)
 const ActivityList = lazy(() => import('./Collab.js').then((m) => ({ default: m.ActivityList })));
 const RegisterView = lazy(() => import('../approvals/RegisterView.js').then((m) => ({ default: m.RegisterView })));
-// Audit F13: weitere Ansichten getrennt laden und kurz nach dem Start im Leerlauf vorladen – der Wechsel bleibt sofort
+// Audit F13: load more views separately and precharge in idle shortly after start – the change remains immediately
 const loadTable = () => import('./TableView.js');
 const loadGantt = () => import('./GanttView.js');
 const loadCalendar = () => import('./CalendarView.js');
 const loadFiles = () => import('../files/FilesView.js');
 const loadBoard = () => import('./Board.js');
-// Aufgabendetails (mit Kommentaren, Anhängen, Feldern) erst beim ersten Öffnen bzw. im Leerlauf vorladen
+// Task details (with comments, attachments, fields) only when first opened or preloaded idle
 const loadDetail = () => import('./TaskDetail.js');
 const TaskDetail = lazy(() => loadDetail().then((m) => ({ default: m.TaskDetail })));
 const Board = lazy(() => loadBoard().then((m) => ({ default: m.Board })));
-// Selten geöffnete Fenster erst beim Öffnen laden
+// Rarely open windows until they are opened
 const MembersDialog = lazy(() => import('./MembersDialog.js').then((m) => ({ default: m.MembersDialog })));
 const LabelsDialog = lazy(() => import('./PickerPanels.js').then((m) => ({ default: m.LabelsDialog })));
-// 0.166.1: Felder verwalten (mit Farbwahl) erst beim Öffnen – Startpaket-Budget (a3)
+// 0.166.1: Manage fields (with color choice) only when opened – Start package budget (a3)
 const ListWorkflowSheet = lazy(() => import('./ListWorkflowSheet.js'));
 const FieldsDialog = lazy(() => import('./Fields.js').then((m) => ({ default: m.FieldsDialog })));
 const SelectionBar = lazy(() => import('./SelectionBar.js').then((m) => ({ default: m.SelectionBar })));
@@ -123,13 +123,13 @@ const ShareStart = lazy(() => import('../share/ShareDialog.js').then((m) => ({ d
 const DuplicateDialog = lazy(() => import('./DuplicateDialog.js').then((m) => ({ default: m.DuplicateDialog })));
 const WebhooksSheet = lazy(() => import('../integrations/WebhooksSheet.js').then((m) => ({ default: m.WebhooksSheet })));
 const ReportSheet = lazy(() => import('../reports/ReportSheet.js').then((m) => ({ default: m.ReportSheet })));
-// ADR 0121: Einrichtungskarte getrennt geladen (Startpaket)
+// ADR 0121: Setting up card loaded separately (starting package)
 const TrashDialog = lazy(() => import('./TrashDialog.js').then((m) => ({ default: m.TrashDialog })));
 const ArchiveDialog = lazy(() => import('./ArchiveDialog.js').then((m) => ({ default: m.ArchiveDialog })));
 const SetupCard = lazy(() => import('./SetupCard.js').then((m) => ({ default: m.SetupCard })));
 const PlanDialog = lazy(() => import('../blueprints/PlanDialog.js').then((m) => ({ default: m.PlanDialog })));
 const AutomationsSheet = lazy(() => import('../automations/AutomationsSheet.js').then((m) => ({ default: m.AutomationsSheet })));
-/** 0.63: „Aufgaben importieren …“ – nachgeladen samt Lesern */
+/** 0.63: “Import tasks...” – reloaded with readers */
 const AiSheet = lazy(() => import('../ai/AiSheet.js').then((m) => ({ default: m.AiSheet })));
 const TaskImportDialog = lazy(() => import('../import/TaskImportDialog.js').then((m) => ({ default: m.TaskImportDialog })));
 const TableView = lazy(() => loadTable().then((m) => ({ default: m.TableView })));
@@ -138,10 +138,10 @@ const CalendarView = lazy(() => loadCalendar().then((m) => ({ default: m.Calenda
 const FilesView = lazy(() => loadFiles().then((m) => ({ default: m.FilesView })));
 const HelpSheet = lazy(() => import('../hints/HelpSheet.js'));
 const DisplayPanel = lazy(() => import('./DisplayPanel.js'));
-// 0.150/0.151: Inhalt der Menüs erst beim Öffnen bzw. im Leerlauf laden (Startpaket F13)
+// 0.150/0.151: Contents of the menus only when opened or loaded when idle (start package F13)
 const MoveProjectSheet = lazy(() => import('../workspace/Lifecycle.js').then(m => ({ default: m.MoveProjectSheet })));
 const loadMenus = () => import('./ProjectMenus.js');
-// Bereiche (P14) nur in Projekten mit Bereichen – Leiste und Dialoge getrennt geladen (Startpaket F13)
+// Areas (P14) only in projects with areas – bar and dialogs loaded separately (start package F13)
 const listAreaCollision = withAreaTargets(closestCorners);
 const loadAreas = () => import('../areas/AreaBar.js');
 const AreaBar = lazy(() => loadAreas().then((m) => ({ default: m.AreaBar })));
@@ -154,8 +154,8 @@ const StructureGuide = lazy(() => import('./StructureGuide.js').then((m) => ({ d
 const ToolsDialog = lazy(() => import('./ProjectDialogs.js').then((m) => ({ default: m.ToolsDialog })));
 const ProjectSettingsDialog = lazy(() => import('./ProjectDialogs.js').then((m) => ({ default: m.ProjectSettingsDialog })));
 const loadOverview = () => import('./ProjectOverview.js');
-// 0.157: Gast-Einstieg nur für Gäste – getrennt geladen (Startpaket)
-// 0.201.0: „Ansicht exportieren“ – Fenster und Aufbau erst beim Öffnen laden
+// 0.157: Guest entry only for guests – loaded separately (starting package)
+// 0.201.0: “Export view” – loading the window and the body only when opened
 const ExportSheet = lazy(() => import('../export/ExportSheet.js'));
 const GuestStart = lazy(() => import('./GuestStart.js').then((m) => ({ default: m.GuestStart })));
 const OverviewView = lazy(() => loadOverview().then((m) => ({ default: m.OverviewView })));
@@ -163,8 +163,8 @@ let preloaded = false;
 function preloadViews() {
   if (preloaded) return;
   preloaded = true;
-  // 0.158 (ADR 0164): Code im Leerlauf nacheinander (nie alles gleichzeitig), nichts im Datensparmodus; Daten lädt erst
-  // die Absicht (prepare) oder die Ansicht selbst
+  // 0.158 (ADR 0164): code idle one after the other (never everything at once), nothing in data saving mode; data is loading first
+  // the intention (prepare) or the view itself
   if (saveData()) return;
   const queue = [loadDetail, loadBoard, loadOverview, loadFiles, loadMenus, loadAreas, loadUndo, loadTable, loadCalendar, loadGantt];
   const idle = (fn: () => void) => ('requestIdleCallback' in window ? window.requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 1500));
@@ -174,7 +174,7 @@ function preloadViews() {
   };
   next();
 }
-// Vorladen mit Absicht: Zielmodul und kleine Erstabfrage je Werkzeug (gemeinsame Abfragedefinitionen)
+// Deliberate sub-loading: target module and small first question per tool (common query definitions)
 registerPrepare('files', (pid) => [loadFiles(), queryClient.prefetchQuery(qdefs.folder(pid, null))]);
 registerPrepare('overview', (pid) => [loadOverview(), queryClient.prefetchQuery(qdefs.overview(pid, today())), queryClient.prefetchQuery(qdefs.nextSteps(pid)), queryClient.prefetchQuery(qdefs.signals(pid, today()))]);
 registerPrepare('docs', (pid) => [import('../docs/DocsView.js'), queryClient.prefetchQuery(qdefs.pages(pid))]);
@@ -190,12 +190,12 @@ registerPrepare('people', () => [import('../people/PeopleView.js')]);
 registerPrepare('intake', () => [import('../intake/IntakeView.js')]);
 registerPrepare('approvals', () => [import('../approvals/RegisterView.js')]);
 
-/** Zuletzt genutzte Ansicht je Projekt – persönliche Vorliebe, keine Projekteinstellung (ADR 0006) */
+/** Recent view per project – personal preference, no project setting (ADR 0006) */
 const viewKey = (projectId: string) => `werft.view.${projectId}`;
 
 /**
- * Projekt-Insel, Startseite = Aufgabenliste (Regel R3). Solange es nur eine Liste gibt, erscheint keine
- * Listenauswahl und keine Überschrift (Regel R6). Liste und Board sind Ansichten derselben Aufgaben (P4).
+ * Project Island, Home = To-Do List (Rule R3). As long as there is only one list, no list selection and no
+ * heading (Rule R6) will appear. List and Board are views of the same tasks (P4).
  */
 export function ProjectPage({
   projectId,
@@ -229,34 +229,34 @@ export function ProjectPage({
   graphFocus?: string;
   personFilter?: string;
   tool?: Tool;
-  /** Ablage (P11): offener Ordner, Sicht, Vorschau */
+  /** File (P11): open folder, view, preview */
   files?: { folderId: string | null; mode: FilesMode; fileId?: string };
-  /** Notizen (P12): offene Seite */
+  /** Notes (P12): open page */
   pageId?: string;
-  /** ADR 0226: Datei oder Termin angedockt neben der offenen Notiz */
+  /** ADR 0226: File or event docked next to the open note */
   noteSide?: { fileId?: string; eventId?: string };
-  /** Palette „Neue Seite“: gleich eine Seite anlegen */
+  /** Palette “New Page”: Create one page */
   newPage?: boolean;
-  /** Gespräche (P13): Themen oder Chat, offenes Thema, gesuchte Nachricht */
+  /** Conversations (P13): topics or chat, open topic, searched message */
   journal?: { entryId?: string; create?: boolean; source?: string };
   talk?: { mode: TalkMode; topicId?: string; messageId?: string; newTopic?: boolean };
-  /** Projekteingang (ADR 0064): offener Vorgang, Zustandsfilter */
+  /** Project input (ADR 0064): open process, state filter */
   intake?: { itemId?: string; state?: IntakeState; forms?: boolean };
-  /** Freigaben-Register (ADR 0071): Filter */
+  /** Release Register (ADR 0071): Filter */
   register?: { filter?: 'mine' | 'open' | 'decided'; decisionId?: string; create?: boolean; topicId?: string };
-  /** Termine (ADR 0072): offener Termin */
+  /** Dates (ADR 0072): Open date */
   events?: { eventId?: string; runSheetId?: string };
-  /** Personen & Teilnahme (ADR 0080): offener Kontakt */
+  /** People & Participation (ADR 0080): open contact */
   persons?: { contactId?: string; create?: boolean };
   timeSection?: 'erfassen' | 'auswerten' | 'nachweise';
-  /** ADR 0083: geöffneter Einsatz */
+  /** ADR 0083: Open insert */
   shifts?: { shiftId?: string; day?: string; materialId?: string };
-  /** ADR 0084: geöffnetes Ziel/Risiko */
+  /** ADR 0084: open target/risk */
   goals?: { goalId?: string; riskId?: string };
-  /** ADR 0307: geöffnete Abstimmung */
+  /** ADR 0307: Open voting */
   polls?: { pollId?: string };
   plans?: { planId?: string };
-  /** ADR 0116: geöffnete Budgetposition */
+  /** ADR 0116: Open budget position */
   budget?: { lineId?: string };
 }) {
   const nextStep = useNextStep();
@@ -264,7 +264,7 @@ export function ProjectPage({
   const me = useMe();
   const journalCapture = useJournalCapture();
   useEffect(() => () => captureJournal(null), [projectId]);
-  // Details erst einbinden, wenn eine Aufgabe geöffnet wurde (Startpaket, Nachprüfung R4)
+  // Incorporate details only when a task has been opened (start package, check R4)
   const [detailUsed, setDetailUsed] = useState(!!taskId);
   if (taskId && !detailUsed) setDetailUsed(true);
   const [toolsOpen, setToolsOpen] = useState(false);
@@ -285,22 +285,22 @@ export function ProjectPage({
   const [chosenList, setChosenList] = useState(() => storage.get<string>(`werft.list.${projectId}`) ?? '');
   useEffect(() => setChosenList(storage.get<string>(`werft.list.${projectId}`) ?? ''), [projectId]);
   const [creatingArea, setCreatingArea] = useState(false);
-  // Audit 0.36 F03: „Gliedern …“ – Abschnitt, Liste oder Bereich erklärt, dazu Startgerüste
+  // Audit 0.36 F03: “Links...” – section, list or area explained, plus launching scaffolds
   const [structureOpen, setStructureOpen] = useState(false);
   const snap = useProjectSnapshot(projectId);
   const workspaceId = snap.data?.project.workspaceId;
   useRememberWorkspace(me.data?.user.id, me.data?.workspaces.some(w => w.id === workspaceId) ? workspaceId : undefined);
-  // 0.158 (ADR 0164): Scrollposition je Projekt, Werkzeug und Ansicht – Rückkehr (Werkzeug oder Browser-Zurück) setzt
-  // die Arbeit dort fort, wo sie war; ein Direktlink auf einen Inhalt holt sein Ziel selbst in den sichtbaren Bereich
+  // 0.158 (ADR 0164): Scroll position per project, tool and view – return (tool or browser back) sets
+  // continue work where it was; a direct link to a content brings its target itself into the visible area
   useScrollMemory(`${projectId}:${tool}:${tool === 'tasks' ? (viewParam ?? '') : ''}`, !!snap.data && !taskId);
-  // 0.63: Dialog „Aufgaben importieren …“ (geöffnet aus Menüs, Palette oder der Rückfrage nach dem Einfügen)
+  // 0.63: “Import tasks...” dialog (opened from menus, palette or the request for insertion)
   const importTarget = useTaskImport();
-  // 0.157 (ADR 0163): Aufgaben parallel zum Projektstand laden (nicht erst danach)
+  // 0.157 (ADR 0163): Load tasks in parallel to the project status (not only afterwards)
   const open = useTasks(projectId, 'open', true);
   const [showDone, setShowDone] = useState(false);
-  // Audit 0.36 F10: „Personen“ auch mit Absicht öffnen (Gast für eine Aufgabe einladen …)
+  // Audit 0.36 F10: “Open people” also on purpose (invite guest for a task...)
   const [people, setPeople] = useState<false | true | PeopleRequest>(false);
-  // Auswahlleiste erst laden, wenn etwas ausgewählt ist (Startpaket)
+  // Loading the selection bar only when something is selected (start package)
   const selectionSize = useSelectionSize();
   const selectionMode = useSelectionMode();
   useSelectionEscape(selectionSize, selectionMode);
@@ -313,9 +313,9 @@ export function ProjectPage({
     window.addEventListener(PEOPLE_EVENT, on);
     return () => window.removeEventListener(PEOPLE_EVENT, on);
   }, [projectId]);
-  // AF10: freiwillige Hilfe je Ansicht
+  // AF10: Voluntary assistance per view
   const [helpOpen, setHelpOpen] = useState(false);
-  // AF09: Vorschlag „Abschnitte ansehen“ angenommen → Strukturhilfe öffnen
+  // AF09: Proposal “View sections” adopted → Open structural aid
   useEffect(() => {
     const take = () => {
       if (requests.structure !== projectId) return;
@@ -328,33 +328,33 @@ export function ProjectPage({
   }, [projectId]);
   const [activity, setActivity] = useState(false);
   const [labelsOpen, setLabelsOpen] = useState(false);
-  /** „Abschnitt hinzufügen“ für eine Liste (Paket P8) */
+  /** “Add section” for a list (package P8) */
   const [sectionFor, setSectionFor] = useState<string | null>(null);
-  // Erledigte im Hintergrund laden: der Umschalter erscheint nur, wenn es welche gibt (Regel R2)
+  // Load in the background: the switch appears only if there are any (Rule R2)
   const done = useTasks(projectId, 'done', !!snap.data);
   useProjectLive(projectId, snap.data?.cursor);
   const pending = useOutboxEntries(outbox, projectId);
   const areas = useMemo(() => applyAreaOverlays(snap.data?.areas ?? NO_AREAS, pending), [snap.data?.areas, pending]);
-  // 0.199.0: `areaSelected` = Wahl in der Leiste; `areaFilter` = wirksam (mit „nur diese Ebene“ als `<id>!`)
+  // 0.199.0: `areaSelected` = Choice in the bar; `areaFilter` = effective (with "only this level" as `<id>!`)
   const areaSelected = useAreaFilter(projectId, areas, snap.data?.project.generalAreaHidden);
   const areaSubInclude = useAreaSubInclude(projectId);
   const areaFilter = useMemo(() => scopedAreaFilter(areas, areaSelected, areaSubInclude), [areas, areaSelected, areaSubInclude]);
   const areaOrigin = useMemo(() => ({ areas, selected: areaFilter, projectId }), [areas, areaFilter, projectId]);
-  // ADR 0239: Felder mit „Auf Karten zeigen“
+  // ADR 0239: Fields with “Point to Cards”
   const cardFieldList = snap.data?.fields;
   const cardMembers = snap.data?.members;
   const cardFields = useMemo(() => ({ fields: (cardFieldList ?? []).filter((f) => f.showOnCard), members: cardMembers ?? [] }), [cardFieldList, cardMembers]);
-  // 0.201.0: Liste und Board exportieren, was gerade zu sehen ist (Tabelle, Kalender, Zeitachse melden sich selbst an)
+  // 0.201.0: Export list and board what is currently visible (table, calendar, timeline log on themselves)
   const exportList = useRef<(() => Promise<ExportModel>) | null>(null);
   const exportOpen = useViewExportOpen();
   const areaBarCollapsed = useAreaBarCollapsed();
   const areaLists = useRef(new StableLists());
-  // Weitere Ansichten im Leerlauf vorladen, sobald das Projekt steht (Audit F13)
+  // Submit more views in idle as soon as the project is ready (Audit F13)
   const ready = !!snap.data;
   useEffect(() => {
     if (ready) preloadViews();
   }, [ready]);
-  // Verlinkter Bereich (?bereich=…): einmal übernehmen
+  // Linked area (?area=...): Take over once
   useEffect(() => {
     const b = new URLSearchParams(window.location.search).get('bereich');
     if (b) setAreaFilter(projectId, b);
@@ -384,10 +384,10 @@ export function ProjectPage({
     if (viewParam !== 'abhaengigkeiten' || !graphFocus) return;
     setChosenList(''); storage.set(`werft.list.${projectId}`, ''); setAreaFilter(projectId, 'alle');
   }, [projectId, graphFocus, viewParam]);
-  // Schrittweise aufbauen (P5-Messung): erst die ersten Zeilen zeigen, den Rest unterbrechbar im Hintergrund – am
-  // Handy erscheint die Liste so sofort, auch wenn ein großes Projekt hunderte Zeilen geladen hat.
-  // Abnahme 0.49 F05: an die Ansicht gebunden – beim Zurückwechseln zur Liste ist die erste Darstellung sofort
-  // gestaffelt (vorher galt `full` aus der vorigen Ansicht noch einen Durchlauf lang: alle Zeilen auf einmal)
+  // Build stepwise (P5 measurement): show only the first lines, the rest interruptible in the background – on
+  // The list appears immediately, even if a large project has loaded hundreds of lines.
+  // Take-off 0.49 F05: tied to the view – when switching back to the list, the first display is immediately
+  // Staggered (previously `full` from the previous view was considered one run long: all lines at once)
   const [fullFor, setFullFor] = useState<View | null>(null);
   const full = fullFor === view;
   useEffect(() => {
@@ -395,22 +395,22 @@ export function ProjectPage({
     return () => cancelAnimationFrame(id);
   }, [view]);
 
-  // Auch eine über einen Link geöffnete Ansicht gilt als zuletzt genutzt
+  // Also a view opened via a link is considered to be last used
   useEffect(() => {
     if (viewParam) storage.set(viewKey(chosenList ? `${projectId}:${chosenList}` : projectId), viewParam);
   }, [projectId, viewParam]); // A list switch must not save the previous list's view into the new list.
 
-  // Abschnitte je Liste mit stabilen Arrays (memo der Listen bleibt wirksam)
+  // Sections per list of stable arrays (memo of lists remains effective)
   const sectionsByList = useMemo(() => {
     const m = new Map<string, SectionDto[]>();
     for (const x of snap.data?.sections ?? []) (m.get(x.listId) ?? m.set(x.listId, []).get(x.listId)!).push(x);
     return m;
   }, [snap.data?.sections]);
-  // Auswahl gilt je Projekt; beim Verlassen aufheben
-  // U02: Werkzeug- oder Ansichtswechsel beendet die Auswahl – keine unsichtbare Auswahl im Hintergrund
+  // Selection is per project; cancel when leaving
+  // U02: Tool or View Change ends selection – no invisible selection in the background
   useEffect(() => () => selection.clear(), [projectId, tool, view]);
 
-  // Präsenz (P9): ich bin in diesem Projekt und habe ggf. eine Aufgabe offen; verborgener Tab = nicht da
+  // Presence (P9): I am in this project and have a task open; hidden tab = not there
   presence.meId = me.data?.user.id ?? null;
   useEffect(() => {
     const report = () => (document.visibilityState === 'visible' ? realtime.setPresence(projectId, taskId ?? null) : realtime.setPresence(null, null));
@@ -429,7 +429,7 @@ export function ProjectPage({
   );
 
   const search = (s: { aufgabe?: string; ansicht?: View }) => ({ ...(personFilter ? { person: personFilter } : {}), ...(s.aufgabe ? { aufgabe: s.aufgabe } : {}), ...(s.ansicht ? { ansicht: s.ansicht } : {}), ...(s.ansicht === 'abhaengigkeiten' && graphFocus ? { netz: graphFocus } : {}) });
-  // Auf der Übersicht öffnen sich Aufgaben dort (die Übersicht bleibt dahinter)
+  // On the overview, tasks open there (the overview remains behind)
   const here =
     tool === 'overview'
       ? ('/p/$projectId/uebersicht' as const)
@@ -460,13 +460,13 @@ export function ProjectPage({
                   : tool === 'plans'
                     ? ('/p/$projectId/plaene' as const)
                   : ('/p/$projectId' as const);
-  // Auf Übersicht und Ablage bleibt der Ort erhalten (Ordner), die Aufgabe öffnet sich darüber
+  // On overview and storage, the place is preserved (folder), the task opens over it
   const toolSearch =
     tool === 'files' && files
-      ? // F01: auch die geöffnete Datei bleibt – Schließen der Aufgabe führt zurück in ihren Arbeitsplatz
+      ? // F01: even the open file remains – closing the task leads back to their workstation
         { ...(files.folderId ? { ordner: files.folderId } : {}), ...(files.mode !== 'ablage' ? { ablage: files.mode } : {}), ...(files.fileId ? { datei: files.fileId } : {}) }
       : tool === 'docs' && pageId
-        ? // ADR 0226: eine Aufgabe öffnet über der Notiz – Datei/Termin daneben bleiben (wie F01)
+        ? // ADR 0226: a task opens above the note – file/date stay next to it (like F01)
           { seite: pageId, ...(noteSide?.fileId ? { datei: noteSide.fileId } : {}), ...(noteSide?.eventId ? { termin: noteSide.eventId } : {}) }
         : tool === 'talk' && talk
           ? { ...(talk.mode === 'chat' ? { ansicht: 'chat' as const } : {}), ...(talk.topicId ? { thema: talk.topicId } : {}) }
@@ -489,7 +489,7 @@ export function ProjectPage({
                 : tool === 'plans' && plans?.planId
                   ? { plan: plans.planId }
                 : {};
-  // ADR 0227: Beteiligte für die Zeilenhinweise in Liste und Board (eine Abfrage je Projekt, nur mit Recht)
+  // ADR 0227: Participants for the line notes in list and board (one query per project, only with right)
   useTaskContacts(projectId);
   const openTask = useCallback(
     (id: string, tab?: TaskDetailTab) =>
@@ -506,7 +506,7 @@ export function ProjectPage({
   });
   const clearSectionFor = useCallback(() => setSectionFor(null), []);
   const closeTask = () => void navigate({ to: here, params: { projectId }, search: tool === 'tasks' ? search({ ansicht: view }) : toolSearch });
-  // Audit F16: Filter der Tabelle gelten nur dort – beim Wechsel sagen, dass jetzt wieder alles zu sehen ist
+  // Audit F16: Filters of the table apply only there – when changing say that everything is now visible again
   const tableFiltered = narrows(storage.get<Partial<Filters>>(`werft.table.${chosenList ? `${projectId}:${chosenList}` : projectId}`) ?? {});
   const setView = (v: View) => {
     if (view === 'tabelle' && v !== 'tabelle' && narrows(storage.get<Partial<Filters>>(`werft.table.${chosenList ? `${projectId}:${chosenList}` : projectId}`) ?? {})) toast(t('view.tableFilterStays'));
@@ -514,9 +514,9 @@ export function ProjectPage({
     void navigate({ to: '/p/$projectId', params: { projectId }, search: search({ ansicht: v }), replace: true });
   };
 
-  // P25: gespeicherte Ansichten (klein; auch für die Befehlspalette)
+  // P25: saved views (small; also for the command palette)
   const savedViews = useSavedViews(projectId);
-  // Aktionen dieses Projekts in der Befehlspalette
+  // Actions of this project in the command range
   usePaletteActions('project', [
     {
       id: 'new-task',
@@ -543,7 +543,7 @@ export function ProjectPage({
     )
       .filter(([v]) => v !== view)
       .map(([v, label, keywords, icon]) => ({ id: `view-${v}`, label, keywords, icon, run: () => setView(v) })),
-    // P25: Ansichten der Tabelle direkt öffnen
+    // P25: Open views of the table directly
     ...[
       ...((snap.data?.members.length ?? 0) > 1 ? [{ id: BUILTIN.mine, name: t('views.mine'), filters: { assignee: 'me' } as ViewFilters }] : []),
       ...(savedViews.data?.items ?? []).filter((v) => !v.id.startsWith('tmp-')),
@@ -596,8 +596,8 @@ export function ProjectPage({
       </Shell>
     );
   }
-  // Erst mit geladener Liste anzeigen: sonst stünden offene Änderungen kurz allein da und die Liste spränge.
-  // 0.157 (ADR 0163): bis dahin steht der Rahmen mit der Ladestruktur des Ziels – andere Werkzeuge warten nicht auf die Aufgaben
+  // Show only with loaded list: otherwise open changes would be there for a short while and the list jumped.
+  // 0.157 (ADR 0163): until then, the frame with the loading structure of the target is in place – other tools do not wait for the tasks
   if (!snap.data || (tool === 'tasks' && !open.data)) {
     const card = cachedProjectCard(projectId);
     return (
@@ -608,9 +608,9 @@ export function ProjectPage({
   }
   const { project, members, labels } = snap.data;
   const statuses = applyStatusOverlays(snap.data.statuses, pending);
-  // Zähler (Fortschritt) getrennt von der Struktur: neue Zähler zeichnen nur die Listenköpfe neu, nicht alle Zeilen
+  // Counter (progress) separate from structure: new counters re-create only the list headers, not all rows
   const allLists = stableLists.current.update(applyListOverlays(snap.data.lists, pending));
-  // Bereiche (P14): gewählter Bereich filtert Listen (samt Unterbereichen); ohne Bereiche alles wie bisher
+  // Areas (P14): selected area filters lists (including sub-areas); without areas everything as before
   const hasAreas = areas.length > 0;
   const matchArea = areaMatcher(areas, areaFilter);
   const areaVisibleLists = hasAreas ? allLists.filter((l) => matchArea(l.areaId)) : allLists;
@@ -629,7 +629,7 @@ export function ProjectPage({
   const openTasks = inView ? pendingTasks.openTasks.filter((x) => inView.has(x.listId)) : pendingTasks.openTasks;
   const doneTasks = inView ? pendingTasks.doneTasks.filter((x) => inView.has(x.listId)) : pendingTasks.doneTasks;
   const byList = groups.current.update(pendingTasks.openTasks);
-  // Auswählbar: in der Liste die offenen, auf dem Board auch die erledigten Karten
+  // Selectable: in the list the open cards, on the board also the completed cards
   const selectable = view === 'board' ? [...openTasks, ...doneTasks] : openTasks;
   const visible = full ? byList : firstRows(byList, lists, firstRowCount());
   exportList.current = async () => {
@@ -647,16 +647,16 @@ export function ProjectPage({
       actions={
         <>
           <PresenceAvatars projectId={projectId} />
-          {/* W09: klarer Einstieg „Projekt teilen“ im Kopf (am Handy über das Projektmenü) */}
+          {/* W09: clear entry “Share project” in the head (on the mobile phone via the project menu) */}
           {project.role !== 'guest' && !project.preview && (
             <button type="button" onClick={() => setSharingOpen(true)} aria-label={t('share.project')} title={t('share.project')} data-share-project="" className="hidden min-h-9 items-center gap-2 rounded-lg px-3 text-sm text-zinc-600 hover:bg-zinc-100 hover:text-zinc-900 sm:inline-flex dark:text-zinc-300 dark:hover:bg-zinc-800">
               <Share2 className="size-4" aria-hidden /> {t('share.projectShort')}
             </button>
           )}
           <HelpButton view={helpView} onOpen={() => setHelpOpen(true)} />
-          {/* Projektaktionen bleiben unabhängig von Werkzeug und Aufgabenansicht an derselben Stelle. */}
+          {/* Project actions remain in the same place, regardless of tool and task view. */}
 
-          {/* Projektmenü: ruhiger Kopf, auch am Handy (Insel-Prinzip) */}
+          {/* Project menu: calm head, also on mobile phone (island principle) */}
           <Menu label={t('project.menu')} trigger={<MoreHorizontal className="size-5" aria-hidden />}>
             {() => (
               <Suspense fallback={<p className="px-3 py-2 text-sm text-zinc-500">{t('common.loading')}</p>}>
@@ -675,15 +675,15 @@ export function ProjectPage({
         </>
       }
     >
-      {/* ADR 0062: ruhiger Hinweis auf den ersten sinnvollen Schritt einer Vorlage – wegklickbar, kein Tutorial */}
-      {/* ADR 0121: Leitung bekommt die Einrichtung als gezielte Schritte (erledigt = abgehakt), andere den ruhigen Hinweis */}
+      {/* ADR 0062: quiet reference to the first meaningful step of a template – click away, no tutorial */}
+      {/* ADR 0121: Line gets the setup as targeted steps (done = checked off), others the quiet hint */}
       {project.firstStep && project.role === 'lead' && (
         <Suspense fallback={null}>
           <SetupCard projectId={projectId} text={project.firstStep} onPlan={() => setPlanOpen(true)} onRules={() => setAutoOpen(true)} />
         </Suspense>
       )}
       {project.firstStep && project.role !== 'guest' && project.role !== 'lead' && <FirstStepHint projectId={projectId} text={project.firstStep} />}
-      {/* ADR 0122: archiviert = nur lesen – sichtbar für alle, Wiederherstellen durch die Leitung */}
+      {/* ADR 0122: Archived = Read only – visible to all, restored by line */}
       {project.archived && (
         <div role="note" data-archived-banner="" className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-zinc-300 bg-zinc-100 px-3 py-2 text-sm dark:border-zinc-700 dark:bg-zinc-900">
           <Archive className="size-4 text-zinc-500" aria-hidden />
@@ -695,21 +695,21 @@ export function ProjectPage({
           )}
         </div>
       )}
-      {/* W13 (Grundlage): Gäste sehen Zweck, Rechte, Laufzeit und ihre nächsten Schritte */}
+      {/* W13 (Basic): Guests see purpose, rights, duration and their next steps */}
       {snap.data.project.guest && (
-        // F05: Platz des getrennt geladenen Gast-Einstiegs halten – die Liste darunter springt nicht
+        // F05: Hold the separately loaded guest entry space – the list below does not jump
         <Suspense fallback={<Loading className="mb-4"><SkeletonBar className="h-28 w-full rounded-2xl" /></Loading>}>
           <GuestStart project={snap.data.project} members={snap.data.members} onOpenTask={openTask} />
         </Suspense>
       )}
-      {/* ADR 0345: feste Kennzeichnung (z. B. „Keine Patientendaten hier“) */}
+      {/* ADR 0345: fixed label (e.g. “No patient data here”) */}
       {snap.data.project.dataNotice && (
         <div role="note" data-data-notice="" className="mb-3 flex items-center gap-2 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900 dark:border-amber-900 dark:bg-amber-950/50 dark:text-amber-200">
           <ShieldCheck className="size-4 shrink-0" aria-hidden />
           <span className="min-w-0 flex-1">{snap.data.project.dataNotice}</span>
         </div>
       )}
-      {/* W10: Sperre sichtbar für das Team – mit Weg zur Verwaltung (Projektleitung) */}
+      {/* W10: Lock visible to the team – with way to administration (project management) */}
       {snap.data.project.externalLock && (
         <div role="status" data-external-locked="" className="mb-3 flex flex-wrap items-center gap-2 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/50 dark:text-red-200">
           <ShieldCheck className="size-4 shrink-0" aria-hidden />
@@ -737,8 +737,8 @@ export function ProjectPage({
           <NextStepDialog request={nextStep} members={snap.data.members} />
         </Suspense>
       )}
-      {/* Alle Werkzeuge teilen dieselben Außenkanten. Lesebreiten regelt erst der Inhalt. */}
-      {/* 0.160 (ADR 0166): Werkzeugwechsel – der Rahmen bleibt, das Ziel blendet kurz ein (nur opacity, ohne Verzögerung) */}
+      {/* All tools share the same outer edges, and reading widths are regulated by the content. */}
+      {/* 0.160 (ADR 0166): Tool change – the frame remains, the target fades in briefly (only opacity, without delay) */}
       <div key={tool} className={`project-workspace tool-in ${tool === 'overview' ? '' : 'work-surface'}`} data-project-tool={tool} data-task-view={tool === 'tasks' ? view : undefined}>
       {tool === 'tasks' && <div className="mb-4 flex min-w-0 flex-wrap items-center justify-between gap-1 sm:gap-3" data-task-toolbar="">
       {allLists.length > 0 && <div className="flex min-w-40 max-w-full flex-1 items-center gap-1 sm:min-w-0 sm:flex-none sm:flex-wrap sm:gap-2" data-list-navigation="">
@@ -748,7 +748,7 @@ export function ProjectPage({
         </Select>
         {rights.manage && <Button variant="ghost" className="max-sm:size-11 max-sm:shrink-0 max-sm:p-0" aria-label={t('listWorkflow.configure')} title={t('listWorkflow.configure')} disabled={!activeList && lists.length !== 1} onClick={() => setWorkflowOpen(true)}><Settings2 className="size-4" aria-hidden /><span className="hidden sm:inline">{t('listWorkflow.configure')}</span></Button>}
       </div>}
-        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1 sm:gap-2" data-task-controls="">{/* Aufgabensteuerung im weißen Inhaltskopf, rechts von Listenauswahl und Listeneinstellungen. Am Handy kompakte Ansichtsauswahl, Aktionen daneben bzw. darunter. */}<div className="flex items-center gap-0.5 rounded-lg bg-zinc-100 px-0.5 max-sm:order-last dark:bg-zinc-800/70" role="group" aria-label={t('tasks.viewTools')} data-task-view-tools="">{(view === 'liste' || view === 'board') && openTasks.length > 0 && !rights.guest && <SelectModeButton on={selectionMode} />}{(view === 'liste' || view === 'board') && (openTasks.length > 0 || doneTasks.length > 0) && <DisplayButton project={snap.data.project} list={activeList} view={view === 'board' ? 'board' : 'list'} />}{/* 0.150 (ADR 0152): Werkzeugmenü „Aufgaben“ – Struktur, Labels, Felder, Import, Auswählen; nicht mehr im Projektmenü */}{/* Klein anfangen (P5): im leeren Projekt bleibt es bei Eingabefeld und „Liste hinzufügen“ – Einfügen mehrerer Zeilen importiert dort direkt */}{(openTasks.length > 0 || doneTasks.length > 0 || allLists.length > 1) && <TasksToolMenu canManage={rights.manage} canEdit={rights.manage || rights.edit} onExport={() => openViewExport()} canSelect={openTasks.length > 0 && !rights.guest} singleList={lists.length === 1} onStructure={() => setStructureOpen(true)} onSection={() => (view !== 'liste' && setView('liste'), setTimeout(() => setSectionFor(lists[0]!.id), 0))} onLabels={() => setLabelsOpen(true)} onFields={() => setFieldsOpen(true)} onImport={() => openTaskImport({ projectId, areaFilter, listId: activeList?.id ?? lists[0]?.id })} onSelect={() => (view !== 'liste' && view !== 'board' && setView('liste'), selection.enter())} />}</div>{(view === 'liste' || view === 'board') && <TaskFilters person={personFilter} onPerson={changePerson} members={members} order={ordering} onOrder={changeOrder} canSort={view === 'liste' && (openTasks.length > 0 || doneTasks.length > 0 || sorted)} />}<TaskViewSwitch projectId={projectId} view={view} onChange={setView} tableFiltered={tableFiltered} /></div>
+        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1 sm:gap-2" data-task-controls="">{/* Task control in the white content header, to the right of list selection and list settings. */}<div className="flex items-center gap-0.5 rounded-lg bg-zinc-100 px-0.5 max-sm:order-last dark:bg-zinc-800/70" role="group" aria-label={t('tasks.viewTools')} data-task-view-tools="">{(view === 'liste' || view === 'board') && openTasks.length > 0 && !rights.guest && <SelectModeButton on={selectionMode} />}{(view === 'liste' || view === 'board') && (openTasks.length > 0 || doneTasks.length > 0) && <DisplayButton project={snap.data.project} list={activeList} view={view === 'board' ? 'board' : 'list'} />}{/* 0.150 (ADR 0152): Tasks tool menu – structure, labels, fields, import, select; no longer in the project menu */}{/* Start small (P5): in the empty project it remains with input field and “Add list” – inserting several lines imported directly there */}{(openTasks.length > 0 || doneTasks.length > 0 || allLists.length > 1) && <TasksToolMenu canManage={rights.manage} canEdit={rights.manage || rights.edit} onExport={() => openViewExport()} canSelect={openTasks.length > 0 && !rights.guest} singleList={lists.length === 1} onStructure={() => setStructureOpen(true)} onSection={() => (view !== 'liste' && setView('liste'), setTimeout(() => setSectionFor(lists[0]!.id), 0))} onLabels={() => setLabelsOpen(true)} onFields={() => setFieldsOpen(true)} onImport={() => openTaskImport({ projectId, areaFilter, listId: activeList?.id ?? lists[0]?.id })} onSelect={() => (view !== 'liste' && view !== 'board' && setView('liste'), selection.enter())} />}</div>{(view === 'liste' || view === 'board') && <TaskFilters person={personFilter} onPerson={changePerson} members={members} order={ordering} onOrder={changeOrder} canSort={view === 'liste' && (openTasks.length > 0 || doneTasks.length > 0 || sorted)} />}<TaskViewSwitch projectId={projectId} view={view} onChange={setView} tableFiltered={tableFiltered} /></div>
       </div>}
       {/* ADR 0248: tool heading with icon tile (lively style); tasks have their own toolbar, overview/journal their own head */}
       {tool !== 'tasks' && tool !== 'overview' && tool !== 'journal' && <ToolBanner tool={tool} />}
@@ -793,7 +793,7 @@ export function ProjectPage({
       ) : tool === 'overview' ? (
         <OverviewView snapshot={snap.data} meId={me.data?.user.id ?? ''} onOpenTask={openTask} onShowActivity={() => setActivity(true)} areas={areas} areaFilter={areaFilter} />
       ) : hasAreas && !lists.length ? (
-        // Audit F04: leerer Bereich – in jeder Ansicht direkt zur ersten Aufgabe
+        // Audit F04: empty area – in each view directly to the first task
         <div className="space-y-4">
           <FirstTask projectId={projectId} areaId={newAreaId(areaFilter)} areas={areas} allLists={allLists} canCreate={rights.manage} />
           {rights.manage && <AddList projectId={projectId} lists={allLists} areaId={newAreaId(areaFilter)} />}
@@ -848,7 +848,7 @@ export function ProjectPage({
           {serverPaged && <><p className="text-xs text-zinc-500">{sorted ? t('listSort.hint') : ''}</p>{orderedOpen.isPending && <p role="status">{t('common.loading')}</p>}{orderedOpen.isError && <Notice kind="error">{t('error.generic')}</Notice>}</>}
           <DndContext sensors={sensors} collisionDetection={listAreaCollision} onDragEnd={(e) => { if (!dropTaskInArea(e, openTasks) && !serverOrdered) handleListDragEnd(e, openTasks, snap.data.sections); }}>
             <TaskAreaDropTargets tasks={openTasks} lists={allLists} preview />
-            {/* Etappe D: erste Stufe nur Listen mit sichtbaren Zeilen – 20 Listenköpfe samt Eingabefeld kosten am Handy spürbar */}
+            {/* Stage D: first stage only lists with visible lines – 20 list headers including input field cost noticeable on mobile phone */}
             {(full ? lists : lists.filter((l, i) => i === 0 || (visible.get(l.id)?.length ?? 0) > 0)).map((list) => (
               <DisplayScope key={list.id} project={displayForList(snap.data.project, list)} view="list"><ListSection
                 projectId={projectId}
@@ -1010,8 +1010,10 @@ export function ProjectPage({
         </Suspense>
       )}
       <RetainSelection tasks={selectable} />
-      {/* Nachprüfung R4: Details erst ab der ersten geöffneten Aufgabe einbinden (sonst lädt der Chunk beim Start mit);
-          danach bleiben sie eingebunden, damit das Schließen animiert */}
+      {/*
+       * R4 verification: Incorporate details only from the first open task (otherwise the chunk loads at start);
+       * after that they remain integrated so that the closing is animated
+       */}
       {detailUsed && (
         <Suspense fallback={null}>
           <TaskDetail tab={taskTab} onTabChange={setTaskTab} projectId={projectId} taskId={taskId} snapshot={{ ...snap.data, lists: allLists }} onClose={closeTask} onOpenTask={openTask} />
@@ -1060,8 +1062,8 @@ export function ProjectPage({
   );
 }
 
-/** Umschalter Liste/Board – beide zeigen dieselben Aufgaben; die URL (`?ansicht=board`) ist teilbar */
-/** W03/W04: wirksame Darstellung (Projektvorgabe, persönlich, Vorschau) für Liste bzw. Board */
+/** Switch List/Board – both show the same tasks; the URL ()`?ansicht=board`is divisible */
+/** W03/W04: effective presentation (project specification, personal, preview) for list or board */
 function DisplayScope({ project, view, children }: { project: ProjectDto; view: 'list' | 'board'; children: ReactNode }) {
   const d = useDisplay(project, view as 'list');
   const shown = useMemo(() => (view === 'board' ? shownOfBoard(d.value as unknown as BoardDisplay) : shownOfList(d.value)), [d.value, view]);
@@ -1069,8 +1071,8 @@ function DisplayScope({ project, view, children }: { project: ProjectDto; view: 
 }
 
 /**
- * 0.150 (ADR 0152): Werkzeugmenü „Aufgaben“ – gleiche Gruppenordnung wie überall: Arbeiten (Auswählen, Import),
- * Einrichten (Gliedern, Abschnitt, Labels, Felder). Leere Gruppen verschwinden samt Trenner.
+ * 0.150 (ADR 0152): Tasks tool menu – same group ordering as everywhere: working (select, import), setting up
+ * (links, sections, labels, fields).
  */
 function TasksToolMenu(p: TasksToolProps) {
   return (
@@ -1084,8 +1086,8 @@ function TasksToolMenu(p: TasksToolProps) {
   );
 }
 
-/** „Darstellung“ – markiert, wenn persönlich angepasst; das Bedienfeld lädt erst beim Öffnen */
-/** U02: ausdrücklicher Einstieg „Aufgaben auswählen“ – auch ohne Listenkopf (eine Liste) und am Handy */
+/** “Representation” – marked when personalized; the control panel loads only when opened */
+/** U02: explicit entry “Select tasks” – even without list header (a list) and on mobile */
 function SelectModeButton({ on }: { on: boolean }) {
   return (
     <button
@@ -1127,7 +1129,7 @@ function DisplayButton({ project, list, view }: { project: ProjectDto; list?: Ta
   );
 }
 
-/** ADR 0132: Aufgabenansichten über den gemeinsamen Ansichtswechsel – echte Adressen (`?ansicht=`), daher Links */
+/** ADR 0132: Task views about the common change of view – real addresses ()`?ansicht=`, hence links */
 function TaskViewSwitch({ projectId, view, onChange, tableFiltered }: { projectId: string; view: View; onChange: (v: View) => void; tableFiltered?: boolean }) {
   const href = (v: View) => `/p/${projectId}${v === 'liste' ? '' : `?ansicht=${v}`}`;
   return (
@@ -1141,7 +1143,7 @@ function TaskViewSwitch({ projectId, view, onChange, tableFiltered }: { projectI
       items={[
         { id: 'liste' as View, label: t('view.list'), icon: <List className="size-4" aria-hidden />, href: href('liste') },
         { id: 'board' as View, label: t('view.board'), icon: <Columns3 className="size-4" aria-hidden />, href: href('board') },
-        // Audit F16: die Tabelle hat eigene Filter – sichtbar, auch wenn man gerade woanders ist
+        // Audit F16: the table has its own filters – visible even if you are somewhere else
         { id: 'tabelle' as View, label: t('view.table'), icon: <Rows3 className="size-4" aria-hidden />, href: href('tabelle'), marker: tableFiltered ? t('view.filterActive') : undefined },
         { id: 'kalender' as View, label: t('view.calendar'), icon: <CalendarDays className="size-4" aria-hidden />, href: href('kalender') },
         { id: 'zeitachse' as View, label: t('view.timeline'), icon: <GanttChart className="size-4" aria-hidden />, href: href('zeitachse') },
@@ -1154,8 +1156,9 @@ function TaskViewSwitch({ projectId, view, onChange, tableFiltered }: { projectI
 const HELP_OF_TOOL: Record<Exclude<Tool, 'tasks'>, HelpView> = { journal: 'journal', overview: 'uebersicht', docs: 'notizen', files: 'dateien', talk: 'gespraeche', intake: 'eingang', approvals: 'freigaben', events: 'termine', people: 'personen', budget: 'budget', resources: 'einsaetze', goals: 'ziele', time: 'zeit', polls: 'abstimmungen', plans: 'plaene' };
 
 /**
- * AF10: „Was kann ich hier machen?“ – ein ruhiger Knopf im Projektkopf (am Handy nur im Projektmenü). Beim ersten Besuch einer Ansicht trägt er
- * einen kleinen Punkt (einmal je Person und Ansicht, bis die Hilfe geöffnet wurde); er öffnet nichts von selbst.
+ * AF10: “What can I do here?” – a quiet button in the project header (on the phone only in the project menu).
+ * when you visit a view for the first time, it carries a small dot (once per person and view until the help has
+ * been opened); it does not open anything by itself.
  */
 function HelpButton({ view, onOpen }: { view: HelpView; onOpen: () => void }) {
   const [fresh, setFresh] = useState(false);
@@ -1185,7 +1188,7 @@ function HelpButton({ view, onOpen }: { view: HelpView; onOpen: () => void }) {
   );
 }
 
-/** „Liste hinzufügen“ – unauffällig unter den Listen (Bedienvertrag „zweite Liste“) */
+/** “Add list” – inconspicuous under the lists (service contract “second list”) */
 function AddList({ projectId, lists, areaId, onGuide }: { projectId: string; lists: ReturnType<typeof applyListOverlays>; areaId: string | null; onGuide?: () => void }) {
   const [adding, setAdding] = useState(false);
   if (adding) return <Suspense fallback={null}><AddListForm projectId={projectId} lists={lists} areaId={areaId} onGuide={onGuide} setAdding={setAdding}/></Suspense>;
@@ -1197,19 +1200,19 @@ function AddList({ projectId, lists, areaId, onGuide }: { projectId: string; lis
 }
 
 /**
- * Anzeige = Serverstand + offene Änderungen aus dem Ausgangskorb (auch nach Neuladen). Was durch eine offene
- * Änderung erledigt oder wieder geöffnet wird, wechselt sofort den Abschnitt.
+ * Display = server status + open changes from the outgoing basket (even after reloading). What is done or
+ * reopened by an open change immediately changes the section.
  */
 function withPending(open: TaskDto[], done: TaskDto[], pending: OutboxEntry[], confirmed?: TaskDto[]) {
   if (!pending.length && !confirmed) return { openTasks: open, doneTasks: done };
   const doneIds = new Set(done.map((x) => x.id));
-  // Unteraufgaben (auch vorläufige) stehen bei ihrer Aufgabe, nicht in der Liste
+  // Subtasks (also provisional) are in their task, not in the list
   const openIds = new Set(open.map((o) => o.id));
   // Paged views refetch after a live event; confirmed replies must remain visible after their overlay disappears.
   const latest = new Map(confirmed?.map(x => [x.id, x]));
   const all = applyOverlays([...open, ...done.filter((x) => !openIds.has(x.id))].map(x => { const newer=latest.get(x.id); return newer && newer.version>x.version ? newer : x; }), pending).filter((x) => !x.parentId);
   const openTasks = all.filter((x) => !x.completedAt).sort(compareTasks);
-  // Erledigte: Reihenfolge des Servers; frisch Erledigte oben
+  // Done: Order of the server; freshly done above
   const order = new Map(done.map((x, i) => [x.id, i]));
   const doneTasks = all
     .filter((x) => x.completedAt)
@@ -1217,7 +1220,7 @@ function withPending(open: TaskDto[], done: TaskDto[], pending: OutboxEntry[], c
   return { openTasks, doneTasks };
 }
 
-/* ---------- 0.158 (ADR 0164): Scrollposition je Arbeitsort ---------- */
+/* ---------- 0.158 (ADR 0164): Scroll position per work location ---------- */
 const scrollMemory = new Map<string, number>();
 function useScrollMemory(key: string, ready: boolean) {
   const current = useRef(key);
@@ -1235,15 +1238,15 @@ function useScrollMemory(key: string, ready: boolean) {
     if (!ready) return;
     const y = scrollMemory.get(key);
     if (y == null) return;
-    // nach dem Zurücksetzen durch den Router (nächster Frame) die gemerkte Stelle wieder einnehmen
+    // after resetting by the router (next frame) take the noted position again
     const raf = requestAnimationFrame(() => window.scrollTo({ top: y }));
     return () => cancelAnimationFrame(raf);
   }, [key, ready]);
 }
 
-/* ---------- 0.157 (ADR 0163): beständiger Rahmen beim ersten Aufruf ---------- */
+/* ---------- 0.157 (ADR 0163): persistent frame on first call ---------- */
 
-/** Projektname aus den Projektkarten der Lobby (falls schon geladen) – der Kopf steht damit sofort */
+/** Project name from the project cards of the lobby (if already loaded) – the head is immediately */
 function cachedProjectCard(projectId: string): { name: string; color: string | null; workspaceId?:string } | null {
   for (const [, data] of queryClient.getQueriesData<{ items: { id: string; name: string; color: string | null; workspaceId?:string }[] }>({ queryKey: ['ws'] })) {
     const hit = data?.items?.find?.((p) => p.id === projectId);
@@ -1261,11 +1264,11 @@ export function skeletonKind(tool: Tool, view: View): SkeletonKind {
   return 'cards';
 }
 
-/** Werkzeugleiste und Arbeitsfläche in ihren Maßen, solange Projektstand oder Ziel noch laden */
+/** Tool strip and work surface in their dimensions, as long as project status or goal still load */
 function ProjectSkeleton({ tool, view }: { tool: Tool; view: View }) {
   return (
     <>
-      {/* Der Projektstreifen reserviert nur die Werkzeugnavigation; Aufgabensteuerung gehört in den Inhalt. */}
+      {/* The project strip only reserves the tool navigation; task control belongs in the content. */}
       <div aria-hidden className="project-tools mb-6 flex min-h-14 flex-wrap items-center gap-x-2 gap-y-1 rounded-xl border border-zinc-200 bg-zinc-100/80 p-1 dark:border-zinc-700 dark:bg-zinc-900">
         {['w-24', 'w-20', 'w-16', 'w-20'].map((w, i) => (
           <SkeletonBar key={i} className={`h-8 ${w}`} />
@@ -1279,7 +1282,7 @@ function ProjectSkeleton({ tool, view }: { tool: Tool; view: View }) {
   );
 }
 
-/** Bereichsleiste lädt getrennt: mobil die Höhe der Auswahl, am Rechner die Spalte reservieren */
+/** Area bar loads separately: mobile the height of the selection, on the computer reserve the column */
 function AreaBarSkeleton() {
   return (
     <>
@@ -1296,8 +1299,8 @@ function flatten(d: InfiniteData<TaskPageDto, unknown> | undefined): TaskDto[] {
   return d ? d.pages.flatMap((p) => p.items) : [];
 }
 
-/** Erledigte: feste Reihenfolge (zuletzt erledigt oben), Enter öffnet Details; Zeilen wie in der Liste */
-/** Ausgewählte, die nicht mehr sichtbar sind (erledigt, gelöscht, verschoben), fallen aus der Auswahl */
+/** Done: fixed order (last done above), enter opens details; lines as in the list */
+/** Selected ones that are no longer visible (done, deleted, moved) are excluded from the selection */
 function RetainSelection({ tasks }: { tasks: TaskDto[] }) {
   useEffect(() => {
     if (selection.size) selection.retain(new Set(tasks.map((x) => x.id)));
@@ -1311,8 +1314,8 @@ const NO_TASKS: TaskDto[] = [];
 const NO_SECTIONS: SectionDto[] = [];
 
 /**
- * Aufgaben je Liste mit stabilen Arrays: bleibt der Inhalt einer Liste gleich, bleibt auch das Array gleich – so
- * zeichnet `memo` nur die Liste neu, in der sich etwas geändert hat (P5-Messung).
+ * Tasks per list of stable arrays: if the content of a list remains the same, the array remains the same – so
+ * `memo` only redraws the list in which something has changed (P5 measurement).
  */
 class StableGroups {
   private prev = new Map<string, TaskDto[]>();
@@ -1328,7 +1331,7 @@ class StableGroups {
   }
 }
 
-/** Listen ohne Zähler, gleiches Array solange sich Struktur (Name, Reihenfolge, Version) nicht ändert */
+/** Lists without counters, same array as long as the structure (name, order, version) does not change */
 class StableLists {
   private prev: TaskListDto[] = [];
   private key = '';
@@ -1343,13 +1346,14 @@ class StableLists {
 }
 
 /**
- * Etappe D (Leistung am Handy): zuerst nur so viele Zeilen, wie in den Bildschirm passen (+ Puffer), höchstens 40 – der
- * Rest folgt unterbrechbar. Am Handy (≈ 18 Zeilen statt 40) halbiert das die Arbeit bis zur ersten sichtbaren Zeile.
+ * Stage D (performance on mobile phone): first only as many lines as fit in the screen (+ buffer), at most 40 –
+ * the rest follows interruptible. On mobile phone (≈ 18 lines instead of 40), this halves the work to the first
+ * visible line.
  */
 const firstRowCount = () => Math.min(40, Math.ceil(viewportHeight() / 44) + 6);
 const NO_AREAS: AreaDto[] = [];
 
-/** Die ersten n Zeilen über alle Listen in ihrer Reihenfolge */
+/** The first n lines of all lists in their order */
 function firstRows(byList: Map<string, TaskDto[]>, lists: TaskListDto[], n: number): Map<string, TaskDto[]> {
   const out = new Map<string, TaskDto[]>();
   let left = n;
@@ -1362,8 +1366,8 @@ function firstRows(byList: Map<string, TaskDto[]>, lists: TaskListDto[], n: numb
 }
 
 /**
- * Audit 0.36 F05: Tastaturhilfe genau einmal je Ansicht (nicht unter jeder Liste) und zugeklappt. Für Screenreader
- * beschreibt derselbe Text alle Listen (`aria-describedby="task-keys"`). Am reinen Touchgerät nur unsichtbar.
+ * Audit 0.36 F05: Keyboard helper exactly once per view (not under each list) and folded. for screen readers,
+ * the same text describes all lists ()`aria-describedby="task-keys"`Only invisible on the pure touch device.
  */
 function KeysHint() {
   const [open, setOpen] = useState(false);
@@ -1390,12 +1394,12 @@ function KeysHint() {
   );
 }
 
-/** F01: sichtbarer Rückweg nach einem Sprung in ein anderes Werkzeug („Zurück zur Notiz“) */
+/** F01: visible way back after jumping into another tool (“Back to Note”) */
 function ReturnChip({ projectId }: { projectId: string }) {
   const navigate = useNavigate();
   const href = useRouterState({ select: (s) => s.location.href });
   const back = useReturn(projectId, href);
-  // Über Browser-Zurück schon angekommen: Eintrag erledigt
+  // Already arrived via browser back: Entry done
   useEffect(() => {
     dropArrived(projectId, href);
   }, [projectId, href]);

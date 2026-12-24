@@ -10,7 +10,7 @@ import { Sheet } from '../../ui/Sheet.js';
 import { Button, Input } from '../../ui/ui.js';
 import { Stars } from './ProvidersPage.js';
 
-/** ADR 0348: Dienstleister der Arbeitsgruppe – Namen als Vorschläge (Ablaufplan, Material) */
+/** ADR 0348: Service providers of the workspace – names as proposals (schedule, material) */
 export function useProviderNames(pid: string, enabled = true) {
   const q = useQuery({ queryKey: ['p', pid, 'providers'], queryFn: () => api.get<{ items: ProviderBriefDto[] }>(`/api/projects/${pid}/providers`), enabled, staleTime: 60_000, retry: false });
   return q.data?.items ?? [];
@@ -29,7 +29,7 @@ export function usePartyHints(pid: string, enabled = true) {
   return useMemo(() => [...new Set([...contacts.map((c) => (c.organization || c.name).trim()), ...providers.map((p) => p.name)].filter(Boolean))], [contacts, providers]);
 }
 
-/** ADR 0348: Dienstleister als Kontakt ins Projekt übernehmen (Firma, Ansprechperson, Gewerk, Wege) */
+/** ADR 0348: Taking over service providers as contact in the project (company, contact person, trade, ways) */
 export function ProviderPicker({ pid, areaId, onClose }: { pid: string; areaId: string | null; onClose: () => void }) {
   const items = useProviderNames(pid);
   const linked = new Set(useContactNames(pid).map((c) => c.provider?.id).filter(Boolean));

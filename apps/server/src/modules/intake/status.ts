@@ -1,7 +1,7 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { config } from '../../app/config.js';
 
-/** Statuszugang zum Vorgang: Vorgangs-ID + HMAC – nicht erratbar, ohne eigene Speicherung, endet mit dem Vorgang */
+/** Status access to the task: task ID + HMAC – non-taxable, without own storage, ends with the task */
 export function statusToken(itemId: string): string {
   const id = Buffer.from(itemId.replace(/-/g, ''), 'hex').toString('base64url');
   return id + createHmac('sha256', config.secret).update(`status:${itemId}`).digest('base64url').slice(0, 27);

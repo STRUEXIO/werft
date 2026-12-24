@@ -7,11 +7,11 @@ import { t, type MessageKey, locale } from '../../i18n/index.js';
 import { api } from '../../platform/api.js';
 
 /**
- * ADR 0215: Bausteine für „Aufgabe aus Kommentar“ – gleich für Aufgabenkommentare, Gesprächsbeiträge, Chat und
- * Datei-Rückmeldungen: markierte Stelle erkennen, Zitat zeigen, Hinweis im Verlauf mit Vorgabe aus den Einstellungen.
+ * ADR 0215: Building blocks for “task from comment” – same for task comments, conversation posts, chat and file
+ * feedbacks: recognize marked position, show quotation, note in the course with default from the settings.
  */
 
-/** Markierter Text innerhalb des Elements (leer, wenn nichts oder etwas außerhalb markiert ist) */
+/** Marked text within the element (blank if nothing or something outside is marked) */
 export function useSelectionIn(ref: RefObject<HTMLElement | null>): string {
   const [text, setText] = useState('');
   useEffect(() => {
@@ -27,7 +27,7 @@ export function useSelectionIn(ref: RefObject<HTMLElement | null>): string {
   return text;
 }
 
-/** Knopf, der bei einer Markierung erscheint – `mousedown` verhindert, dass die Markierung beim Klick verloren geht */
+/** Button that appears on a mark – `mousedown` prevents the mark from being lost on click */
 export function SelectionTaskButton({ text, onTask }: { text: string; onTask: (quote: string) => void }) {
   if (!text) return null;
   return (
@@ -44,12 +44,12 @@ export function SelectionTaskButton({ text, onTask }: { text: string; onTask: (q
   );
 }
 
-/** Erste Zeile/erster Satz als Titelvorschlag */
+/** First line/first sentence as title proposal */
 export function suggestFrom(text: string): string {
   const line = text.split('\n').map((l) => l.trim()).find(Boolean) ?? '';
   const sentence = /^(.{12,}?[.?!])(\s|$)/.exec(line)?.[1] ?? line;
   const cut = sentence.length > 120 ? `${sentence.slice(0, 119)}…` : sentence;
-  // Titel beginnen groß – auch wenn mitten im Satz markiert wurde
+  // Titles start big – even if marked in the middle of the sentence
   return cut.charAt(0).toLocaleUpperCase(locale) + cut.slice(1);
 }
 
@@ -66,7 +66,7 @@ export function useReplyDefault(projectId: string) {
   return useQuery({ queryKey: ['p', projectId, 'comment-task'], queryFn: () => api.get<CommentTaskDefaultsDto>(`/api/projects/${projectId}/comment-task`), staleTime: 60_000 });
 }
 
-/** Häkchen „Im Verlauf antworten“ – vorbelegt mit der wirksamen Vorgabe, sobald sie geladen ist */
+/** Check "Reply in progress" - preset with the effective default as soon as it is loaded */
 export function ReplyToggle({ projectId, value, onChange, where }: { projectId: string; value: boolean | null; onChange: (v: boolean) => void; where: 'comment' | 'talk' | 'chat' | 'file' }) {
   const d = useReplyDefault(projectId);
   const checked = value ?? d.data?.reply ?? false;
@@ -81,12 +81,12 @@ export function ReplyToggle({ projectId, value, onChange, where }: { projectId: 
   );
 }
 
-/** Wert für den Server: ausdrückliche Wahl, sonst die Vorgabe */
+/** Value for the server: explicit choice, otherwise the default */
 export const replyValue = (value: boolean | null, d?: CommentTaskDefaultsDto) => value ?? d?.reply ?? false;
 
 /**
- * Einstellung der Vorgabe auf einer Ebene: Projekt und Arbeitsgruppe mit „Übernehmen“ (null), Instanz nur an/aus.
- * `inherited` beschreibt, was „Übernehmen“ gerade bedeutet.
+ * Setting the default on one level: Project and workspace with “Take over” (zero), instance only on/off.
+ * `inherited` describes what “Take over” means right now.
  */
 export function ReplySetting({ value, onChange, inherited, busy }: { value: boolean | null; onChange: (v: boolean | null) => void; inherited?: { value: boolean; origin: 'workspace' | 'instance' | 'standard' }; busy?: boolean }) {
   const current = value === null ? 'inherit' : value ? 'on' : 'off';

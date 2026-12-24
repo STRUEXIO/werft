@@ -6,12 +6,12 @@ import type { LabelDto } from '@werft/contracts';
 import { t, type MessageKey } from '../../i18n/index.js';
 
 /**
- * Priorität und Labels (Paket P8). Beides erscheint nur, wenn es gesetzt ist (Regel R2). Labels entstehen beim
- * Zuweisen („Label ‚X‘ anlegen“), mit automatisch verschiedener Farbe; Umbenennen, Farbe und Löschen im Dialog
- * „Labels“ des Projektmenüs. Löschen entfernt nur die Zuordnung, keine Aufgabe.
+ * Priority and labels (package P8). Both appear only when set (rule R2). Labels are created when assigning
+ * (“create label ‘X’”) with automatically different color; renaming, coloring and deleting in the “labels”
+ * dialog of the project menu. Deletion removes only the assignment, not a task.
  */
 
-/** Feste Farbklassen (Tailwind braucht ausgeschriebene Klassen); Kontrast in hell und dunkel geprüft */
+/** Fixed color classes (tailwind needs advertised classes); contrast tested in light and dark */
 export const CHIP: Record<LabelColor, string> = {
   red: 'bg-red-100 text-red-800 dark:bg-red-950 dark:text-red-300',
   orange: 'bg-orange-100 text-orange-800 dark:bg-orange-950 dark:text-orange-300',
@@ -37,9 +37,9 @@ export const DOT: Record<LabelColor, string> = {
 export const FLAG: Record<number, string> = { 1: 'text-red-600 dark:text-red-400', 2: 'text-orange-500', 3: 'text-blue-600 dark:text-blue-400', 4: 'text-zinc-400' };
 
 export const priorityName = (p: number) => t(`priority.${p}` as MessageKey);
-/** ADR 0134: Palettenname oder „Eigene Farbe #146B62“ */
+/** ADR 0134: Palette name or “Own color #146B62” */
 export const colorName = (c: ColorValue) => (isPaletteColor(c) ? t(`color.${c}` as MessageKey) : t('color.customNamed', { hex: c }));
-/** Zentrale Auflösung statt verstreuter Farbtabellen: Chip (getönt, Schrift neutral bei eigener Farbe) und Marke */
+/** Central resolution instead of scattered color tables: chip (tinted, font neutral for own color) and brand */
 export function chipStyle(c: ColorValue): { className: string; style?: CSSProperties } {
   return isPaletteColor(c) ? { className: CHIP[c] } : { className: 'color-chip', style: { '--c': c } as CSSProperties };
 }
@@ -50,7 +50,7 @@ export const ColorDot = ({ color, className = 'size-2.5' }: { color: ColorValue;
   const d = dotStyle(color);
   return <span className={`shrink-0 rounded-full ${className} ${d.className}`} style={d.style} aria-hidden data-color={color} />;
 };
-/** Palette für den gemeinsamen Farbwähler */
+/** Common color selector palette */
 export const labelSwatches = (): Swatch[] => LABEL_COLORS.map((c: LabelColor) => ({ value: c, name: colorName(c), css: PALETTE_HEX[c] }));
 
 export function LabelChip({ label, onClick }: { label: LabelDto; onClick?: () => void }) {

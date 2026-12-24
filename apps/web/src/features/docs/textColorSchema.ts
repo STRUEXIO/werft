@@ -1,4 +1,4 @@
-/** In Browser und Server identisch halten. Dunkle Töne bleiben auch auf Textmarkern lesbar. */
+/** Keep the same in browser and server. Dark tones are also readable on text markers. */
 import { Mark } from '@tiptap/core';
 export const TEXT_COLORS = { blue: '#1e40af', green: '#166534', red: '#991b1b', purple: '#6b21a8', orange: '#9a3412', gray: '#52525b' } as const;
 export type TextColor = keyof typeof TEXT_COLORS;

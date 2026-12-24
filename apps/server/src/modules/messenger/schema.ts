@@ -17,7 +17,7 @@ export const chatAccess = pgTable('chat_access', {
 export const chatProfile = pgTable('chat_profile', {
   userId: text('user_id').primaryKey().references(() => user.id, { onDelete: 'cascade' }),
   status: text('status').$type<ChatStatus>().notNull().default('available'),
-  /** ADR 0364: Gelesen-Status und „schreibt …“ teilen (gegenseitig: wer nicht teilt, sieht sie auch nicht) */
+  /** ADR 0364: Read status and “writes...” share (mutual: who does not share, does not see it) */
   receipts: boolean('receipts').notNull().default(true),
   version: integer('version').notNull().default(1),
 });

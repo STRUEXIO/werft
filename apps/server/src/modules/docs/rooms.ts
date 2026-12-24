@@ -1,11 +1,10 @@
 /*
- * Gemeinsames Schreiben an Seiten (P12, Muster aus KaBa). Je Seite ein Raum mit einem Y.Doc im Speicher dieses
- * Prozesses; mehrere Prozesse gleichen sich ab (ADR 0275, unten). Änderungen gehen sofort an alle anderen im Raum; gespeichert wird
- * gebündelt (2 s nach der letzten Änderung, spätestens alle 10 s, beim Verlassen und auf Wunsch).
- *
- * Der Inhalt liegt schon als Yjs-Zustand in `doc_content` (eine Seite entsteht mit leerem Dokument) – anders als
- * in KaBa muss kein Browser ihn erst aus HTML erzeugen. Wird der Inhalt als Ganzes ersetzt (Version
- * wiederhergestellt, Seite gelöscht), schickt `resetRoom` alle hinaus; sie betreten den Raum neu.
+ * Shared writing on pages (P12, pattern from KaBa). One room with a Y.Doc in the memory of this process;
+ * several processes are matched (ADR 0275, below). Changes are immediately transferred to everyone else in the
+ * room; saved immediately (2 s after the last change, at the latest every 10 s, when leaving and on request). *
+ * The content is already in the Yjs state in `doc_content` (a page is created with a blank document) - unlike
+ * in KaBa, no browser has to create it from HTML. If the content is replaced as a whole (recovered version,
+ * page deleted), `resetRoom` sends everyone out; they enter the room anew.
  */
 import { eq } from 'drizzle-orm';
 import * as Y from 'yjs';
@@ -19,20 +18,20 @@ import { linkAccess, onLinkDropped } from '../shares/service.js';
 import { onReconnect, publish, subscribe } from '../../platform/cluster.js';
 
 export interface Peer {
-  /** Konto – oder (P22) „~Name“ für jemanden, der über einen Freigabelink mitschreibt */
+  /** Account – or (P22) “~Name” for someone who co-writes via a sharing link */
   userId: string;
   send: (msg: ServerMessage) => void;
-  /** P22: Zugang über einen Freigabelink statt über ein Konto */
+  /** P22: Access via a share link instead of an account */
   link?: { token: string; pass?: string; name: string; shareId: string };
 }
 
 interface Member {
   seq: number;
-  /** höchste eigene Änderung, die nachweislich gespeichert ist */
+  /** highest own change, which is demonstrably stored */
   savedSeq: number;
   clientIds: Set<number>;
   checkedAt: number;
-  /** darf schreiben (Gäste nur mit „Bearbeiten“, P15) */
+  /** may write (guests only with "Edit", P15) */
   write: boolean;
 }
 
@@ -44,12 +43,12 @@ interface Room {
   awareness: awarenessProtocol.Awareness;
   docId: string;
   members: Map<Peer, Member>;
-  /** zählt jede angewandte Änderung; gespeichert ist bis `savedVersion` (nie vor dem Commit hochsetzen) */
+  /** counts each applied change; is stored until `savedVersion` (never boot up before commit) */
   version: number;
   savedVersion: number;
   dirtySince: number;
   failures: number;
-  /** wer seit dem letzten Speichern geschrieben hat (Reihenfolge: zuletzt hinten) */
+  /** who has written since the last saving (order: last behind) */
   actors: string[];
   timer?: ReturnType<typeof setTimeout>;
   saving: Promise<void>;
@@ -63,7 +62,7 @@ const MAX_MEMBERS = 50;
 const MAX_UPDATE = 2 * 1024 * 1024;
 
 let RETRY_MS = 5000;
-/** Für Tests: Wartezeit vor dem erneuten Speichern */
+/** For tests: Waiting before resaving */
 export function setRetryMs(ms: number) {
   RETRY_MS = ms;
 }
@@ -87,18 +86,18 @@ async function pageInfo(pageId: string) {
 }
 
 /**
- * Darf diese Person die Seite (noch) sehen – und schreiben? Projektmitgliedschaft und Zugriffsbereich (P15);
- * Gäste schreiben nur mit der Stufe „Bearbeiten“.
+ * Is this person allowed to see the page (still) – and write? Project membership and access area (P15); guests
+ * write only with the level “Edit”.
  */
 async function allowed(peer: Peer, pageId: string): Promise<{ write: boolean } | null> {
   const page = await pageInfo(pageId);
   if (!page || page.archivedAt) return null;
-  // P22: über einen Freigabelink – nur genau diese Seite, solange der Link gilt
+  // P22: via a share link – only this page as long as the link is valid
   if (peer.link) return linkAccess(peer.link.token, peer.link.pass, pageId);
   const access = await projectAccess(peer.userId, page.projectId);
-  // ADR 0235: Notizen müssen für die Person freigegeben sein
+  // ADR 0235: Notes must be shared for the person
   if (!access || !seesTool(access, 'docs') || !access.sees(page.areaId)) return null;
-  // ADR 0122: archiviertes Projekt – Notizen nur lesen
+  // ADR 0122: Archived Project – Read Notes Only
   const [p] = await db.select({ archivedAt: schema.project.archivedAt }).from(schema.project).where(eq(schema.project.id, page.projectId));
   return { write: stageOf(access) === 'edit' && !p?.archivedAt };
 }
@@ -126,7 +125,7 @@ async function load(pageId: string): Promise<Room | null> {
     saving: Promise.resolve(),
     closed: false,
   };
-  // Der Server hat keinen eigenen Zustand in der Awareness
+  // The server does not have its own state in the awareness
   room.awareness.setLocalState(null);
   room.awareness.on('update', ({ added, removed }: { added: number[]; removed: number[] }, origin: unknown) => {
     const m = room.members.get(origin as Peer);
@@ -168,7 +167,7 @@ function awarenessAll(room: Room): string | null {
 
 const denied = (pageId: string, message = 'Diese Seite kannst du nicht bearbeiten.'): ServerMessage => ({ type: 'y-error', pageId, message, fatal: true });
 
-/** Raum betreten. Liefert die Projekt-ID oder null ohne Recht bzw. wenn es die Seite nicht (mehr) gibt */
+/** Enter the room. Delivers the project ID or zero without right or if the page is not (anymore) */
 export async function join(peer: Peer, pageId: string, docId: string | null, sv: string | null): Promise<string | null> {
   const may = await allowed(peer, pageId);
   if (!may) {
@@ -253,7 +252,7 @@ function schedule(room: Room) {
   room.timer = setTimeout(() => void save(room), wait);
 }
 
-/** Speichern (nacheinander je Raum). Danach erfahren alle, bis zu welcher ihrer Änderungen gespeichert ist. */
+/** After that, everyone will know which of their changes is stored. */
 function save(room: Room): Promise<void> {
   clearTimeout(room.timer);
   room.saving = room.saving
@@ -266,7 +265,7 @@ function save(room: Room): Promise<void> {
 function failed(room: Room, message: string, retry: boolean) {
   room.failures++;
   for (const p of room.members.keys()) p.send({ type: 'y-error', pageId: room.pageId, message, fatal: false });
-  // Datenbankfehler: später erneut versuchen (auch wenn niemand mehr im Raum ist – der Stand liegt nur hier)
+  // Database error: try again later (even if no one is in the room – the stand is only here)
   if (retry && !room.closed) {
     clearTimeout(room.timer);
     room.timer = setTimeout(() => void save(room), Math.min(60_000, RETRY_MS * room.failures));
@@ -274,8 +273,8 @@ function failed(room: Room, message: string, retry: boolean) {
 }
 
 /**
- * Stand ablegen. Bestätigt wird nur, was in der erfolgreichen Transaktion steckte (Momentaufnahme von `version`
- * und den Nummern je Person vor dem Schreiben); scheitert etwas, bleibt der Raum ungespeichert.
+ * Only what was in the successful transaction (shot of the moment of `version` and the numbers per person
+ * before writing); if something fails, the room remains unstored.
  */
 async function persist(room: Room): Promise<void> {
   if (room.closed || !isDirty(room)) return;
@@ -324,7 +323,7 @@ function close(room: Room) {
   room.doc.destroy();
 }
 
-/** Raum ohne Mitglieder erst abbauen, wenn alles gespeichert ist (sonst ginge der Stand verloren) */
+/** Dismantle space without members only when everything is stored (otherwise the stand would be lost) */
 function maybeUnload(room: Room) {
   if (room.members.size || room.closed || isDirty(room)) return;
   close(room);
@@ -350,7 +349,7 @@ export function leave(peer: Peer, pageId: string) {
   if (room) leaveRoom(room, peer, true);
 }
 
-/** „Jetzt speichern“: bestätigt nur Gespeichertes (scheitert es, kam schon `y-error`) */
+/** “Save now”: confirms only stored (if it fails, came already `y-error`) */
 export async function flush(peer: Peer, pageId: string) {
   const room = rooms.get(pageId);
   if (!room?.members.has(peer)) return;
@@ -360,7 +359,7 @@ export async function flush(peer: Peer, pageId: string) {
   if (m && !isDirty(room) && !room.closed) peer.send({ type: 'y-saved', pageId, seq: m.savedSeq });
 }
 
-/** Für Server-Abläufe (Version sichern, Export): offenen Raum vorher speichern */
+/** For server operations (Secure version, Export): save open space beforehand */
 export async function flushPage(pageId: string) {
   const room = rooms.get(pageId);
   if (!room) return;
@@ -368,7 +367,7 @@ export async function flushPage(pageId: string) {
   else await room.saving;
 }
 
-/** Der Inhalt wurde anders ersetzt (Version wiederhergestellt) oder die Seite gelöscht: alle hinaus */
+/** The content was replaced differently (recovered version) or the page was deleted: all out */
 export function resetRoom(pageId: string, fromCluster = false) {
   // ADR 0275: other processes check against the stored content and reset their room, too
   if (!fromCluster) void publish('werft_doc', { k: 'r', p: pageId });
@@ -378,12 +377,12 @@ export function resetRoom(pageId: string, fromCluster = false) {
   close(room);
 }
 
-/** Verbindung zu: alle Räume dieser Verbindung verlassen (und speichern) */
+/** Connection to: Leave (and save) all rooms of this connection */
 export function leaveAll(peer: Peer, pageIds: Iterable<string>) {
   for (const id of pageIds) leave(peer, id);
 }
 
-/** Zugriff aufs Projekt entzogen: Räume dieses Projekts verlassen */
+/** Access to the project withdrawn: Leaving rooms of this project */
 export function leaveProjectRooms(peer: Peer, projectId: string): string[] {
   const left: string[] = [];
   for (const room of rooms.values()) {
@@ -396,7 +395,7 @@ export function leaveProjectRooms(peer: Peer, projectId: string): string[] {
   return left;
 }
 
-/** Zugriffsbereich geändert (P15): Räume des Projekts verlassen, deren Seite die Person nicht mehr sieht */
+/** Access area changed (P15): Leaving rooms of the project whose page the person no longer sees */
 export async function recheck(peer: Peer, projectId: string, pageIds: Set<string>, sees: (areaId: string | null) => boolean) {
   for (const id of [...pageIds]) {
     const room = rooms.get(id);
@@ -414,7 +413,7 @@ export async function recheck(peer: Peer, projectId: string, pageIds: Set<string
   }
 }
 
-/** P22: Link geändert oder zurückgezogen – alle, die darüber mitschreiben, verlassen den Raum (Gespeichertes bleibt) */
+/** P22: Link changed or withdrawn – everyone who writes about it leaves the room (stored remains) */
 export function dropLinkPeers(shareIds: string[]) {
   const ids = new Set(shareIds);
   for (const room of rooms.values()) {
@@ -427,12 +426,12 @@ export function dropLinkPeers(shareIds: string[]) {
 }
 onLinkDropped(dropLinkPeers);
 
-/** Beim Herunterfahren: Ungespeichertes sichern */
+/** When shutting down: back up the unstored */
 export async function saveAllRooms() {
   await Promise.all([...rooms.values()].filter(isDirty).map((r) => save(r)));
 }
 
-/** Für Tests */
+/** For tests */
 export function roomInfo(pageId: string) {
   const r = rooms.get(pageId);
   return r ? { members: r.members.size, docId: r.docId, dirty: isDirty(r), failures: r.failures } : null;

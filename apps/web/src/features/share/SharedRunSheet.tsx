@@ -7,8 +7,9 @@ import { formatDate, t } from '../../i18n/index.js';
 import { clockOf, GuestNumbers, LiveBanner, RunTable, useNow, usePlan } from '../schedule/runSheetView.js';
 
 /**
- * ADR 0342: Ablaufplan per Link – für Dienstleister ohne Konto. Live-Stand kommt alle 15 s nach (ohne als Abruf zu
- * zählen); „Meine Zeilen“ hebt ein Gewerk hervor und gilt auch fürs PDF. Gewählt wird im Browser, gemerkt je Link.
+ * ADR 0342: Schedule by link – for service providers without an account. Live stand comes every 15 s (without
+ * counting as retrieval); “My lines” highlights a trade and also applies to the PDF. Selected in the browser,
+ * noted per link.
  */
 export default function SharedRunSheet({ info, token }: { info: PublicRunSheetDto; token: string }) {
   const [sheet, setSheet] = useState(info);
@@ -42,7 +43,7 @@ export default function SharedRunSheet({ info, token }: { info: PublicRunSheetDt
       if (w) localStorage.setItem(memo, w);
       else localStorage.removeItem(memo);
     } catch {
-      /* private mode */
+      /* Private mode */
     }
   };
   const pdf = `${sheet.pdfUrl}${mine ? `${sheet.pdfUrl.includes('?') ? '&' : '?'}who=${encodeURIComponent(mine)}` : ''}`;

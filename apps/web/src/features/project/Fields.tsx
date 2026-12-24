@@ -18,13 +18,13 @@ import { chipStyle, ColorDot, labelSwatches } from './Labels.js';
 import { ColorButton } from '../../ui/ColorPicker.js';
 
 /**
- * Eigene Felder (P18, ADR 0021). Klein anfangen: Ohne Feld erscheint nirgends etwas. Angelegt werden Felder im
- * Projektmenü („Felder …“); danach stehen sie in den Details jeder Aufgabe und als Spalten in der Tabelle.
+ * own fields (P18), ADR 0021: Start small: nothing appears anywhere without a field. Fields are created in the
+ * project menu ("fields ..."), after which they are in the details of each task and as columns in the table.
  */
 
 export const kindName = (k: FieldKind) => t(`fields.kind.${k}` as MessageKey);
 
-/** ADR 0239: Dubletten-Hinweis – ähnliche Namen (ohne Titel, Groß-/Kleinschreibung, Akzente; Teil oder gleiches Wort) */
+/** ADR 0239: Dubletten-Note – similar names (without title, capital/case letter, accents; part or same word) */
 const norm = (s: string) =>
   s
     .toLowerCase()
@@ -43,8 +43,8 @@ export function similarName(existing: string, typed: string): boolean {
 }
 
 /**
- * ADR 0238/0239: Personenfeld – je nach Quelle Mitglieder, Personen ohne Konto (Kontakte, auch direkt nur mit Namen
- * anlegen) oder beides; mit „Mehrere Personen“ als Liste
+ * ADR 0238/0239: Person field – depending on the source members, persons without an account (contacts, also
+ * directly create only with name) or both; with “multiple persons” as a list
  */
 function PersonInput({ field: f, task, value, save, members, areaId }: { field: CustomFieldDto; task: TaskDto; value: FieldValue | undefined; save: (v: FieldValue | null) => void; members: ProjectMemberDto[]; areaId: string | null }) {
   const contacts = !!f.source;
@@ -172,10 +172,10 @@ function PersonInput({ field: f, task, value, save, members, areaId }: { field: 
   );
 }
 
-/** ADR 0239: Feldart „Termin“ – Verweis auf einen Termin des Projekts; Datum und Titel wandern mit */
+/** ADR 0239: Field type “Termin” – reference to a project date; date and title migrate with */
 function EventInput({ field: f, task, value, save }: { field: CustomFieldDto; task: TaskDto; value: FieldValue | undefined; save: (v: FieldValue | null) => void }) {
   const q = useProjectEvents(task.projectId);
-  // ADR 0240: welche Termine schon ein Thema haben – „vergeben“ an anderen Aufgaben
+  // ADR 0240: which events already have a topic – “forgive” on other tasks
   const usage = useQuery({
     queryKey: ['p', task.projectId, 'field-usage', f.id],
     queryFn: () => api.get<{ items: { eventId: string; taskId: string; title: string; done: boolean }[] }>(`/api/fields/${f.id}/event-usage`),
@@ -209,7 +209,7 @@ function EventInput({ field: f, task, value, save }: { field: CustomFieldDto; ta
   );
 }
 
-/** Datumsfeld: Tag aus einem Termin des Projekts übernehmen (ADR 0238) */
+/** Date field: transfer tag from a project date (ADR 0238) */
 function EventDatePicker({ projectId, onPick }: { projectId: string; onPick: (day: string) => void }) {
   const [open, setOpen] = useState(false);
   const q = useProjectEvents(projectId, open);
@@ -242,7 +242,7 @@ function EventDatePicker({ projectId, onPick }: { projectId: string; onPick: (da
   );
 }
 
-/** Eingabe je Art in den Details einer Aufgabe */
+/** Enter by type in the details of a task */
 export function TaskFields({ task, snapshot }: { task: TaskDto; snapshot: ProjectSnapshotDto }) {
   if (!snapshot.fields.length) return null;
   return (
@@ -355,9 +355,9 @@ function FieldInput({ field: f, task, members, areaId, eventsOn }: { field: Cust
   );
 }
 
-/* ---------- Felder verwalten ---------- */
+/* ---------- Manage fields ---------- */
 
-/** ADR 0238: Quelle eines Personenfelds; Personen ohne Konto brauchen das Werkzeug Personen */
+/** ADR 0238: Source of a people field; people without an account need the tool People */
 function SourceSelect({ value, onChange, peopleOn }: { value: PersonSource; onChange: (v: PersonSource) => void; peopleOn: boolean }) {
   return (
     <Select aria-label={t('fields.source')} value={value} onChange={(e) => onChange(e.target.value as PersonSource)} title={peopleOn ? undefined : t('fields.sourceNeedsPeople')} data-field-source="">
@@ -378,7 +378,7 @@ export function FieldsDialog({ open, onClose, snapshot, listId }: { open: boolea
   const fields = snapshot.fields.filter(f => !listId || !f.listIds || f.listIds.includes(listId));
   const [name, setName] = useState('');
   const [kind, setKind] = useState<FieldKind>('text');
-  // ADR 0238: Personenfeld – woher die Auswahl kommt
+  // ADR 0238: Person field – where the selection comes from
   const [source, setSource] = useState<PersonSource>('members');
   const peopleOn = snapshot.project.tools.includes('people');
   const eventsOn = snapshot.project.tools.includes('events');
@@ -395,7 +395,7 @@ export function FieldsDialog({ open, onClose, snapshot, listId }: { open: boolea
       await createField(pid, name.trim(), kind, [], listId ? [listId] : null, kind === 'person' && source !== 'members' ? source : undefined, { multiple: kind === 'person' && multiple });
       setName('');
     } catch {
-      /* Hinweis kommt vom Ausgangskorb */
+      /* Note comes from the starting basket */
     } finally {
       setBusy(false);
     }
@@ -501,7 +501,7 @@ export function FieldsDialog({ open, onClose, snapshot, listId }: { open: boolea
   );
 }
 
-/** Auswahlwerte: umbenennen, Farbe, entfernen (verschwindet aus den Aufgaben), neue per Enter */
+/** Selection values: renaming, color, removing (disappears from tasks), new ones by Enter */
 function OptionsEditor({ projectId, field }: { projectId: string; field: CustomFieldDto }) {
   const [draft, setDraft] = useState('');
   const save = (options: FieldOptionDto[]) => updateField(projectId, field, { options });

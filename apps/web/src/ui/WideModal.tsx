@@ -5,9 +5,9 @@ import { t } from '../i18n/index.js';
 import { fitFocused } from '../platform/keyboardFit.js';
 
 /**
- * Breites, mittiges Fenster (nach dem Vorbild der Kaba-Vorlagenauswahl): ab Tablet 92 % Höhe und bis 1120 px breit,
- * am Handy bildschirmfüllend. Kopf mit optionalem Zurück, Inhalt füllt den Rest (Seitenleiste + Hauptteil selbst
- * aufteilen). Für Auswahl mit viel Fläche – Bearbeiten bleibt im seitlichen `Sheet`.
+ * Wide, central window (according to the model of the Kaba template selection): from tablet 92% height and up
+ * to 1120 px wide, on the mobile phone filling the screen. Head with optional back, content fills the rest
+ * (sidebar + main part itself) `Sheet`.
  */
 export function WideModal({ open, onClose, title, heading, onBack, backLabel, children }: { open: boolean; onClose: () => void; title: string; heading?: string; onBack?: () => void; backLabel?: string; children: ReactNode }) {
   return (

@@ -1,10 +1,10 @@
 import { useSyncExternalStore } from 'react';
 
 /**
- * Abnahme 0.58 F01: Rückweg bei Übergängen zwischen Werkzeugen. Aufgaben öffnen sich über dem aktuellen Werkzeug
- * (Schließen führt dorthin zurück); wer von einem Inhalt zu einem anderen Werkzeug springt (Notiz → Datei, Übersicht →
- * Thema), bekommt einen sichtbaren Weg zurück an genau die Stelle (Adresse samt Datei, Seite, Ordner und offener
- * Aufgabe). Nur in dieser Sitzung des Tabs (sessionStorage), höchstens fünf Einträge, keine Inhalte.
+ * Assumption 0.58 F01: Return path for transitions between tools. Tasks open above the current tool (close
+ * leads back there); anyone who jumps from one content to another tool (note → file, overview → topic) gets a
+ * visible path back to the exact location (address including file, page, folder and open task)sessionStorage, a
+ * maximum of five entries, no content.
  */
 export type ReturnKind = 'journal' | 'task' | 'page' | 'file' | 'topic' | 'overview' | 'tasks' | 'intake' | 'approvals' | 'event' | 'decision' | 'goal' | 'risk' | 'budget' | 'contact' | 'shift' | 'folder';
 export interface ReturnEntry {
@@ -34,11 +34,11 @@ function write(next: ReturnEntry[]) {
   try {
     sessionStorage.setItem(KEY, JSON.stringify(next));
   } catch {
-    /* ohne Speicher: nur im Speicher dieses Tabs */
+    /* without memory: only in the memory of this tab */
   }
   for (const l of listeners) l();
 }
-/** Werkzeug der aktuellen Adresse (für die Beschriftung des Rückwegs) */
+/** Tool of the current address (for the labeling of the return route) */
 function kindOfHere(): ReturnKind {
   const p = location.pathname;
   const open = new URLSearchParams(location.search).has('aufgabe');
@@ -59,20 +59,20 @@ function kindOfHere(): ReturnKind {
 }
 const here = () => `${location.pathname}${location.search}`;
 
-/** Vor einem Sprung in ein anderes Werkzeug: die aktuelle Stelle merken */
+/** Before jumping into another tool: remembering the current position */
 export function rememberReturn(projectId: string, kind: ReturnKind = kindOfHere()) {
   const href = here();
   const rest = read().filter((x) => x.href !== href);
   write([...rest, { href, projectId, kind, at: Date.now() }].slice(-5));
 }
 
-/** Rückweg benutzt oder hinfällig: obersten Eintrag entfernen */
+/** Used or voided: Remove top entry */
 export function dropReturn(href?: string) {
   const all = read();
   write(href ? all.filter((x) => x.href !== href) : all.slice(0, -1));
 }
 
-/** Oberster Rückweg für dieses Projekt – nicht, wenn man schon dort ist */
+/** The top way back for this project – not if you are already there */
 export function useReturn(projectId: string, currentHref: string): ReturnEntry | null {
   const all = useSyncExternalStore(
     (l) => (listeners.add(l), () => listeners.delete(l)),
@@ -83,7 +83,7 @@ export function useReturn(projectId: string, currentHref: string): ReturnEntry |
   return top;
 }
 
-/** U04: Rückweg sofort nehmen (z. B. „Kontakt anlegen“ aus dem Termin: nach dem Anlegen direkt zurück) */
+/** U04: Take the way back immediately (e.g. "create contact" from the event: directly back after creating) */
 export function takeReturn(projectId: string): ReturnEntry | null {
   const top = read().at(-1);
   if (!top || top.projectId !== projectId) return null;
@@ -91,7 +91,7 @@ export function takeReturn(projectId: string): ReturnEntry | null {
   return top;
 }
 
-/** Ist man über Browser-Zurück schon an der gemerkten Stelle, ist der Eintrag erledigt */
+/** If you are already at the noted point via Browser-Back, the entry is done */
 export function dropArrived(projectId: string, currentHref: string) {
   const top = read().at(-1);
   if (top && top.projectId === projectId && top.href === currentHref) dropReturn(top.href);

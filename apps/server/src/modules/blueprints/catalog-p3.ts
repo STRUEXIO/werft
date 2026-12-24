@@ -1,5 +1,5 @@
 /**
- * Vorlagenpaket 3 (0.107.0, ADR 0105): Kommunikation (T26, T28–T30) sowie Gestaltung und Produktion (T32–T36).
+ * Template Package 3 (0.107.0, ADR 0105): Communication (T26, T28–T30) and Design and Production (T32–T36).
  */
 export const PAKET_3: unknown[] = [
   {

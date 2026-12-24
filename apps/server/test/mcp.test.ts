@@ -8,7 +8,7 @@ type User = { cookie: string; id: string };
  * ADR 0274: MCP server. Only with an API access; read-only accesses see only reading tools; every tool goes through the
  * normal routes (permissions, validation, versions). No tool deletes.
  */
-dbDescribe('MCP-Server (ADR 0274)', () => {
+dbDescribe('MCP server (ADR 0274)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -51,7 +51,7 @@ dbDescribe('MCP-Server (ADR 0274)', () => {
     benRead = await token(ben, 'read');
   });
 
-  it('verlangt einen API-Zugang und spricht JSON-RPC', async () => {
+  it('Requires API access and speaks JSON-RPC', async () => {
     expect((await rpc(null, 'initialize')).status).toBe(401);
     expect((await rpc('werft_falsch', 'initialize')).status).toBe(401);
     const init = await rpc(write, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test', version: '1' } });
@@ -63,7 +63,7 @@ dbDescribe('MCP-Server (ADR 0274)', () => {
     expect((await app.request('/mcp')).status).toBe(405);
   });
 
-  it('Lesezugang sieht nur lesende Werkzeuge; kein Werkzeug löscht', async () => {
+  it('Read access only sees reading tools; no tool deletes', async () => {
     const all = (await rpc(write, 'tools/list')).body.result.tools as { name: string; annotations: { readOnlyHint: boolean; destructiveHint: boolean } }[];
     const ro = (await rpc(read, 'tools/list')).body.result.tools as { name: string }[];
     expect(all.map((t) => t.name)).toEqual(expect.arrayContaining(['list_projects', 'get_project', 'list_tasks', 'get_task', 'search', 'my_day', 'create_task', 'update_task', 'add_comment', 'add_checklist_item']));
@@ -74,7 +74,7 @@ dbDescribe('MCP-Server (ADR 0274)', () => {
     expect(denied.body.error.message).toMatch(/nur lesen/);
   });
 
-  it('liest und schreibt über die normalen Wege', async () => {
+  it('Read and write about the normal ways', async () => {
     const projects = (await tool(write, 'list_projects')).structuredContent.projects as { id: string; name: string }[];
     expect(projects.map((p) => p.name).sort()).toEqual(['Geheim', 'Messe']);
     const project = (await tool(write, 'get_project', { projectId: pid })).structuredContent;
@@ -109,7 +109,7 @@ dbDescribe('MCP-Server (ADR 0274)', () => {
     expect(JSON.stringify(found)).toContain('Stand bauen');
   });
 
-  it('sieht nur, was die Person sieht', async () => {
+  it('sees only what the person sees', async () => {
     const projects = (await tool(benRead, 'list_projects')).structuredContent.projects as { name: string }[];
     expect(projects.map((p) => p.name)).toEqual(['Messe']);
     const r = await tool(benRead, 'get_project', { projectId: secret.id });

@@ -7,24 +7,24 @@ import jira from './fixtures/jira-export.csv?raw';
 import todoist from './fixtures/todoist-export.csv?raw';
 import ticktick from './fixtures/ticktick-backup.csv?raw';
 
-/** Excel-Testdateien im Test (Node) lesen – das Web-Paket hat keine Node-Typen, darum über einen dynamischen Import */
+/** Read Excel test files in the test (node) – the web package does not have node types, therefore via a dynamic import */
 const bytes = async (name: string): Promise<Uint8Array> => {
   const fs = (await import(/* @vite-ignore */ ['node', 'fs'].join(':'))) as { readFileSync(p: URL): Uint8Array };
   return new Uint8Array(fs.readFileSync(new URL(`./fixtures/${name}`, import.meta.url)));
 };
 const now = new Date('2026-10-21T10:00:00');
-/** Der Plan muss das Server-Schema bestehen */
+/** The plan must pass the server scheme */
 const valid = (plan: unknown) => importTasksInput.safeParse({ opId: 'op_test_123', source: 'csv', plan }).success;
 
-/** 0.63 (ADR 0057): Excel-Leser und Exporte – aus KaBa übernommen, Ergebnis auf Werft-Werte umgerechnet */
-describe('Aufgaben-Import: Dateien', () => {
-  it('Excel lesen; Nicht-Excel wird erkannt', async () => {
+/** 0.63 (ADR 0057): Excel readers and exports – taken from KaBa, result converted to Werft values */
+describe('Task import: Files', () => {
+  it('Read Excel; non-Excel is recognized', async () => {
     const sheets = await readXlsx(await bytes('planner-beispiel.xlsx'));
     expect(sheets.map((s) => s.name)).toEqual(['Sommerfest 2027', 'Leer']);
     await expect(readXlsx(new TextEncoder().encode('Titel;Spalte\nA;B'))).rejects.toBeInstanceOf(XlsxError);
   });
 
-  it('Planner deutsch: Buckets als Spalten, Priorität 1–4, Checkliste, Personen, Uhrzeit fällt mit Hinweis weg', async () => {
+  it('Planner English: Buckets as columns, priority 1–4, checklist, people, time drops with note', async () => {
     const [sheet] = await readXlsx(await bytes('planner-beispiel.xlsx'));
     const p = toTaskPlan(parseTableImport(sheet!.rows, now));
     expect(p.hasColumns).toBe(true);
@@ -39,13 +39,13 @@ describe('Aufgaben-Import: Dateien', () => {
     expect(valid(p.plan)).toBe(true);
   });
 
-  it('Planner englisch', async () => {
+  it('Planners in English', async () => {
     const [sheet] = await readXlsx(await bytes('planner-english.xlsx'));
     const p = toTaskPlan(parseTableImport(sheet!.rows, now));
     expect(p.plan.tasks[0]).toMatchObject({ title: 'Book stage', completed: true, priority: 1 });
   });
 
-  it('Asana, Jira, Todoist, TickTick: erkannt, Status aus der Quelle, Pläne bestehen das Schema', () => {
+  it('Asana, Jira, Todoist, TickTick: recognized, status from the source, plans pass the scheme', () => {
     const a = toTaskPlan(parseCsvImport(asana, now));
     expect(a.source).toBe('asana');
     expect(a.plan.tasks.find((x) => x.title === 'Konzept Herbstkampagne')?.startDate).toBe('2026-10-05');

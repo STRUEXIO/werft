@@ -8,11 +8,10 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * Paket P22 „Mitschreiben per Link“: Wer einen Mitschreib-Link hat, schreibt an genau dieser Seite live mit – ohne
- * Konto, mit Namen. Gespeichert wie bei Mitgliedern (Versionen als Rückweg), zugeordnet als „~Name“. Zurückziehen,
- * neues Passwort oder „nur lesen“ werfen sofort hinaus.
+ * Package P22 “Copy-writing by link”: If you have a copy-writing link, you can write live on this page –
+ * without an account, with name. Saved as with members (versions as return route), assigned as “~Name”.
  */
-dbDescribe('Mitschreiben per Link', () => {
+dbDescribe('Co-writing by link', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let base = '';
   let close: () => Promise<void>;
@@ -64,7 +63,7 @@ dbDescribe('Mitschreiben per Link', () => {
 
   afterAll(async () => close?.());
 
-  /** Ein Browser im Raum – mit Konto (/api/ws) oder über einen Link (/api/s/:token/collab) */
+  /** A browser in the room – with an account (/api/ws) or via a link (/api/s/:token/collab) */
   function writer(opts: { cookie?: string; link?: { token: string; name: string; pass?: string } }) {
     const messages: ServerMessage[] = [];
     const doc = new Y.Doc();
@@ -120,12 +119,12 @@ dbDescribe('Mitschreiben per Link', () => {
     };
   }
 
-  it('Mitschreib-Link: nur für Seiten; ohne Konto live mit Mitgliedern, gespeichert und zugeordnet', async () => {
+  it('Co-write link: only for pages; without account live with members, saved and assigned', async () => {
     const t = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'x' })).data.id;
     expect((await as(ana).post(`/api/projects/${pid}/shares`, { opId: op(), kind: 'task', targetId: t, edit: true })).status).toBe(422);
     const link = (await as(ana).post(`/api/projects/${pid}/shares`, { opId: op(), kind: 'page', targetId: page, edit: true })).data;
     expect(link.edit).toBe(true);
-    // öffentliche Ansicht kündigt Mitschreiben an und setzt das Bild-Cookie (nur für /api/doc-assets)
+    // Public view announces co-writing and sets the image cookie (only for /api/doc-assets)
     const v = await app.request(`/api/s/${tokenOf(link.url)}`);
     const body = await v.json();
     expect(body.page).toMatchObject({ edit: true, pageId: page });
@@ -143,13 +142,13 @@ dbDescribe('Mitschreiben per Link', () => {
     await guest.until((m) => m.type === 'y-saved' && m.seq >= guest.seq());
     const d = (await as(ana).get(`/api/pages/${page}`)).data;
     expect(d.contributors).toContain('~Petra Presse');
-    // andere Seite über denselben Link: nein
+    // Other page on the same link: no
     const g2 = writer({ link: { token: tokenOf(link.url), name: 'Petra Presse' } });
     expect((await g2.join(other)).type).toBe('y-error');
-    // Protokoll nennt den Namen
+    // The Protocol gives the name
     const log = (await as(ana).get(`/api/shares/${link.id}`)).data.log;
     expect(log.some((x: { result: string; name?: string }) => x.result === 'edit' && x.name === 'Petra Presse')).toBe(true);
-    // zuletzt über Link bearbeitet (wenn die Presse zuletzt schrieb)
+    // last edited via link (if the press last wrote)
     guest.write('Schlusswort');
     guest.send({ type: 'y-flush', pageId: page });
     await guest.until((m) => m.type === 'y-saved' && m.seq >= guest.seq());
@@ -160,7 +159,7 @@ dbDescribe('Mitschreiben per Link', () => {
     g2.sock.close();
   });
 
-  it('Nur-lesen-Link und ohne Namen: nicht schreiben; Zurückziehen und Passwort werfen sofort hinaus', async () => {
+  it('Read-only link and no name: do not write; withdraw and throw out password immediately', async () => {
     const link = (await as(ana).post(`/api/projects/${pid}/shares`, { opId: op(), kind: 'page', targetId: page, edit: true })).data;
     const token = tokenOf(link.url);
     const noName = writer({ link: { token, name: '' } });
@@ -168,14 +167,14 @@ dbDescribe('Mitschreiben per Link', () => {
     expect(noName.closed()).toBe(4400);
     const g = writer({ link: { token, name: 'Rita' } });
     expect((await g.join(page)).type).toBe('y-joined');
-    // auf „nur lesen“ umstellen: hinausgeworfen; neu beitreten geht, schreiben nicht
+    // Change to “read only”: thrown out; new join goes, do not write
     await as(ana).patch(`/api/shares/${link.id}`, { opId: op(), patch: { edit: false } });
     await g.until((m) => m.type === 'y-error' && m.fatal);
     const r = writer({ link: { token, name: 'Rita' } });
     expect((await r.join(page)).type).toBe('y-joined');
     r.write('darf nicht');
     await r.until((m) => m.type === 'y-error' && !m.fatal && /nur lesen/.test(m.message));
-    // Passwort setzen: ohne Ausweis kein Zutritt
+    // Set password: without ID no access
     await as(ana).patch(`/api/shares/${link.id}`, { opId: op(), patch: { edit: true, password: 'presse26' } });
     await r.until((m) => m.type === 'y-error' && m.fatal);
     const noPass = writer({ link: { token, name: 'Rita' } });
@@ -183,7 +182,7 @@ dbDescribe('Mitschreiben per Link', () => {
     const pass = (await client(app).post(`/api/s/${token}/unlock`, { password: 'presse26' })).data.pass;
     const withPass = writer({ link: { token, name: 'Rita', pass } });
     expect((await withPass.join(page)).type).toBe('y-joined');
-    // zurückziehen: sofort draußen
+    // Retract: immediately outside
     await as(ana).del(`/api/shares/${link.id}`, { opId: op() });
     await withPass.until((m) => m.type === 'y-error' && m.fatal);
     const again = writer({ link: { token, name: 'Rita', pass } });
@@ -191,7 +190,7 @@ dbDescribe('Mitschreiben per Link', () => {
     for (const w of [noName, g, r, noPass, withPass, again]) w.sock.close();
   });
 
-  it('Versionen nennen Link-Bearbeiter; Wiederherstellen ist der Rückweg', async () => {
+  it('Versions Call Link Editors; Restore is the Way Back', async () => {
     const versions = (await as(ana).get(`/api/pages/${page}/versions`)).data.items as { id: string; authors: string[] }[];
     expect(versions.length).toBeGreaterThan(0);
     expect(versions.some((x) => x.authors.includes('~Petra Presse'))).toBe(true);

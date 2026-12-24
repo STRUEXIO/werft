@@ -9,8 +9,8 @@ import { Sheet } from '../../ui/Sheet.js';
 import { Input } from '../../ui/ui.js';
 
 /**
- * ADR 0136: Seitenverweise mit stabiler ID. Die Ansicht holt Titel und Zustand mit den Rechten der betrachtenden
- * Person: umbenannt/verschoben → aktueller Titel, im Papierkorb → Hinweis, nicht sichtbar → neutral ohne Titel.
+ * ADR 0136: Page references with stable ID. The view fetches title and state with the rights of the viewing
+ * person: renamed/deferred → current title, in the trash → note, not visible → neutral without title.
  */
 export function PageLinkView({ node, selected, projectId }: NodeViewProps & { projectId: string }) {
   const pageId = node.attrs.pageId as string | null;
@@ -37,7 +37,7 @@ export function PageLinkView({ node, selected, projectId }: NodeViewProps & { pr
   );
 }
 
-/** Werkzeugleiste: „Seite verlinken“ – Auswahl im Seitenbaum statt kopierter Adresse */
+/** Toolbar: “Link page” – Selection in the page tree instead of copied address */
 export function PageLinkButton({ editor, projectId, pageId }: { editor: Editor; projectId: string; pageId: string }) {
   const [open, setOpen] = useState(false);
   return (

@@ -25,9 +25,8 @@ export { leading, optionText, whenText };
 import { areaMatcher, newAreaId, type AreaFilter } from '../areas/areaActions.js';
 
 /**
- * Abstimmungen und Terminfindung (ADR 0307): Terminvorschläge mit Ja / Vielleicht / Nein oder eine Auswahl. Alle, die
- * das Werkzeug sehen, stimmen ab; die anlegende Person und die Leitung schließen mit Ergebnis – bei Terminfindung auf
- * Wunsch gleich als Termin.
+ * Votes and events (ADR 0307): Events with Yes / Maybe / No or a selection. Everyone who sees the tool votes;
+ * the person who creates the event and the management close with the result – on request as an event.
  */
 const key = (pid: string) => ['p', pid, 'polls'];
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t('error.generic'), { kind: 'error' });
@@ -121,7 +120,7 @@ function StateChip({ p }: { p: PollDto }) {
 type OptionDraft = { id: string; label: string; day: string; start: string; end: string };
 const emptyOption = (): OptionDraft => ({ id: newUuid(), label: '', day: '', start: '', end: '' });
 const draftOf = (o: PollDto['options'][number]): OptionDraft => ({ id: o.id, label: o.label ?? '', day: o.when?.startDay ?? '', start: o.when && !o.when.allDay ? o.when.startTime : '', end: o.when && !o.when.allDay ? o.when.endTime : '' });
-/** Termin aus dem Entwurf: ohne Uhrzeit ganztägig; ohne Ende eine Stunde nach Beginn */
+/** Date from the draft: without time all day; without end one hour after the start */
 export function whenOf(d: Pick<OptionDraft, 'day' | 'start' | 'end'>): EventWhen | null {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(d.day)) return null;
   if (!d.start) return { allDay: true, startDay: d.day };
@@ -313,7 +312,7 @@ function PollSheet({ full, pid, poll: p, nameOf, eventsOn, onOpenEvent, onRemove
   }
   if (editing) {
     const form = <PollForm pid={pid} kind={p.kind} areas={areas} poll={p} onDone={() => setEditing(false)} />;
-    // ADR 0360: Bearbeiten bleibt im Vollbild – in lesbarer Breite
+    // ADR 0360: Edit remains in full screen – in legible width
     return full ? (
       <div className="h-full overflow-y-auto p-4 lg:p-6" data-poll-full="edit">
         <div className="max-w-3xl rounded-xl border border-zinc-200 bg-white p-4 lg:p-6 dark:border-zinc-800 dark:bg-zinc-950">{form}</div>
@@ -462,8 +461,8 @@ function PollSheet({ full, pid, poll: p, nameOf, eventsOn, onOpenEvent, onRemove
       </ConfirmDialog>
     </>
   );
-  // ADR 0360: im Vollbild eine Terminumfrage als breite Tabelle (Personen × Termine, die eigene Antwort als Zeile),
-  // eine Auswahl mit Optionen links und den Stimmen rechts
+  // ADR 0360: in the full screen, an event survey as a broad table (persons × events, their own answer as a line),
+  // a selection with options on the left and the votes on the right
   if (full && p.kind === 'dates')
     return (
       <div className="h-full overflow-y-auto p-4 lg:p-6" data-poll-sheet={p.id} data-poll-full="dates">
@@ -509,7 +508,7 @@ function PollSheet({ full, pid, poll: p, nameOf, eventsOn, onOpenEvent, onRemove
   );
 }
 
-/** ADR 0360: Terminumfrage im Vollbild – Personen als Zeilen, Termine als Spalten; die eigene Antwort ist eine Zeile */
+/** ADR 0360: Full screen event survey – people as rows, events as columns; your answer is a row */
 function PollGrid({ poll: p, answers, answersFor, visible, nameOf, onPick }: { poll: PollDto; answers: Record<string, PollAnswer>; answersFor: readonly PollAnswer[] | null; visible: boolean; nameOf: (id: string | null) => string; onPick: (optionId: string, a: PollAnswer) => void }) {
   const tone = (a: PollAnswer | undefined) => (a === 'yes' ? 'text-emerald-700 dark:text-emerald-400' : a === 'maybe' ? 'text-amber-700 dark:text-amber-400' : 'text-zinc-500');
   const best = visible ? Math.max(0, ...p.options.map((o) => o.yes ?? 0)) : 0;
@@ -630,7 +629,7 @@ function CloseDialog({ pid, poll: p, eventsOn, onClose }: { pid: string; poll: P
   );
 }
 
-/** ADR 0308: Abstimmen ohne Konto – Link an/aus/neu, nur für die, die verwalten (Richtlinie „Freigabelinks“) */
+/** ADR 0308: Vote without an account – link on/off/new, only for those who manage (release links policy) */
 function LinkSection({ pid, poll: p }: { pid: string; poll: PollDto }) {
   const [busy, setBusy] = useState(false);
   const url = p.link ? `${window.location.origin}${p.link}` : null;

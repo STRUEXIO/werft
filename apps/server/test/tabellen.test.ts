@@ -2,12 +2,12 @@ import { describe, expect, it } from 'vitest';
 import * as Y from 'yjs';
 
 /**
- * ADR 0128 (Nachprüfung 0.111 U05): Tabellen verlässlich – Spaltenbreiten, Ausrichtung und Hervorhebung überstehen
- * Yjs, das gespeicherte HTML trägt den scrollenden Rahmen (die Tabelle selbst bleibt volle Breite), lange Wörter und
- * leere Zellen gehen nicht verloren.
+ * ADR 0128 (check 0.111 U05): Tables are reliable – column widths, alignment and highlighting survive Yjs, the
+ * stored HTML carries the scrolling frame (the table itself remains full width), long words and empty cells are
+ * not lost.
  */
-describe('Tabellen in Notizen', () => {
-  it('Breite, Ausrichtung, Hervorhebung, Kopfzeile, leere Zelle – Rundweg und HTML', async () => {
+describe('Tables in notes', () => {
+  it('Width, alignment, highlighting, header, empty cell – circular and HTML', async () => {
     const rt = await import('../src/modules/docs/richtext.js');
     const cell = (text: string, attrs: Record<string, unknown> = {}, type = 'tableCell') => ({ type, attrs, content: [{ type: 'paragraph', content: text ? [{ type: 'text', text }] : [] }] });
     const json = {
@@ -35,7 +35,7 @@ describe('Tabellen in Notizen', () => {
     expect(html).toContain('text-align: right');
     expect(html).toContain('<col style="width: 220px');
     expect(rt.jsonToText(back)).toContain('Donaudampfschifffahrtsgesellschaftskapitänsmütze');
-    // Word und Markdown kommen mit leeren Zellen zurecht
+    // Word and Markdown cope with empty cells
     expect(rt.jsonToMarkdown(back, 'Kosten')).toContain('| Posten | Betrag |');
     expect((await rt.jsonToDocx(back, 'Kosten', async () => null)).length).toBeGreaterThan(1000);
   });

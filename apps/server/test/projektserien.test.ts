@@ -5,11 +5,11 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * Projektserien (G16, ADR 0093): neue Ausgabe nummeriert fortlaufend (Quelle wird Ausgabe 1), auch aus einer
- * späteren Ausgabe; Planungsstruktur (Budgetplan, Ressourcen, Ziele, Risiken, Maßnahmen-Verknüpfung) kommt mit, aber
- * nie Zusagen/Ausgaben, Buchungen, Messwerte, Prüfungen oder Gast-Freigaben; Vorlagen ohne Beträge.
+ * Project series (G16, ADR 0093): new edition numbered consecutively (source becomes issue 1), even from a
+ * later edition; planning structure (budget plan, resources, objectives, risks, action linkage) comes with, but
+ * never promises/expenditures, bookings, metrics, audits or guest releases; templates without amounts.
  */
-dbDescribe('Projektserien', () => {
+dbDescribe('Project series', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -37,13 +37,13 @@ dbDescribe('Projektserien', () => {
     await as(ana).post(`/api/projects/${pid}/risks/${r.id}/review`, { opId: op(), expectedVersion: r.version + 1, probability: 1, severity: 3, state: 'watching', nextReview: null, note: 'Zelt bestellt' });
   });
 
-  it('Vorschau zählt die Struktur und nennt die nächste Ausgabe', async () => {
+  it('Preview counts the structure and names the next edition', async () => {
     const info = (await as(ana).get(`/api/projects/${pid}/duplicate-info`)).data;
     expect(info.counts).toMatchObject({ budgetLines: 1, resources: 1, goals: 1, risks: 1 });
     expect(info).toMatchObject({ nextEdition: 2, inSeries: false });
   });
 
-  it('neue Ausgabe: Nummern 1, 2, 3; Struktur ohne Buchungen, Messwerte, Prüfungen, Freigaben', async () => {
+  it('new edition: points 1, 2, 3; structure excluding bookings, measured values, checks, clearances', async () => {
     const e2 = await as(ana).post(`/api/projects/${pid}/duplicate`, { opId: op(), name: 'Sommerfest 2027', series: true, shiftTo: null });
     expect(e2.status).toBe(201);
     expect(e2.data.series).toMatchObject({ id: pid, edition: 2 });
@@ -57,24 +57,24 @@ dbDescribe('Projektserien', () => {
     const goals = (await as(ana).get(`/api/projects/${e2.data.id}/goals`)).data;
     expect(goals.goals[0]).toMatchObject({ title: '500 Gäste', target: 500, state: 'open', shared: false, measurements: [] });
     expect(goals.goals[0].measures.total).toBe(1);
-    // letzte Einschätzung als Ausgangslage, Stand wieder offen
+    // last assessment as starting point, was open again
     expect(goals.risks[0]).toMatchObject({ title: 'Regen', probability: 1, severity: 3, state: 'open', shared: false });
     expect(goals.risks[0].reviews.filter((r: { note: string | null }) => r.note === 'Zelt bestellt')).toHaveLength(0);
-    // dritte Ausgabe aus der zweiten – fortlaufend
+    // third edition from the second – continuous
     const info3 = (await as(ana).get(`/api/projects/${e2.data.id}/duplicate-info`)).data;
     expect(info3).toMatchObject({ nextEdition: 3, inSeries: true });
     const e3 = await as(ana).post(`/api/projects/${e2.data.id}/duplicate`, { opId: op(), name: 'Sommerfest 2028', series: true });
     expect(e3.data.series).toEqual({ id: pid, edition: 3 });
-    // aus der ersten erneut: nächste freie Nummer, nicht 2
+    // from the first again: next free number, not 2
     const e4 = await as(ana).post(`/api/projects/${pid}/duplicate`, { opId: op(), name: 'Sommerfest 2029', series: true });
     expect(e4.data.series.edition).toBe(4);
-    // ohne Serie: kein Serienmerkmal; ohne Struktur: nichts davon
+    // without series: no series feature; without structure: none of it
     const plain = await as(ana).post(`/api/projects/${e2.data.id}/duplicate`, { opId: op(), name: 'Kopie', include: { structure: false } });
     expect(plain.data.series ?? null).toBeNull();
     expect((await as(ana).get(`/api/projects/${plain.data.id}/budget`)).data.lines).toHaveLength(0);
   });
 
-  it('Vorlage: Budgetpositionen ohne Beträge', async () => {
+  it('Template: Budget items without amounts', async () => {
     const tpl = await as(ana).post(`/api/projects/${pid}/duplicate`, { opId: op(), name: 'Vorlage Fest', template: true });
     expect((await as(ana).get(`/api/projects/${tpl.data.id}/budget`)).data.lines[0].planCents).toBe(250000);
     const used = await as(ana).post(`/api/projects/${tpl.data.id}/duplicate`, { opId: op(), name: 'Herbstfest' });

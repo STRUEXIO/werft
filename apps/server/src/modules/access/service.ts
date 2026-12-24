@@ -5,60 +5,58 @@ import { db, schema, type Tx } from '../../platform/db/index.js';
 import { emitEvent } from '../../platform/events.js';
 
 /**
- * Zugriffsbereich (Paket P15, ADR 0018): was eine Person in einem Projekt sieht. Eine Stelle für alle Wege –
- * Abfragen, Live-Ereignisse, Suche, Zähler, Benachrichtigungen, Exporte und gemeinsames Schreiben.
- *
- * Regeln:
- * - Die Projektleitung sieht alles – außer privaten Bereichen anderer (ADR 0210).
- * - Ein privater Bereich ist nur für die Person sichtbar, der er gehört – keine Leitung, kein Admin, kein Gast.
- * - Ein Bereich „nur fürs Team“ ist sichtbar für sein Team und die Teams der übergeordneten Bereiche (die ihn
- *   ohnehin verwalten). Unterbereiche eines verborgenen Bereichs sind mit verborgen.
- * - Inhalte tragen `area_id` (null = „Allgemein“); Projektstruktur (Status, Etiketten, Mitglieder) sieht jede/r.
+ * access area (packet P 15), ADR 0018): what a person sees in a project. One job for all paths - queries, live
+ * events, searches, counters, notifications, exports and shared writing. * Rules: - Project management sees
+ * everything - except private areas of others (ADR 0210- A private area is visible only to the person to whom
+ * it belongs - no management, no admin, no guest. - A "team only" area is visible to his team and the teams of
+ * the higher-level areas (which manage it anyway) `area_id` (zero = "general"); project structure (status,
+ * labels, members) sees everyone.
  */
 
 type Q = Tx | typeof db;
 
 export interface Access {
-  /** sieht alles (Projektleitung oder Projekt ohne verborgene Bereiche) */
+  /** sees everything (project management or project without hidden areas) */
   full: boolean;
-  /** sieht „Allgemein“ und projektweite Inhalte (Chat) */
+  /** sees “general” and project-wide content (chat) */
   general: boolean;
-  /** sichtbare Bereiche (nur bei `full = false` maßgeblich) */
+  /** visible areas (only relevant for `full = false`) */
   areas: ReadonlySet<string>;
   sees(areaId: string | null | undefined): boolean;
-  /** nur für Gäste: Stufe (Ansehen / Kommentieren / Ausführen / Bearbeiten) */
+  /** only for guests: Level (viewing / commenting / performing / editing) */
   guest?: GuestAccess;
-  /** ADR 0063: Stufe eines eingeschränkten Mitglieds (fehlt = Bearbeiten) */
+  /** ADR 0063: Restricted member level (missing = edit) */
   stage?: GuestAccess;
   /**
-   * ADR 0063: „Material des Bereichs“ aus – `sees`/`areas` gelten dann für Material (Dateien, Notizen, Gespräche,
-   * Chat: nichts), `structure` für Listen, Abschnitte, Bereiche und Aufgaben der Freigabe.
+   * ADR 0063: “Area Material” from – `sees`/`areas` then apply to material (files, notes, conversations, chat:
+   * nothing), `structure` for lists, sections, areas and sharing tasks.
    */
   structure?: { general: boolean; areas: ReadonlySet<string>; sees(areaId: string | null | undefined): boolean };
   /**
-   * P21: Aufgaben-genaue Sicht (nur Gäste). Fehlt sie, gilt für Aufgaben der Bereich. Sonst sieht die Person Aufgaben
-   * aus sichtbaren Bereichen nur, wenn `byArea`, und zusätzlich genau die in `ids` (samt Unteraufgaben).
+   * P21: Task-accurate view (guests only). If it is missing, the area applies to tasks. Otherwise, the person
+   * will only see tasks from visible areas when `byArea`, and in addition exactly those in `ids` (including
+   * subtasks).
    */
   tasks?: TaskScope;
-  /** P21/ADR 0063: nur eigene Aufgaben (zugewiesen, freigegeben, ggf. selbst angelegt) */
+  /** P21/ADR 0063: only own tasks (assigned, released, if applicable self-created) */
   onlyAssigned?: boolean;
   ownCreated?: boolean;
-  /** P21: Vorschau „Als Gast ansehen“ der Projektleitung – nur lesen */
+  /** P21: Preview “View as a guest” by the project management – only read */
   preview?: boolean;
-  /** ADR 0063: „Material des Bereichs“ aus (nur Anzeige; gesperrt wird über `sees`) */
+  /** ADR 0063: "Material of the area" from (only display; blocked via `sees`) */
   material?: false;
-  /** W09: Ende des Gastzugangs (nur Anzeige für den Gast – gesperrt wird beim Zugriffsentscheid) */
+  /** W09: End of guest access (only display for the guest – blocked on access decision) */
   until?: string | null;
   /**
-   * ADR 0113: Vorgänge im Eingang nur, wenn sie dieser Person (User-ID) zugewiesen sind – zusätzlich zu Bereich und
-   * Stufe. Gilt für Liste, Zähler, Detail, Anhänge, Verknüpfungen, Hinweise und Verlauf; Live-Ereignisse des Eingangs
-   * bekommt die Person nicht (Liste lädt beim Öffnen neu).
+   * ADR 0113: Operations in the input only when assigned to that person (user ID) – in addition to range and
+   * level. Applies to list, counter, detail, attachments, links, hints and history; the person does not receive
+   * live events of the input (list reloads when opened).
    */
   intakeOwner?: string;
   /**
-   * ADR 0235/0236: Gäste und Mitglieder mit Zugangsprofil – freigegebene Werkzeuge (fehlt = alle). Verborgene Werkzeuge sind über ihre Wege nicht
-   * erreichbar (404, `toolOfPath`/`toolOfKind`); in übergreifenden Wegen (Suche, Mein Tag, Verlauf, Zusammenhänge …)
-   * filtert `toolAccess` die Inhalte dieser Werkzeuge heraus. Ohne Material-Werkzeug gilt zusätzlich „Material aus“.
+   * ADR 0235/0236: Guests and members with access profile – shared tools (misses = all). Hidden tools are not
+   * accessible via their paths (404, `toolOfPath`/`toolOfKind`); in overarching paths (Search, My Day, Course,
+   * Contexts...), `toolAccess` filters out the contents of these tools.
    */
   tools?: ReadonlySet<ScopeTool>;
 }
@@ -68,18 +66,18 @@ export interface TaskScope {
   ids: ReadonlySet<string>;
 }
 
-/** ADR 0063: Stufe einer Person im Projekt (Gast oder eingeschränktes Mitglied); ohne Einschränkung „Bearbeiten“ */
+/** ADR 0063: Level of a person in the project (guest or restricted member); without limitation "Edit" */
 export function stageOf(access: Pick<Access, 'guest' | 'stage'> | undefined | null): GuestAccess {
   return access?.guest ?? access?.stage ?? 'edit';
 }
 
-/** ADR 0063: Sicht auf Struktur (Listen, Abschnitte, Bereiche) – bei „Material aus“ weiter als die Material-Sicht */
+/** ADR 0063: View of structure (lists, sections, areas) – further than the material view when “material off” */
 export function seesStructure(access: Access | undefined, areaId: string | null | undefined): boolean {
   if (!access) return true;
   return access.structure ? access.structure.sees(areaId) : access.sees(areaId);
 }
 
-/** Zugangsprofil (Gast oder Mitglied) aus der Projektmitgliedschaft */
+/** Access profile (guest or member) from the project membership */
 interface Profile {
   only: boolean;
   created: boolean;
@@ -88,32 +86,32 @@ interface Profile {
 
 export const FULL_ACCESS: Access = Object.freeze({ full: true, general: true, areas: new Set<string>(), sees: () => true });
 
-/* ---------- ADR 0235: Werkzeuge für Gäste und Projektlinks ---------- */
+/* ---------- ADR 0235: Tools for guests and project links ---------- */
 
-/** Gespeicherte Werkzeugauswahl als Menge; null/fehlend = alle */
+/** Saved tool selection as set; zero/missing = all */
 function toolSet(tools: readonly string[] | null | undefined): ReadonlySet<ScopeTool> | undefined {
   return tools ? new Set(tools.filter(isScopeTool)) : undefined;
 }
 const hasMaterial = (tools: ReadonlySet<ScopeTool> | undefined) => !tools || MATERIAL_TOOLS.some((x) => tools.has(x));
 
 /**
- * ADR 0237: Daten eines Datenwerkzeugs (Eingang, Budget, Einsatzplanung) – Leitung und Mitglieder mit „Bearbeiten“, sofern
- * nicht im Zugangsprofil abgewählt; Gäste nur, wenn ausdrücklich freigegeben (dann nur lesen – die Gast-Schreibliste
- * kennt keine Wege dieser Werkzeuge).
+ * ADR 0237: Data from a data tool (input, budget, assignment planning) – management and members with “Edit”
+ * unless selected in the access profile; guests only if explicitly released (then only read – the guest write
+ * list knows no ways of these tools).
  */
 export function seesData(access: Pick<Access, 'guest' | 'stage' | 'tools'> | undefined | null, tool: 'intake' | 'budget' | 'resources'): boolean {
   if (access?.guest) return !!access.tools?.has(tool);
   return seesTool(access, tool) && stageOf(access) === 'edit';
 }
 
-/** Sieht die Person dieses Werkzeug? (Werkzeuge außerhalb der Auswahl – Aufgaben … – regeln andere Prüfungen) */
+/** Does the person see this tool? (tools outside the selection – tasks... – regulate other exams) */
 export function seesTool(access: Pick<Access, 'tools' | 'guest'> | undefined | null, tool: string): boolean {
-  // ADR 0237: Datenwerkzeuge sehen Gäste nur, wenn ausdrücklich freigegeben
+  // ADR 0237: Data tools only see guests when expressly released
   if (access?.guest && isGuestOptIn(tool)) return !!access.tools?.has(tool as ScopeTool);
   return !access?.tools || !isScopeTool(tool) || access.tools.has(tool);
 }
 
-/** Zugriff für Inhalte eines Werkzeugs: ist es verborgen, sieht die Person darin nichts (gleiche Form wie Bereichsfilter) */
+/** Access for contents of a tool: if it is hidden, the person does not see anything in it (same form as range filter) */
 export function toolAccess(access: Access, tool: ScopeTool): Access;
 export function toolAccess(access: Access | undefined, tool: ScopeTool): Access | undefined;
 export function toolAccess(access: Access | undefined, tool: ScopeTool): Access | undefined {
@@ -121,21 +119,21 @@ export function toolAccess(access: Access | undefined, tool: ScopeTool): Access 
   return { full: false, general: false, areas: new Set(), sees: () => false, tasks: { byArea: false, ids: new Set() }, ...(access.guest ? { guest: access.guest } : {}), ...(access.stage ? { stage: access.stage } : {}), ...(access.preview ? { preview: true } : {}), tools: access.tools };
 }
 
-/** Wie `toolAccess`, für die Zugriffe mehrerer Projekte (Suche, Mein Tag, Hinweise) */
+/** Like `toolAccess`, for access to several projects (Search, My day, hints) */
 export function toolMap(restricted: Map<string, Access>, tool: ScopeTool): Map<string, Access> {
   if (![...restricted.values()].some((a) => !seesTool(a, tool))) return restricted;
   return new Map([...restricted].map(([id, a]) => [id, toolAccess(a, tool)]));
 }
 
-/** Werkzeug eines Inhalts (für Inhalte, die zu einem wählbaren Werkzeug gehören) */
+/** Tool of a content (for content belonging to a selectable tool) */
 const KIND_TOOL: Partial<Record<EntityKind, ScopeTool>> = { page: 'docs', pageComment: 'docs', docAsset: 'docs', file: 'files', folder: 'files', inspection: 'files', runsheet: 'events', plan: 'plans', topic: 'talk', post: 'talk', message: 'talk', journal: 'journal', event: 'events', goal: 'goals', risk: 'goals' };
 export function toolOfKind(kind: EntityKind | string): ScopeTool | undefined {
   return KIND_TOOL[kind as EntityKind];
 }
 
 /**
- * Werkzeug einer Anfrage (Pfad unter /api). Wege der Aufgaben, die Inhalte eines Werkzeugs nur auflisten
- * (`/tasks/:id/files` …), stehen nicht hier – sie filtern mit `toolAccess`.
+ * The paths of tasks that only list the contents of a tool (`/tasks/:id/files`...) are not here – they filter
+ * with `toolAccess`.
  */
 const P = '/api/projects/[0-9a-f-]{36}/';
 const TOOL_PATHS: [ScopeTool, RegExp][] = [
@@ -148,25 +146,25 @@ const TOOL_PATHS: [ScopeTool, RegExp][] = [
   ['polls', new RegExp(`^${P}polls(/|$)`)],
   ['plans', new RegExp(`^${P}plans(/|$)`)],
   ['overview', new RegExp(`^${P}(overview|statistics)(/|$)`)],
-  // ADR 0236: nur für Mitglieder wählbar (Gäste sehen beides ohnehin nie)
+  // ADR 0236: Selectable only for members (guests never see both anyway)
   ['goals', new RegExp(`^${P}(goals|risks)(/|$)`)],
-  // ADR 0237: Datenwerkzeuge (Gäste zusätzlich nur ausdrücklich – prüfen die Module mit `seesData`/`seesPeople`)
+  // ADR 0237: Data tools (Guests also expressly only – check the modules with `seesData`/`seesPeople`)
   ['intake', new RegExp(`^(${P}(intake|forms)(/|$)|/api/(intake|intake-attachments|forms)/)`)],
   ['budget', new RegExp(`^${P}budget(/|$)`)],
   ['people', new RegExp(`^${P}(people|registrations|task-contacts)(/|$)`)],
   ['resources', new RegExp(`^${P}(resources|bookings|shifts|materials)(/|$)`)],
   ['time', new RegExp(`^${P}(time|time-costs|time-rates|time-reports|time-submit|timer)(/|$)`)],
 ];
-/** Ausnahmen: Bilder und Anhänge für Aufgaben (Titelbild-Wahl) filtern selbst mit `toolAccess` */
+/** Exceptions: Filter images and attachments for tasks (choose title image) even with `toolAccess` */
 const SOFT_PATHS = new RegExp(`^${P}files/images$`);
 export function toolOfPath(path: string): ScopeTool | undefined {
   if (SOFT_PATHS.test(path)) return undefined;
   return TOOL_PATHS.find(([, re]) => re.test(path))?.[0];
 }
 
-/** Ereignisse eines Werkzeugs (Verlauf, Live) */
+/** Events of a tool (history, live) */
 const TOOL_EVENTS: Partial<Record<ScopeTool, string[]>> = { docs: ['page.'], files: ['file.', 'folder.', 'tags.'], talk: ['talk.'], journal: ['journal.'], events: ['event.'], polls: ['poll.'], plans: ['floorplan.'], goals: ['goal.', 'risk.'], time: ['time.'], people: ['people.'] };
-/** ADR 0064/0082/0083/0237: Ereignisse der Datenwerkzeuge – nur, wer deren Daten sieht */
+/** ADR 0064/0082/0083/0237: Events of the data tools – only who sees their data */
 const DATA_EVENTS: [tool: 'intake' | 'budget' | 'resources', prefixes: string[]][] = [
   ['intake', ['intake.', 'automation.']],
   ['budget', ['budget.']],
@@ -186,14 +184,14 @@ interface AreaRow {
   id: string;
   parentId: string | null;
   visibility: string;
-  /** ADR 0210: fehlt die Angabe, gilt ein privater Bereich als fremd (verborgen) */
+  /** ADR 0210: if the information is missing, a private area is considered to be foreign (hidden) */
   ownerId?: string | null;
 }
 
-/** ADR 0210: privater Bereich, der nicht dieser Person gehört (ohne Person: jeder private) */
+/** ADR 0210: private area not owned by this person (without person: any private) */
 const foreignPrivate = (r: AreaRow, userId?: string) => r.visibility === 'private' && (!userId || !r.ownerId || r.ownerId !== userId);
 
-/** Kette vom Bereich bis zur obersten Ebene (inklusive) */
+/** Chain from top level to top level (inclusive) */
 function chainOf(byId: Map<string, AreaRow>, id: string): string[] {
   const out: string[] = [];
   let cur = byId.get(id);
@@ -205,8 +203,8 @@ function chainOf(byId: Map<string, AreaRow>, id: string): string[] {
 }
 
 /**
- * Reine Berechnung (testbar): welche Bereiche sieht ein Mitglied mit diesen Teams? Private Bereiche (ADR 0210) nur
- * mit passender `userId`; ohne `userId` (Gäste, öffentliche Prüfungen) ist jeder private Bereich verborgen.
+ * Pure calculation (testable): which areas does a member see with these teams? Private areas (ADR 0210) only
+ * with suitable `userId`; without `userId` (guests, public exams) each private area is hidden.
  */
 export function visibleAreas(rows: AreaRow[], teams: ReadonlySet<string>, userId?: string): Set<string> {
   const byId = new Map(rows.map((r) => [r.id, r]));
@@ -227,8 +225,9 @@ const areaRows = (q: Q, projectId: string): Promise<AreaRow[]> =>
   q.select({ id: schema.area.id, parentId: schema.area.parentId, visibility: schema.area.visibility, ownerId: schema.area.ownerId }).from(schema.area).where(eq(schema.area.projectId, projectId));
 
 /**
- * ADR 0214: Sicht eines Journal-Links ohne Konto – nur Bereiche, die weder „nur fürs Team“ noch privat sind (samt
- * aller Vorfahren). `root` = Bereich des Links mit Unterbereichen; ohne `root` das ganze Projekt samt „Allgemein“.
+ * ADR 0214: View of a journal link without an account – only areas that are neither “only for the team” nor
+ * private (including all ancestors). `root` = area of the link with sub-areas; without `root` the whole project
+ * together with “general”.
  */
 export async function publicAccess(q: Q, projectId: string, root: string | null): Promise<Access> {
   const rows = await areaRows(q, projectId);
@@ -243,14 +242,14 @@ export async function publicAccess(q: Q, projectId: string, root: string | null)
   return limited(false, new Set([...inside].filter((id) => open.has(id))));
 }
 
-/** ADR 0214: Sieht `access` alles, was `pub` zeigt? (Wer teilt, darf nicht mehr freigeben, als er selbst sieht.) */
+/** ADR 0214: Seeds `access` All that `pub` (Whoever shares must not release more than he himself sees.) */
 export function covers(access: Access | undefined, pub: Access): boolean {
   if (!access || access.full) return true;
   if (pub.general && !access.sees(null)) return false;
   return [...pub.areas].every((id) => access.sees(id));
 }
 
-/** ADR 0210: Projektleitung – alles außer fremden privaten Bereichen */
+/** ADR 0210: Project management – everything except private areas */
 async function leadAccess(q: Q, projectId: string, userId: string): Promise<Access> {
   const rows = await areaRows(q, projectId);
   if (!rows.some((r) => foreignPrivate(r, userId))) return FULL_ACCESS;
@@ -258,18 +257,18 @@ async function leadAccess(q: Q, projectId: string, userId: string): Promise<Acce
   return limited(true, visibleAreas(rows, all, userId));
 }
 
-/** Zugriff einer Person im Projekt; `role` aus der Projektmitgliedschaft */
+/** Access of a person in the project; `role` from the project membership */
 export async function accessFor(q: Q, projectId: string, userId: string, role: string): Promise<Access> {
   if (role === 'lead') return leadAccess(q, projectId, userId);
   if (role === 'guest') return guestAccessFor(q, projectId, userId);
   const base = await memberAreaAccess(q, projectId, userId);
-  // ADR 0063: Zugangsprofil eines Mitglieds (Stufe, nur eigene Aufgaben, Material)
+  // ADR 0063: Member’s access profile (level, only their own tasks, material)
   const [pm] = await q
     .select({ stage: schema.projectMember.guestAccess, only: schema.projectMember.guestOnlyAssigned, created: schema.projectMember.scopeCreated, material: schema.projectMember.scopeMaterial, intake: schema.projectMember.scopeIntake, tools: schema.projectMember.guestTools })
     .from(schema.projectMember)
     .where(and(eq(schema.projectMember.projectId, projectId), eq(schema.projectMember.userId, userId)));
   const owner = pm?.intake === 'assigned' ? { intakeOwner: userId } : {};
-  // ADR 0236: Werkzeugauswahl im Zugangsprofil – ohne Material-Werkzeug zusätzlich „Material aus“
+  // ADR 0236: Tool selection in the access profile – without material tool additionally “material from”
   const tools = toolSet(pm?.tools);
   const withTools = tools ? { tools } : {};
   const material = !!pm && pm.material && hasMaterial(tools);
@@ -279,7 +278,7 @@ export async function accessFor(q: Q, projectId: string, userId: string, role: s
 }
 
 async function memberAreaAccess(q: Q, projectId: string, userId: string): Promise<Access> {
-  // schneller Weg: ohne Bereiche „nur fürs Team“ und fremde private Bereiche gibt es nichts zu verbergen
+  // faster way: without areas “only for the team” and other users’ private areas, there is nothing to hide
   const [team] = await q
     .select({ id: schema.area.id })
     .from(schema.area)
@@ -304,8 +303,8 @@ async function memberAreaAccess(q: Q, projectId: string, userId: string): Promis
 }
 
 /**
- * Gäste: freigegeben ist das ganze Projekt oder einzelne Bereiche samt Unterbereichen. Bereiche „nur fürs Team“
- * bleiben auch innerhalb der Freigabe verborgen (Gäste sind in keinem Team).
+ * Guests: released is the entire project or individual areas including sub-areas. Areas "only for the team"
+ * remain hidden within the release (guests are not in any team).
  */
 async function guestAccessFor(q: Q, projectId: string, userId: string): Promise<Access> {
   const base = await guestAreaAccess(q, projectId, userId);
@@ -319,10 +318,9 @@ async function guestAccessFor(q: Q, projectId: string, userId: string): Promise<
 }
 
 /**
- * P21/ADR 0063: Aufgaben-Freigaben, „nur eigene Aufgaben“ und „Material des Bereichs“. Freigegebene Aufgaben gelten
- * über Bereiche hinweg (nie aus Bereichen „nur fürs Team“, außer das Mitglied sieht sie über sein Team); „nur eigene“
- * schränkt die Bereichs-Sicht auf zugewiesene (und wahlweise selbst angelegte) Aufgaben ein. „Material aus“ verbirgt
- * Dateien, Notizen, Gespräche und Chat; Listen/Abschnitte/Bereiche bleiben über `structure` sichtbar.
+ * P21/ADR 0063: Task Shares, “Own Tasks Only” and “Room Material.” Shared tasks are across areas (never from
+ * “Team Only” areas unless the member sees them through their team); “Own Only” restricts the area view to
+ * assigned (and optionally self-created) tasks `structure` visible.
  */
 async function withTaskScope(q: Q, projectId: string, userId: string, base: Access, profile: Profile, guest: boolean): Promise<Access> {
   const granted = (
@@ -334,7 +332,7 @@ async function withTaskScope(q: Q, projectId: string, userId: string, base: Acce
   const only = profile.only;
   if (!only && !granted.length && profile.material) return base;
   const rows = await areaRows(q, projectId);
-  // Was die Person an Bereichen überhaupt sieht (Gäste: nie „nur fürs Team“; Mitglieder: über ihre Teams)
+  // What the person sees in areas at all (guests: never "only for the team"; members: about their teams)
   const open = guest ? visibleAreas(rows, new Set()) : base.full ? new Set(rows.map((r) => r.id)) : new Set(base.areas);
   const ids = new Set<string>();
   if (granted.length) {
@@ -350,7 +348,7 @@ async function withTaskScope(q: Q, projectId: string, userId: string, base: Acce
       .where(and(eq(schema.task.projectId, projectId), profile.created ? or(eq(schema.task.createdBy, userId), mine) : mine));
     for (const t of own) if (base.sees(t.areaId)) ids.add(t.id);
   }
-  // Unteraufgaben gehören zu ihrer Aufgabe
+  // Sub-tasks are part of their task
   if (ids.size) {
     for (const t of await q.select({ id: schema.task.id }).from(schema.task).where(and(eq(schema.task.projectId, projectId), inArray(schema.task.parentId, [...ids])))) ids.add(t.id);
   }
@@ -358,7 +356,7 @@ async function withTaskScope(q: Q, projectId: string, userId: string, base: Acce
   const sees = base.full ? (id: string | null | undefined) => (id ? open.has(id) : true) : base.sees;
   const scope = { tasks: { byArea: !only, ids }, onlyAssigned: only, ...(only ? { ownCreated: profile.created } : {}) };
   if (profile.material) return { full: false, general: base.general, areas, sees, guest: base.guest, ...scope };
-  // Material aus: Material-Sicht leer, Struktur und Aufgaben über `structure`
+  // Material from: Material view empty, structure and tasks via `structure`
   return { full: false, general: false, areas: new Set(), sees: () => false, guest: base.guest, structure: { general: base.general, areas, sees }, ...scope, material: false } as Access;
 }
 
@@ -389,14 +387,14 @@ async function guestAreaAccess(q: Q, projectId: string, userId: string): Promise
 }
 
 /**
- * W09: Vorschau „So sieht diese Person das Projekt“ VOR dem Einladen – dieselbe Rechnung wie für einen echten Gast
- * (Bereiche „nur fürs Team“ bleiben verborgen), nur mit dem geplanten Umfang statt gespeicherter Freigaben.
+ * W09: Preview “This is how this person sees the project” BEFORE the invitation – the same invoice as for a
+ * real guest (areas “only for the team” remain hidden), only with the planned scope instead of saved releases.
  */
 export async function hypotheticalGuestAccess(q: Q, projectId: string, s: { access: GuestAccess; whole: boolean; areaIds: string[]; tools?: readonly string[] | null }): Promise<Access> {
   const base = await hypotheticalAreas(q, projectId, s);
   const tools = toolSet(s.tools);
   if (!tools) return base;
-  // ADR 0235: ohne Material-Werkzeug wie „Material aus“ – Struktur und Aufgaben bleiben über `structure`
+  // ADR 0235: without material tools such as “material from” – structure and tasks remain over `structure`
   if (!hasMaterial(tools)) return { full: false, general: false, areas: new Set(), sees: () => false, guest: base.guest, structure: { general: base.general, areas: base.full ? new Set() : base.areas, sees: base.sees }, tasks: { byArea: true, ids: new Set() }, material: false, tools } as Access;
   return { ...base, tools };
 }
@@ -416,8 +414,7 @@ async function hypotheticalAreas(q: Q, projectId: string, s: { access: GuestAcce
 }
 
 /**
- * Eingeschränkte Projekte einer Person (Suche, Mein Tag, Eingang): nur Projekte, in denen sie nicht alles sieht.
- * Alle anderen Projekte gelten als volle Sicht.
+ * Limited projects of a person (Search, My Day, Entrance): only projects in which he does not see everything.
  */
 export async function restrictedProjects(q: Q, userId: string): Promise<Map<string, Access>> {
   const rows = await q
@@ -427,7 +424,7 @@ export async function restrictedProjects(q: Q, userId: string): Promise<Map<stri
       schema.area,
       and(
         eq(schema.area.projectId, schema.projectMember.projectId),
-        // ADR 0210: fremde private Bereiche schränken auch die Projektleitung ein
+        // ADR 0210: Other users’ private areas also restrict project management
         or(eq(schema.area.visibility, 'team'), and(eq(schema.area.visibility, 'private'), sql`${schema.area.ownerId} is distinct from ${userId}`)),
       ),
     )
@@ -437,12 +434,12 @@ export async function restrictedProjects(q: Q, userId: string): Promise<Map<stri
         or(
           isNotNull(schema.area.id),
           eq(schema.projectMember.role, 'guest'),
-          // ADR 0063: Mitglieder mit Zugangsprofil
+          // ADR 0063: Members with access profile
           isNotNull(schema.projectMember.guestAccess),
           eq(schema.projectMember.guestOnlyAssigned, true),
           eq(schema.projectMember.scopeMaterial, false),
           isNotNull(schema.projectMember.scopeIntake),
-          // ADR 0236: Werkzeugauswahl
+          // ADR 0236: Tool selection
           isNotNull(schema.projectMember.guestTools),
           sql`exists (select 1 from ${schema.taskGrant} g where g.project_id = ${schema.projectMember.projectId} and g.user_id = ${userId})`,
         ),
@@ -456,7 +453,7 @@ export async function restrictedProjects(q: Q, userId: string): Promise<Map<stri
   return out;
 }
 
-/** SQL-Bedingung „Bereich sichtbar“ für eine `area_id`-Spalte; undefined = keine Einschränkung */
+/** SQL Condition “Area Visible” for a `area_id`-Column; undefined = no restriction */
 export function areaCondition(access: Access, column: AnyPgColumn | SQL): SQL | undefined {
   if (access.full) return undefined;
   const ids = [...access.areas];
@@ -466,7 +463,7 @@ export function areaCondition(access: Access, column: AnyPgColumn | SQL): SQL | 
   return parts.length === 1 ? parts[0] : or(...parts);
 }
 
-/** Bedingung über mehrere Projekte: uneingeschränkte frei, eingeschränkte nur in sichtbaren Bereichen */
+/** Condition over several projects: unrestricted free, restricted only in visible areas */
 export function crossCondition(restricted: Map<string, Access>, projectCol: AnyPgColumn, areaCol: AnyPgColumn | SQL): SQL | undefined {
   if (!restricted.size) return undefined;
   const parts: SQL[] = [notInArray(projectCol, [...restricted.keys()])];
@@ -475,8 +472,8 @@ export function crossCondition(restricted: Map<string, Access>, projectCol: AnyP
 }
 
 /**
- * P21: SQL-Bedingung „Aufgabe sichtbar“ – ohne Aufgaben-Sicht wie `areaCondition`, sonst Bereich (falls `byArea`)
- * oder ausdrücklich sichtbare Aufgabe. Spalten wählbar (Aufgabe, Ereignis, Benachrichtigung).
+ * P21: SQL condition “task visible” – without a task view such as `areaCondition`, otherwise area (if
+ * applicable) `byArea` or explicitly visible task. columns selectable (task, event, notification).
  */
 export function taskCondition(access: Access, idCol: AnyPgColumn = schema.task.id, areaCol: AnyPgColumn | SQL = schema.task.areaId): SQL | undefined {
   if (!access.tasks) return areaCondition(access, areaCol);
@@ -491,14 +488,14 @@ export function taskCondition(access: Access, idCol: AnyPgColumn = schema.task.i
   return parts.length === 1 ? parts[0] : or(...parts);
 }
 
-/** Sieht die Person diese Aufgabe? (JS-Gegenstück zu `taskCondition`) */
+/** Does the person see this task? (JS counterpart to `taskCondition`) */
 export function seesTask(access: Access | undefined, t: { id: string; areaId: string | null }): boolean {
   if (!access) return true;
   if (!access.tasks) return access.sees(t.areaId);
   return (access.tasks.byArea && seesStructure(access, t.areaId)) || access.tasks.ids.has(t.id);
 }
 
-/** Über mehrere Projekte (Suche, Mein Tag, Eingang) – wie `crossCondition`, aber Aufgaben-genau */
+/** Over several projects (Search, My Day, Entrance) – like `crossCondition`, but tasks-exact */
 export function crossTaskCondition(restricted: Map<string, Access>, projectCol: AnyPgColumn, idCol: AnyPgColumn, areaCol: AnyPgColumn | SQL): SQL | undefined {
   if (!restricted.size) return undefined;
   const parts: SQL[] = [notInArray(projectCol, [...restricted.keys()])];
@@ -506,39 +503,39 @@ export function crossTaskCondition(restricted: Map<string, Access>, projectCol: 
   return or(...parts);
 }
 
-/** Ereignisse (Verlauf, Live): Struktur immer, Inhalte nur aus sichtbaren Bereichen bzw. sichtbaren Aufgaben */
+/** Events (course, live): structure always, content only from visible areas or visible tasks */
 export function eventCondition(access: Access): SQL | undefined {
-  // ADR 0064: Vorgänge im Projekteingang sehen nur Leitung und Mitglieder mit „Bearbeiten“
-  // ADR 0082: Budget ebenso (Beträge nur für Bearbeitende)
-  // ADR 0237: je Datenwerkzeug
+  // ADR 0064: Tasks in the project input only see management and members with "Edit"
+  // ADR 0082: Budget as well (amounts for processors only)
+  // ADR 0237: per data tool
   const data = hiddenData(access);
   const intake = data.length ? and(...data.map((x) => sql`${schema.event.type} not like ${x + '%'}`)) : undefined;
-  // ADR 0084: Ziele & Risiken nie für Gäste
+  // ADR 0084: Goals & Risks Never for Guests
   const members = access.guest ? sql`${schema.event.type} not like 'goal.%' and ${schema.event.type} not like 'risk.%'` : undefined;
   const base = eventConditionBase(access);
-  // ADR 0113: nur eigene Vorgänge – fremde Vorgangs- und Regel-Ereignisse nicht im Verlauf
+  // ADR 0113: only own processes – external process and rule events not in the course
   const owner = access.intakeOwner
     ? sql`(${schema.event.type} not like 'intake.%' or ${schema.event.entityId} in (select i.id::text from intake_item i where i.assignee_id = ${access.intakeOwner})) and ${schema.event.type} not like 'automation.%'`
     : undefined;
-  // ADR 0235: Ereignisse verborgener Werkzeuge
+  // ADR 0235: Hidden Tools Events
   const hidden = hiddenEventPrefixes(access);
   const tools = hidden.length ? and(...hidden.map((x) => sql`${schema.event.type} not like ${x + '%'}`)) : undefined;
   const parts = [intake, members, base, owner, tools].filter((x): x is SQL => !!x);
   return parts.length ? and(...parts) : undefined;
 }
 
-/** ADR 0113: Bedingung für Vorgänge (Bereich + ggf. nur zugewiesene) */
+/** ADR 0113: Condition for operations (range + only assigned if applicable) */
 export function intakeCondition(access: Access, areaCol: AnyPgColumn, assigneeCol: AnyPgColumn): SQL | undefined {
   const parts = [areaCondition(access, areaCol), access.intakeOwner ? eq(assigneeCol, access.intakeOwner) : undefined].filter((x): x is SQL => !!x);
   return parts.length ? and(...parts) : undefined;
 }
 
-/** JS-Gegenstück: sieht die Person diesen Vorgang? (Stufe prüft `seesIntake` getrennt) */
+/** JS counterpart: does the person see this process? (stage checks `seesIntake` separately) */
 export function seesIntakeItem(access: Access, item: { areaId: string | null; assigneeId: string | null }): boolean {
   return access.sees(item.areaId) && (!access.intakeOwner || item.assigneeId === access.intakeOwner);
 }
 
-/** ADR 0064: Projekteingang – nie für Gäste, nur mit Stufe „Bearbeiten“ */
+/** ADR 0064: Project entrance – never for guests, only with “Edit” stage */
 export function seesIntake(access: Pick<Access, 'guest' | 'stage'> | undefined): boolean {
   return !access?.guest && stageOf(access) === 'edit';
 }
@@ -547,7 +544,7 @@ function eventConditionBase(access: Access): SQL | undefined {
   if (access.full) return undefined;
   const cond = areaCondition(access, schema.event.areaId);
   if (!access.tasks) return or(eq(schema.event.scoped, false), cond);
-  // ADR 0063: bei „Material aus“ bleiben Struktur-Ereignisse (Listen, Abschnitte, Bereiche) der Freigabe sichtbar
+  // ADR 0063: for "material from" structure events (lists, sections, areas) of release remain visible
   const structure = access.structure
     ? and(isNull(schema.event.taskId), sql`split_part(${schema.event.type}, '.', 1) in ('list', 'section', 'area')`, areaCondition({ ...access, ...access.structure, full: false }, schema.event.areaId) ?? sql`true`)
     : undefined;
@@ -561,31 +558,31 @@ function eventConditionBase(access: Access): SQL | undefined {
 
 const STRUCTURE_EVENT = /^(list|section|area)\./;
 
-/** JS-Gegenstück für den Live-Abgleich */
+/** JS counterpart for live matching */
 export function seesEvent(access: Access | undefined, e: { scoped: boolean; areaId: string | null; taskId: string | null; type?: string }): boolean {
   if (access && e.type && hiddenData(access).some((x) => e.type!.startsWith(x))) return false;
   if (access?.guest && (e.type?.startsWith('goal.') || e.type?.startsWith('risk.'))) return false;
-  // ADR 0235: verborgene Werkzeuge
+  // ADR 0235: hidden tools
   if (access?.tools && e.type && hiddenEventPrefixes(access).some((x) => e.type!.startsWith(x))) return false;
-  // ADR 0113: live ohne Vorgangs-/Regel-Ereignisse (Zuweisung ist im Ereignis nicht sicher prüfbar) – Liste lädt neu
+  // ADR 0113: live without process/rule events (assignment is not safely checkable in the event) – list reloads
   if (access?.intakeOwner && (e.type?.startsWith('intake.') || e.type?.startsWith('automation.'))) return false;
   if (!access || !e.scoped) return true;
   if (!e.taskId && access.structure && e.type && STRUCTURE_EVENT.test(e.type)) return access.structure.sees(e.areaId);
   return e.taskId ? seesTask(access, { id: e.taskId, areaId: e.areaId }) : access.sees(e.areaId);
 }
 
-/* ---------- Bereich eines Inhalts ermitteln ---------- */
+/* ---------- Determine area of content ---------- */
 
 export type EntityKind = 'task' | 'list' | 'section' | 'comment' | 'attachment' | 'checklist' | 'file' | 'folder' | 'page' | 'pageComment' | 'docAsset' | 'topic' | 'post' | 'message' | 'area' | 'intake' | 'event' | 'decision' | 'goal' | 'risk' | 'budget' | 'contact' | 'shift' | 'journal' | 'approval' | 'inspection' | 'runsheet' | 'plan';
 
 export interface EntityArea {
   projectId: string;
   areaId: string | null;
-  /** P21: zugehörige Aufgabe (Aufgabe, Kommentar, Anhang, Checklistenpunkt) */
+  /** P21: related task (task, comment, attachment, checklist point) */
   taskId?: string;
 }
 
-/** Projekt und Bereich eines Inhalts – null, wenn es ihn nicht gibt */
+/** Project and area of a content – zero if it does not exist */
 export async function areaOf(q: Q, kind: EntityKind, id: string): Promise<EntityArea | null> {
   const s = schema;
   const one = async (query: Promise<EntityArea[]>) => (await query)[0] ?? null;
@@ -639,7 +636,7 @@ export async function areaOf(q: Q, kind: EntityKind, id: string): Promise<Entity
         q.select({ projectId: s.talkPost.projectId, areaId: s.talkTopic.areaId }).from(s.talkPost).innerJoin(s.talkTopic, eq(s.talkTopic.id, s.talkPost.topicId)).where(eq(s.talkPost.id, id)),
       );
     case 'message':
-      // Projektchat: projektweit, gehört zu „Allgemein“
+      // Project chat: project-wide, belongs to “General”
       return one(q.select({ projectId: s.talkMessage.projectId, areaId: sql<null>`null::uuid` }).from(s.talkMessage).where(eq(s.talkMessage.id, id)));
     case 'area':
       return one(q.select({ projectId: s.area.projectId, areaId: s.area.id }).from(s.area).where(eq(s.area.id, id)));
@@ -668,30 +665,30 @@ export async function areaOf(q: Q, kind: EntityKind, id: string): Promise<Entity
   }
 }
 
-/* ---------- Hilfen für Anwendungsfälle ---------- */
+/* ---------- Aid for use cases ---------- */
 
-/** ADR 0063: Struktur (Listen, Abschnitte, Bereiche) – wie `ctxSees`, aber auch bei „Material aus“ */
+/** ADR 0063: Structure (lists, sections, areas) – like `ctxSees`, but also in the case of “material from” */
 export function ctxSeesStructure(ctx: { access?: Access }, areaId: string | null | undefined): boolean {
   return seesStructure(ctx.access, areaId ?? null);
 }
 
-/** Sieht der Kontext diesen Bereich? Ohne Zugriffsangabe (interne Abläufe) gilt volle Sicht. */
+/** Does the context see this area? Without access information (internal processes), full view applies. */
 export function ctxSees(ctx: { access?: Access }, areaId: string | null | undefined): boolean {
   return !ctx.access || ctx.access.sees(areaId ?? null);
 }
 
 /**
- * Sichtbarkeit hat sich geändert (Bereich „nur fürs Team“, Team, Zuordnung eines Inhalts zu einem anderen
- * Bereich): Clients laden den Projektstand neu, Verbindungen berechnen ihren Zugriffsbereich neu.
+ * Visibility has changed (Team only area), Team, assignment of content to another area: Clients reload the
+ * project status, connections recalculate their access area.
  */
 export async function emitAccessChanged(tx: Tx, ctx: { workspaceId: string; projectId: string; actor: { id: string } }, opId: string | null) {
   await emitEvent(tx, { scope: { type: 'project', id: ctx.projectId }, workspaceId: ctx.workspaceId, type: 'access.changed', actorId: ctx.actor.id, opId });
 }
 
 /**
- * Inhalte haben den Bereich gewechselt: frühere Verlaufseinträge (Ereignisse mit `meta`) wandern mit, damit der
- * Verlauf nichts zeigt, was im neuen Bereich verborgen ist. `ids` = betroffene Inhalte (auch Aufgaben-IDs für
- * Kommentare und Anhänge, die im Verlauf über `meta.taskId` hängen).
+ * Content has changed the range: previous history entries (events with `meta`) migrate so that the history does
+ * not show anything hidden in the new range. `ids` = affected content (also task IDs for comments and
+ * attachments hanging over `meta.taskId` in the course).
  */
 /** includeMaterial also retags historical payloads and comment parent references. */
 export async function retagEvents(tx: Tx, projectId: string, ids: string[], areaId: string | null, includeMaterial = false) {
@@ -713,7 +710,7 @@ export async function retagEvents(tx: Tx, projectId: string, ids: string[], area
   }
 }
 
-/** Bereich aufgelöst: Verlaufseinträge wandern mit den Inhalten eine Ebene nach oben */
+/** Area resolved: History entries move up one level with the contents */
 export async function retagArea(tx: Tx, projectId: string, from: string, to: string | null) {
   await tx
     .update(schema.event)
@@ -722,8 +719,9 @@ export async function retagArea(tx: Tx, projectId: string, from: string, to: str
 }
 
 /**
- * N01 (0.140): Leserkreis beim Verschieben – wer sieht im Ziel (Bereich `toArea`) mindestens einen Inhalt, den er vorher
- * (Bereiche `fromAreas` im Quellprojekt) nicht sah? Dieselbe Regel wie beim Lesen (`accessFor`).
+ * N01 (0.140): Audience when moving – who sees in the target (area) `toArea`at least one of the contents that
+ * he had previously (areas) `fromAreas` in the source project did not see? the same rule as when reading
+ * (`accessFor`).
  */
 export async function newReaders(q: Q, fromProject: string, fromAreas: (string | null)[], toProject: string, toArea: string | null): Promise<string[]> {
   const members = async (pid: string) => q.select({ u: schema.projectMember.userId, role: schema.projectMember.role }).from(schema.projectMember).where(eq(schema.projectMember.projectId, pid));

@@ -16,9 +16,9 @@ import { linkedOutside, moveLinked, releaseForEvent } from '../resources/service
 import { boundDue, insertTask, shiftBoundTasks, type BoundShift, type ProjectCtx } from '../tasks/service.js';
 
 /**
- * Termine & Ablauf, Stufe 1 (W3, ADR 0072). Ein Termin ist ein eigener Inhalt, keine Aufgabe: Vorbereitung entsteht
- * als Aufgabe mit Herkunft. Zeit nur über `resolveWhen` (Ortszeit + Zone → Zeitpunkt; Zeitumstellung fragt nach).
- * Schreiben: Leitung und Mitglieder ohne Einschränkung (nie Gäste); Lesen nach Bereich.
+ * Dates & Expiration, Level 1 (W3, ADR 0072). An event is a separate content, not a task: preparation is
+ * created as a task with origin. Time only via `resolveWhen` (local time + zone → time change asks). Writing:
+ * management and members without restriction (never guests); reading by area.
  */
 type Q = Tx | typeof db;
 export type ScheduleCtx = ProjectCtx & { role: string; access: Access };
@@ -66,7 +66,7 @@ export function eventDto(r: Row, seats: ProjectEventDto['seats'] = { confirmed: 
   };
 }
 
-/** Zeitangabe → Spalten. Zeitumstellung: nicht vorhandene Uhrzeit = 422, doppelte ohne `pick` = 422 mit Auswahl */
+/** Time change: time not available = 422, double without `pick` = 422 with selection */
 export function resolveWhen(when: EventWhen | null | undefined, fallbackZone = defaultZone()) {
   if (!when) return { allDay: true, startDay: null, endDay: null, startAt: null, endAt: null, timeZone: fallbackZone };
   if (when.allDay) {
@@ -136,7 +136,7 @@ export async function list(projectId: string, access: Access): Promise<ProjectEv
   return rows.map((r) => eventDto(r, seats.get(r.id), att.get(r.id)));
 }
 
-/** ADR 0101: Beteiligte je Termin – nur aktuelle Projektmitglieder (wer das Projekt verlässt, fällt heraus) */
+/** ADR 0101: Participants per event – only current project members (who leaves the project falls out) */
 export async function attendeesOf(q: Q, projectId: string, ids: string[]) {
   const m = new Map<string, EventAttendeeDto[]>();
   if (!ids.length) return m;
@@ -154,7 +154,7 @@ async function fullDto(q: Q, row: Row) {
   return eventDto(row, (await seatsOf([row.id])).get(row.id), (await attendeesOf(q, row.projectId, [row.id])).get(row.id));
 }
 
-/** ADR 0080: Belegung je Termin – nur Zahlen (für alle, die den Termin sehen) */
+/** ADR 0080: Occupancy per event – only numbers (for everyone who sees the event) */
 export async function seatsOf(ids: string[]) {
   const m = new Map<string, ProjectEventDto['seats']>();
   if (!ids.length) return m;
@@ -221,7 +221,7 @@ export async function update(ctx: ScheduleCtx, id: string, input: { opId: string
     if (row.version !== input.expectedVersion) throw versionConflict(eventDto(row));
     const p = input.patch;
     if (input.scope === 'following' && row.seriesId) return updateFollowing(tx, ctx, opId, row, p, input.linked === 'move', new Set(input.keepLinked ?? []));
-    // Zeit entfernen (`when: null`) macht einen geplanten Termin wieder zum Entwurf; abgesagte bleiben abgesagt
+    // Remove time (`when: null`) makes a scheduled event back to the draft; cancelled stay cancelled
     if (p.when === null && row.cancelledAt) throw unprocessable('Ein abgesagter Termin behält seine Zeit – nimm zuerst die Absage zurück.');
     const next: Partial<typeof projectEvent.$inferInsert> = { version: row.version + 1, updatedAt: new Date() };
     if (p.title !== undefined) next.title = p.title;
@@ -231,7 +231,7 @@ export async function update(ctx: ScheduleCtx, id: string, input: { opId: string
     if (p.notes !== undefined) next.notes = p.notes;
     if (p.responsibleIds !== undefined) next.responsibleIds = await checkPeople(tx, ctx, p.responsibleIds);
     if (p.capacity !== undefined) {
-      // nie unter die bestätigten Plätze (keine Überbuchung durch nachträgliches Verkleinern)
+      // never among the confirmed places (no overbooking due to subsequent reduction)
       const confirmed = (await seatsOf([row.id])).get(row.id)?.confirmed ?? 0;
       if (p.capacity !== null && p.capacity < confirmed) throw unprocessable(`Es sind schon ${confirmed} Plätze bestätigt.`, { capacity: ['zu klein'] });
       next.capacity = p.capacity;
@@ -243,16 +243,16 @@ export async function update(ctx: ScheduleCtx, id: string, input: { opId: string
     const [u] = await tx.update(projectEvent).set(next).where(eq(projectEvent.id, id)).returning();
     const moved = p.when !== undefined && (row.startDay !== u!.startDay || row.startAt?.getTime() !== u!.startAt?.getTime());
     await emitChanged(tx, ctx, opId, u!, moved ? 'event-moved' : 'event-updated');
-    // ADR 0089: Buchungsfolgen nur auf ausdrücklichen Wunsch – dann gemeinsam (Konflikt bricht alles ab)
+    // ADR 0089: Booking sequences only on express request – then together (conflict breaks everything off)
     if (moved && input.linked === 'move') await moveLinked(tx, ctx, opId, row.id, row, u!, false, new Set(input.keepLinked ?? []));
-    // ADR 0114: gebundene Aufgaben wandern immer mit (dafür sind sie gebunden; die Vorschau zeigt sie vorher)
+    // ADR 0114: bound tasks always migrate (for which they are bound; the preview shows them before)
     if (moved && u!.startDay !== row.startDay) await shiftBoundTasks(tx, ctx, opId, row.id, u!.startDay);
     if (p.when !== undefined && (u!.startDay !== row.startDay || u!.endDay !== row.endDay)) await shiftEventPlans(tx, row.id, row.startDay, u!);
     return eventDto(u!);
   });
 }
 
-/** Absagen (bleibt sichtbar und im Kalender-Abo als abgesagt) oder Absage zurücknehmen */
+/** Cancellations (remains visible and in the calendar subscription as cancelled) or cancel cancellations */
 export async function cancel(ctx: ScheduleCtx, id: string, input: { opId: string; reason?: string | null; cancelled: boolean; scope?: 'one' | 'following' }) {
   const { opId, ...request } = input;
   return runOperation<ProjectEventDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'event.cancel', request: { id, ...request } }, 200, async (tx) => {
@@ -260,7 +260,7 @@ export async function cancel(ctx: ScheduleCtx, id: string, input: { opId: string
     if (input.cancelled && !row.startDay) throw unprocessable('Ein Entwurf ohne Zeit wird nicht abgesagt – lösche ihn stattdessen.');
     if (input.cancelled && row.completedAt) throw unprocessable('Der Termin ist als durchgeführt festgehalten – nimm das zuerst zurück.');
     if (input.scope === 'following' && row.seriesId) {
-      // dieser und alle folgenden Termine der Serie (bereits abgesagte bleiben, wie sie sind)
+      // This and all subsequent dates of the series (already remain cancelled as they are)
       const rows = await following(tx, row, input.cancelled);
       let first: Row | undefined;
       for (const o of rows) {
@@ -281,26 +281,26 @@ export async function cancel(ctx: ScheduleCtx, id: string, input: { opId: string
       .where(eq(projectEvent.id, id))
       .returning();
     await emitChanged(tx, ctx, opId, u!, input.cancelled ? 'event-cancelled' : 'event-restored');
-    // ADR 0083: Absage gibt Ressourcen nachvollziehbar frei (Rücknahme bucht nicht still neu)
+    // ADR 0083: Cancellation releases resources in a comprehensible way (return booking does not quietly rebook)
     if (input.cancelled && !row.cancelledAt) await releaseForEvent(tx, ctx, opId, id, row.title);
     return eventDto(u!);
   });
 }
 
-/* ---------- Serien (ADR 0079) ---------- */
+/* ---------- Series ADR 0079 ---------- */
 
 /**
- * Serie anlegen: jeder Termin ein eigener Datensatz (eigene Absage, eigener Ablauf, eigene Verknüpfungen). Gibt es die
- * Uhrzeit an einem Tag nicht (Zeitumstellung), entfällt dieser Tag und wird genannt; doppelte Uhrzeit = frühere,
- * wenn nichts gewählt ist. Am ersten Tag gilt dieselbe Rückfrage wie bei einem einzelnen Termin.
+ * Create series: each event has its own record (own cancellation, own expiration, own links); if the time on a
+ * day is not available (time change), this day is not applicable and is named; double time = earlier if nothing
+ * is selected; on the first day the same query applies as for a single event.
  */
 async function createSeries(tx: Tx, ctx: ScheduleCtx, opId: string, input: { id: string; title: string; when?: EventWhen | null; location?: string | null; onlineUrl?: string | null; notes?: string | null; responsibleIds?: string[]; series: EventSeries }, areaId: string | null) {
   if (!input.when) throw unprocessable('Eine Serie braucht einen ersten Termin mit Datum.', { when: ['fehlt'] });
   const w = input.when;
   const zone = (await calendarOf(ctx.workspaceId)).zone;
-  resolveWhen(w, zone); // erster Tag: Rückfrage wie bei einem einzelnen Termin
+  resolveWhen(w, zone); // First day: Question as with a single event
   const span = w.endDay ? daysBetween(w.startDay, w.endDay) : 0;
-  // ADR 0240: Wochentag im Monat nur, wenn der erste Tag dazu passt (2. Mittwoch, letzter Freitag …)
+  // ADR 0240: Day of the week in the month only if the first day fits (2nd Wednesday, last Friday...)
   if (input.series.unit === 'month' && input.series.by && !monthlyOptions(w.startDay).includes(input.series.by))
     throw unprocessable(input.series.by === 'nth' ? 'Der erste Termin liegt in der fünften Woche – wähle „letzter“ oder „gleicher Tag“.' : 'Der erste Termin ist nicht der letzte dieses Wochentags im Monat.', { series: ['by'] });
   const days = seriesDays(w.startDay, input.series);
@@ -330,7 +330,7 @@ async function createSeries(tx: Tx, ctx: ScheduleCtx, opId: string, input: { id:
   return { ...eventDto(rows[0]!), skipped };
 }
 
-/** Dieser und alle folgenden Termine derselben Serie (gesperrt, in Reihenfolge) */
+/** This and all subsequent dates of the same series (locked, in order) */
 async function following(tx: Tx, row: Row, includeCancelled = false) {
   const rows = await tx
     .select()
@@ -342,8 +342,8 @@ async function following(tx: Tx, row: Row, includeCancelled = false) {
 }
 
 /**
- * „Dieser und alle folgenden“: Angaben übernehmen; eine neue Zeit verschiebt alle um denselben Abstand in Tagen und
- * setzt die Uhrzeit. Gibt es eine Uhrzeit an einem der Tage nicht, wird nichts geändert (verständlicher Fehler).
+ * ‘This and all following’: transfer data; a new time moves all by the same interval in days and sets the time;
+ * if there is no time on one of the days, nothing is changed (understandable error).
  */
 async function updateFollowing(tx: Tx, ctx: ScheduleCtx, opId: string, row: Row, p: { title?: string; when?: EventWhen | null; location?: string | null; onlineUrl?: string | null; notes?: string | null; responsibleIds?: string[]; agenda?: EventAgendaItem[]; capacity?: number | null }, moveAlong = false, keep: ReadonlySet<string> = new Set()) {
   if (p.when === null) throw unprocessable('Eine Serie behält ihre Zeiten – entferne die Zeit nur an einem einzelnen Termin.');
@@ -380,8 +380,8 @@ async function updateFollowing(tx: Tx, ctx: ScheduleCtx, opId: string, row: Row,
 }
 
 /**
- * ADR 0089: Was würde mit verknüpften Buchungen und Einsätzen passieren, wenn der Termin (bzw. die folgenden der Serie)
- * so verschoben wird? Rechnet in einer Transaktion, die immer zurückgerollt wird – nichts wird geändert.
+ * ADR 0089: What would happen to linked bookings and assignments if the date (or the following of the series)
+ * is postponed like this? Calculates in a transaction that is always rolled back – nothing is changed.
  */
 export async function movePreview(ctx: ScheduleCtx, id: string, input: { when: EventWhen; scope: 'one' | 'following' }) {
   const ROLLBACK = new Error('preview');
@@ -407,14 +407,14 @@ export async function movePreview(ctx: ScheduleCtx, id: string, input: { when: E
   return result;
 }
 
-/** Nur Entwürfe lassen sich löschen – geplante Termine werden abgesagt (nachvollziehbar) */
+/** Only drafts can be deleted – scheduled events are cancelled (traceable) */
 export async function remove(ctx: ScheduleCtx, id: string, opId: string) {
   return runOperation<{ id: string }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'event.remove', request: { id } }, 200, async (tx) => {
     const row = await lockEvent(tx, ctx, id);
     if (row.startDay) throw unprocessable('Geplante Termine werden abgesagt, nicht gelöscht – so bleibt nachvollziehbar, was war.');
     await tx.delete(schema.contentLink).where(and(eq(schema.contentLink.projectId, ctx.projectId), sql`(${schema.contentLink.aKind} = 'event' and ${schema.contentLink.aId} = ${id}) or (${schema.contentLink.bKind} = 'event' and ${schema.contentLink.bId} = ${id})`));
     await tx.delete(projectEvent).where(eq(projectEvent.id, id));
-    // ADR 0239: Terminfelder, die auf ihn zeigten, leeren
+    // ADR 0239: Debit fields pointing to him
     await clearEventValues(tx, ctx.projectId, id);
     await emitEvent(tx, { scope: scopeOf(ctx.projectId), workspaceId: ctx.workspaceId, type: 'event.removed', actorId: ctx.actor.id, opId, entityId: id, payload: { id }, area: row.areaId });
     return { id };
@@ -434,12 +434,12 @@ export async function setArea(ctx: ScheduleCtx, id: string, input: { opId: strin
   });
 }
 
-/** Vorbereitung: Aufgabe mit Herkunft „Entstanden aus“ dem Termin, optional Frist n Tage vor Beginn */
+/** Preparation: task with origin “Originated from” of the event, optional deadline n days before the start */
 export async function toTask(ctx: ScheduleCtx, id: string, input: { opId: string; title: string; listId?: string; daysBefore?: number; safeList?: boolean; bind?: boolean; unit?: 'days' | 'workdays' }) {
   const { opId, ...request } = input;
   return runOperation<TaskDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'event.task', request: { id, ...request } }, 201, async (tx) => {
     const row = await lockEvent(tx, ctx, id);
-    // ADR 0114: „n Tage vor Beginn“ wandert mit dem Termin (Vorgabe), außer es wird ausdrücklich ein festes Datum gewählt
+    // ADR 0114: “n days before start” wanders with the date (default), unless a fixed date is explicitly chosen
     const binding = input.daysBefore !== undefined && row.startDay && input.bind !== false ? { eventId: id, offset: -input.daysBefore, unit: input.unit ?? 'days' } : null;
     const dueDate = input.daysBefore !== undefined && row.startDay ? (binding ? boundDue(row.startDay, binding, (await calendarOf(ctx.workspaceId)).isHoliday) : addDays(row.startDay, -input.daysBefore)) : undefined;
     const t = await insertTask(tx, ctx, opId, { origin: 'content', title: input.title, ...(input.listId ? { listId: input.listId } : {}), ...(dueDate ? { dueDate } : {}), eventBinding: binding }, { areaId: row.areaId, createList: !!input.safeList });
@@ -449,12 +449,12 @@ export async function toTask(ctx: ScheduleCtx, id: string, input: { opId: string
   });
 }
 
-/** Bereich aufgelöst: Termine eine Ebene nach oben (in der Operation des Bereichs) */
+/** Area resolved: Dates one level up (in the area operation) */
 export async function reassignArea(tx: Tx, projectId: string, from: string, to: string | null) {
   await tx.update(projectEvent).set({ areaId: to, version: sql`${projectEvent.version} + 1` }).where(and(eq(projectEvent.projectId, projectId), eq(projectEvent.areaId, from)));
 }
 
-/** Für das Kalender-Abo: geplante und abgesagte Termine, die die Person sieht */
+/** For the calendar subscription: scheduled and cancelled events that the person sees */
 export async function feedEvents(q: Q, projectId: string, access: Access) {
   return q
     .select()
@@ -464,9 +464,9 @@ export async function feedEvents(q: Q, projectId: string, access: Access) {
     .limit(2000);
 }
 
-/* ---------- Termine aus Vorlagen (ADR 0074) ---------- */
+/* ---------- Dates from templates ADR 0074 ---------- */
 
-/** Zeitangabe aus einer Vorlagen-Regel: ohne Stichtag oder in der Vergangenheit → Entwurf (null) */
+/** Time indication from a template rule: without deadline or in the past → draft (zero) */
 export function whenFromRule(rule: EventAnchorRule, anchors: Record<string, string | null | undefined>, today: string, isHoliday?: (day: string) => boolean): EventWhen | null {
   const at = (r: EventAnchorRule['start']) => (anchors[r.anchor] ? fromAnchor(anchors[r.anchor]!, r.offset, r.unit, isHoliday) : null);
   const startDay = at(rule.start);
@@ -477,7 +477,7 @@ export function whenFromRule(rule: EventAnchorRule, anchors: Record<string, stri
   return { allDay: true, startDay, endDay };
 }
 
-/** Spalten aus einer Regel – fällt die Uhrzeit in eine Umstellungslücke, wird der Termin ganztägig */
+/** Columns from a rule – if the time falls into a changeover gap, the date becomes full-time */
 export function columnsFromRule(rule: EventAnchorRule, anchors: Record<string, string | null | undefined>, today: string, isHoliday?: (day: string) => boolean, zone?: string) {
   const when = whenFromRule(rule, anchors, today, isHoliday);
   try {
@@ -487,7 +487,7 @@ export function columnsFromRule(rule: EventAnchorRule, anchors: Record<string, s
   }
 }
 
-/** Von Hand verändert? Tag oder (bei Uhrzeit) Ortszeit weicht von dem ab, was die Regel bisher ergab */
+/** Changed by hand? day or (at time) local time differs from what the rule has been so far */
 export function movedByHand(row: Row, rule: EventAnchorRule, oldAnchors: Record<string, string | null | undefined>, today: string, isHoliday?: (day: string) => boolean): boolean {
   const expected = whenFromRule(rule, oldAnchors, today, isHoliday);
   if (!expected) return !!row.startDay;
@@ -502,12 +502,12 @@ export async function rulesFor(q: Q, projectId: string, anchorKey: string) {
   return rows.filter((r) => r.anchorRule!.start.anchor === anchorKey || r.anchorRule!.end?.anchor === anchorKey);
 }
 
-/** Stichtag gesetzt: Termin nach Regel neu setzen (in der Operation des Stichtags) */
+/** Date set: Reset date according to rule (in the operation of the deadline) */
 export async function applyRule(tx: Tx, ctx: { workspaceId: string; projectId: string; actor: { id: string } }, opId: string, row: Row, anchors: Record<string, string | null | undefined>, today: string) {
   const cal = await calendarOf(ctx.workspaceId);
   const [u] = await tx.update(projectEvent).set({ ...columnsFromRule(row.anchorRule!, anchors, today, cal.isHoliday, row.timeZone), version: row.version + 1, updatedAt: new Date() }).where(eq(projectEvent.id, row.id)).returning();
   await emitEvent(tx, { scope: scopeOf(ctx.projectId), workspaceId: ctx.workspaceId, type: 'event.changed', actorId: ctx.actor.id, opId, entityId: u!.id, payload: eventDto(u!), area: u!.areaId, meta: { action: 'event-moved', title: u!.title } });
-  // ADR 0118 (Nachtrag zu 0114): auch der Stichtag verschiebt Termine – gebundene Vorbereitungen wandern mit
+  // ADR 0118 (added to 0114): the deadline also postpones dates – bound preparations migrate with
   if (u!.startDay !== row.startDay) await shiftBoundTasks(tx, ctx as ProjectCtx, opId, row.id, u!.startDay);
   if (u!.startDay !== row.startDay || u!.endDay !== row.endDay) await shiftEventPlans(tx, row.id, row.startDay, u!);
 }
@@ -530,9 +530,9 @@ async function shiftEventPlans(tx: Tx, eventId: string, from: string | null, e: 
     await tx.update(schema.materialList).set({ outDay: move(m.outDay), backDay: move(m.backDay), updatedAt: new Date() }).where(eq(schema.materialList.id, m.id));
 }
 
-/* ---------- ADR 0101: Beteiligung und „durchgeführt“ ---------- */
+/* ---------- ADR 0101: Participation and “performed” ---------- */
 
-/** Beteiligte setzen/entfernen: nur Projektmitglieder (keine Gäste), die den Termin sehen; Einladung als Hinweis */
+/** Set/remove participants: only project members (no guests) who see the date; invitation as a note */
 export async function setAttendees(ctx: ScheduleCtx, id: string, input: { opId: string; set: { userId: string; role?: string | null }[]; remove: string[] }) {
   const { opId, ...request } = input;
   return runOperation<ProjectEventDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'event.attendees', request: { id, ...request } }, 200, async (tx) => {
@@ -566,7 +566,7 @@ export async function setAttendees(ctx: ScheduleCtx, id: string, input: { opId: 
   });
 }
 
-/** Eigene Antwort: zusagen, vielleicht, absagen – nur wer beteiligt ist; nicht bei abgesagten/durchgeführten Terminen */
+/** Own answer: agree, maybe cancel – only who is involved; not on cancelled/performed events */
 export async function respond(ctx: ScheduleCtx, id: string, input: { opId: string; response: Exclude<AttendeeResponse, 'open'> }) {
   const { opId, ...request } = input;
   return runOperation<ProjectEventDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'event.respond', request: { id, ...request } }, 200, async (tx) => {
@@ -575,7 +575,7 @@ export async function respond(ctx: ScheduleCtx, id: string, input: { opId: strin
     if (!a) throw unprocessable('Du bist für diesen Termin nicht eingetragen.');
     if (row.cancelledAt || row.completedAt) throw unprocessable(row.cancelledAt ? 'Der Termin ist abgesagt.' : 'Der Termin ist schon durchgeführt.');
     await tx.update(eventAttendee).set({ response: input.response, respondedAt: new Date() }).where(and(eq(eventAttendee.eventId, id), eq(eventAttendee.userId, ctx.actor.id)));
-    // Absage: wer eingeladen hat bzw. die Verantwortlichen erfahren es (Zusagen sind still)
+    // Rejection: who invited or the responsible persons know it (commitments are silent)
     if (input.response === 'no') {
       const to = [...new Set([...(row.responsibleIds ?? []), ...(a.invitedBy ? [a.invitedBy] : [])])];
       await notify(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, taskId: null, eventId: id, kind: 'event', actorId: ctx.actor.id, title: `Absage: ${row.title}`, excerpt: whenText(row), userIds: to });
@@ -586,7 +586,7 @@ export async function respond(ctx: ScheduleCtx, id: string, input: { opId: strin
   });
 }
 
-/** Als durchgeführt festhalten (bzw. zurücknehmen): nur geplante, nicht abgesagte Termine, deren Beginn erreicht ist */
+/** Detain (or withdraw) as executed: only scheduled, uncancelled dates, the beginning of which has been reached */
 export async function complete(ctx: ScheduleCtx, id: string, input: { opId: string; completed: boolean }) {
   const { opId, ...request } = input;
   return runOperation<ProjectEventDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'event.complete', request: { id, ...request } }, 200, async (tx) => {

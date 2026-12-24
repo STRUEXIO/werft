@@ -19,7 +19,7 @@ export async function rulesFor(q: Q, userId: string) {
 export async function setDefaults(actor: SessionUser, input: { opId: string; expectedVersion: number; patch: { rules?: NotifyRules } }) {
   const { opId, ...request } = input;
   return runOperation<NotifyDefaultsDto>({ scope: 'instance', actorId: actor.id, opId, kind: 'notify.defaults', request }, 200, async tx => {
-    // Gemeinsame Sperre auch vor dem ersten Anlegen des Singleton-Datensatzes.
+    // Common lock also before the first creation of the singleton data set.
     await tx.execute(sql`select pg_advisory_xact_lock(731942)`);
     const cur = await defaults(tx);
     if (cur.version !== input.expectedVersion) throw versionConflict(cur);

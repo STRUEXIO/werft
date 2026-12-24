@@ -9,8 +9,8 @@ import { toast } from '../../platform/toast.js';
 import { Button, Card, Field, Select } from '../../ui/ui.js';
 
 /**
- * Kalender der Arbeitsgruppe (ADR 0102): Zeitzone als Vorgabe für neue Termine und Feiertagskalender für alle
- * „Werktage“ (Stichtage aus Vorlagen, Regeln, Erinnerungen). Vorgabe: Europe/Berlin und Baden-Württemberg.
+ * Calendar of the workspace (ADR 0102): Time zone as a default for new dates and public holiday calendars for
+ * all “working days” (detailed days from templates, rules, reminders).
  */
 const ZONES = ['Europe/Berlin', 'Europe/Vienna', 'Europe/Zurich', 'Europe/London', 'Europe/Paris', 'Europe/Madrid', 'Europe/Rome', 'Europe/Warsaw', 'Europe/Helsinki', 'America/New_York', 'America/Los_Angeles', 'Asia/Tokyo', 'UTC'];
 

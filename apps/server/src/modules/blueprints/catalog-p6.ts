@@ -1,5 +1,5 @@
 /**
- * Vorlagenpaket 6 (0.110.0, ADR 0105): Steuerung und Qualität (T55–T60).
+ * Template Package 6 (0.110.0, ADR 0105): Control and Quality (T55–T60).
  */
 export const PAKET_6: unknown[] = [
   {

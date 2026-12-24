@@ -6,10 +6,10 @@ type User = { cookie: string; id: string };
 type A = { id: string; state: string; versionNumber: number | null; changedSince: boolean; title: string; comment: string | null; approverId: string };
 
 /**
- * Audit 0.36 Etappe C: kleine Abnahme an Datei, Notiz und Aufgabe – feste Fassung, angefragte Person, Entscheidung mit
- * Kommentar und Zeitpunkt, Gast als Abnehmender, Rechte und „seitdem geändert“.
+ * Audit 0.36 Stage C: small approval of file, note and task – fixed version, requested person, decision with
+ * comment and time, guest as acceptor, rights and “changed since then”.
  */
-dbDescribe('Abnahme', () => {
+dbDescribe('Approval', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let admin: string;
@@ -47,76 +47,76 @@ dbDescribe('Abnahme', () => {
     fileId = up.data.file.id;
     pageId = (await as(ana).post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Konzept' })).data.id;
     taskId = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Startseite gestalten' })).data.id;
-    // Kundin als Gast, nur für die Aufgabe
+    // Customer as guest, only for the task
     const g = await as(ana).post(`/api/projects/${pid}/guests`, { opId: op(), email: 'kim@kunde.test', access: 'view', wholeProject: false, taskIds: [taskId] });
     const acc = await client(app).post(`/api/invitations/${g.data.acceptUrl.split('/').pop()}/accept`, { name: 'Kim Kundin', password: 'geheim-1234' });
     const cookie = cookieFrom(acc.res);
     kim = { cookie, id: (await client(app, cookie).get('/api/me')).data.user.id };
   });
 
-  it('Datei: feste Fassung, Hinweis an die angefragte Person, Abnehmen mit Zeitpunkt', async () => {
+  it('File: fixed version, note to the requested person, acceptance with time', async () => {
     const r = await ask(ana, 'file', fileId, ben.id, { message: 'Bitte bis Freitag', dueDate: '2026-11-06' });
     expect(r.status).toBe(201);
     expect(r.data).toMatchObject({ kind: 'file', title: 'Entwurf.txt', versionNumber: 1, state: 'pending', approverId: ben.id, requestedBy: ana.id, message: 'Bitte bis Freitag', dueDate: '2026-11-06', changedSince: false });
-    expect((await ask(ana, 'file', fileId, ben.id)).status).toBe(422); // schon offen
-    expect((await ask(ana, 'file', fileId, ana.id)).status).toBe(422); // nicht sich selbst
+    expect((await ask(ana, 'file', fileId, ben.id)).status).toBe(422); // Already open
+    expect((await ask(ana, 'file', fileId, ana.id)).status).toBe(422); // not themselves
     expect((await inbox(ben)).find((n) => n.kind === 'approval')).toMatchObject({ fileId, title: 'Entwurf.txt' });
-    // Übersicht: offen
+    // Overview: Open
     const o = (await as(ana).get(`/api/projects/${pid}/overview?today=2026-10-27`)).data;
     expect(o.attention).toMatchObject({ approvals: 1, approvalItems: [{ id: r.data.id, kind: 'file', title: 'Entwurf.txt', approverId: ben.id }] });
-    // nur die angefragte Person entscheidet, genau einmal
+    // Only the requested person decides, exactly once
     expect((await as(ana).post(`/api/approvals/${r.data.id}/decide`, { opId: op(), decision: 'approved' })).status).toBe(403);
-    expect((await as(ben).post(`/api/approvals/${r.data.id}/decide`, { opId: op(), decision: 'changes' })).status).toBe(400); // Kommentar fehlt
+    expect((await as(ben).post(`/api/approvals/${r.data.id}/decide`, { opId: op(), decision: 'changes' })).status).toBe(400); // Comments missing
     const d = await as(ben).post(`/api/approvals/${r.data.id}/decide`, { opId: op(), decision: 'approved', comment: 'Passt so.' });
     expect(d.data).toMatchObject({ state: 'approved', comment: 'Passt so.' });
     expect(d.data.decidedAt).toBeTruthy();
     expect((await as(ben).post(`/api/approvals/${r.data.id}/decide`, { opId: op(), decision: 'changes', comment: 'doch nicht' })).status).toBe(422);
     expect((await inbox(ana)).find((n) => n.kind === 'approved')).toMatchObject({ fileId });
-    // neue Fassung: die Abnahme gilt weiter für Fassung 1 – sichtbar „seitdem geändert“
+    // new version: the approval continues to apply to version 1 – visible “since changed”
     await upload(ana, `/api/files/${fileId}/versions`, 'Entwurf.txt', 'Fassung zwei');
     expect((await list(ana, 'file', fileId))[0]).toMatchObject({ state: 'approved', versionNumber: 1, changedSince: true });
     expect((await as(ana).get(`/api/projects/${pid}/overview?today=2026-10-27`)).data.attention.approvals).toBe(0);
   });
 
-  it('Notiz: Version „Zur Abnahme“ entsteht mit der Anfrage; Änderungen erbeten; zurückziehen', async () => {
+  it('Note: Version “To accept” arises with the request; requests for changes; withdraws', async () => {
     const r = await ask(ana, 'page', pageId, ben.id);
     expect(r.data.versionNumber).toBe(1);
     const versions = (await as(ana).get(`/api/pages/${pageId}/versions`)).data.items as { label: string | null; number: number }[];
     expect(versions.find((v) => v.number === 1)?.label).toBe('Zur Abnahme');
     await as(ben).post(`/api/approvals/${r.data.id}/decide`, { opId: op(), decision: 'changes', comment: 'Zielgruppe fehlt.' });
     expect((await inbox(ana)).find((n) => n.kind === 'changes')).toMatchObject({ pageId });
-    // zweite Runde: neue Zeile, die erste bleibt
+    // second round: new line, the first remains
     const r2 = await ask(ana, 'page', pageId, ben.id);
     expect(r2.data.versionNumber).toBe(2);
-    expect((await as(ben).post(`/api/approvals/${r2.data.id}/withdraw`, { opId: op() })).status).toBe(403); // nur wer gefragt hat oder Leitung
+    expect((await as(ben).post(`/api/approvals/${r2.data.id}/withdraw`, { opId: op() })).status).toBe(403); // Only those who ask or lead
     expect((await as(ana).post(`/api/approvals/${r2.data.id}/withdraw`, { opId: op() })).data.state).toBe('withdrawn');
     expect((await list(ben, 'page', pageId)).map((x) => [x.state, x.versionNumber])).toEqual([
       ['withdrawn', 2],
       ['changes', 1],
     ]);
-    // Verlauf
+    // History
     const act = (await as(ana).get(`/api/projects/${pid}/activity?limit=50`)).data.items as { meta: { action?: string } }[];
     expect(act.map((x) => x.meta.action)).toEqual(expect.arrayContaining(['approval-requested', 'approval-changes', 'approval-withdrawn', 'approval-approved']));
   });
 
-  it('Aufgabe: Gast nimmt ab (auch mit „ansehen“), fragt aber nicht an; wer den Inhalt nicht sieht, kann nicht gefragt werden', async () => {
+  it('Task: Guest accepts (also with "view"), but does not ask; who does not see the content can not be asked', async () => {
     const r = await ask(ana, 'task', taskId, kim.id, { message: 'Bitte freigeben' });
     expect(r.status).toBe(201);
     expect((await inbox(kim)).find((n) => n.kind === 'approval')).toMatchObject({ taskId });
     expect((await list(kim, 'task', taskId))[0]).toMatchObject({ state: 'pending', approverId: kim.id });
     expect((await as(kim).post(`/api/approvals/${r.data.id}/decide`, { opId: op(), decision: 'approved' })).status).toBe(200);
     expect((await ask(kim, 'task', taskId, ana.id)).status).toBe(403);
-    // Kim sieht die Datei nicht: weder anfragen noch Liste
+    // Kim does not see the file: neither request nor list
     expect((await ask(ana, 'file', fileId, kim.id)).data.message).toMatch(/sieht den Inhalt nicht/);
     expect((await as(kim).get(`/api/projects/${pid}/approvals?kind=file&id=${fileId}`)).status).toBe(404);
-    // Aufgabe geändert → seitdem geändert
+    // Changed task since then
     const t = (await as(ana).get(`/api/tasks/${taskId}`)).data;
     await new Promise((x) => setTimeout(x, 1100));
     await as(ana).patch(`/api/tasks/${taskId}`, { opId: op(), expectedVersion: t.version, patch: { title: 'Startseite gestalten (v2)' } });
     expect((await list(ana, 'task', taskId))[0]).toMatchObject({ title: 'Startseite gestalten', changedSince: true });
   });
 
-  it('verborgener Bereich: Anfrage und Übersicht respektieren die Sicht', async () => {
+  it('hidden area: request and overview respect the view', async () => {
     const area = (await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Intern' })).data;
     await as(ana).patch(`/api/areas/${area.id}`, { opId: op(), expectedVersion: area.version, patch: { visibility: 'team' } });
     const page = (await as(ana).post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Kalkulation', areaId: area.id })).data;

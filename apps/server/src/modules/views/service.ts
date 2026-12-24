@@ -10,9 +10,9 @@ import type { ProjectCtx as BaseCtx } from '../tasks/service.js';
 type ProjectCtx = BaseCtx & { role: ProjectRole };
 
 /**
- * Gespeicherte Ansichten (P25, ADR 0028): Filter der Tabelle unter einem Namen – persönlich oder für alle im Projekt.
- * Ändern und löschen darf der Eigentümer; geteilte Ansichten auch die Projektleitung. Gäste speichern nur für sich.
- * Ereignis nur bei geteilten Ansichten (persönliche gehen niemanden sonst etwas an).
+ * Saved views (P25, ADR 0028): Filter the table under a name – in person or for everyone in the project. Change
+ * and delete the owner; Shared views also the project management. Save guests only for themselves. Event only
+ * for Shared views (personal no one else's business).
  */
 const { savedView } = schema;
 type Q = Tx | typeof db;
@@ -53,7 +53,7 @@ async function lockOwn(tx: Tx, ctx: ProjectCtx, id: string) {
     .from(savedView)
     .where(and(eq(savedView.id, id), eq(savedView.projectId, ctx.projectId)))
     .for('update');
-  // Fremde persönliche Ansichten gibt es für andere nicht (404)
+  // An unrelated useral views are not available to others (404)
   if (!row || (!row.shared && row.ownerId !== ctx.actor.id)) throw notFound('Diese Ansicht gibt es nicht mehr.');
   if (row.ownerId !== ctx.actor.id && ctx.role !== 'lead') throw forbidden('Diese Ansicht darf nur ändern, wer sie angelegt hat, oder die Projektleitung.');
   return row;

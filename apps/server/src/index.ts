@@ -47,85 +47,85 @@ import { announceSetup } from './platform/setup.js';
 import './platform/mail.js';
 
 async function main() {
-  if (config.secretMissing) console.warn('WARNUNG: WERFT_SECRET ist nicht gesetzt – nur für die Entwicklung geeignet.');
+  if (config.secretMissing) console.warn('WARNING: WERFT_SECRET is unset. Use this configuration for development only.');
   await waitForDatabase();
   await runMigrations();
   await loadRuntimeSettings();
-  await sql.listen('werft_settings', () => { void loadRuntimeSettings().catch(() => console.error('Einstellungen konnten nicht neu geladen werden.')); });
+  await sql.listen('werft_settings', () => { void loadRuntimeSettings().catch(() => console.error('Could not reload settings.')); });
   await mkdir(config.dataDir, { recursive: true });
   await startEventListeners();
-  // ADR 0275: Präsenz und gemeinsames Schreiben über mehrere Server-Prozesse (LISTEN/NOTIFY)
+  // ADR 0275: Presence and joint writing about multiple server processes (lists/NOTIFY)
   await startCluster();
   startJobWorker();
   startPlanningWorker();
-  // ADR 0130: liegengebliebene Office-Vorschauen fortsetzen
+  // ADR 0130: Continue stale office previews
   void resumePreviews().catch(() => {});
-  // ADR 0275: bei mehreren Prozessen räumt jeweils nur einer auf
+  // ADR 0275: in several processes, only one cleans up
   const housekeeping = setInterval(() => void singleton('housekeeping', async () => {
-    await pruneRelay().catch((e) => console.error('Aufräumen Cluster-Nachrichten', e));
-    void pruneOperations().catch((e) => console.error('Aufräumen Operationen', e));
-    // ADR 0281: Audit-Protokoll nur so lange wie eingestellt
-    void pruneAudit(effectiveAuditDays()).catch((e) => console.error('Aufräumen Audit-Protokoll', e));
-    // ADR 0300: Versandprotokoll mit eigener Frist
-    void pruneDeliveries(effectiveDeliveryDays()).catch((e) => console.error('Aufräumen Versandprotokoll', e));
-    void pruneJobs().catch((e) => console.error('Aufräumen Aufträge', e));
-    void purgeDeleted(effectiveTrashDays()).catch((e) => console.error('Aufräumen Anhänge', e));
-    void purgeTalkAttachments(effectiveTrashDays()).catch((e) => console.error('Aufräumen Gesprächsanhänge', e));
-    void purgeMessengerFiles().catch((e) => console.error('Aufräumen Chatdateien', e));
-    void purgeTrash(effectiveTrashDays()).catch((e) => console.error('Aufräumen Papierkorb', e));
-    void purgeArchived(effectiveTrashDays()).catch((e) => console.error('Aufräumen Seiten', e));
-    // ADR 0068: Quarantäne-Vermerke (Absender, Betreff) nicht unbegrenzt aufbewahren
-    void purgeQuarantine().catch((e) => console.error('Aufräumen Quarantäne', e));
-    // ADR 0073: nicht abgeschickte Formular-Uploads
-    void purgeUploads().catch((e) => console.error('Aufräumen Formular-Uploads', e));
-    void purgePending().catch((e) => console.error('Aufräumen unbestätigter Einreichungen', e));
-    void purgePeople(todayIn(config.timeZone)).catch((e) => console.error('Aufbewahrung Personendaten', e));
-    void purgeIntake().catch((e) => console.error('Aufbewahrung Eingangsvorgänge', e));
-    // ADR 0125: Projekte im Papierkorb nach der Aufbewahrung endgültig löschen
-    void purgeExpiredProjects(effectiveTrashDays()).catch((e) => console.error('Aufräumen Projekt-Papierkorb', e));
-  }).catch((e) => console.error('Aufräumen', e)), 3_600_000);
-  // P23: E-Mail-Zusammenfassungen (fällig ab 7 Uhr Ortszeit; je Person gesperrt, also mehrfach aufrufbar)
-  // W09/W10: abgelaufene Gastzugänge beenden (der Zugriffsentscheid prüft das Ende ohnehin bei jeder Anfrage)
-  const guests = setInterval(() => void expireGuests().catch((e) => console.error('Gastzugänge ablaufen lassen', e)), 60_000);
+    await pruneRelay().catch((e) => console.error('Cluster message cleanup', e));
+    void pruneOperations().catch((e) => console.error('Operation cleanup', e));
+    // ADR 0281: Audit protocol only as long as set
+    void pruneAudit(effectiveAuditDays()).catch((e) => console.error('Audit log cleanup', e));
+    // ADR 0300: shipping protocol with own time limit
+    void pruneDeliveries(effectiveDeliveryDays()).catch((e) => console.error('Delivery log cleanup', e));
+    void pruneJobs().catch((e) => console.error('Job cleanup', e));
+    void purgeDeleted(effectiveTrashDays()).catch((e) => console.error('Attachment cleanup', e));
+    void purgeTalkAttachments(effectiveTrashDays()).catch((e) => console.error('Conversation attachment cleanup', e));
+    void purgeMessengerFiles().catch((e) => console.error('Chat file cleanup', e));
+    void purgeTrash(effectiveTrashDays()).catch((e) => console.error('Trash cleanup', e));
+    void purgeArchived(effectiveTrashDays()).catch((e) => console.error('Page cleanup', e));
+    // ADR 0068: Quarantine notes (consignor, subject) not kept indefinitely
+    void purgeQuarantine().catch((e) => console.error('Quarantine cleanup', e));
+    // ADR 0073: Form Uploads not sent
+    void purgeUploads().catch((e) => console.error('Form upload cleanup', e));
+    void purgePending().catch((e) => console.error('Unconfirmed submission cleanup', e));
+    void purgePeople(todayIn(config.timeZone)).catch((e) => console.error('Personal data retention', e));
+    void purgeIntake().catch((e) => console.error('Intake record retention', e));
+    // ADR 0125: Delete projects in the waste bin after storage
+    void purgeExpiredProjects(effectiveTrashDays()).catch((e) => console.error('Project trash cleanup', e));
+  }).catch((e) => console.error('Cleanup', e)), 3_600_000);
+  // P23: Email summaries (due from 7:00 local time; blocked per person, i.e. accessible several times)
+  // W09/W10: terminate expired guest access (the access decision checks the end anyway for each request)
+  const guests = setInterval(() => void expireGuests().catch((e) => console.error('Guest access expiration', e)), 60_000);
   void expireGuests().catch(() => {});
-  // B02: Altzustände „Teilen aus, Linkgast noch aktiv“ (0.63.0) beim Start bereinigen – wiederholbar, unschädlich
-  await repairPausedLinkGuests().catch((e) => console.error('Bestandsbereinigung Projektlinks', e));
-  const digests = setInterval(() => void runDigests().catch((e) => console.error('Zusammenfassungen', e)), 15 * 60_000);
-  // ADR 0065 (G04): Mail-Eingang per IMAP-Abruf (nur wenn eingerichtet); mehrere Instanzen: Doppelzustellung ist idempotent
-  // ADR 0221: immer takten – das Postfach lässt sich zur Laufzeit in der Verwaltung ein- und ausschalten (ohne Postfach: nichts zu tun)
+  // B02: Clean old states “Share out, Linkguest still active” (0.63.0) at start – repeatable, harmless
+  await repairPausedLinkGuests().catch((e) => console.error('Project link cleanup', e));
+  const digests = setInterval(() => void runDigests().catch((e) => console.error('Summaries', e)), 15 * 60_000);
+  // ADR 0065 (G04): Mail input via IMAP retrieval (only if set up); multiple instances: double delivery is idempotent
+  // ADR 0221: always clocking – the mailbox can be switched on and off at runtime in the administration (without mailbox: nothing to do)
   // ADR 0280: resume moving files between storages after a restart (one process)
-  const storageMove = setInterval(() => void runStorageMove().catch((e) => console.error('Dateiumzug', e instanceof Error ? e.message : e)), 60_000);
-  const mailIntake = setInterval(() => void singleton('mail-intake', pollMailbox).catch((e) => console.error('Mail-Eingang abrufen', e instanceof Error ? e.message : e)), pollSeconds() * 1000);
-  // ADR 0066: Zeitregeln (A08) – alle 15 Minuten; jeder Lauf ist je Anlass und Person einmalig
-  // ADR 0095: Webhooks – alle 10 s die nächsten Ereignisse je Webhook zustellen
+  const storageMove = setInterval(() => void runStorageMove().catch((e) => console.error('File migration', e instanceof Error ? e.message : e)), 60_000);
+  const mailIntake = setInterval(() => void singleton('mail-intake', pollMailbox).catch((e) => console.error('Incoming mail retrieval', e instanceof Error ? e.message : e)), pollSeconds() * 1000);
+  // ADR 0066: Time Rules (A08) – every 15 minutes; each run is unique for each occasion and person
+  // ADR 0095: Webhooks – delivering the next events per webhook every 10 seconds
   const webhooks = setInterval(() => void deliverWebhooks().catch((e) => console.error('Webhooks', e)), 10_000);
-  const timeRules = setInterval(() => void sweepTimeRules().catch((e) => console.error('Zeitregeln', e)), 15 * 60_000);
+  const timeRules = setInterval(() => void sweepTimeRules().catch((e) => console.error('Scheduled rules', e)), 15 * 60_000);
   // F15 (ADR 0296): weekly AI status report drafts by mail
-  const aiWeekly = setInterval(() => void runWeekly().catch((e) => console.error('KI-Wochenbericht', e)), 15 * 60_000);
-  // 0.308: Erinnerung vor Ende einer Abstimmung
-  const pollReminders = setInterval(() => void runPollReminders().catch((e) => console.error('Abstimmungs-Erinnerung', e)), 15 * 60_000);
+  const aiWeekly = setInterval(() => void runWeekly().catch((e) => console.error('Weekly AI report', e)), 15 * 60_000);
+  // 0.308: Reminder before the end of a vote
+  const pollReminders = setInterval(() => void runPollReminders().catch((e) => console.error('Poll reminder', e)), 15 * 60_000);
   // ADR 0326: AI journal – day and week summaries, checked hourly
-  const aiJournal = setInterval(() => void runAiJournal().then(() => purgeResults()).catch((e) => console.error('KI-Journal', e)), 60 * 60_000);
+  const aiJournal = setInterval(() => void runAiJournal().then(() => purgeResults()).catch((e) => console.error('AI journal', e)), 60 * 60_000);
   // ADR 0328: decisions and milestones – every five minutes
-  const aiMoments = setInterval(() => void runAiMoments().catch((e) => console.error('KI-Journal', e)), 5 * 60_000);
+  const aiMoments = setInterval(() => void runAiMoments().catch((e) => console.error('AI journal', e)), 5 * 60_000);
   // ADR 0318: link check (only when the instance allows fetching links) – one round at a time
   let checkingLinks = false;
   const linkChecks = setInterval(() => {
     if (checkingLinks) return;
     checkingLinks = true;
     void checkLinks()
-      .catch((e) => console.error('Linkprüfung', e))
+      .catch((e) => console.error('Link check', e))
       .finally(() => (checkingLinks = false));
   }, 60 * 60_000);
   void sweepTimeRules().catch(() => {});
-  if (config.imap) void pollMailbox().catch((e) => console.error('Mail-Eingang abrufen', e instanceof Error ? e.message : e));
+  if (config.imap) void pollMailbox().catch((e) => console.error('Incoming mail retrieval', e instanceof Error ? e.message : e));
   await announceSetup();
 
-  // WebSocket-Route in einer äußeren App, damit sie vor dem SPA-Fallback greift
+  // WebSocket route in an external app so it grabs before the SPA fallback
   const root = new Hono();
   const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app: root });
   root.get('/api/ws', upgradeWebSocket((c) => wsHandlers(c.req.raw.headers)));
-  // P22: Mitschreiben über einen Freigabelink (ohne Konto)
+  // P22: Co-writing via a share link (without account)
   root.get(
     '/api/s/:token/collab',
     upgradeWebSocket((c) => linkCollabHandlers(c.req.param('token')!, c.req.query('p') || undefined, c.req.query('name'), c.req.header('origin'), config.publicUrl)),
@@ -133,12 +133,12 @@ async function main() {
   root.route('/', createApp());
 
   const server = serve({ fetch: root.fetch, port: config.port, hostname: '0.0.0.0' }, (info) => {
-    console.log(`Werft ${config.version} läuft auf Port ${info.port} (${config.publicUrl})`);
+    console.log(`Werft ${config.version} listening on port ${info.port} (${config.publicUrl})`);
   });
   injectWebSocket(server);
-  // 0.148.1: Browser halten Verbindungen offen und verwenden sie wieder. Schließt Node eine ruhende Verbindung (Vorgabe
-  // 5 s) genau, während der Browser darauf eine POST-Anfrage schickt, endet sie als „Failed to fetch“ – POST wird nie
-  // automatisch wiederholt. Länger offen halten als Browser/Proxys (Chromium ~300 s im Pool, Proxys meist 60 s).
+  // 0.148.1: Browsers keep connections open and use them again.
+  // 5 s) exactly, while the browser sends a POST request on it, it ends as “Failed to fetch” – POST will never
+  // Keep open longer than browsers/proxys (chromium ~300 s in the pool, proxies usually 60 s).
   const http = server as unknown as { keepAliveTimeout: number; headersTimeout: number };
   http.keepAliveTimeout = 65_000;
   http.headersTimeout = 66_000;
@@ -151,7 +151,7 @@ async function main() {
     stopping = true;
     startDraining();
     const drain = drainSeconds();
-    console.log(drain ? `Fahre herunter – ${drain} s Übergabe an andere Prozesse …` : 'Fahre herunter …');
+    console.log(drain ? `Shutting down in ${drain} seconds while traffic drains…` : 'Shutting down…');
     if (drain) await new Promise((r) => setTimeout(r, drain * 1000));
     clearInterval(housekeeping);
     clearInterval(digests);
@@ -170,7 +170,7 @@ async function main() {
     (server as unknown as { closeIdleConnections?: () => void }).closeIdleConnections?.();
     closeAllSockets(1012, 'service-restart');
     await Promise.race([closed, new Promise((r) => setTimeout(r, 20_000))]);
-    await saveAllRooms().catch((e) => console.error('Seiten sichern', e));
+    await saveAllRooms().catch((e) => console.error('Save pages', e));
     await sql.end({ timeout: 5 });
     process.exit(0);
   };
@@ -179,6 +179,6 @@ async function main() {
 }
 
 main().catch((err) => {
-  console.error('Start fehlgeschlagen', err);
+  console.error('Startup failed', err);
   process.exit(1);
 });

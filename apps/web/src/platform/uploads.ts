@@ -5,9 +5,9 @@ import { newOpId } from './api.js';
 import { upsertAttachment } from './realtime.js';
 
 /**
- * Hochladen von Anhängen (Paket P6). Dateien laufen nicht über den Ausgangskorb (zu groß für localStorage), sondern
- * direkt mit Fortschritt; „Erneut versuchen“ nutzt DIESELBE opId – eine verlorene Antwort erzeugt keinen doppelten
- * Anhang. Ohne Verbindung bleibt die Datei als „fehlgeschlagen“ mit Wiederholen-Knopf stehen (nur in diesem Tab).
+ * Upload attachments (package P6). files do not run through the source basket (too large for localStorage), but
+ * directly with progress; “try again” uses same opId - a lost response does not create a duplicate attachment.
+ * without connection, the file remains as "failed" with repeat button (only in this tab).
  */
 export interface UploadItem {
   key: string;
@@ -22,7 +22,7 @@ export interface UploadItem {
 
 let items: UploadItem[] = [];
 const completed = new Map<string, (attachment: AttachmentDto) => void>();
-// Die Datei liegt bis zur Bestätigung nur in diesem Tab, auch nach dem Schließen des Anlegefensters.
+// The file is only in this tab until the confirmation, even after the closing of the create window.
 if (typeof window !== 'undefined') window.addEventListener('beforeunload', e => {
   if (items.length) { e.preventDefault(); e.returnValue = ''; }
 });
@@ -47,7 +47,7 @@ function send(item: UploadItem) {
     try {
       body = JSON.parse(xhr.responseText);
     } catch {
-      /* kein JSON */
+      /* No JSON */
     }
     if (xhr.status === 200 || xhr.status === 201) {
       upsertAttachment(item.projectId, body as AttachmentDto);

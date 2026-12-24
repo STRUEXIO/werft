@@ -8,7 +8,7 @@ export interface BaselineSnapshot {
   events: { id: string; title: string; startDay: string | null; endDay: string | null; areaId: string | null }[];
 }
 
-/** Basisplan (ADR 0091): eingefrorener Terminstand – nie geändert, nur neu angelegt */
+/** Basic plan (ADR 0091): frozen schedule status – never changed, only newly created */
 export const projectBaseline = pgTable(
   'project_baseline',
   {

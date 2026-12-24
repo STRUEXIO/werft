@@ -7,8 +7,8 @@ import { workspace } from '../workspaces/schema.js';
 import { projectEvent } from '../schedule/schema.js';
 
 /**
- * Ressourcen & Einsätze (ADR 0083). Zeitintervalle halb offen [start_at, end_at). Bestätigte Buchungen prüft der
- * Dienst unter Sperre der Ressource (serialisiert) gegen Einheiten und Puffer.
+ * Resources & assignments (ADR 0083). time intervals semi-open [start_at, end_at]. The service checks confirmed
+ * bookings against units and buffers under blocked resource (serialized).
  */
 export const projectResource = pgTable(
   'project_resource',
@@ -17,7 +17,7 @@ export const projectResource = pgTable(
     workspaceId: uuid('workspace_id')
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),
-    /** ADR 0096: null = Ressource der Arbeitsgruppe (von allen Projekten buchbar, verwaltet von der Administration) */
+    /** ADR 0096: zero = resource of the workspace (bookable from all projects, managed by the administration) */
     projectId: uuid('project_id'),
     areaId: uuid('area_id'),
     name: text('name').notNull(),

@@ -30,7 +30,7 @@ async function ctxOf(c: Context<AppEnv>, projectId: string) {
   return { actor, workspaceId: project.workspaceId, projectId: project.id, role, access };
 }
 
-/** Über die Bereichs-ID das Projekt ermitteln – fremd, unbekannt und verborgen = 404 */
+/** Determine the project via the area ID – foreign, unknown and hidden = 404 */
 async function areaCtx(c: Context<AppEnv>) {
   const actor = requireUser(c);
   const id = c.req.param('id') ?? '';
@@ -61,7 +61,7 @@ areaRoutes.post('/areas/:id/move', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** Auflösen: Inhalte aller Werkzeuge wandern eine Ebene nach oben */
+/** Resolution: Contents of all tools move up one level */
 areaRoutes.delete('/areas/:id', async (c) => {
   const { ctx, id } = await areaCtx(c);
   const reassign = async (tx: Tx, from: string, to: string | null) => {

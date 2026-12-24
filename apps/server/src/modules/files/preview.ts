@@ -8,8 +8,8 @@ import { converter, maxBytes, officeExt, sheetNames, toPdf } from '../../platfor
 import * as repo from './repository.js';
 
 /**
- * ADR 0130 (Nachprüfung 0.111 U06): PDF-Vorschau je Office-Fassung. Erzeugt nacheinander in einer eigenen Warteschlange
- * (blockiert keine anderen Aufträge), gespeichert als eigener Blob; das Original bleibt unverändert und herunterladbar.
+ * ADR 0130 (check 0.111 U06): PDF preview per Office version, created in a separate queue (does not block other
+ * jobs), stored as a separate blob; the original remains unchanged and downloadable.
  */
 const { file, fileVersion, filePreview } = schema;
 const queue: string[] = [];
@@ -26,7 +26,7 @@ async function versionOf(projectId: string, fileId: string, versionId?: string) 
   return { f, v };
 }
 
-/** Stand der Vorschau; bei Office-Dateien ohne Vorschau wird sie jetzt angestoßen (auch für ältere Fassungen) */
+/** Preview status; for Office files without preview, it is now triggered (also for older versions) */
 export async function previewOf(projectId: string, fileId: string, versionId?: string): Promise<FilePreviewDto> {
   const { f, v } = await versionOf(projectId, fileId, versionId);
   if (!officeExt(f.name)) return dto(undefined, v.id);
@@ -38,14 +38,14 @@ export async function previewOf(projectId: string, fileId: string, versionId?: s
   return dto(r ?? (await db.select().from(filePreview).where(eq(filePreview.versionId, v.id)))[0], v.id);
 }
 
-/** Nach dem Hochladen: Vorschau gleich vorbereiten */
+/** After uploading: Preview Prepare immediately */
 export async function afterUpload(projectId: string, versionId: string, name: string) {
   if (!officeExt(name)) return;
   await db.insert(filePreview).values({ versionId, projectId, state: 'pending' }).onConflictDoNothing();
   schedule(versionId);
 }
 
-/** Erneut versuchen (z. B. nach Zeitüberschreitung) */
+/** Try again (e.g. after time has been passed) */
 export async function retry(projectId: string, fileId: string, versionId?: string): Promise<FilePreviewDto> {
   const { v } = await versionOf(projectId, fileId, versionId);
   await db.update(filePreview).set({ state: 'pending', reason: null, updatedAt: new Date() }).where(and(eq(filePreview.versionId, v.id), eq(filePreview.state, 'failed')));
@@ -101,13 +101,13 @@ async function build(versionId: string) {
   await db.update(filePreview).set({ state: 'ready', reason: null, storageKey: key, pages: r.pages, sheets: sheetNames(data, ext), converter: converter(), updatedAt: new Date() }).where(eq(filePreview.versionId, versionId));
 }
 
-/** Beim Start: liegengebliebene Aufträge wieder aufnehmen */
+/** At start: resume remaining orders */
 export async function resumePreviews() {
   const rows = await db.select({ id: filePreview.versionId }).from(filePreview).where(and(eq(filePreview.state, 'pending'), lt(filePreview.updatedAt, new Date(Date.now() + 1))));
   for (const r of rows) schedule(r.id);
 }
 
-/** Wartet, bis die Warteschlange leer ist (Tests) */
+/** Wait until the queue is empty (tests) */
 export async function idle() {
   while (running || queue.length) await new Promise((r) => setTimeout(r, 50));
 }

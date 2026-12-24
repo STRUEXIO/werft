@@ -99,7 +99,7 @@ export async function listModels(c: Omit<AiConn, 'model'>): Promise<string[] | n
     throw new AiError(502, reason ? `Die KI-Schnittstelle antwortet mit Fehler ${res.status}: ${reason}` : `Die KI-Schnittstelle antwortet mit Fehler ${res.status}.`);
   }
   const data = (await res.json().catch(() => null)) as { data?: { id?: unknown }[]; models?: { name?: unknown; model?: unknown }[] } | null;
-  // OpenAI/Claude: data[].id; Ollama (eigene API): models[].name
+  // OpenAI/Claude: data[].id; Ollama (own API): models[].name
   const ids = [...(data?.data ?? []).map((m) => m.id), ...(data?.models ?? []).map((m) => m.model ?? m.name)];
   return ids.filter((x): x is string => typeof x === 'string' && x.length > 0 && x.length <= 120).slice(0, 500);
 }

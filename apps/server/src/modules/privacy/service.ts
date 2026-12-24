@@ -216,7 +216,7 @@ async function deleteAccount(actor: SessionUser, userId: string, opId: string, b
     await tx.execute(sql`update event set payload = replace(payload::text, ${JSON.stringify(email)}, '""')::jsonb where payload::text like ${'%' + email + '%'}`);
     await tx.execute(sql`update emergency_access set user_name = null where user_id = ${userId}`);
     await tx.execute(sql`delete from invitation where lower(email) = lower(${email})`);
-    // ADR 0300: Versandprotokoll – Mails an die Adresse weg, ausgelöste Zustellungen ohne Person
+    // ADR 0300: Shipping log – mails to the address away, triggered deliveries without person
     await tx.execute(sql`delete from delivery_log where recipient = lower(${email})`);
     await tx.execute(sql`update delivery_log set actor_id = null where actor_id = ${userId}`);
     await tx.execute(sql`delete from verification where identifier ilike ${'%' + email + '%'} or value ilike ${'%' + email + '%'}`);

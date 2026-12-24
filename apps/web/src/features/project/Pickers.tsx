@@ -11,24 +11,24 @@ import { formatDue, formatDueAt, t, today } from '../../i18n/index.js';
 import { Popover } from '../../ui/Popover.js';
 import type { TaskDetailTab } from './detailTabs.js';
 
-/** P19: Raute vor dem Titel eines Meilensteins (Kalender, Übersicht, Tabelle) */
+/** P19: diamond before the title of a milestone (calendar, overview, table) */
 export function MilestoneMark({ on }: { on: boolean }) {
   return on ? <Diamond className="mr-1 inline size-3.5 shrink-0 fill-[var(--color-accent)] align-[-2px] text-[var(--color-accent-text)]" aria-label={t('milestone.mark')} role="img" /> : null;
 }
 
-/** Briefing „Arbeitsfreude“ AF03–AF07: Angaben, die einen kleinen Arbeitsraum öffnen (getrennt geladen) */
+/** Briefing “Joy at work” AF03–AF07: Information that opens a small workspace (loaded separately) */
 export type MetaKind = 'subtasks' | 'checklist' | 'attachments' | 'blockers' | 'repeat' | 'milestone' | 'pin';
 export type PickerKind = 'due' | 'people' | 'priority' | 'labels' | MetaKind;
-/** Aufgabe öffnen, optional in einem Bereich der Seitenleiste */
+/** Open task, optionally in a region of the side strip */
 export type DetailOpen = (id: string, tab?: TaskDetailTab) => void;
 const META_KINDS: readonly string[] = ['subtasks', 'checklist', 'attachments', 'blockers', 'repeat', 'milestone', 'pin'];
 const MetaPopover = lazy(() => import('./MetaPopovers.js'));
-/** Termin, Zuständige, Priorität, Labels – die Auswahlfenster kommen getrennt geladen (Startpaket) */
+/** Date, responsible, priority, labels – the selection windows are loaded separately (start package) */
 const PickerPanel = lazy(() => import('./PickerPanels.js'));
-/** Ansehen geht auch ohne Bearbeitungsrecht (die Arbeitsräume zeigen dann nur, ohne aktive Felder) */
+/** Viewing is also possible without processing rights (the working rooms then only show, without active fields) */
 export const isPreview = (k: PickerKind | null) => k === null || META_KINDS.includes(k);
 
-/** Angabe als Einstieg: Knopf mit Namen und kleinem Hover (AF03); ohne Ziel bleibt sie reine Anzeige */
+/** Entry: button with name and small hover (AF03); without target it remains pure display */
 function MetaButton({ label, onClick, className, children }: { label: string; onClick?: () => void; className: string; children: React.ReactNode }) {
   if (!onClick)
     return (
@@ -44,9 +44,8 @@ function MetaButton({ label, onClick, className, children }: { label: string; on
 }
 
 /**
- * Termin und Zuständige direkt an der Aufgabe (Paket P4, Regel R4: ohne Kalenderwerkzeug). Leere Angaben zeigen
- * nichts (Regel R2); gesetzt erscheinen sie als kleine Schaltflächen, die das Auswahlfenster öffnen. Ohne Angabe
- * öffnen Menü oder Tastenkürzel (f, z) dasselbe Fenster.
+ * Event and person responsible directly at the task (package P4, rule R4: without calendar tool). Empty
+ * information shows nothing (rule R2); set as small buttons that open the selection window.
  */
 export function TaskMeta({
   task,
@@ -65,15 +64,15 @@ export function TaskMeta({
   picker: PickerKind | null;
   onPicker: (p: PickerKind | null) => void;
   compact?: boolean;
-  /** Anordnung der Angaben (Liste am Handy: eigene Zeile unter dem Titel, Audit F03) */
+  /** Arrangement of the information (list on mobile phone: own line under the title, Audit F03) */
   className?: string;
-  /** Mein Tag: dort ist ohnehin alles meins */
+  /** My day: there is everything mine anyway */
   hidePeople?: boolean;
-  /** Labels des Projekts (fehlt in Mein Tag: dort ohne Labels) */
+  /** Labels of the project (missing in My day: there without labels) */
   labels?: LabelDto[];
-  /** AF03: Angaben als Einstiege (Kommentare → Kommentarbereich, kleine Arbeitsräume); ohne: reine Anzeige */
+  /** AF03: Information as entry points (comments → comment area, small workspaces); without: pure display */
   onOpen?: DetailOpen;
-  /** W04: gewählte Angaben der Darstellung; Warnungen (überfällig, heute, wartet, Meilenstein) bleiben immer */
+  /** W04: selected presentation details; warnings (overdue, today, waiting, milestone) always remain */
   show?: ReadonlySet<DisplayProp>;
 }) {
   const rights = useRights();
@@ -89,14 +88,14 @@ export function TaskMeta({
         {on('labels') && labels && task.labelIds.length === 0 && <button type="button" onClick={() => onPicker('labels')} aria-label={t('labels.add')} title={t('labels.add')} data-row-tool="" className="grid size-11 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"><Tag className="size-4" aria-hidden /></button>}
         {on('people') && !hidePeople && task.assigneeIds.length === 0 && <button type="button" onClick={() => onPicker('people')} aria-label={t('picker.people')} title={t('picker.people')} className="grid size-11 place-items-center rounded-lg text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800"><UserPlus className="size-4" aria-hidden /></button>}
       </span>}
-      {/* Jemand anderes hat die Aufgabe gerade offen (P9) */}
+      {/* Someone else has the task just open (P9) */}
       <ViewersMark projectId={task.projectId} taskId={task.id} />
       {task.onOverview && (
         <MetaButton label={t('pin.pinned')} onClick={onOpen && (() => onPicker('pin'))} className="text-zinc-400">
           <Pin className="size-3.5" aria-hidden />
         </MetaButton>
       )}
-      {/* P19: Meilenstein und Wiederholung */}
+      {/* P19: Milestone and Repetition */}
       {task.milestone && (
         <MetaButton label={t('milestone.mark')} onClick={onOpen && (() => onPicker('milestone'))} className="">
           <Diamond className="size-3.5 fill-[var(--color-accent)] text-[var(--color-accent-text)]" aria-hidden />
@@ -107,14 +106,14 @@ export function TaskMeta({
           <RepeatIcon className="size-3.5" aria-hidden />
         </MetaButton>
       )}
-      {/* P26: wartet auf offene Vorgänger – AF06: Klick nennt sie */}
+      {/* P26: waiting for open predecessors – AF06: Click calls them */}
       {task.blockers > 0 && !done && (
         <MetaButton label={t('deps.waiting', { n: task.blockers })} onClick={onOpen && (() => onPicker('blockers'))} className="text-amber-700 dark:text-amber-400">
           <Hourglass className="size-3.5" aria-hidden />
           {task.blockers}
         </MetaButton>
       )}
-      {/* Labels, Unteraufgaben, Checkliste, Kommentare, Anhänge, Priorität – nur, wenn es etwas gibt (Regel R2) */}
+      {/* Labels, subtasks, checklist, comments, attachments, priority – only if there is something (Rule R2) */}
       {on('labels') && labels && task.labelIds.length > 0 && <Chips task={task} labels={labels} max={compact ? 2 : 3} onClick={() => onPicker('labels')} />}
       {on('progress') && task.subtaskCount > 0 && (
         <MetaButton label={t('subtasks.progress', { done: task.subtaskDone, n: task.subtaskCount })} onClick={onOpen && (() => onPicker('subtasks'))} className={task.subtaskDone === task.subtaskCount ? 'text-green-700 dark:text-green-400' : 'text-zinc-500'}>
@@ -128,7 +127,7 @@ export function TaskMeta({
           {task.checklistDone}/{task.checklistCount}
         </MetaButton>
       )}
-      {/* AF07: Kommentare öffnen direkt den Kommentarbereich */}
+      {/* AF07: Comments directly open the comment section */}
       {on('activity') && task.commentCount > 0 && (
         <MetaButton label={t('task.comments', { n: task.commentCount })} onClick={onOpen && (() => onOpen(task.id, 'kommentare'))} className="text-zinc-500">
           <MessageSquare className="size-3.5" aria-hidden />
@@ -167,11 +166,11 @@ export function TaskMeta({
           {task.assigneeIds.length > (compact ? 2 : 3) && <span className="pl-2 text-[10px] text-zinc-500">+{task.assigneeIds.length - (compact ? 2 : 3)}</span>}
         </button>
       )}
-      {/* ADR 0227: Beteiligte ohne Konto – nur mit Personendaten-Recht */}
+      {/* ADR 0227: Participants without an account – only with personal data rights */}
       {on('people') && !hidePeople && <ContactChips projectId={task.projectId} taskId={task.id} />}
     </span>
   );
-  // Leistung: das Auswahlfenster wird erst aufgebaut, wenn es gebraucht wird
+  // Performance: the selection window is only set up when it is needed
   if (picker === null) return anchor;
   return (
     <Popover open={picker !== null} onOpenChange={(o) => !o && onPicker(null)} anchor={anchor} label={t(`picker.${picker}`)}>
@@ -195,7 +194,7 @@ function Chips({ task, labels, max, onClick }: { task: TaskDto; labels: LabelDto
   const label = t('labels.on', { names: mine.map((l) => l.name).join(', ') });
   return (
     <>
-      {/* Handy: nur Farbpunkte (Platz für den Titel), ab Tablet die Namen */}
+      {/* Mobile phone: only color points (place for the title), from tablet the names */}
       <button type="button" tabIndex={-1} onClick={onClick} aria-label={label} className="flex min-h-9 items-center gap-0.5 px-1 sm:hidden">
         {mine.slice(0, 4).map((l) => (
           <LabelDot key={l.id} color={l.color} />

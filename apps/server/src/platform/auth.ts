@@ -58,15 +58,15 @@ const signInCodePlugin = {
   },
 };
 
-/** Passkeys brauchen https (Ausnahme: localhost) */
+/** Passkeys need https (exception: localhost) */
 export const passkeysAvailable = (() => {
   const u = new URL(config.publicUrl);
   return u.protocol === 'https:' || u.hostname === 'localhost';
 })();
 
 /**
- * Anmeldung (Entscheidung „Gast-Anmeldung“): E-Mail + Passwort, Magic Link als Standard ohne Passwort, Passkey
- * optional. Konten entstehen nur über die Einrichtung oder eine Einladung – nie über offene Registrierung.
+ * Registration (decision "Guest Registration"): Email + Password, Magic Link as standard without password,
+ * Passkey optional. Accounts are created only via the setup or an invitation - never via open registration.
  */
 export function createAuth(provider?: GenericOAuthConfig, authorize?: (userId: string) => Promise<void>) { return betterAuth({
   appName: 'Werft',
@@ -89,8 +89,8 @@ export function createAuth(provider?: GenericOAuthConfig, authorize?: (userId: s
       isInstanceAdmin: { type: 'boolean', required: false, defaultValue: false, input: false },
     },
   },
-  // Entra liefert email_verified oft nicht. Vertrauen gilt nur für die ausdrückliche Verknüpfung
-  // aus einer frischen lokalen Sitzung, weiterhin mit gleicher E-Mail und ohne implizite Verknüpfung.
+  // Entra often does not deliver email_verified. Trust applies only to the explicit link
+  // from a fresh local session, still with the same email and without implicit linking.
   account: { encryptOAuthTokens: true, accountLinking: { enabled: true, disableImplicitLinking: true, trustedProviders: provider ? [provider.providerId] : [] } },
   emailAndPassword: {
     enabled: true,
@@ -121,7 +121,7 @@ export function createAuth(provider?: GenericOAuthConfig, authorize?: (userId: s
       disableSignUp: true,
       storeToken: 'hashed',
       sendMagicLink: async ({ email, url }) => {
-        // Antwort bleibt gleich (verrät nicht, ob es das Konto gibt), aber Mails nur an bestehende Konten
+        // Answer remains the same (does not reveal if the account exists), but mails only to existing accounts
         const [known] = await db.select({ id: schema.user.id }).from(schema.user).where(eq(schema.user.email, email.toLowerCase())).limit(1);
         if (!known) return;
         await enqueueMail(db, {
@@ -145,7 +145,7 @@ export function createAuth(provider?: GenericOAuthConfig, authorize?: (userId: s
     updateAge: 60 * 60 * 24,
   },
   rateLimit: {
-    // In Produktion standardmäßig an; zusätzlich strengere Grenzen für Anmeldewege
+    // In production standard on; additionally stricter limits for registration channels
     customRules: {
       '/sign-in/email': { window: 60, max: 10 },
       '/sign-in/magic-link': { window: 60, max: 5 },
@@ -200,12 +200,12 @@ export function createAuth(provider?: GenericOAuthConfig, authorize?: (userId: s
             if (await needsSetup()) throw new APIError('FORBIDDEN', { message: 'Werft ist noch nicht eingerichtet.' });
             throw new APIError('FORBIDDEN', { message: 'Konten entstehen nur über eine Einladung.' });
           }
-          // Geprüfter Weg: Adresse muss genau die geprüfte sein; Postfach gilt damit als bestätigt
+          // Checked way: address must be exactly the checked way; Postbox is thus considered confirmed
           if (ctx.email !== email) throw new APIError('FORBIDDEN', { message: 'Die E-Mail-Adresse passt nicht zur Einladung.' });
           return { data: { ...raw, email, emailVerified: true, image: null } };
         },
         after: async (u) => {
-          // Das Konto aus der Einrichtung wird Instanz-Admin
+          // The account from the setup becomes instance-admin
           if (signupContext.getStore()?.kind === 'setup') {
             await db.update(schema.user).set({ isInstanceAdmin: true }).where(eq(schema.user.id, u.id));
           }

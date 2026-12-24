@@ -12,9 +12,10 @@ import { Sheet } from '../../ui/Sheet.js';
 import { Button, Input, Select } from '../../ui/ui.js';
 
 /**
- * 0.149 (ADR 0151): Ablage sortieren, suchen und eingrenzen. Suche und Filter stehen in der Adresse (Vorschau und
- * Zurück behalten sie), Sortierung und letzte Ansicht werden je Konto/Projekt im Browser gemerkt. Ohne Suche und Filter bleibt die Ordneransicht die
- * bisherige Liste (mit Hochladen, Ziehen, Offline-Overlays) – nur ihre Reihenfolge folgt der gewählten Sortierung.
+ * 0.149 (ADR 0151): Sort, search and narrow the filing. Search and filters are in the address (preview and keep
+ * them back), sorting and last view are remembered per account/project in the browser. Without search and
+ * filters, the folder view remains the previous list (with upload, drag, offline overlays) – only their order
+ * follows the selected sorting.
  */
 export type FileApproval = 'pending' | 'approved' | 'changes' | 'none';
 export interface FileFilters {
@@ -28,15 +29,15 @@ export interface FileFilters {
   offen?: '1';
   abnahme?: FileApproval;
   neu?: '1';
-  /** 0.152: Tag-IDs (kommagetrennt), „alle“ = jede Datei trägt alle gewählten */
+  /** 0.152: Tag IDs (comma separated), “all” = each file carries all the selected */
   tag?: string;
   tagmodus?: 'alle';
-  /** 0.152: Darstellung Liste (Standard) oder Raster – keine Eingrenzung */
+  /** 0.152: Presentation List (Standard) or grid – no limitation */
   layout?: 'raster';
 }
 export type SortState = { key: FileSort; dir: 'asc' | 'desc' };
 
-/** Naheliegende Richtung je Sortierung: Namen und Typen aufsteigend, Daten und Größe absteigend */
+/** Obvious direction per sort: names and types ascending, dates and size descending */
 const NATURAL_DIR: Record<FileSort, 'asc' | 'desc'> = {
   name: 'asc',
   type: 'asc',
@@ -59,7 +60,7 @@ export function useFileSort(projectId: string, viewer: string): [SortState, (s: 
 }
 
 export const types = (f: FileFilters): FileTypeGroup[] => (f.typ ?? '').split(',').filter((x): x is FileTypeGroup => (FILE_TYPE_GROUP_KEYS as readonly string[]).includes(x));
-/** Grenzt etwas ein (außer dem Geltungsbereich)? Dann zeigt die Ablage Treffer statt des Ordnerinhalts */
+/** Does anything limit (except the scope)? then the tray shows hits instead of the folder contents */
 export const tagIds = (f: FileFilters) => (f.tag ?? '').split(',').filter((x) => /^[0-9a-f-]{36}$/.test(x));
 export const narrowing = (f: FileFilters) => !!(f.suche?.trim() || types(f).length || f.von || f.bis || f.person || f.offen || f.abnahme || f.neu || tagIds(f).length);
 export const searching = (f: FileFilters) => narrowing(f) || f.umfang === 'projekt';
@@ -93,7 +94,7 @@ export function queryString(f: FileFilters, sort: SortState, folderId: string | 
 const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
 const dateOf = (f: FileDto, key: FileSort) => (key === 'created' ? f.createdAt : key === 'version' ? (f.versionAt ?? f.createdAt) : f.updatedAt);
 
-/** Ordneransicht ohne Filter: gleiche Bedeutung wie der Server – Gleichstand über Name (natürlich), dann ID */
+/** Folder view without filter: same meaning as the server – tie over name (of course), then ID */
 export function sortFiles(files: FileDto[], sort: SortState): FileDto[] {
   if (sort.key === 'name' && sort.dir === 'asc') return files;
   const sign = sort.dir === 'desc' ? -1 : 1;
@@ -114,15 +115,15 @@ export function sortFiles(files: FileDto[], sort: SortState): FileDto[] {
 }
 const ext = (n: string) => /\.([^.]+)$/.exec(n)?.[1]?.toLowerCase() ?? '';
 
-/** Welches Datum die Zeile zeigt – passend zur Sortierung bzw. zum gewählten Datumsbezug */
+/** Which date shows the line – appropriate for sorting or for the selected date reference */
 export function shownDate(f: FileDto, sort: SortState, filters: FileFilters): { at: string; label: string } {
   const by: FileSort = sort.key === 'created' || sort.key === 'version' || sort.key === 'updated' ? sort.key : (filters.von || filters.bis) && filters.datum ? filters.datum : 'updated';
   return { at: dateOf(f, by), label: t(`fileOrder.dateLabel.${by}` as 'fileOrder.dateLabel.updated') };
 }
 
 /**
- * „Keine wandernden Zeilen unter dem Zeiger“: Solange in der Liste bedient wird (Fokus innerhalb, offenes Menü),
- * bleibt die angezeigte Reihenfolge stehen; neue Einträge kommen ans Ende, die neue Ordnung gilt beim Verlassen.
+ * “No wandering lines under the pointer”: As long as the list is served (focus within, open menu), the
+ * displayed order remains; new entries come to the end, the new order applies when leaving.
  */
 export function useStableOrder<T extends { id: string }>(items: T[], box: React.RefObject<HTMLElement | null>): T[] {
   const [held, setHeld] = useState(false);
@@ -155,7 +156,7 @@ export function useStableOrder<T extends { id: string }>(items: T[], box: React.
   }, [items, held]);
 }
 
-/* ---------- Kopf: Suche, Geltungsbereich, Sortieren, Filter ---------- */
+/* ---------- Head: Search, Scope, Sort, Filter ---------- */
 
 export function FileToolbar({
   filters,
@@ -170,7 +171,7 @@ export function FileToolbar({
   extra,
 }: {
   projectId: string;
-  /** 0.152: Darstellung und Ansichten rechts neben Filter */
+  /** 0.152: Display and views to the right of filter */
   extra?: ReactNode;
   filters: FileFilters;
   set: (patch: Partial<FileFilters>) => void;
@@ -183,7 +184,7 @@ export function FileToolbar({
 }) {
   const [text, setText] = useState(filters.suche ?? '');
   const [filterOpen, setFilterOpen] = useState(false);
-  // Tippen sammeln, damit nicht jeder Buchstabe eine Anfrage und einen Adresseintrag erzeugt
+  // Collect typing so that not every letter generates a request and an address entry
   useEffect(() => setText(filters.suche ?? ''), [filters.suche]);
   useEffect(() => {
     if ((filters.suche ?? '') === text) return;
@@ -208,7 +209,7 @@ export function FileToolbar({
           className="min-h-11 min-w-0 flex-1 bg-transparent text-sm outline-none"
           data-files-search=""
         />
-        {/* Geltungsbereich sichtbar und umschaltbar */}
+        {/* Scope of application visible and switchable */}
         <select
           value={filters.umfang ?? ''}
           onChange={(e) => set({ umfang: e.target.value === 'projekt' ? 'projekt' : undefined })}
@@ -280,7 +281,7 @@ function SortMenu({ sort, setSort }: { sort: SortState; setSort: (s: SortState) 
                 </span>
                 <span>
                   {t(`fileOrder.sort.${k}` as 'fileOrder.sort.name')}
-                  {/* Bedeutung knapp erläutern, wo sie nicht selbstverständlich ist */}
+                  {/* Explaining meaning briefly where it is not self-evident */}
                   {(k === 'updated' || k === 'version' || k === 'name') && <span className="block text-xs text-zinc-500">{t(`fileOrder.sortHint.${k}` as 'fileOrder.sortHint.updated')}</span>}
                 </span>
               </DropdownMenu.RadioItem>
@@ -453,14 +454,14 @@ function Toggle({ on, onChange, children, data }: { on: boolean; onChange: (v: b
   );
 }
 
-/** Alles Eingrenzende zurücksetzen; mit `all` auch Suche und Geltungsbereich */
+/** Reset everything that is limiting; with `all` also search and scope */
 export function resetPatch(f: FileFilters, all: boolean): Partial<FileFilters> {
   const patch: Partial<FileFilters> = {};
   for (const k of FILTER_KEYS) if (f[k] !== undefined && k !== 'layout' && (all || (k !== 'suche' && k !== 'umfang'))) patch[k] = undefined;
   return patch;
 }
 
-/* ---------- Chips unter dem Kopf ---------- */
+/* ---------- Chips under the head ---------- */
 
 export function FilterChips({
   filters,
@@ -540,7 +541,7 @@ export function FilterChips({
   );
 }
 
-/** 0.152: Tags im Filterdialog – Trefferzahl je Begriff; „einer der gewählten“ (Standard) oder „alle“ */
+/** 0.152: Tags in the filter dialog – number of hits per term; “one of the selected” (standard) or “all” */
 function TagFilter({ projectId, filters, set, counts }: { projectId: string; filters: FileFilters; set: (patch: Partial<FileFilters>) => void; counts?: Record<string, number> }) {
   const tags = useFileTags(projectId).data ?? [];
   const chosen = tagIds(filters);

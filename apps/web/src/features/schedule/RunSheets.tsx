@@ -17,9 +17,10 @@ import { usePartyHints } from '../providers/ProviderPicker.js';
 import { clockOf, GuestNumbers, LiveBanner, RunTable, useNow, usePlan } from './runSheetView.js';
 
 /**
- * ADR 0342: Ablaufpläne (Minutenregie) im Termine-Werkzeug. Zeilen mit Dauer (oder fester Uhrzeit), Gewerk bzw.
- * Dienstleister, Ort und Ansage; Abschnitte gliedern. Der Entwurf wird lokal mitgeschrieben und automatisch gespeichert.
- * Am Tag selbst läuft der Plan live (Weiter/Zurück) – Verzug und nächste Ansage für alle sichtbar, auch per Link.
+ * ADR 0342: Schedules (direction of minutes) in the Schedule tool. Lines with duration (or fixed time), trade
+ * or service provider, location and announcement; structure sections. The draft is written locally and
+ * automatically saved. On the day itself, the plan runs live (onwards/backwards) – delay and next announcement
+ * visible to everyone, also by link.
  */
 type View = { kind: 'list' } | { kind: 'edit'; id: string } | { kind: 'live'; id: string };
 const key = (pid: string) => ['p', pid, 'runsheets'] as const;
@@ -28,7 +29,7 @@ const draftKey = (id: string) => `runsheet:${id}`;
 const localId = () => Math.random().toString(36).slice(2, 10);
 const blank = (kind: RunSheetRow['kind'] = 'item'): RunSheetRow => ({ id: localId(), kind, title: '', minutes: kind === 'item' ? 15 : 0, fixed: null, who: '', place: '', cue: '', extra: {} });
 
-/** ADR 0346: Tabelle (Excel/CSV) in einen Ablaufplan übernehmen – anhängen oder ersetzen */
+/** ADR 0346: Add or replace table (Excel/CSV) to a schedule */
 export async function importFile(sheetId: string, file: File, mode: 'append' | 'replace') {
   const r = await fetch(`/api/runsheets/${sheetId}/import?opId=${newOpId()}&mode=${mode}`, { method: 'POST', headers: { 'content-type': 'application/octet-stream', 'x-werft-upload': '1', 'x-file-name': encodeURIComponent(file.name) }, body: file });
   const data = (await r.json()) as RunSheetImportDto & { message?: string };
@@ -36,7 +37,7 @@ export async function importFile(sheetId: string, file: File, mode: 'append' | '
   return data;
 }
 
-/** Programmpunkte der Termine an einem Tag als Zeilen: je Termin ein Abschnitt, Punkte mit fester Uhrzeit */
+/** Program points of the events on a day as lines: one section per event, points with a fixed time */
 export function rowsFromEvents(events: readonly ProjectEventDto[], day: string): RunSheetRow[] {
   const out: RunSheetRow[] = [];
   const onDay = events.filter((e) => e.startDay === day && e.state !== 'cancelled').sort((a, b) => (a.startTime ?? '').localeCompare(b.startTime ?? ''));
@@ -97,7 +98,7 @@ function List({ pid, items, events, canWrite, areaId, onOpen }: { pid: string; i
       const rows = file ? [] : take && fromDay.length ? fromDay : [blank()];
       const dayEvents = events.filter((e) => e.startDay === day && e.state !== 'cancelled');
       let d = await api.post<RunSheetDto>(`/api/projects/${pid}/runsheets`, { opId: newOpId(), title: title.trim() || (file ? file.name.replace(/\.(xlsx|csv)$/i, '') : t('rs.defaultTitle')), day, start: start ?? firstTime, rows, ...(dayEvents.length === 1 ? { eventId: dayEvents[0]!.id } : {}), ...(areaId ? { areaId } : {}) });
-      // ADR 0346: aus einer Tabelle anlegen
+      // ADR 0346: Create from a table
       if (file) {
         const r = await importFile(d.id, file, 'replace');
         d = r.sheet;
@@ -237,7 +238,7 @@ function Editor({ item, project, events, canWrite, onLive, onGone, onOpen }: { i
   };
   const plan = usePlan({ ...item, ...v, live: null }, useNow(false));
   const byId = new Map(plan.rows.map((r) => [r.id, r]));
-  // ADR 0348: Dienstleister der Arbeitsgruppe als Vorschläge neben dem, was schon im Plan steht
+  // ADR 0348: Service providers of the workspace as proposals alongside what is already in the plan
   const parties = usePartyHints(pid, canWrite);
   const whos = useMemo(() => [...new Set([...v.rows.map((r) => r.who.trim()), ...parties].filter(Boolean))].sort(), [v.rows, parties]);
   const ro = !canWrite;
@@ -304,7 +305,7 @@ function Editor({ item, project, events, canWrite, onLive, onGone, onOpen }: { i
         <a href={`/api/runsheets/${item.id}/pdf`} download className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-zinc-300 bg-white px-4 text-sm font-medium hover:bg-zinc-50 dark:border-zinc-700 dark:bg-zinc-900 dark:hover:bg-zinc-800" data-runsheet-pdf="">
           <FileDown className="size-4" aria-hidden /> {t('rs.pdf')}
         </a>
-        {/* klein starten: Seltenes (Tabellen, Import, Kopie) im Menü „Mehr“ */}
+        {/* Start small: Rare (tables, import, copy) in the “More” menu */}
         <Menu label={t('rs.more')} text trigger={<span className="inline-flex items-center gap-2 text-sm font-medium" data-runsheet-more=""><MoreHorizontal className="size-4" aria-hidden /> {t('rs.more')}</span>}>
           <MenuItem onSelect={() => download(`/api/runsheets/${item.id}/export.xlsx`)} data-runsheet-xlsx="">
             <FileSpreadsheet className="size-4" aria-hidden /> {t('rs.excel')}
@@ -357,7 +358,7 @@ function Editor({ item, project, events, canWrite, onLive, onGone, onOpen }: { i
           <Input type="time" value={v.start} disabled={ro} onChange={(e) => e.target.value && change({ ...v, start: e.target.value })} data-runsheet-start="" />
         </label>
       </div>
-      {/* ADR 0352: Termin, zu dem der Plan gehört – bringt die Gästezahlen für Catering und Service */}
+      {/* ADR 0352: Date to which the plan belongs – brings the guest numbers for catering and service */}
       <label className="block text-sm">
         <span className="mb-1 block">{t('rs.event')}</span>
         <Select

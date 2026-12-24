@@ -9,12 +9,12 @@ const pages = [
   { id: 'other', title: 'Teamwissen', areaId: 'other', noteDate: '2026-11-06', tags: ['Team'] },
 ] as PageDto[];
 const run = (f: Partial<typeof emptyNoteFilters>) => filterNotes(pages, { ...emptyNoteFilters, ...f }, id => id === null).map(p => p.id);
-it('sucht auch Tags, kombiniert Datumsgrenzen inklusiv und respektiert den Bereich', () => {
+it('also searches for tags, combines date boundaries inclusively and respects the area', () => {
   expect(run({ search: ' team ' })).toEqual(['old', 'new']);
   expect(run({ tag: 'TEAM', from: '2026-11-05', until: '2026-11-05' })).toEqual(['new']);
   expect(run({ from: '2026-11-06', until: '2026-11-05' })).toEqual([]);
 });
-it('sortiert chronologisch, undatierte zuletzt, ohne die Baumreihenfolge zu verändern', () => {
+it('sorted chronologically, undated last without changing the tree order', () => {
   expect(run({ order: 'newest' })).toEqual(['new', 'old', 'none']);
   expect(run({ order: 'oldest' })).toEqual(['old', 'new', 'none']);
   expect(run({})).toEqual(['old', 'new', 'none']);

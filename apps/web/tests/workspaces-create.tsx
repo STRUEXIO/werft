@@ -1,4 +1,4 @@
-/** Echte Arbeitsgruppen-Übersicht; API und Rollen werden vom Browsertest bereitgestellt. */
+/** Real workgroup overview; API and roles are provided by the browser test. */
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { QueryClientProvider } from '@tanstack/react-query';

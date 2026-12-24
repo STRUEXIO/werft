@@ -13,9 +13,9 @@ import { journalComment as jc, journalEntry as j } from './schema.js';
 import { kindNames } from './export.js';
 
 /**
- * ADR 0220: Kommentare an Journaleinträgen. Wer den Eintrag sieht, liest sie; schreiben dürfen Mitglieder und Gäste ab
- * „Kommentieren“ (Gast-Regel am Pfad). Hinweise: Erwähnte, sonst wer den Eintrag verfasst oder schon kommentiert hat.
- * Archivierte Einträge nehmen keine Kommentare an. Freigabelinks zeigen keine Kommentare.
+ * ADR 0220: Comments on journal entries. Anyone who sees the entry reads it; members and guests can write off
+ * "Comment" (Guest Rule on the Path).Notes: Mentioned, otherwise who has written the entry or already
+ * commented. Archived entries do not accept comments. Share links do not show comments.
  */
 const dto = (r: typeof jc.$inferSelect): JournalCommentDto => ({ id: r.id, journalId: r.journalId, authorId: r.authorId, body: r.body, createdAt: r.createdAt.toISOString() });
 
@@ -53,7 +53,7 @@ export async function insertJournalComment(tx: Tx, ctx: ProjectCtx, opId: string
   return result;
 }
 
-/** Entfernen: eigene Kommentare, die Projektleitung alle */
+/** Remove: own comments, the project management all */
 export async function remove(ctx: ProjectCtx & { role: string }, journalId: string, id: string, opId: string) {
   return runOperation<{ id: string }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'journal.comment.remove', request: { journalId, id } }, 200, async (tx) => {
     const [row] = await tx.select().from(jc).where(and(eq(jc.projectId, ctx.projectId), eq(jc.journalId, journalId), eq(jc.id, id))).for('update');

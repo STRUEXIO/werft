@@ -1,7 +1,7 @@
 ALTER TABLE "task" ADD COLUMN "board_position" text COLLATE "C";--> statement-breakpoint
 CREATE INDEX "task_board_pos_idx" ON "task" USING btree ("project_id","status_id","board_position");--> statement-breakpoint
--- 0.166 (W-R02): Altbestand einordnen – je Projekt und Status in der bisherigen Boardreihenfolge (Liste, Position, ID).
--- Schlüssel im Format von fractional-indexing: „a“ + 1 Ziffer (62), „b“ + 2 Ziffern (3 844), „c“ + 3 Ziffern (238 328).
+-- 0.166 (W-R02): Preserve board order within each project and status using list, position and ID.
+-- Fractional indexing keys use a plus one digit (62), b plus two (3,844) or c plus three (238,328).
 CREATE OR REPLACE FUNCTION werft_tmp_board_key(n bigint) RETURNS text LANGUAGE plpgsql IMMUTABLE AS $$
 DECLARE
   digits constant text := '0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz';

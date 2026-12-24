@@ -4,10 +4,10 @@ import type { BrandingDto } from '@werft/contracts';
 import { api } from '../../platform/api.js';
 import { WorkspaceSymbol } from '../../ui/WorkspaceSymbol.js';
 
-/** Nur die Marke dieser Arbeitsgruppe; Instanz-Logos identifizieren keine einzelne Arbeitsgruppe. */
+/** Only the trademark of this workspace; instance logos do not identify a single workspace. */
 export function WorkspaceMark({ workspaceId, size = 'size-8' }: { workspaceId: string; size?: 'size-6' | 'size-8' | 'size-10' }) {
   const url = `/api/appearance/workspace/${workspaceId}`;
-  // Gleicher Cache wie Gestaltung und Lobby: mehrere Erkennungsflächen teilen eine Abfrage.
+  // Same cache as design and lobby: multiple recognition areas share a query.
   const q = useQuery({ queryKey: ['appearance', url], queryFn: () => api.get<BrandingDto>(url) });
   const src = q.data?.branding.workspaceIcon ?? q.data?.branding.logo ?? null;
   return <MarkImage key={src} src={src} size={size} />;

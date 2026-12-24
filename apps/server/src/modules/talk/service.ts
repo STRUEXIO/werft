@@ -17,13 +17,10 @@ import { touchActivity } from '../projects/repository.js';
 import { insertTask, type ProjectCtx } from '../tasks/service.js';
 
 /**
- * Gespräche (Paket P13). Diskussionen (Thema + Antworten) und Projektchat; autorengebunden (ADR 0015): bearbeiten
- * und löschen nur die Autorin oder die Projektleitung, „erledigt“ dürfen alle im Projekt setzen.
- *
- * Benachrichtigungen je Person und Projekt (`talk_setting.level`):
- * - `all` (Standard): neue Themen und Antworten; im Chat nur Erwähnungen (sonst zählt der Reiter Ungelesenes)
- * - `mentions`: nur Erwähnungen
- * - `mute`: nichts
+ * Discussions (topic + answers) and project chat; author-bound (ADR 0015): edit and delete only the author or
+ * the project management, “done” everyone may set in the project. * Notifications per person and project
+ * (`talk_setting.level`): - `all` (standard): new topics and answers; in the chat only mentions (otherwise the
+ * tab counts unread) - `mentions`: only mentions - `mute`: nothing
  */
 
 const { talkTopic, talkPost, talkMessage, talkReaction, talkSetting, talkTopicRead, talkDecision, talkResult, projectMember } = schema;
@@ -32,7 +29,7 @@ type Ctx = ProjectCtx & { role?: string };
 const scopeOf = (projectId: string) => ({ type: 'project' as const, id: projectId });
 export type TalkKind = 'topic' | 'post' | 'message';
 
-/* ---------- Umwandlung ---------- */
+/* ---------- Conversion ---------- */
 
 async function reactionsFor(q: Q, ids: string[]): Promise<Map<string, ReactionDto[]>> {
   const out = new Map<string, ReactionDto[]>();
@@ -56,7 +53,7 @@ function decisionDto(r: DecisionRow, superseded: boolean, ref: DecisionRefDto | 
   return { id: r.id, topicId: r.topicId, text: r.text, decidedBy: r.decidedBy, decidedAt: r.createdAt.toISOString(), ref, taskId: r.taskId, superseded };
 }
 
-/** Jüngste Entscheidung je Thema (Bezug nur im Thema selbst – dort mit Sichtprüfung, nicht in Ereignissen) */
+/** Recent decision per topic (reference only in the topic itself – there with visual inspection, not in events) */
 async function latestDecisions(q: Q, topicIds: string[]): Promise<Map<string, DecisionRow>> {
   const out = new Map<string, DecisionRow>();
   if (!topicIds.length) return out;
@@ -65,7 +62,7 @@ async function latestDecisions(q: Q, topicIds: string[]): Promise<Map<string, De
   return out;
 }
 
-/** Briefing AF24: Ergebniszeilen als DTO – bearbeitete/gelöschte Antworten werden beim Lesen erkannt */
+/** Briefing AF24: Result lines as DTO – edited/deleted responses are recognized when reading */
 async function resultDtos(q: Q, rows: (typeof talkResult.$inferSelect)[]): Promise<TopicResultDto[]> {
   const postIds = [...new Set(rows.map((r) => r.postId).filter((x): x is string => !!x))];
   const posts = postIds.length ? await q.select({ id: talkPost.id, editedAt: talkPost.editedAt, deletedAt: talkPost.deletedAt }).from(talkPost).where(inArray(talkPost.id, postIds)) : [];
@@ -198,9 +195,9 @@ async function messageDtoTx(q: Q, id: string) {
   return one(messageDtos(q, await q.select().from(talkMessage).where(eq(talkMessage.id, id))));
 }
 
-/* ---------- Benachrichtigungen ---------- */
+/* ---------- Notifications ---------- */
 
-/** Stufe je Projektmitglied (ohne Eintrag: „alles“) */
+/** Level per project member (without entry: ‘all’) */
 async function levels(q: Q, projectId: string): Promise<Map<string, TalkLevel>> {
   const rows = await q
     .select({ userId: projectMember.userId, level: talkSetting.level })
@@ -210,7 +207,7 @@ async function levels(q: Q, projectId: string): Promise<Map<string, TalkLevel>> 
   return new Map(rows.map((r) => [r.userId, (r.level ?? 'all') as TalkLevel]));
 }
 
-/** Erwähnte (wenn nicht stumm) bekommen „erwähnt“, alle mit „alles“ die allgemeine Nachricht – niemand doppelt */
+/** Mentioned (if not mute) get “mentioned”, all with “everything” the general message – no one doubles */
 async function notifyTalk(
   tx: Tx,
   ctx: ProjectCtx,
@@ -219,7 +216,7 @@ async function notifyTalk(
   const lv = await levels(tx, ctx.projectId);
   const mentioned = n.mentions.filter((u) => (lv.get(u) ?? 'all') !== 'mute');
   const excerpt = await excerptOf(tx, ctx.projectId, n.body);
-  // ADR 0217: voller Text und Dateinamen für die Benachrichtigungs-Mail
+  // ADR 0217: full text and filenames for the notification mail
   const files = n.source ? ((await attachmentsFor(tx, ctx.workspaceId, [n.source])).get(n.source) ?? []).map((f) => ({ name: f.name, size: f.size })) : [];
   const detail = { text: (await excerptOfFull(tx, ctx.projectId, n.body)).trim(), files };
   const base = { workspaceId: ctx.workspaceId, projectId: ctx.projectId, taskId: null, topicId: n.topicId ?? null, messageId: n.messageId ?? null, actorId: ctx.actor.id, title: n.title, excerpt, detail };
@@ -230,7 +227,7 @@ async function notifyTalk(
   }
 }
 
-/* ---------- Lesen ---------- */
+/* ---------- Read more ---------- */
 
 export async function topics(projectId: string, userId: string, state: 'open' | 'resolved', access?: Access): Promise<TopicListItemDto[]> {
   const rows = await db
@@ -251,7 +248,7 @@ export async function topics(projectId: string, userId: string, state: 'open' | 
     db,
     rows.map((r) => r.t),
   );
-  // ADR 0250: für die Kartenansicht – Beteiligte, neue Antworten für mich, Vorschau der jüngsten Antwort
+  // ADR 0250: for the card view – Participants, new answers for me, preview of the most recent answer
   const ids = rows.map((r) => r.t.id);
   const stats = new Map<string, { authors: string[]; fresh: number; last: string | null }>();
   if (ids.length) {
@@ -284,7 +281,7 @@ export async function topics(projectId: string, userId: string, state: 'open' | 
   );
 }
 
-/** Bezüge der Entscheidungen auflösen – Titel und Link nur, wenn es den Inhalt noch gibt und die Person ihn sieht */
+/** Dissolve references of decisions – title and link only if the content still exists and the person sees it */
 async function decisionRefs(q: Q, projectId: string, rows: DecisionRow[], access?: Access): Promise<Map<string, DecisionRefDto>> {
   const out = new Map<string, DecisionRefDto>();
   for (const r of rows) {
@@ -301,7 +298,7 @@ async function decisionRefs(q: Q, projectId: string, rows: DecisionRow[], access
       const [p] = await q.select({ archivedAt: schema.docPage.archivedAt }).from(schema.docPage).where(eq(schema.docPage.id, r.refId));
       available = !!p && !p.archivedAt;
     }
-    // Verborgenes bleibt verborgen – auch der damalige Titel
+    // Hidden things remain hidden – even the title at that time
     if (!available && at && access && !ctxSees({ access }, at.areaId)) continue;
     out.set(r.id, { kind: r.refKind, id: r.refId, title: r.refTitle ?? '', versionId: r.refVersionId, versionNumber: r.refVersionNumber, available, folderId });
   }
@@ -336,7 +333,7 @@ function decode(s: string | undefined) {
   }
 }
 
-/** Chat: neueste zuerst laden, angezeigt alt → neu; „ältere laden“ über den Cursor */
+/** Chat: load latest first, displayed old → new; “load older” via the cursor */
 export async function chat(projectId: string, opts: { before?: string; limit: number }): Promise<ChatPageDto> {
   const cur = decode(opts.before);
   const rows = await db
@@ -370,7 +367,7 @@ export async function state(projectId: string, userId: string, access?: Access):
         isNull(talkMessage.deletedAt),
         or(isNull(talkMessage.authorId), ne(talkMessage.authorId, userId)),
         s?.chatReadAt ? gt(talkMessage.createdAt, s.chatReadAt) : undefined,
-        // der Chat ist projektweit (Allgemein) – ohne Sicht darauf nichts zu zählen
+        // the chat is project-wide (general) – without seeing it, nothing to count
         access && !access.general ? sql`false` : undefined,
       ),
     );
@@ -391,13 +388,13 @@ export async function state(projectId: string, userId: string, access?: Access):
   return { level: (s?.level ?? 'all') as TalkLevel, chatReadAt: iso(s?.chatReadAt ?? null), chatUnread: c?.n ?? 0, topicsUnread: t?.n ?? 0 };
 }
 
-/* ---------- Themen ---------- */
+/* ---------- Topics ---------- */
 
 async function emitTopic(tx: Tx, ctx: ProjectCtx, opId: string | null, dto: TopicDto, meta?: Record<string, unknown> | null) {
   await emitEvent(tx, { scope: scopeOf(ctx.projectId), workspaceId: ctx.workspaceId, type: 'talk.topic.changed', actorId: ctx.actor.id, opId, entityId: dto.id, payload: dto, meta: meta ?? null, area: dto.areaId });
 }
 
-/** Bereich eines Themas (P15) – Antworten gehören zu ihrem Thema, der Chat zu „Allgemein“ */
+/** Area of a topic (P15) – Answers belong to their topic, the chat to “General” */
 async function topicArea(tx: Tx, topicId: string): Promise<string | null> {
   const [r] = await tx.select({ areaId: talkTopic.areaId }).from(talkTopic).where(eq(talkTopic.id, topicId));
   return r?.areaId ?? null;
@@ -458,7 +455,7 @@ const own = (ctx: Ctx, authorId: string | null) => {
   if (authorId !== ctx.actor.id && ctx.role !== 'lead') throw forbidden('Nur die Autorin bzw. der Autor oder die Projektleitung.');
 };
 
-/** Titel/Text ändern (Autorin oder Leitung); erledigt/wieder öffnen (alle) */
+/** Change the title/text (author or director); complete/reopen (all) */
 export async function updateTopic(ctx: Ctx, id: string, input: { opId: string; expectedVersion: number; patch: { title?: string; body?: string; bodyDoc?: TalkContent['bodyDoc']; attachmentIds?: string[]; resolved?: boolean; decisionNeeded?: boolean } }) {
   const { opId, ...request } = input;
   return runOperation<TopicDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'talk.topic.update', request: { id, ...request } }, 200, async (tx) => {
@@ -499,7 +496,7 @@ export async function updateTopic(ctx: Ctx, id: string, input: { opId: string; e
   });
 }
 
-/** ADR 0210: ein Gespräch mit Beiträgen anderer kommt nicht in einen privaten Bereich (es würde für sie verschwinden) */
+/** ADR 0210: a conversation with contributions from others does not come to a private area (it would disappear for them) */
 async function assertPrivateTopic(tx: Tx, projectId: string, topicId: string, areaId: string | null) {
   if (!areaId) return;
   const [a] = await tx.select({ visibility: schema.area.visibility, ownerId: schema.area.ownerId }).from(schema.area).where(and(eq(schema.area.projectId, projectId), eq(schema.area.id, areaId)));
@@ -511,7 +508,7 @@ async function assertPrivateTopic(tx: Tx, projectId: string, topicId: string, ar
   if ((t && t.authorId !== a.ownerId) || other || decision || result) throw unprocessable('Gespräche mit Beiträgen anderer können nicht in deinen privaten Bereich.', { areaId: ['Beiträge anderer'] });
 }
 
-/** Thema einem Bereich zuordnen (P14; null = Allgemein) – alle im Projekt */
+/** Assign topic to an area (P14; zero = General) – all in the project */
 export async function assignTopicArea(ctx: ProjectCtx, id: string, input: { opId: string; areaId: string | null }) {
   await authorizeTopicAreaMove(ctx, id);
   const { opId, ...request } = input;
@@ -558,7 +555,7 @@ export async function moveTopicArea(ctx: Ctx, id: string, input: {opId:string;ex
   });
 }
 
-/** Bereich aufgelöst: Themen eine Ebene nach oben (in der Operation des Bereichs) */
+/** Area resolved: subjects one level up (in the operation of the area) */
 export async function reassignArea(tx: Tx, projectId: string, from: string, to: string | null) {
   await tx.update(talkTopic).set({ areaId: to, version: sql`${talkTopic.version} + 1` }).where(and(eq(talkTopic.projectId, projectId), eq(talkTopic.areaId, from)));
 }
@@ -583,15 +580,15 @@ export async function readTopic(ctx: ProjectCtx, id: string, opId: string) {
   });
 }
 
-/* ---------- Antworten ---------- */
+/* ---------- Responses ---------- */
 
-/** Antworten; eine Antwort auf ein erledigtes Thema öffnet es wieder */
+/** Answers; a response to a completed topic opens it again */
 export async function createPost(ctx: ProjectCtx, topicId: string, input: { opId: string; id: string } & TalkContent) {
   const { opId, ...request } = input;
   return runOperation<PostDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'talk.post.create', request: { topicId, ...request } }, 201, (tx) => insertPost(tx, ctx, opId, topicId, input));
 }
 
-/** Antwort innerhalb einer laufenden Operation (auch für „Aufgabe aus Beitrag“ mit Hinweis, ADR 0215) */
+/** Answer within an ongoing operation (also for “task from contribution” with note, ADR 0215) */
 export async function insertPost(tx: Tx, ctx: ProjectCtx, opId: string, topicId: string, input: { id: string } & TalkContent): Promise<PostDto> {
   {
     const topic = await lockTopic(tx, ctx.projectId, topicId);
@@ -601,7 +598,7 @@ export async function insertPost(tx: Tx, ctx: ProjectCtx, opId: string, topicId:
     const mentions = await validMentions(tx, ctx.projectId, prepared.body);
     const now = new Date();
     await tx.insert(talkPost).values({ id: input.id, workspaceId: ctx.workspaceId, projectId: ctx.projectId, topicId, body: prepared.body, bodyDoc: prepared.bodyDoc, mentions, authorId: ctx.actor.id, createdAt: now });
-    // Zähler und „zuletzt“ ohne neue Version (wie Zähler an Aufgaben)
+    // Counter and “last” without new version (such as counters on tasks)
     await tx
       .update(talkTopic)
       .set({ replyCount: topic.replyCount + 1, lastActivityAt: now, lastAuthorId: ctx.actor.id, ...(topic.resolvedAt ? { resolvedAt: null, resolvedBy: null, version: topic.version + 1 } : {}) })
@@ -664,7 +661,7 @@ export async function createMessage(ctx: ProjectCtx, input: { opId: string; id: 
   return runOperation<ChatMessageDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'talk.message.create', request: { projectId: ctx.projectId, ...request } }, 201, (tx) => insertMessage(tx, ctx, opId, input));
 }
 
-/** Chatnachricht innerhalb einer laufenden Operation (ADR 0215) */
+/** Chat message within an ongoing operation (ADR 0215) */
 export async function insertMessage(tx: Tx, ctx: ProjectCtx, opId: string, input: { id: string } & TalkContent): Promise<ChatMessageDto> {
   {
     if (await idTaken(tx, input.id)) throw unprocessable('Diese ID ist schon vergeben.');
@@ -672,7 +669,7 @@ export async function insertMessage(tx: Tx, ctx: ProjectCtx, opId: string, input
     const mentions = await validMentions(tx, ctx.projectId, prepared.body);
     const now = new Date();
     await tx.insert(talkMessage).values({ id: input.id, workspaceId: ctx.workspaceId, projectId: ctx.projectId, body: prepared.body, mentions, authorId: ctx.actor.id, createdAt: now });
-    // Eigene Nachricht = bis hierhin gelesen
+    // Own message = read so far
     await tx
       .insert(talkSetting)
       .values({ projectId: ctx.projectId, userId: ctx.actor.id, chatReadAt: now })
@@ -720,7 +717,7 @@ export async function removeMessage(ctx: Ctx, id: string, opId: string) {
 
 export async function readChat(ctx: ProjectCtx, opId: string, at?: string) {
   return runOperation<{ chatReadAt: string }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'talk.chat.read', request: { projectId: ctx.projectId, at } }, 200, async (tx) => {
-    // Nie in der Zukunft: höchstens „jetzt“
+    // Never in the future: at most “now”
     const now = new Date();
     const when = at && new Date(at) < now ? new Date(at) : now;
     const [row] = await tx
@@ -743,7 +740,7 @@ export async function setLevel(ctx: ProjectCtx, input: { opId: string; level: Ta
   });
 }
 
-/* ---------- Reaktionen ---------- */
+/* ---------- Response ---------- */
 
 const tables = { topic: talkTopic, post: talkPost, message: talkMessage } as const;
 const removedText = { topic: 'Dieses Thema gibt es nicht mehr.', post: 'Diese Antwort gibt es nicht mehr.', message: 'Diese Nachricht gibt es nicht mehr.' } as const;
@@ -758,7 +755,7 @@ async function emitTarget(tx: Tx, ctx: ProjectCtx, opId: string, kind: TalkKind,
   }
 }
 
-/** Reaktion als Delta (parallele Reaktionen verschiedener Personen überschreiben sich nicht) */
+/** Reaction as delta (parallel reactions of different people do not overwrite each other) */
 export async function react(ctx: ProjectCtx, kind: TalkKind, id: string, input: { opId: string; emoji: string; on: boolean }) {
   const { opId, ...request } = input;
   return runOperation<{ id: string; reactions: ReactionDto[] }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: `talk.${kind}.react`, request: { id, ...request } }, 200, async (tx) => {
@@ -772,13 +769,13 @@ export async function react(ctx: ProjectCtx, kind: TalkKind, id: string, input: 
   });
 }
 
-/* ---------- Aus einer Nachricht eine Aufgabe ---------- */
+/* ---------- From a message, a task ---------- */
 
 const fmtDay = (d: Date) => d.toLocaleDateString('de-DE', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'Europe/Berlin' });
 
 /**
- * Aufgabe aus Thema, Antwort oder Chat-Nachricht: Titel frei, Beschreibung = Text mit Herkunft. Die Nachricht
- * merkt sich die Aufgabe (Link in beide Richtungen); ein zweites Mal geht nicht.
+ * Task from topic, answer or chat message: title free, description = text with origin. The message remembers
+ * the task (link in both directions); a second time does not work.
  */
 export async function toTask(ctx: ProjectCtx, kind: TalkKind, id: string, input: { opId: string; title: string; listId?: string; safeList?: boolean; quote?: string; reply?: boolean }) {
   const { opId, ...request } = input;
@@ -804,13 +801,13 @@ export async function toTask(ctx: ProjectCtx, kind: TalkKind, id: string, input:
       sourceArea = topic?.areaId ?? null;
     }
     const source = kind === 'topic' ? await topicDtoTx(tx, id) : kind === 'post' ? await postDtoTx(tx, id) : null;
-    // Die Herkunft bleibt verknüpft; Linkziele dürfen beim Übernehmen als Aufgaben-Klartext nicht verloren gehen.
+    // The origin remains linked; link goals must not be lost when adopted as a task cleartext.
     const withLinks = (n: DescriptionNode): DescriptionNode => {
       const href = n.marks?.find(m => m.type === 'link')?.attrs?.href;
       return { ...n, ...(n.text && href && n.text !== href ? { text: `${n.text} (${href})` } : {}), ...(n.content ? { content: n.content.map(withLinks) } : {}) };
     };
     const full = (await excerptOfFull(tx, ctx.projectId, source?.bodyDoc ? descriptionText(withLinks(source.bodyDoc)) : row.body)).trim();
-    // ADR 0215: markierte Stelle muss im Beitrag stehen (unabhängig von Leerraum, Satzzeichen, Erwähnungs-@)
+    // ADR 0215: marked place must be in the post (regardless of empty space, punctuation mark, mention-@)
     if (input.quote && !loose(full).includes(loose(input.quote))) throw unprocessable('Die markierte Stelle steht so nicht (mehr) im Beitrag. Bitte neu markieren.', { quote: ['passt nicht'] });
     const text = input.quote ?? full;
     const description = `${text}\n\n— Aus ${where}, ${author?.name ?? 'Unbekannt'}, ${fmtDay(row.createdAt)}`;
@@ -818,7 +815,7 @@ export async function toTask(ctx: ProjectCtx, kind: TalkKind, id: string, input:
     await tx.update(t).set({ taskId: task.id }).where(eq(t.id, id));
     await emitTarget(tx, ctx, opId, kind, id);
     if (input.reply) {
-      // Hinweis dort, wo die Rückfrage stand: im Thema als Antwort, im Chat als Nachricht – erwähnt die Person
+      // Note where the question was: in the topic as an answer, in the chat as a message – mentions the person
       const [p] = await tx.select({ key: schema.project.key }).from(schema.project).where(eq(schema.project.id, ctx.projectId));
       const mention = row.authorId && row.authorId !== ctx.actor.id ? `<@${row.authorId}> ` : '';
       const body = `${mention}Daraus ist eine Aufgabe entstanden: „${task.title}“ (${p?.key ?? ''}-${task.number}).`;
@@ -832,10 +829,10 @@ export async function toTask(ctx: ProjectCtx, kind: TalkKind, id: string, input:
   });
 }
 
-/** Vergleich einer Markierung mit dem Text – unabhängig von Leerraum, Satzzeichen und Erwähnungs-@ (ADR 0215) */
+/** Comparison of a mark with the text – regardless of space, punctuation mark and mention-@ (ADR 0215) */
 const loose = (s: string) => s.toLocaleLowerCase('de').replace(/[^\p{L}\p{N}]+/gu, '');
 
-/** Ganzer Text mit Erwähnungen als Namen (für die Aufgabenbeschreibung) */
+/** Full text with mentions as names (for the task description) */
 async function excerptOfFull(q: Q, projectId: string, body: string): Promise<string> {
   const ids = [...body.matchAll(/<@([A-Za-z0-9_-]{1,100})>/g)].map((m) => m[1]!);
   const names = new Map<string, string>();
@@ -851,8 +848,8 @@ async function excerptOfFull(q: Q, projectId: string, body: string): Promise<str
 }
 
 /**
- * Audit F10: Herkunft einer Aufgabe in den Gesprächen (Thema, Antwort oder Chat, aus denen sie entstand) – für den
- * Rückweg aus den Aufgabendetails. Nur Sichtbares, nichts Gelöschtes.
+ * Audit F10: Origin of a task in the conversations (topic, response or chat from which it arose) – for the way
+ * back from the task details.
  */
 export async function originsOfTask(q: Tx | typeof db, projectId: string, taskId: string, access?: Access): Promise<TaskLinkDto[]> {
   const topics = await q
@@ -864,7 +861,7 @@ export async function originsOfTask(q: Tx | typeof db, projectId: string, taskId
     .from(talkPost)
     .innerJoin(talkTopic, eq(talkTopic.id, talkPost.topicId))
     .where(and(eq(talkPost.projectId, projectId), eq(talkPost.taskId, taskId), isNull(talkPost.deletedAt), isNull(talkTopic.deletedAt), access ? areaCondition(access, talkTopic.areaId) : undefined));
-  // Projektchat gehört zu „Allgemein“
+  // Project chat belongs to “General”
   const messages = access && !access.full && !access.general ? [] : await q
     .select({ id: talkMessage.id, body: talkMessage.body })
     .from(talkMessage)
@@ -883,12 +880,12 @@ export async function originsOfTask(q: Tx | typeof db, projectId: string, taskId
 }
 
 
-/* ---------- Entscheidungen (Audit 0.36 F09) ---------- */
+/* ---------- Decisions (audit 0.36 F09) ---------- */
 
 /**
- * Entscheidung festhalten: Text, wer, wann, optional Bezug auf Notiz oder Datei (mit aktueller Fassung) und eine
- * Folgeaufgabe. Das Thema gilt danach als erledigt; eine spätere Entscheidung kommt dazu und löst diese ab. Der Bezug
- * wird zusätzlich verknüpft (ADR 0031) – so führt die Notiz bzw. Datei zur Entscheidung zurück.
+ * Record decision: Text, who, when, optionally reference to note or file (with current version) and a follow-up
+ * task. The topic is then considered to be completed; a later decision is added and replaces it. The reference
+ * is additionally linked (ADR 0031) - this is how the note or file returns to the decision.
  */
 export async function recordDecision(
   ctx: ProjectCtx,
@@ -949,7 +946,7 @@ export async function recordDecision(
       taskId,
       createdAt: now,
     });
-    // entschieden = erledigt; die Entscheidung bleibt auch, wenn das Thema später wieder aufgeht
+    // decided = done; the decision remains even if the topic comes up again later
     await tx
       .update(talkTopic)
       .set({ resolvedAt: row.resolvedAt ?? now, resolvedBy: row.resolvedAt ? row.resolvedBy : ctx.actor.id, decisionNeeded: true, lastActivityAt: now, lastAuthorId: ctx.actor.id, version: row.version + 1 })
@@ -962,7 +959,7 @@ export async function recordDecision(
   });
 }
 
-/** Audit 0.36 F07: Themen mit ausstehender Entscheidung (nötig, noch keine festgehalten) – Bereich und Sicht wie überall */
+/** Audit 0.36 F07: Issues with pending decision (necessary, not yet recorded) – area and view as everywhere */
 export async function pendingDecisions(q: Q, projectId: string, access?: Access, scope?: AreaScope): Promise<{ n: number; items: { id: string; title: string }[] }> {
   const where = and(
     eq(talkTopic.projectId, projectId),
@@ -977,16 +974,17 @@ export async function pendingDecisions(q: Q, projectId: string, access?: Access,
   return { n: Number(c?.n ?? 0), items };
 }
 
-/** Audit 0.36 F09: Entscheidungstexte je Thema (für „Verknüpft“ an Notiz und Datei) */
+/** Audit 0.36 F09: Decision texts per topic (for “Linked” to note and file) */
 export async function decisionTexts(q: Q, topicIds: string[]): Promise<Map<string, string>> {
   const latest = await latestDecisions(q, topicIds);
   return new Map([...latest].map(([k, v]) => [k, v.text.slice(0, 200)]));
 }
 
 /**
- * Briefing AF24: Ergebnis eines Themas festhalten, ändern (neue Zeile) oder zurücknehmen (`clear`). Darf die
- * Projektleitung und wer das Thema angelegt hat – nie Gäste (keine zusätzlichen Verwaltungsrechte über die Oberfläche).
- * Mit `postId` wird der Text der Antwort als Stand gespeichert. Jede Änderung steht im Verlauf und in der Aktivität.
+ * Briefing AF24: Recording, changing (new line) or withdrawing the result of a topic`clear`May the project
+ * management and who created the topic – never guests (no additional administrative rights over the surface)
+ * `postId` The text of the response is stored as a status, and every change occurs in the course and in the
+ * activity.
  */
 export async function setResult(ctx: ProjectCtx & { role: string }, topicId: string, input: { opId: string; text?: string; postId?: string | null }, clear = false) {
   const { opId, ...request } = input;

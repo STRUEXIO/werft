@@ -1,8 +1,8 @@
 import { useEffect, useState, type ComponentType } from 'react';
 
 /**
- * Nachprüfung 0.111 U04: gleiches Bedienmuster für Detailbereiche wie bei Aufgaben – kleine Bereichsleiste neben dem
- * Inhalt (Desktop senkrecht, Handy unten). Nur Bereiche, die fachlich vorhanden sind; Pfeiltasten wechseln.
+ * Check 0.111 U04: same control pattern for detail areas as for tasks – small area bar next to the contents
+ * (desktop vertical, mobile phone below).
  */
 export interface DetailNavItem<K extends string> {
   id: K;
@@ -60,7 +60,7 @@ export function DetailNav<K extends string>({ id: baseId, items, current, onChan
   );
 }
 
-/** Inhalt eines Bereichs – verbunden mit seinem Reiter */
+/** Content of an area – connected to its rider */
 export function DetailPanel({ id, tab, children }: { id: string; tab: string; children: React.ReactNode }) {
   return (
     <div role="tabpanel" id={`${id}-${tab}-panel`} aria-labelledby={`${id}-${tab}`} className="space-y-4">

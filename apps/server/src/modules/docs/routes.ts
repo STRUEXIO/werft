@@ -32,7 +32,7 @@ async function ctxOf(c: Context<AppEnv>, projectId: string) {
   return projectCtx(c, projectId);
 }
 
-/** Über eine Seiten-ID das Projekt ermitteln – fremd, unbekannt und verborgen sehen gleich aus (404) */
+/** Determine the project via a page ID – strange, unknown and hidden look the same (404) */
 async function pageCtx(c: Context<AppEnv>) {
   const id = c.req.param('id') ?? '';
   return { ctx: await entityCtx(c, 'page', id), id };
@@ -43,16 +43,16 @@ async function commentCtx(c: Context<AppEnv>) {
   return { ctx: await entityCtx(c, 'pageComment', id), id };
 }
 
-/* ---------- Seiten ---------- */
+/* ---------- Pages ---------- */
 
 docsRoutes.get('/projects/:pid/pages', async (c) => {
   const ctx = await ctxOf(c, c.req.param('pid'));
   const items = await repo.pages(db, ctx.projectId, ctx.access);
-  // ADR 0136: Startseite nur, wenn die Person sie sieht
+  // ADR 0136: Home page only if the person sees it
   return c.json({ items, home: await service.docsHome(ctx.projectId, new Set(items.map((p) => p.id))) });
 });
 
-/** ADR 0250: Vorschauzeilen für die Kartenansicht der Notizen – nur sichtbare Seiten, nur der Anfang des Texts */
+/** ADR 0250: Preview lines for the card view of the notes – only visible pages, only the beginning of the text */
 docsRoutes.get('/projects/:pid/pages/excerpts', async (c) => {
   const ctx = await ctxOf(c, c.req.param('pid'));
   const ids = (await repo.pages(db, ctx.projectId, ctx.access)).map((p) => p.id);
@@ -124,12 +124,12 @@ docsRoutes.post('/pages/:id/move', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** ADR 0141: Seite mit Unterseiten in ein anderes Projekt (Vorschau mit `dryRun`) */
+/** ADR 0141: Page with subpages in another project (preview with `dryRun`) */
 docsRoutes.post('/pages/:id/transfer', async (c) => {
   const { ctx, id } = await pageCtx(c);
   const input = await parseJson(c, transferPagesInput);
   if (input.dryRun) return c.json(await pageTransfer.previewPages(ctx, id, input));
-  // offene Räume vorher speichern, danach alle hinaus (sie verbinden sich neu und werden im Ziel neu geprüft)
+  // save open spaces before, then all out (they reconnect and are retested in the target)
   for (const pid of await repo.subtree(db, ctx.projectId, id)) await flushPage(pid);
   const r = await pageTransfer.transferPages(ctx, id, input);
   if (r.status === 200) for (const pid of (r.body as { ids: string[] }).ids) resetRoom(pid);
@@ -148,7 +148,7 @@ docsRoutes.post('/pages/:id/restore', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/* ---------- Versionen ---------- */
+/* ---------- Versions ---------- */
 
 docsRoutes.get('/pages/:id/versions', async (c) => {
   const { id } = await pageCtx(c);
@@ -183,7 +183,7 @@ docsRoutes.post('/pages/:id/versions/:vid/restore', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/* ---------- Kommentare ---------- */
+/* ---------- Comments ---------- */
 
 docsRoutes.get('/pages/:id/comments', async (c) => {
   const { id } = await pageCtx(c);
@@ -208,7 +208,7 @@ docsRoutes.delete('/page-comments/:cid', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/* ---------- Bilder ---------- */
+/* ---------- Pictures ---------- */
 
 docsRoutes.post('/pages/:id/assets', async (c) => {
   const { ctx, id } = await pageCtx(c);
@@ -222,10 +222,10 @@ docsRoutes.post('/pages/:id/assets', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** Bilder in Seiten: nur Rasterbilder, eingebettet, mit Sandbox und nosniff */
+/** Images in pages: only raster images, embedded, with sandbox and nosniff */
 docsRoutes.get('/doc-assets/:aid', async (c) => {
   const id = c.req.param('aid');
-  // P22: ohne Konto, aber mit Mitschreib-Link dieser Seite (Cookie nur für diesen Pfad)
+  // P22: without account, but with the co-write link of this page (cookie only for this path)
   const viaLink = !c.get('user') && getCookie(c, SHARE_COOKIE);
   const a = viaLink ? await assetViaCookie(viaLink, id).catch(() => null) : await service.asset((await entityCtx(c, 'docAsset', id)).projectId, id);
   if (!a) throw notFound();
@@ -257,10 +257,10 @@ docsRoutes.get('/pages/:id/export', async (c) => {
   const page = await repo.getPage(db, ctx.projectId, id);
   if (!page) throw notFound();
   const [content] = await db.select({ state: schema.docContent.state }).from(schema.docContent).where(eq(schema.docContent.pageId, id));
-  // ADR 0129: Einbettungen eingefroren – mit Datum, Quelle und den Rechten der exportierenden Person
+  // ADR 0129: Embeddings frozen – with date, source and rights of the exporting person
   const today = todayIn(config.timeZone);
   const frozen = await freezeEmbeds(stateToJson(content?.state ?? null), (a) => embeds.frozen(ctx as Parameters<typeof embeds.frozen>[0], a, today));
-  // ADR 0136: Seitenverweise mit den Rechten der exportierenden Person auflösen
+  // ADR 0136: Dissolve page references with the rights of the exporting person
   const visible = new Map((await repo.pages(db, ctx.projectId, ctx.access)).map((p) => [p.id, p]));
   const json = withNoteMetadata(resolvePageLinks(frozen, (pid) => {
     const p = visible.get(pid);
@@ -272,7 +272,7 @@ docsRoutes.get('/pages/:id/export', async (c) => {
     return new Response(jsonToMarkdown(json, page.title), { headers: { ...common, 'content-type': 'text/markdown; charset=utf-8', 'content-disposition': disposition('md') } });
   }
   if (format === 'html') {
-    // Für „Drucken als PDF“ im Browser – als Text, nie als ausführbares Dokument dieser Herkunft
+    // For “printing as PDF” in the browser – as text, never as an executable document of this origin
     // 0.309: with colour, logo and footer line of the project (corporate design)
     const b = await docBrand(ctx.projectId);
     return c.json({ title: page.title, html: jsonToHtml(json), brand: { color: b.color, logo: b.logoUri, footer: b.footer } });
@@ -298,14 +298,14 @@ docsRoutes.get('/pages/:id/export', async (c) => {
   });
 });
 
-/** Projektinsel W11: Aufgabe aus markiertem Text (eine Operation, Notiz als Anlass verknüpft) */
+/** Project Island W11: task from marked text (an operation, note linked as occasion) */
 docsRoutes.post('/pages/:id/task', async (c) => {
   const { ctx, id } = await pageCtx(c);
   const r = await service.taskFromText(ctx, id, await parseJson(c, pageTaskInput));
   return c.json(r.body, r.status);
 });
 
-/* ---------- ADR 0137: Wiki-Paket (Export/Import) ---------- */
+/* ---------- ADR 0137: Wiki package (export/import) ---------- */
 
 const rootOf = (c: Context<AppEnv>) => {
   const r = c.req.query('root');
@@ -336,7 +336,7 @@ docsRoutes.get('/projects/:pid/pages/collection', async (c) => {
   return new Response(new Blob([r.data]), { headers: { 'content-type': r.type, 'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(r.name)}`, 'x-content-type-options': 'nosniff', 'cache-control': 'no-store' } });
 });
 
-/** Import: Datei roh hochladen (`x-werft-upload`, Name in `x-file-name`); `preview=1` liest nur */
+/** Import: uploading the raw file ()`x-werft-upload`, name in `x-file-name`; `preview=1` read only */
 docsRoutes.post('/projects/:pid/pages/import', async (c) => {
   const ctx = await ctxOf(c, c.req.param('pid'));
   if (c.req.header('x-werft-upload') !== '1') throw badRequest('Ungültiger Upload.');

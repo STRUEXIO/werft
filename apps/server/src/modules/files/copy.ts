@@ -8,8 +8,8 @@ import { chunked, type CopyRun } from '../templates/types.js';
 const { folder, file, fileVersion, fileLink, fileTag, fileTagLink } = schema;
 
 /**
- * Ordner (sichtbare, Baum) und Dateien in ihrer aktuellen Fassung – ältere Fassungen und Papierkorb nicht. Danach die
- * Verknüpfungen Datei ↔ Aufgabe, sofern beide Enden mitkommen (Audit F02) – nie ein Verweis ins Quellprojekt.
+ * Folders (visible, tree) and files in their current version – older versions and trash not. Then the shortcuts
+ * file ↔ task, provided both ends come along (Audit F02) – never a reference to the source project.
  */
 export async function copyFiles(run: CopyRun) {
   if (!run.include.files) return;
@@ -57,8 +57,8 @@ export async function copyFiles(run: CopyRun) {
 }
 
 /**
- * 0.152 (ADR 0154): Tags der kopierten Dateien – gepflegte Begriffe immer, andere nur, wenn sie an einer kopierten
- * (also sichtbaren) Datei hängen. Nie ein Begriff aus ausschließlich verborgenen Inhalten.
+ * 0.152 (ADR 0154): Tags of copied files – always maintained terms, others only if they are attached to a
+ * copied (i.e. visible) file.
  */
 async function copyFileTags(run: CopyRun) {
   const tags = await run.tx.select().from(fileTag).where(eq(fileTag.projectId, run.from));
@@ -75,7 +75,7 @@ async function copyFileTags(run: CopyRun) {
   await chunked(values, 1000, (part) => run.tx.insert(fileTagLink).values(part));
 }
 
-/** Verknüpfungen zwischen kopierten Dateien und kopierten Aufgaben */
+/** Linking between copied files and copied tasks */
 async function copyFileLinks(run: CopyRun) {
   if (!run.maps.file.size || !run.maps.task.size) return;
   const rows: { fileId: string; taskId: string }[] = [];
@@ -89,8 +89,8 @@ async function copyFileLinks(run: CopyRun) {
 }
 
 /**
- * W03: Titelbilder kontrolliert mitnehmen – nur, wenn die Quelldatei mitkopiert wurde (eigenes Vorschaubild für die
- * Kopie, Verweis auf die kopierte Datei). Sonst bleibt die Kopie ohne Titelbild – nie ein Verweis ins Quellprojekt.
+ * W03: Take title images in a controlled manner – only if the source file has been copied (own preview image
+ * for the copy, reference to the copied file).
  */
 async function copyCovers(run: CopyRun) {
   if (!run.maps.file.size || !run.maps.task.size) return;

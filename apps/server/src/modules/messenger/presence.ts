@@ -1,6 +1,6 @@
 import type { ChatStatus } from '@werft/contracts';
 
-// Wie Projektpräsenz flüchtig; nach Verbindungsabbruch spätestens nach 70 Sekunden offline.
+// As project presence volatile; after connection disconnection at the latest after 70 seconds offline.
 const online = new Map<string, Map<string, { seen: number; active: number }>>();
 export function heartbeat(userId: string, tab: string, active: boolean) {
   const now = Date.now();

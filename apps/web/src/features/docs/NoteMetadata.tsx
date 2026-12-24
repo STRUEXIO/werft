@@ -29,7 +29,7 @@ export function NoteMetadata({ page, pages, editable }: { page: PageDto; pages: 
 }
 
 function MetadataSheet({ page, suggestions, onClose }: { page: PageDto; suggestions: string[]; onClose: () => void }) {
-  // Eine Live-Aktualisierung darf die Version eines bereits geöffneten Entwurfs nicht still anheben.
+  // A live update must not silently raise the version of an already open draft.
   const [base, setBase] = useState(page);
   const [date, setDate] = useState(page.noteDate ?? '');
   const [tags, setTags] = useState(page.tags ?? []);
@@ -61,7 +61,7 @@ function MetadataSheet({ page, suggestions, onClose }: { page: PageDto; suggesti
       catch (err) {
         if (err instanceof ApiError && err.code === 'version_conflict' && err.body.current) {
           const current = err.body.current as PageDto;
-          // Nur selbst bearbeitete Felder als Entwurf behalten; unberührte Angaben frisch übernehmen.
+          // Keep only self-edited fields as a design; accept untouched information fresh.
           if (!('noteDate' in patch)) setDate(current.noteDate ?? '');
           if (!('tags' in patch)) { setTags(current.tags ?? []); setDraft(''); }
           setBase(current);
@@ -93,7 +93,7 @@ export function NoteTemplateSheet({ projectId, withEvents, onClose, onCreate }: 
   const [title, setTitle] = useState('');
   const [date, setDate] = useState('');
   const [eventId, setEventId] = useState('');
-  // ADR 0226: Besprechung zu einem Termin – kommende und Termine der letzten 30 Tage, nächste zuerst
+  // ADR 0226: Meeting on an event – upcoming and dates of the last 30 days, next first
   const events = useQuery({ queryKey: ['p', projectId, 'events', 'list'], queryFn: () => api.get<EventListDto>(`/api/projects/${projectId}/events`), enabled: withEvents && template === 'meeting' });
   const since = new Date(Date.now() - 30 * 86_400_000).toISOString().slice(0, 10);
   const choices = (events.data?.items ?? []).filter(e => e.state !== 'cancelled' && e.startDay && e.endDay! >= since).sort((a, b) => a.startDay!.localeCompare(b.startDay!));
@@ -102,7 +102,7 @@ export function NoteTemplateSheet({ projectId, withEvents, onClose, onCreate }: 
     const e = choices.find(x => x.id === id);
     const before = choices.find(x => x.id === eventId);
     setEventId(id);
-    // Titel und Datum vorbelegen, solange sie nicht selbst geändert wurden
+    // Pre-establish title and date as long as they have not been changed themselves
     if (e && (!title.trim() || title === before?.title)) setTitle(e.title);
     if (e && (!date || date === before?.startDay)) setDate(e.startDay ?? '');
   };

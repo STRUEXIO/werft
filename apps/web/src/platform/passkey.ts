@@ -1,8 +1,8 @@
 import { createAuthClient } from 'better-auth/react';
 
 /**
- * Anmelden mit Passkey (Audit F13): Das Passkey-Modul (WebAuthn) wird erst beim Klick geladen – es gehört nicht ins
- * Startpaket aller Seiten.
+ * Signing in with Passkey (Audit F13): The Passkey module (WebAuthn) is loaded only at the click – it does not
+ * belong in the starting package of all pages.
  */
 export async function signInWithPasskey() {
   return (await passkeyClient()).signIn.passkey();

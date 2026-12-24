@@ -6,8 +6,9 @@ import { queryClient } from '../../platform/queries.js';
 import { locale } from '../../i18n/index.js';
 
 /**
- * ADR 0238: Namen der Kontakte für Kontaktfelder („Person ohne Konto“) – nur Namen, keine Kontaktdaten. Ein Projekt-Cache
- * (unter dem Projektschlüssel, damit „Zugriff geändert“ ihn mit erneuert); fehlt ein Name, wird einmal nachgeladen.
+ * ADR 0238: Contacts names for contact fields (“Person without Account”) – only names, no contact details. A
+ * project cache (under the project key, so “Access changed” renews it); if a name is missing, it is reloaded
+ * once.
  */
 export const contactNamesKey = (projectId: string) => ['p', projectId, 'contact-names'] as const;
 
@@ -24,7 +25,7 @@ export function useContactName(projectId: string, id: string | undefined): strin
   const q = useContactNames(projectId, !!id);
   const name = id ? (q.data?.find((x) => x.id === id)?.name ?? null) : null;
   useEffect(() => {
-    // unbekannt (gerade von jemand anderem angelegt): einmal neu laden
+    // Unknown (just created by someone else): Reload once
     if (id && q.data && !name && !q.isFetching && q.dataUpdatedAt < Date.now() - 2000) void queryClient.invalidateQueries({ queryKey: contactNamesKey(projectId) });
   }, [id, name, q.data, q.isFetching, q.dataUpdatedAt, projectId]);
   return name;

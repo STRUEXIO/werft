@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { validDescription } from '@werft/domain';
 import { htmlToDescription } from './richtext.js';
 
-describe('HTML aus KaBa → Aufgabenbeschreibung', () => {
-  it('übernimmt Absätze, Überschriften, Listen, Aufgabenlisten und Auszeichnungen', () => {
+describe('HTML from KaBa → Task Description', () => {
+  it('Takes over paragraphs, headings, lists, task lists and awards', () => {
     const doc = htmlToDescription(
       '<h1>Plan</h1><p>Bitte <strong>bis Freitag</strong> <em>klären</em> – <a href="https://example.org" target="_self" class="x">Link</a>.</p>' +
         '<ul><li><p>eins</p></li><li><p>zwei</p></li></ul><ol start="3"><li><p>drei</p></li></ol>' +
@@ -22,7 +22,7 @@ describe('HTML aus KaBa → Aufgabenbeschreibung', () => {
     expect(doc.content![4]!.content![0]!.attrs).toEqual({ checked: true });
   });
 
-  it('entfernt Skripte und gefährliche Links, Bilder und Tabellen behalten ihren Text', () => {
+  it('Removes scripts and dangerous links, pictures and tables keep their text', () => {
     const doc = htmlToDescription('<p>a<script>alert(1)</script></p><p><a href="javascript:alert(1)">klick</a></p><img src="x.png" alt="Foto"><table><tr><td>A</td><td>B</td></tr></table>')!;
     expect(validDescription(doc)).toBe(true);
     const json = JSON.stringify(doc);
@@ -32,7 +32,7 @@ describe('HTML aus KaBa → Aufgabenbeschreibung', () => {
     expect(json).toContain('A');
   });
 
-  it('leer bleibt leer', () => {
+  it('empty is empty', () => {
     expect(htmlToDescription('')).toBeNull();
     expect(htmlToDescription('<p></p>')).toBeNull();
     expect(htmlToDescription(null)).toBeNull();

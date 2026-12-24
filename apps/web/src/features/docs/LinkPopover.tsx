@@ -6,7 +6,7 @@ import { useEditorState, type Editor } from '@tiptap/react';
 import { ExternalLink, Unlink } from 'lucide-react';
 import { t } from '../../i18n/index.js';
 
-/** Linkaktionen bleiben an der Textstelle, auch in langen, gescrollten Notizen. */
+/** Link actions stay at the text section, even in long, scrolled notes. */
 export function LinkPopover({ editor, onOpen, preview }: { editor: Editor; onOpen: (href: string) => void; preview: (href: string) => ReactNode }) {
   const editable = useEditorState({ editor, selector: ({ editor: e }) => e.isEditable });
   const [anchor, setAnchor] = useState<HTMLAnchorElement | null>(null);
@@ -25,7 +25,7 @@ export function LinkPopover({ editor, onOpen, preview }: { editor: Editor; onOpe
     const dom = editor.view.dom;
     const linkAt = (target: EventTarget | null) => {
       const a = target instanceof Element ? target.closest<HTMLAnchorElement>('a[href]') : null;
-      // Atomare Seitenlinks/Medien haben ihre eigenen Aktionen.
+      // Atomic side-links/media have their own actions.
       const nonEditable = a?.closest('[contenteditable="false"]');
       return a && dom.contains(a) && (!nonEditable || nonEditable === dom) ? a : null;
     };
@@ -107,7 +107,7 @@ export function LinkPopover({ editor, onOpen, preview }: { editor: Editor; onOpe
       const width = viewport?.width ?? innerWidth;
       const height = viewport?.height ?? innerHeight;
       if (r.bottom < top || r.top > top + height) {
-        // Ein anderes, gerade unter den Zeiger gescrolltes Ziel darf seinen Hover-Timer behalten.
+        // Another target scrolled under the pointer may keep its hover timer.
         active.current = null;
         setAnchor(null);
         return;
@@ -147,7 +147,7 @@ export function LinkPopover({ editor, onOpen, preview }: { editor: Editor; onOpe
           <ExternalLink className="size-4" aria-hidden /> {t('docs.linkOpen')}
         </button>
         {editable && <button type="button" className={button} onClick={() => {
-          // Die angezeigte Verknüpfung entfernen, nicht die zufällige Cursorposition.
+          // Remove the shortcut displayed, not the random cursor position.
           if (!editor.isEditable || !anchor.isConnected) return show(null);
           const pos = editor.view.posAtDOM(anchor, 0);
           const range = getMarkRange(editor.state.doc.resolve(pos), editor.schema.marks.link!, { href });

@@ -16,25 +16,26 @@ import { areaOf, ctxSees } from '../access/service.js';
 import { ingestReply, isReplyToken } from '../notifications/mailReply.js';
 
 /**
- * Mailadapter des Projekteingangs (G04, ADR 0065). Ein Instanzpostfach wird per IMAP abgerufen; die Plus-Adresse
- * `<lokal>+<token>@<domain>` bestimmt das Projekt. Zustell-ID ist die Message-ID (doppelte Zustellung = kein zweiter
- * Vorgang), Threads über In-Reply-To/References (der Betreff ist keine Identität). Rückläufer markieren die
- * Antwort als nicht zugestellt, Abwesenheitsnotizen öffnen nichts. Unbekannte Absender erhalten nie Rechte.
- * Nicht Zuordenbares bleibt im Postfach und wird in `intake_quarantine` vermerkt – nichts geht still verloren.
+ * mail adapter of the project input (G04), ADR 0065: An instance mailbox shall be IMAP Retrieved; the plus
+ * address `<lokal>+<token>@<domain>` It's the project that determines the project. Delivery ID is the message
+ * ID (double delivery = no second process), threads about in-reply-to/references (the subject is not an
+ * identity), returns mark the response as undelivered, absence notes open nothing. Unknown senders never
+ * receive rights. Unassignables remain in the mailbox and are stored in the message `intake_quarantine` Note –
+ * nothing is quietly lost.
  */
 
 const { intakeChannel, intakeItem, intakeMessage, intakeReceipt, intakeAttachment, intakeQuarantine } = schema;
 const MAX_ATTACHMENTS = 10;
 const MAX_ATTACHMENT_BYTES = 15 * 1024 * 1024;
 const MAX_BODY = 20_000;
-/** ausführbare oder skriptfähige Anhänge werden nie gespeichert (nur genannt) */
+/** Executable or scriptable attachments are never stored (only named) */
 const BLOCKED = /\.(exe|com|bat|cmd|scr|pif|msi|msp|ps1|psm1|vbs|vbe|js|jse|wsf|wsh|hta|jar|lnk|reg|cpl|dll|iso|img|vhd|docm|xlsm|pptm|html?|svg)$/i;
 
 export type IngestResult = 'stored' | 'thread' | 'duplicate' | 'unrouted' | 'paused' | 'archived' | 'bounce' | 'loop' | 'reply' | 'reply_rejected';
 
 const addressOf = (a: string) => a.trim().toLowerCase().replace(/^.*</, '').replace(/>.*$/, '');
 
-/** Token aus den Empfängern lesen: `<lokal>+<token>@<domain>` passend zur Instanzadresse */
+/** Read tokens from recipients: `<lokal>+<token>@<domain>` Suitable for instance address */
 export function routeToken(recipients: string[], intakeAddress: string): string | null {
   const [local, domain] = intakeAddress.toLowerCase().split('@');
   for (const r of recipients.map(addressOf)) {
@@ -48,7 +49,7 @@ export function routeToken(recipients: string[], intakeAddress: string): string 
   return null;
 }
 
-/** Projektadresse aus einem Kanal-Token */
+/** Project address from a channel token */
 export const channelAddress = (token: string) => {
   if (!config.imap) return null;
   const [local, domain] = config.imap.address.split('@');
@@ -68,7 +69,7 @@ function headerList(m: ParsedMail, name: string): string[] {
   return raw.split(/[,\s]+/).filter((x) => x.includes('@'));
 }
 
-/** Abwesenheits- und Automatenantworten (RFC 3834 und übliche Kennzeichen) */
+/** Absence and automaton responses (RFC 3834 and common number plates) */
 export function isAutoReply(m: ParsedMail): boolean {
   const h = (k: string) => String(m.headers.get(k) ?? '').toLowerCase();
   const auto = h('auto-submitted');
@@ -78,7 +79,7 @@ export function isAutoReply(m: ParsedMail): boolean {
   return /^(automatische antwort|abwesenheitsnotiz|out of office|autoreply|auto-reply|automatic reply)/i.test(m.subject ?? '');
 }
 
-/** Rückläufer (Zustellfehler) */
+/** Returns (delivery error) */
 export function isBounce(m: ParsedMail, from: string): boolean {
   if (/^(mailer-daemon|postmaster)@/i.test(from)) return true;
   const ct = String(m.headers.get('content-type') ? (m.headers.get('content-type') as { value?: string }).value ?? '' : '').toLowerCase();
@@ -98,7 +99,7 @@ async function quarantine(mailId: string, m: ParsedMail, reason: 'unrouted' | 'p
     .onConflictDoNothing();
 }
 
-/** Eine Mail (Rohdaten) verarbeiten – idempotent über die Message-ID je Projekt */
+/** Processing an email (raw data) – idempotent via the message ID per project */
 export async function ingestMail(raw: Buffer | string): Promise<IngestResult> {
   const m = await simpleParser(raw, { skipImageLinks: true, skipTextToHtml: true });
   const mailId = (m.messageId ?? `<sha256.${createHash('sha256').update(raw).digest('hex')}@werft.invalid>`).trim();
@@ -106,7 +107,7 @@ export async function ingestMail(raw: Buffer | string): Promise<IngestResult> {
   const fromName = (Array.isArray(m.from) ? m.from[0] : m.from)?.value[0]?.name || null;
   const refs = [...(m.inReplyTo ? [m.inReplyTo] : []), ...(Array.isArray(m.references) ? m.references : m.references ? [m.references] : [])].map((x) => x.trim());
 
-  // Rückläufer: betroffene Antwort als „nicht zugestellt“ markieren – kein neuer Vorgang
+  // Returners: Mark affected response as “not delivered” – not a new process
   if (isBounce(m, from)) {
     const original = String(m.text ?? '').match(/<intake\.[0-9a-f-]+@[^>\s]+>/g) ?? [];
     const ids = [...new Set([...refs, ...original])];
@@ -117,7 +118,7 @@ export async function ingestMail(raw: Buffer | string): Promise<IngestResult> {
 
   const recipients = [...addresses(m.to), ...addresses(m.cc), ...headerList(m, 'delivered-to'), ...headerList(m, 'x-original-to'), ...headerList(m, 'envelope-to')];
   const token = config.imap ? routeToken(recipients, config.imap.address) : null;
-  // ADR 0218: Antwort auf eine Benachrichtigung – nie Abwesenheitsnotizen oder Automaten
+  // ADR 0218: Response to a notification – never absence notes or machines
   if (token && isReplyToken(token)) {
     if (isAutoReply(m)) return 'loop';
     const r = await ingestReply(token, m, mailId, from);
@@ -141,7 +142,7 @@ export async function ingestMail(raw: Buffer | string): Promise<IngestResult> {
   const [known] = await db.select({ id: intakeReceipt.id }).from(intakeReceipt).where(and(eq(intakeReceipt.projectId, channel.projectId), eq(intakeReceipt.source, 'mail'), eq(intakeReceipt.externalId, mailId)));
   if (known) return 'duplicate';
 
-  // Anhänge vor der Transaktion ablegen (bei Fehler/Duplikat wieder entfernen)
+  // File attachments before the transaction (remove them if error/duplicate)
   const stored: { id: string; name: string; mime: string; size: number; sha256: string; key: string }[] = [];
   const skipped: string[] = [];
   for (const a of m.attachments.filter((x) => !(x.related && x.contentDisposition === 'inline'))) {
@@ -163,7 +164,7 @@ export async function ingestMail(raw: Buffer | string): Promise<IngestResult> {
       await tx.select({ id: intakeChannel.id }).from(intakeChannel).where(eq(intakeChannel.id, channel.id)).for('update');
       const [again] = await tx.select({ id: intakeReceipt.id }).from(intakeReceipt).where(and(eq(intakeReceipt.projectId, channel.projectId), eq(intakeReceipt.source, 'mail'), eq(intakeReceipt.externalId, mailId)));
       if (again) throw new Duplicate();
-      // Thread: bekannte Message-ID im selben Projekt
+      // Thread: known message ID in the same project
       const [hit] = refs.length
         ? await tx
             .select({ itemId: intakeMessage.itemId })
@@ -176,7 +177,7 @@ export async function ingestMail(raw: Buffer | string): Promise<IngestResult> {
       if (!item) {
         await tx.insert(intakeItem).values({ id: itemId, workspaceId: project.workspaceId, projectId: project.id, areaId: channel.areaId, source: 'mail', subject, senderName: fromName, senderEmail: from || null, receipt: newReceipt(), state: auto ? 'spam' : 'new' });
       } else {
-        // Antwort auf einen abgeschlossenen Vorgang: nur „Rückfrage offen“ – nie automatisch wieder öffnen
+        // Answer to a completed process: only “request open” – never automatically reopen
         await tx
           .update(intakeItem)
           .set({ updatedAt: new Date(), version: sql`${intakeItem.version} + 1`, ...(!auto && item.state !== 'spam' ? { needsReply: true } : {}) })
@@ -204,15 +205,15 @@ export async function ingestMail(raw: Buffer | string): Promise<IngestResult> {
 
 class Duplicate extends Error {}
 
-/* ---------- Abruf ---------- */
+/* ---------- Requests ---------- */
 
 let running = false;
 
 /**
- * Postfach abrufen: ungelesene Mails verarbeiten und als gelesen markieren. Pausierte Projektadressen bleiben
- * ungelesen (werden beim Öffnen nachgeholt). Fehler einer Mail halten den Abruf nicht an.
+ * Get mailbox: process unread mails and mark them as read. Paused project addresses remain unread (are caught
+ * up when opened).
  */
-/** Letzter Abruf dieses Prozesses (Betriebsansicht, ADR 0068) – flüchtig, nur Zähler und Fehlermeldung */
+/** Last retrieval of this process (operating view, ADR 0068) – volatile, only counter and error message */
 export type PollState = { at: Date; ok: boolean; seen: number; results: Record<string, number>; error: string | null };
 let lastPoll: PollState | null = null;
 let lastSuccess: Date | null = null;
@@ -220,7 +221,7 @@ export function pollStatus(): { lastPoll: PollState | null; lastSuccessAt: Date 
   return { lastPoll, lastSuccessAt: lastSuccess };
 }
 
-/** Fehlermeldungen kürzen; Zugangsdaten stehen nie darin, sicherheitshalber trotzdem ausblenden */
+/** Cutting error messages; access data is never there, but still hide for safety reasons */
 function cleanError(err: unknown): string {
   let m = config.imap ? imapProblem(err, config.imap).message : err instanceof Error ? err.message : String(err);
   if (config.imap?.password) m = m.split(config.imap.password).join('***');
@@ -243,7 +244,7 @@ export async function pollMailbox(): Promise<{ seen: number; results: Record<str
   }
 }
 
-/** ADR 0221: IMAP-Verbindung (TLS oder STARTTLS erzwungen) – auch für „Verbindung prüfen“ in der Verwaltung */
+/** ADR 0221: IMAP connection (TLS or STARTTLS enforced) – also for “check connection” in administration */
 export function imapClient(ImapFlow: typeof import('imapflow').ImapFlow, c: { host: string; port: number; secure: boolean; starttls?: boolean; allowSelfSigned?: boolean; user: string; password: string }) {
   return new ImapFlow({ host: c.host, port: c.port, secure: c.secure, ...(c.starttls ? { doSTARTTLS: true } : {}), ...(c.allowSelfSigned ? { tls: { rejectUnauthorized: false } } : {}), auth: { user: c.user, pass: c.password }, logger: false, connectionTimeout: 15_000, greetingTimeout: 10_000, socketTimeout: 60_000 });
 }
@@ -252,8 +253,8 @@ type ImapErr = { code?: string; authenticationFailed?: boolean; serverResponseCo
 const TLS_CERT = /CERT|SELF_SIGNED|UNABLE_TO_(GET|VERIFY)|ALTNAME|DEPTH_ZERO|ERR_TLS/;
 
 /**
- * ADR 0222: verständliche Ursache eines IMAP-Fehlers (Namensauflösung, Verbindung, TLS, Anmeldung, Ordner) – ohne
- * Zugangsdaten, mit technischem Code für den Support.
+ * ADR 0222: understandable cause of an IMAP error (name resolution, connection, TLS, login, folder) – without
+ * access data, with technical code for support.
  */
 export function imapProblem(err: unknown, c: { host: string; port: number; mailbox: string; secure: boolean }): { step: 'dns' | 'connect' | 'tls' | 'login' | 'mailbox'; message: string; code: string | null } {
   const e = (err ?? {}) as ImapErr;
@@ -318,14 +319,14 @@ async function pollOnce(): Promise<{ seen: number; results: Record<string, numbe
   }
 }
 
-/** Antwortadresse eines Projekts (offener Mail-Eingang) – Antworten der Absender landen im selben Vorgang */
+/** Response address of a project (open mail input) – Replies from senders end up in the same process */
 setReplyAddress(async (projectId) => {
   if (!config.imap) return null;
   const [c] = await db.select({ token: intakeChannel.token, state: intakeChannel.state }).from(intakeChannel).where(and(eq(intakeChannel.projectId, projectId), eq(intakeChannel.kind, 'mail')));
   return c && c.state === 'open' ? channelAddress(c.token) : null;
 });
 
-/* ---------- Kanal verwalten (Projektleitung) ---------- */
+/* ---------- Manage the channel (project management) ---------- */
 
 
 export async function channelOf(projectId: string): Promise<IntakeChannelDto> {
@@ -333,7 +334,7 @@ export async function channelOf(projectId: string): Promise<IntakeChannelDto> {
   return { configured: !!config.imap, address: c ? channelAddress(c.token) : null, state: c?.state ?? null, areaId: c?.areaId ?? null, version: c?.version ?? null };
 }
 
-/** Mail-Eingang öffnen (legt die Adresse beim ersten Mal an) oder pausieren; Mails an eine pausierte Adresse bleiben liegen */
+/** Open mail input (creates the address the first time) or pause; mails to a paused address remain */
 export async function setChannel(ctx: IntakeCtx, input: { opId: string; state: 'open' | 'paused'; areaId?: string | null }) {
   const { opId, ...request } = input;
   return runOperation<IntakeChannelDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'intake.channel', request: { projectId: ctx.projectId, ...request } }, 200, async (tx) => {

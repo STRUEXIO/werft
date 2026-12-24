@@ -8,7 +8,7 @@ type User = { cookie: string; id: string };
  * ADR 0370: due time and CalDAV accesses. A CalDAV access is a personal account for task apps: projects as lists,
  * optional „Mein Tag“, acts as the person through the normal routes, reaches nothing but task routes, own policy.
  */
-dbDescribe('CalDAV-Zugänge und Fälligkeitsuhrzeit (ADR 0370)', () => {
+dbDescribe('CalDAV Receipts and Due Time (ADR 0370)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let admin: string;
   let ws: string;
@@ -38,7 +38,7 @@ dbDescribe('CalDAV-Zugänge und Fälligkeitsuhrzeit (ADR 0370)', () => {
     await as(ana).post(`/api/projects/${messe}/members`, { opId: op(), userId: ben.id });
   });
 
-  it('Fälligkeit mit Uhrzeit: nur mit Datum, Löschen des Datums löscht die Uhrzeit', async () => {
+  it('Due date with time: only with date, deleting the date deletes the time', async () => {
     const t = (await as(ana).post(`/api/projects/${messe}/tasks`, { opId: op(), title: 'Stand aufbauen', dueDate: '2026-12-22', dueTime: '14:30' })).data;
     expect(t.dueTime).toBe('14:30');
     const bad = await as(ana).post(`/api/projects/${messe}/tasks`, { opId: op(), title: 'x', dueTime: '25:00' });
@@ -53,7 +53,7 @@ dbDescribe('CalDAV-Zugänge und Fälligkeitsuhrzeit (ADR 0370)', () => {
     expect([again.dueDate, again.dueTime]).toEqual(['2026-12-23', '08:00']);
   });
 
-  it('legt Zugänge nur für eigene Projekte der Arbeitsgruppe an; Passwort nur einmal', async () => {
+  it('creates access only for own projects of the workspace; password only once', async () => {
     expect((await create(ana, { projectIds: [geheim] })).status).toBe(422);
     expect((await create(ana, { projectIds: [messe], settings: { myDay: 'selected', tasks: 'mine', onlyDue: false, doneDays: 1, description: true, defaultProjectId: geheim } })).status).toBe(422);
     const r = await create(ana, { projectIds: [messe], settings: { myDay: 'selected', tasks: 'open', onlyDue: false, doneDays: 1, description: true, defaultProjectId: messe } });
@@ -68,7 +68,7 @@ dbDescribe('CalDAV-Zugänge und Fälligkeitsuhrzeit (ADR 0370)', () => {
     expect(JSON.stringify(list)).not.toContain(secret);
   });
 
-  it('das Passwort erreicht nur Aufgabenwege und nur die eigene Arbeitsgruppe', async () => {
+  it('the password reaches only task paths and only your own workspace', async () => {
     const api = (path: string, method = 'GET') => app.request(path, { method, headers: { authorization: `Bearer ${secret}` } });
     expect((await api('/api/me/day')).status).toBe(200);
     expect((await api(`/api/projects/${messe}/tasks`)).status).toBe(200);
@@ -79,7 +79,7 @@ dbDescribe('CalDAV-Zugänge und Fälligkeitsuhrzeit (ADR 0370)', () => {
     expect((await api('/api/me/day', 'POST')).status).toBe(403);
   });
 
-  it('ADR 0374: über die API nur die gewählten Projekte, auch in Mein Tag', async () => {
+  it('ADR 0374: via the API only the selected projects, also in My Day', async () => {
     const intern = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Intern' })).data.id;
     const t = (await as(ana).post(`/api/projects/${intern}/tasks`, { opId: op(), title: 'Nur im Browser', assigneeIds: [ana.id] })).data;
     const api = (path: string) => app.request(path, { headers: { authorization: `Bearer ${secret}` } });
@@ -93,7 +93,7 @@ dbDescribe('CalDAV-Zugänge und Fälligkeitsuhrzeit (ADR 0370)', () => {
     await as(ana).post(`/api/projects/${intern}/archive`, { opId: op() });
   });
 
-  it('Erkennung, Listen und Aufgaben wie in einem CalDAV-Programm', async () => {
+  it('Detection, Lists and Tasks as in a CalDAV Program', async () => {
     expect((await dav('PROPFIND', '/dav/', undefined, {}, 'wcal_falsch')).status).toBe(401);
     const wk = await app.request('/.well-known/caldav', { method: 'PROPFIND' });
     expect(wk.status).toBe(301);
@@ -124,7 +124,7 @@ dbDescribe('CalDAV-Zugänge und Fälligkeitsuhrzeit (ADR 0370)', () => {
     expect(one.text).toContain('BEGIN:VTODO');
   });
 
-  it('Mein Tag zeigt nur Zugewiesenes aus den gewählten Projekten', async () => {
+  it('My day shows only assigned things from the selected projects', async () => {
     const mine = (await as(ana).post(`/api/projects/${messe}/tasks`, { opId: op(), title: 'Prospekte drucken', assigneeIds: [ana.id] })).data;
     await as(ben).post(`/api/projects/${geheim}/tasks`, { opId: op(), title: 'Nicht sichtbar', assigneeIds: [ben.id] });
     const r = await dav('REPORT', `/dav/calendars/${accessId}/myday/`, '<c:calendar-query xmlns:d="DAV:" xmlns:c="urn:ietf:params:xml:ns:caldav"><d:prop><c:calendar-data/></d:prop></c:calendar-query>');
@@ -135,7 +135,7 @@ dbDescribe('CalDAV-Zugänge und Fälligkeitsuhrzeit (ADR 0370)', () => {
     expect(mine.id).toBeTruthy();
   });
 
-  it('sync-collection liefert nur Änderungen und Entferntes', async () => {
+  it('sync-collection only delivers changes and remotes', async () => {
     const coll = `/dav/calendars/${accessId}/p-${messe}/`;
     const body = (token: string) => `<d:sync-collection xmlns:d="DAV:"><d:sync-token>${token}</d:sync-token><d:sync-level>1</d:sync-level><d:prop><d:getetag/></d:prop></d:sync-collection>`;
     const first = await dav('REPORT', coll, body(''));
@@ -153,7 +153,7 @@ dbDescribe('CalDAV-Zugänge und Fälligkeitsuhrzeit (ADR 0370)', () => {
     expect((await dav('REPORT', coll, body('http://localhost:3999/dav/sync/00000000-0000-4000-8000-000000000000'))).status).toBe(403);
   });
 
-  it('abhaken, bearbeiten, Konflikt, neu anlegen und löschen (= archivieren) vom Gerät aus', async () => {
+  it('tick off, edit, conflict, recreate and delete (= archive) from the device', async () => {
     const coll = `/dav/calendars/${accessId}/p-${messe}/`;
     const all = (await as(ana).get(`/api/projects/${messe}/tasks`)).data.items as { id: string; title: string }[];
     const stand = all.find((x) => x.title === 'Stand aufbauen')!;
@@ -187,7 +187,7 @@ dbDescribe('CalDAV-Zugänge und Fälligkeitsuhrzeit (ADR 0370)', () => {
     expect((await dav('GET', `${coll}APPLE-1234.ics`)).status).toBe(404);
   });
 
-  it('nur-lesen, entzogener Zugriff, Richtlinie und Widerruf', async () => {
+  it('only read, withdrawn access, policy and revocation', async () => {
     const ro = (await create(ana, { name: 'Home Assistant', scope: 'read', projectIds: [messe] })).data;
     const coll = `/dav/calendars/${ro.access.id}/p-${messe}/`;
     const any = hrefs((await dav('PROPFIND', coll, undefined, { depth: '1' }, ro.secret)).text).find((h) => h.endsWith('.ics'))!;
@@ -216,7 +216,7 @@ dbDescribe('CalDAV-Zugänge und Fälligkeitsuhrzeit (ADR 0370)', () => {
     expect((await dav('PROPFIND', '/dav/', undefined, { depth: '0' })).status).toBe(401);
   });
 
-  it('Projekt aus dem Projekt heraus in einen Zugang aufnehmen', async () => {
+  it('Enter the project from the project into an access', async () => {
     const acc = (await create(ana, { name: 'Mac', projectIds: [] })).data.access;
     const on = await as(ana).put(`/api/me/caldav/${acc.id}/projects/${messe}`, { opId: op(), on: true });
     expect(on.data.projectIds).toEqual([messe]);
@@ -225,7 +225,7 @@ dbDescribe('CalDAV-Zugänge und Fälligkeitsuhrzeit (ADR 0370)', () => {
     expect((await as(ana).put(`/api/me/caldav/${acc.id}/projects/${geheim}`, { opId: op(), on: true })).status).toBe(422);
   });
 
-  it('Wiederholung: vom Gerät übernommen, ins Gerät geschrieben, Abhaken erzeugt die nächste (ADR 0371)', async () => {
+  it('Repeat: taken from the device, written to the device, tick generates the next (ADR 0371)', async () => {
     const acc = (await create(ana, { name: 'Serien', projectIds: [messe] })).data;
     const coll = `/dav/calendars/${acc.access.id}/p-${messe}/`;
     const ics = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'BEGIN:VTODO', 'UID:APPLE-REPEAT-1', 'SUMMARY:Pflanzen gießen', 'DTSTART;VALUE=DATE:20261228', 'DUE;VALUE=DATE:20261228', 'RRULE:FREQ=WEEKLY;INTERVAL=1;BYDAY=MO', 'END:VTODO', 'END:VCALENDAR'].join('\r\n');
@@ -259,7 +259,7 @@ dbDescribe('CalDAV-Zugänge und Fälligkeitsuhrzeit (ADR 0370)', () => {
     const last = ((await as(ana).get(`/api/projects/${messe}/tasks?state=open`)).data.items as { title: string; repeat: unknown }[]).find((x) => x.title === 'Pflanzen gießen')!;
     expect(last.repeat).toBeNull();
   });
-  it('ADR 0374: „Sitzungen beenden“ widerruft API-Zugänge und CalDAV-Passwörter', async () => {
+  it('ADR 0374: “End Sessions” Revokes API Access and CalDAV Passwords', async () => {
     const tok = (await as(ana).post('/api/me/tokens', { opId: op(), id: randomUUID(), name: 'Skript', scope: 'read', expiresInDays: 30 })).data.secret as string;
     const acc = (await create(ana, { projectIds: [messe] })).data;
     expect((await app.request('/api/me', { headers: { authorization: `Bearer ${tok}` } })).status).toBe(200);

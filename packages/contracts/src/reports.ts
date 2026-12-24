@@ -5,13 +5,13 @@ import type { GoalState, RiskState } from './goals.js';
 import type { ProjectPhase } from '@werft/domain';
 import type { ProjectHealthDto } from './projects.js';
 
-/* ---------- Basisplan und Statusbericht (G11, ADR 0091) ---------- */
+/* ---------- Basic plan and status report (G11), ADR 0091 ---------- */
 
 /**
- * Basisplan: eingefrorener Stand der Termine (Aufgabenfristen, Meilensteine, Termine) zu einem Zeitpunkt. Vergleich
- * zeigt, was sich seitdem verschoben hat – gefiltert nach dem, was die Person heute sieht. Statusbericht: lebende
- * Zusammenfassung aus denselben Objekten (keine zweite Buchführung), ebenso gefiltert; Gäste sehen nur ausdrücklich
- * freigegebene Ziele und Risiken, nie Budget.
+ * Basic plan: freezing dates (task deadlines, milestones, dates) at a time. Comparison shows what has shifted
+ * since then – filtered according to what the person sees today. Status report: living summary from the same
+ * objects (no second accounting), filtered as well; guests see only explicitly shared goals and risks, never
+ * budget.
  */
 export const createBaselineInput = z.object({ opId: opIdSchema, id: uuidSchema, name: z.string().trim().min(1, 'Bitte den Basisplan benennen').max(120) });
 
@@ -31,7 +31,7 @@ export interface BaselineChangeDto {
   milestone: boolean;
   planned: string | null;
   current: string | null;
-  /** Tage später (+) bzw. früher (−) als geplant; null, wenn eines fehlt */
+  /** Days later (+) or earlier (−) than planned; zero if one is missing */
   deltaDays: number | null;
   state: 'later' | 'earlier' | 'removed' | 'unplanned' | 'new';
   done: boolean;
@@ -40,9 +40,9 @@ export interface BaselineChangeDto {
 export interface ReportDto {
   generatedAt: string;
   today: string;
-  /** Sicht eines Gastes: nur Freigegebenes */
+  /** View of a guest: only released */
   guestView: boolean;
-  /** darf Basispläne festhalten (Leitung, Mitglieder mit „Bearbeiten“) */
+  /** may establish basic plans (management, members with "editing") */
   canBaseline: boolean;
   project: { name: string; phase: ProjectPhase; health: ProjectHealthDto | null; purpose: string | null; startDate: string | null; endDate: string | null };
   tasks: { open: number; done: number; overdue: number };

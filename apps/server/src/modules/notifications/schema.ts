@@ -9,8 +9,8 @@ import { task } from '../tasks/schema.js';
 import { poll } from '../polls/schema.js';
 
 /**
- * ADR 0217: Was eine Benachrichtigungs-Mail zeigt – Stand beim Auslösen. `text` = voller Inhalt (Kommentar, Beitrag,
- * Beschreibung; Erwähnungen als Namen), `facts` = Angaben wie Termin, Liste, Fassung, `files` = Dateinamen.
+ * ADR 0217: What a notification mail shows – status when triggered. `text` = full content (comment, post,
+ * description; mentions as names), `facts` = date, list, version, `files` = file names.
  */
 export interface NotificationDetail {
   text?: string;
@@ -18,7 +18,7 @@ export interface NotificationDetail {
   files?: { name: string; size?: number | null }[];
 }
 
-/** Wer einer Aufgabe folgt, erfährt von Kommentaren und vom Erledigen (Paket P6) */
+/** Who follows a task, learns from comments and from the completion (package P6) */
 export const taskFollower = pgTable(
   'task_follower',
   {
@@ -37,8 +37,8 @@ export const taskFollower = pgTable(
 );
 
 /**
- * Persönlicher Eingang. Titel und Auszug sind Schnappschüsse; gelesen wird nur, was die Person im Projekt noch
- * sehen darf (Prüfung beim Lesen, nicht beim Schreiben).
+ * The title and the excerpt are snapshots; only what the person in the project is allowed to see is read (exam
+ * while reading, not writing).
  */
 export const notification = pgTable(
   'notification',
@@ -54,31 +54,31 @@ export const notification = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     taskId: uuid('task_id'),
-    /** Seite (Notizen, P12) – Benachrichtigungen zu Kommentaren in Dokumenten */
+    /** Page (Notes, P12) – Notifications for comments in documents */
     pageId: uuid('page_id'),
-    /** Gespräche (P13): Thema bzw. Chat-Nachricht */
+    /** Conversations (P13): topic or chat message */
     topicId: uuid('topic_id'),
     journalId: uuid('journal_id'),
     messageId: uuid('message_id'),
-    /** Datei in der Ablage (Abnahme, Etappe C) */
+    /** File in the filing (approval, stage C) */
     fileId: uuid('file_id'),
-    /** ADR 0064: Vorgang im Projekteingang */
+    /** ADR 0064: Process in the project input */
     intakeId: uuid('intake_id'),
-    /** ADR 0077: Entscheidungsanfrage */
+    /** ADR 0077: Decision request */
     decisionId: uuid('decision_id'),
-    /** ADR 0083: Einsatz (Zuteilung) */
+    /** ADR 0083: Operation (allotment) */
     shiftId: uuid('shift_id'),
-    /** ADR 0101: Termin (Einladung zur Beteiligung) */
+    /** ADR 0101: Date (invitation to participate) */
     eventId: uuid('event_id'),
-    /** 0.308: Abstimmung (Erinnerung vor Fristende) – verschwindet mit der Abstimmung */
+    /** 0.308: Vote (reminder before deadline) – disappears with the vote */
     pollId: uuid('poll_id').references(() => poll.id, { onDelete: 'cascade' }),
     kind: text('kind').notNull(),
     actorId: text('actor_id').references(() => user.id, { onDelete: 'set null' }),
     title: text('title').notNull(),
     excerpt: text('excerpt'),
-    /** ADR 0220: Gesprächsfaden, zu dem eine Antwort gehört (Notizkommentar: Thread, Datei-Rückmeldung: Rückmeldung) */
+    /** ADR 0220: conversation thread that includes a response (note comment: thread, file feedback: feedback) */
     threadId: uuid('thread_id'),
-    /** ADR 0217: Inhalt zum Zeitpunkt des Hinweises für E-Mails (voller Text, Angaben, Dateinamen) */
+    /** ADR 0217: Content at the time of notification for emails (full text, details, file names) */
     detail: jsonb('detail').$type<NotificationDetail>(),
     createdAt: ts('created_at').notNull().defaultNow(),
     readAt: ts('read_at'),
@@ -92,8 +92,8 @@ export const notification = pgTable(
 );
 
 /**
- * Wie eine Person benachrichtigt werden will (P23). Ohne Zeile gelten die Vorgaben (täglich, Push: alles).
- * `lastDigestAt` merkt, bis wann die Zusammenfassung schon verschickt ist.
+ * How a person wants to be notified (P23). Without a line, the specifications apply (daily, push: everything).
+ * `lastDigestAt` notes until when the summary has already been sent.
  */
 export const notifyPref = pgTable('notify_pref', {
   overrides: jsonb('overrides').$type<NotifyOverrides>().notNull().default({}),
@@ -105,7 +105,7 @@ export const notifyPref = pgTable('notify_pref', {
   /** all | important | off */
   push: text('push').notNull().default('all'),
   lastDigestAt: ts('last_digest_at'),
-  /** ADR 0219: zuletzt von einer Instanz-Admin eingestellt (wird beim eigenen Speichern gelöscht) */
+  /** ADR 0219: last set by an instance admin (is deleted when you save it) */
   adminSetAt: ts('admin_set_at'),
   adminSetBy: text('admin_set_by').references(() => user.id, { onDelete: 'set null' }),
   version: integer('version').notNull().default(1),
@@ -117,7 +117,7 @@ export const notifyDefaults = pgTable('notify_defaults', {
   version: integer('version').notNull().default(1),
 });
 
-/** Ein Gerät, das Push empfängt (Web Push, P23). Der Endpunkt ist geheim und wird nie ausgeliefert. */
+/** A device that receives push (Web Push, P23).The endpoint is secret and never ships. */
 export const pushSubscription = pgTable(
   'push_subscription',
   {
@@ -135,7 +135,7 @@ export const pushSubscription = pgTable(
   (t) => [uniqueIndex('push_subscription_endpoint_idx').on(t.endpoint), index('push_subscription_user_idx').on(t.userId)],
 );
 
-/** „Später erinnern“ (P23): persönlich, je Person und Aufgabe höchstens eine offene Erinnerung */
+/** ‘Remember later’ (P23): personal, per person and task, at most one open memory */
 export const reminder = pgTable(
   'reminder',
   {
@@ -158,8 +158,8 @@ export const reminder = pgTable(
 );
 
 /**
- * ADR 0218: Antworten per Mail auf eine Benachrichtigung. Das Token steht in der Antwortadresse (`<lokal>+<token>@…`)
- * genau einer Mail an genau eine Person; es gilt nur für diese Person und dieses Ziel und läuft ab.
+ * ADR 0218: Responses by e-mail to a notification. the token is in the reply address ()`<lokal>+<token>@…`
+ * exactly one mail to exactly one person; it applies only to that person and that destination and expires.
  */
 export const mailReply = pgTable(
   'mail_reply',
@@ -170,10 +170,10 @@ export const mailReply = pgTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     workspaceId: uuid('workspace_id').notNull().references(() => workspace.id, { onDelete: 'cascade' }),
     projectId: uuid('project_id').notNull(),
-    /** task = Kommentar, topic = Antwort im Thema, chat = Projektchat, page/file/journal = Kommentar (ADR 0220) */
+    /** task = comment, topic = answer in the topic, chat = project chat, page/file/journal = comment (ADR 0220) */
     kind: text('kind').notNull(),
     targetId: uuid('target_id'),
-    /** ADR 0220: Faden (Notizkommentar-Thread, Datei-Rückmeldung) */
+    /** ADR 0220: Thread (Note comment thread, file feedback) */
     threadId: uuid('thread_id'),
     notificationId: uuid('notification_id'),
     createdAt: ts('created_at').notNull().defaultNow(),

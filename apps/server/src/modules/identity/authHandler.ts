@@ -5,7 +5,7 @@ import { provider } from './repository.js';
 import { providerAllows, providerKey } from './service.js';
 
 const instances = new Map<string, Promise<ReturnType<typeof createAuth>>>();
-/** Jede Anfrage liest den aktuellen Stand: Sperren wirken auch auf bereits gestartete Anmeldungen. */
+/** Each request reads the current status: blocks also affect already started registrations. */
 export async function identityAuthHandler(request: Request): Promise<Response> {
   const path = new URL(request.url).pathname;
   const callback = path.startsWith('/api/auth/callback/');

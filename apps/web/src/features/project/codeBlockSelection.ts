@@ -2,10 +2,10 @@ import { Fragment, Slice, type Node as PMNode } from '@tiptap/pm/model';
 import { TextSelection, type Command } from '@tiptap/pm/state';
 
 /**
- * ADR 0367 (0.370.1): Codeblock nur aus den markierten Zeilen – nicht aus dem ganzen Absatz.
- * Zeilen sind durch Absätze oder weiche Umbrüche (Shift+Enter, eingefügter Text) getrennt. Ohne Markierung gilt die
- * Zeile mit dem Cursor. Der Absatz wird um den Codeblock herum aufgeteilt; Erwähnungen werden zu „@Name“-Text statt
- * verloren zu gehen. `leafText` liefert den Text für Inline-Knoten (Umbruch, Erwähnung, Bild).
+ * ADR 0367 (0.370.1): code block only from the marked lines – not from the whole paragraph. Lines are separated
+ * by paragraphs or soft wraps (Shift+Enter, pasted text). Without marking, the line with the cursor applies.
+ * The paragraph is divided around the code block; mentions are transferred to “@Name” text instead of being
+ * lost. `leafText` provides the text for inline nodes (wrap, mention, image).
  */
 export function codeBlockFromSelection(leafText: (node: PMNode) => string): Command {
   return (state, dispatch) => {
@@ -13,7 +13,7 @@ export function codeBlockFromSelection(leafText: (node: PMNode) => string): Comm
     const code = schema.nodes.codeBlock, para = schema.nodes.paragraph;
     const { $from, $to } = selection;
     if (!code || !para || !$from.parent.isTextblock || !$to.parent.isTextblock || $from.parent.type === code) return false;
-    // Auf Zeilengrenzen erweitern; der Umbruch an der Grenze wird mit entfernt
+    // Extend to line boundaries; the change at the border is removed with
     let from = $from.start(), inFrom = from;
     $from.parent.forEach((child, offset) => {
       const pos = $from.start() + offset;
@@ -24,14 +24,14 @@ export function codeBlockFromSelection(leafText: (node: PMNode) => string): Comm
       const pos = $to.start() + offset;
       if (!found && child.type.name === 'hardBreak' && pos >= $to.pos) { found = true; inTo = pos; to = pos + child.nodeSize; }
     });
-    // Leerzeilen am Rand (mehrere Umbrüche) nicht als leere Zeilen stehen lassen – der Codeblock hat eigenen Abstand
+    // Do not leave blank lines on the edge (several turns) as empty lines – the code block has its own distance
     while (from > $from.start() && state.doc.resolve(from).nodeBefore?.type.name === 'hardBreak') from -= 1;
     while (to < $to.end() && state.doc.resolve(to).nodeAfter?.type.name === 'hardBreak') to += 1;
     if (!dispatch) return true;
     const text = state.doc.textBetween(inFrom, inTo, '\n', leafText);
     const block = code.create(null, text ? schema.text(text) : null);
     const tr = state.tr.replace(from, to, new Slice(Fragment.from([para.create(), block, para.create()]), 1, 1));
-    // Leere Reste links/rechts entfernen (rechts nur, wenn danach noch etwas kommt – sonst kann man weiterschreiben)
+    // Remove empty left/right (only if something comes afterwards – otherwise you can continue writing)
     let codePos = $from.before();
     const left = tr.doc.nodeAt(codePos);
     if (left && left.type !== code) {
@@ -49,7 +49,7 @@ export function codeBlockFromSelection(leafText: (node: PMNode) => string): Comm
   };
 }
 
-/** Codeblock zurück in einen Absatz – Zeilen bleiben als Umbrüche erhalten (statt zu einer Zeile zusammenzufallen). */
+/** Codeblock back to a paragraph – rows remain as wrappers (instead of coinciding to a row). */
 export const codeBlockToParagraph: Command = (state, dispatch) => {
   const { schema, selection: { $from } } = state;
   const para = schema.nodes.paragraph, br = schema.nodes.hardBreak;
@@ -59,7 +59,7 @@ export const codeBlockToParagraph: Command = (state, dispatch) => {
   const inline = lines.flatMap((line, i) => [...(i ? [br.create()] : []), ...(line ? [schema.text(line)] : [])]);
   const pos = $from.before();
   const tr = state.tr.replaceWith(pos, pos + $from.parent.nodeSize, para.create(null, inline));
-  tr.setSelection(TextSelection.create(tr.doc, pos + 1 + $from.parentOffset)); // „\n“ und Umbruch sind beide 1 Zeichen lang
+  tr.setSelection(TextSelection.create(tr.doc, pos + 1 + $from.parentOffset)); // “\n” and upheaval are both 1 character long
   dispatch(tr.scrollIntoView());
   return true;
 };

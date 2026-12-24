@@ -9,7 +9,7 @@ import { downloadUrl, isOffice, useOfficePreview } from './FilePreview.js';
 import { thumbnail, TEXT_MAX, THUMB_MAX, type ThumbnailKind } from './thumbnail.js';
 import { isSvg } from './svg.js';
 
-export const FileThumbnail = memo(function FileThumbnail({ file, fit = 'contain' }: { file: FileDto; /** ADR 0250: Karten schneiden Bilder auf das feste Format zu */ fit?: 'contain' | 'cover' }) {
+export const FileThumbnail = memo(function FileThumbnail({ file, fit = 'contain' }: { file: FileDto; /** ADR 0250: Cards cut images to the fixed format */ fit?: 'contain' | 'cover' }) {
   const box = useRef<HTMLSpanElement>(null);
   const [near, setNear] = useState(false);
   useEffect(() => {

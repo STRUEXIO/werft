@@ -3,8 +3,8 @@ import type { PlanColor, PlanElement, PlanSeatingDto } from '@werft/contracts';
 import { effectiveElement, markerNumbers, rowSeatSize, seatPositions, SEAT_R } from '@werft/domain';
 
 /**
- * ADR 0357: ein Plan als SVG – dieselbe Zeichnung im Editor, in der Vorschaukarte und hinter dem Link. Das Blatt
- * bleibt auch im dunklen Modus hell (wie Papier), damit Grundrisse und Farben gleich aussehen wie im PDF.
+ * ADR 0357: a plan as SVG – the same drawing in the editor, in the preview card and behind the link. The sheet
+ * also remains bright (like paper) in dark mode, so that floor plans and colors look the same as in the PDF.
  */
 export const PLAN_COLORS_CSS: Record<PlanColor, { fill: string; stroke: string }> = {
   neutral: { fill: '#f4f4f5', stroke: '#52525b' },
@@ -28,7 +28,7 @@ export type ShownElement = ReturnType<typeof effectiveElement<PlanElement>>;
 
 function Label({ text, y = 0, size, max, bold = true, color = '#18181b' }: { text: string; y?: number; size: number; max: number; bold?: boolean; color?: string }) {
   if (!text) return null;
-  // grob kürzen, damit lange Namen nicht über den Tisch laufen (Breite ≈ 0,55 × Schriftgröße je Zeichen)
+  // Shorten roughly so that long names do not cross the table (width ≈ 0.55 × font size per character)
   const fit = Math.max(1, Math.floor(max / (size * 0.56)));
   const shown = text.length > fit ? `${text.slice(0, Math.max(1, fit - 1))}…` : text;
   return (
@@ -42,7 +42,7 @@ export function ElementShape({ e, number }: { e: ShownElement; number?: number }
   const c = PLAN_COLORS_CSS[e.color] ?? PLAN_COLORS_CSS.neutral;
   const fs = Math.max(9, Math.min(22, Math.min(e.w, e.h) * 0.24));
   const seats = seatPositions(e);
-  // Tische der Gästeliste: besetzte Plätze ausgefüllt, darunter „6/8“ statt „Wer“
+  // Tables of the guest list: occupied seats filled, including “6/8” instead of “who”
   const taken = Math.min(seats.length, e.taken ?? 0);
   const seatFill = (i: number) => (i < taken ? c.stroke : '#fff');
   const second = e.taken !== null ? `${e.taken}/${e.seats}` : e.who;

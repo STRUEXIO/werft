@@ -4,7 +4,7 @@ import { randomUUID } from 'node:crypto';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /** ADR 0340: a marked spot on a plan becomes a task; the task shows the spot (anchor, version, image type) */
-dbDescribe('Markierung als Aufgabe', () => {
+dbDescribe('Marking as a task', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, pid: string;
   let ana: { cookie: string; id: string };
   const c = () => client(app, ana.cookie);
@@ -18,7 +18,7 @@ dbDescribe('Markierung als Aufgabe', () => {
     await c().patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['files'] } });
   });
 
-  it('Stelle auf dem Grundriss → Aufgabe; Aufgabe kennt Stelle, Fassung und Bildtyp', async () => {
+  it('Position on the floor plan → task; task knows position, frame and image type', async () => {
     const png = await sharp({ create: { width: 800, height: 600, channels: 3, background: '#ffffff' } }).png().toBuffer();
     const up = await app.request(`/api/projects/${pid}/files?opId=${op()}`, { method: 'POST', headers: { cookie: ana.cookie, origin: 'http://localhost:3999', 'x-werft-upload': '1', 'content-type': 'image/png', 'x-file-name': 'Grundriss.png' }, body: new Uint8Array(png) });
     const file = ((await up.json()) as { file: { id: string } }).file;

@@ -4,17 +4,15 @@ import { ApiError } from './api.js';
 import { locale } from '../i18n/index.js';
 
 /**
- * Ausgangskorb für Änderungen (Paket P3 „Speicherqualität“).
- *
- * Jede Änderung wird zuerst hier abgelegt (localStorage) und erst danach gesendet. Dadurch gilt:
- * - Netz weg, Antwort verloren, Tab neu geladen: die Änderung bleibt erhalten und wird mit DERSELBEN opId erneut
- *   gesendet – der Server erkennt die Wiederholung, es entsteht nichts doppelt.
- * - Die Anzeige = Serverstand + offene Änderungen („Overlay“). Das Overlay überlebt das Neuladen.
- * - Reihenfolge: je Tab streng nacheinander, in der Reihenfolge der Eingabe.
- * - Mehrere Tabs teilen den Speicher; jeder Tab sendet seine eigenen Einträge. Einträge eines geschlossenen Tabs
- *   übernimmt ein anderer, sobald dessen Lebenszeichen fehlt. Doppelt gesendet wäre harmlos (opId).
- * - Einträge sind an die Person gebunden; nach Abmelden/Anmelden einer anderen Person wird nichts fremd gesendet.
- * - Der Server hält opIds 7 Tage; ältere Einträge werden nicht mehr gesendet, sondern gemeldet.
+ * Initial basket for changes (package P3 “Storage Quality”). * Each change is stored here first (package P3
+ * “Storage Quality”)localStorage and only sent afterwards, which means that the following applies: - net gone,
+ * reply lost, tab reloaded: the change is preserved and is same opId resent - the server recognizes the
+ * repetition, nothing doubles. - The display = server status + open changes ("overlay"). The overlay survives
+ * the reload. - Order: for each tab strictly one after the other, in the order of input. - Multiple tabs share
+ * the memory; each tab sends its own entries. Entries of a closed tab takes over another one as soon as its
+ * signs of life are missingopId. - Entries are bound to the person; after logging off / logging on another
+ * person, nothing is sent to someone else. - The server holds opIds 7 days; older entries are no longer sent,
+ * but reported.
  */
 
 export type Overlay =
@@ -27,33 +25,33 @@ export type Overlay =
   | { type: 'listCreate'; list: TaskListDto }
   | { type: 'listPatch'; listId: string; fields: Partial<TaskListDto> }
   | { type: 'statusPatch'; statusId: string; fields: Partial<TaskStatusDto> }
-  /** Zusammenführen: Liste verschwindet, ihre Aufgaben erscheinen in der Ziel-Liste */
+  /** Merge: List disappears, their tasks appear in the Target list */
   | { type: 'listMerge'; sourceId: string; targetId: string }
-  /** Kommentare (Paket P6) */
+  /** Comments (package P6) */
   | { type: 'comment'; comment: CommentDto }
   | { type: 'commentPatch'; taskId: string; commentId: string; fields: Partial<CommentDto> }
   | { type: 'commentRemove'; taskId: string; commentId: string }
-  /** Checkliste (Paket P8) */
+  /** Checklist (package P8) */
   | { type: 'check'; item: ChecklistItemDto }
   | { type: 'checkPatch'; taskId: string; itemId: string; fields: Partial<ChecklistItemDto> }
   | { type: 'checkRemove'; taskId: string; itemId: string }
-  /** Ablage (Paket P11) */
+  /** File (package P11) */
   | { type: 'filePatch'; fileId: string; fields: Partial<FileDto>; file?:FileDto }
   | { type: 'fileRemove'; fileId: string }
-  /** Projektinsel W08: Rückmeldungen an Dateien */
+  /** Project Island W08: Feedback to files */
   | { type: 'fileComment'; comment: FileCommentDto }
   | { type: 'fileCommentPatch'; fileId: string; commentId: string; fields: Partial<FileCommentDto> }
   | { type: 'fileCommentRemove'; fileId: string; commentId: string }
   | { type: 'folderCreate'; folder: FolderDto }
   | { type: 'folderPatch'; folderId: string; fields: Partial<FolderDto> }
-  /** Notizen (Paket P12) */
+  /** Notes (package P12) */
   | { type: 'pageCreate'; page: PageDto }
   | { type: 'pagePatch'; pageId: string; fields: Partial<PageDto> }
   | { type: 'pageRemove'; pageIds: string[] }
   | { type: 'pageComment'; comment: PageCommentDto }
   | { type: 'pageCommentPatch'; pageId: string; commentId: string; fields: Partial<PageCommentDto> }
   | { type: 'pageCommentRemove'; pageId: string; commentIds: string[] }
-  /** Gespräche (Paket P13) */
+  /** Conversations (Package P13) */
   | { type: 'talkTopic'; topic: TopicDto }
   | { type: 'talkTopicPatch'; topicId: string; fields: Partial<TopicDto> }
   | { type: 'talkTopicRemove'; topicId: string }
@@ -63,12 +61,12 @@ export type Overlay =
   | { type: 'talkMessage'; message: ChatMessageDto }
   | { type: 'talkMessagePatch'; messageId: string; fields: Partial<ChatMessageDto> }
   | { type: 'talkMessageRemove'; messageId: string }
-  /** Bereiche (Paket P14) */
+  /** Areas (package P14) */
   | { type: 'areaCreate'; area: AreaDto }
   | { type: 'areaPatch'; areaId: string; fields: Partial<AreaDto> }
-  /** Audit F07: Seite, Datei oder Thema an die Übersicht heften/lösen */
+  /** Audit F07: Stick/solve page, file or topic to the overview */
   | { type: 'pin'; kind: 'page' | 'file' | 'topic'; targetId: string; on: boolean }
-  /** Audit F10: Verknüpfung gesetzt/gelöst (Schlüssel „art:id|art:id“, sortiert) */
+  /** Audit F10: Link set/resolved (key “art:id|art:id”, sorted) */
   | { type: 'link'; key: string; on: boolean };
 
 export interface OutboxEntry {
@@ -82,34 +80,34 @@ export interface OutboxEntry {
   body: unknown;
   createdAt: number;
   overlay?: Overlay;
-  /** Fachliche Zusatzangaben für die Auswertung (z. B. Ausgangsstand für Konfliktprüfung) */
+  /** Additional technical information for the evaluation (e.g. starting point for conflict review) */
   meta?: Record<string, unknown>;
 }
 
 export type NewEntry = Omit<OutboxEntry, 'userId' | 'tab' | 'createdAt'>;
 
 export interface Handler {
-  /** Erfolg: Serverantwort übernehmen */
+  /** Success: Taking over server response */
   done(e: OutboxEntry, result: unknown): void;
   /**
-   * Fachliche Ablehnung. Rückgabe = geänderter Eintrag, der stattdessen gesendet wird (z. B. neu aufgesetzt auf
-   * den aktuellen Stand), sonst wird der Eintrag verworfen.
+   * Rejection. Return = changed entry sent instead (e.g. reset to current status), otherwise the entry will be
+   * discarded.
    */
   fail(e: OutboxEntry, err: unknown): Partial<OutboxEntry> | void;
-  /** Zu alt zum Senden */
+  /** Too old to send */
   expired?(e: OutboxEntry): void;
 }
 
 export interface OutboxStatus {
-  /** offene Änderungen der angemeldeten Person (alle Tabs) */
+  /** Open changes of the registered person (all tabs) */
   pending: number;
-  /** letzter Sendeversuch scheiterte am Netz/Server – es wird automatisch erneut versucht */
+  /** last transmission attempt failed on the network/server – it is automatically tried again */
   waiting: boolean;
 }
 
 export interface OutboxDeps {
   send(e: OutboxEntry): Promise<unknown>;
-  /** gemeinsamer Speicher; undefined = nicht verfügbar */
+  /** common memory; undefined = not available */
   load(): OutboxEntry[] | undefined;
   save(entries: OutboxEntry[]): boolean;
   loadTabs(): Record<string, number> | undefined;
@@ -123,7 +121,7 @@ export interface OutboxDeps {
 export const MAX_AGE_MS = 6 * 86_400_000;
 const TAB_STALE_MS = 20_000;
 
-/** Ausgang unbekannt oder Server vorübergehend nicht erreichbar → später erneut senden */
+/** Unknown output or server temporarily unavailable → send again later */
 export function isTransient(err: unknown): boolean {
   return err instanceof ApiError && (err.status === 0 || err.status === 401 || err.status === 408 || err.status === 429 || err.status >= 500);
 }
@@ -133,7 +131,7 @@ export class Outbox {
   private handlers = new Map<string, Handler>();
   private waiters = new Map<string, { resolve: (v: unknown) => void; reject: (e: unknown) => void }>();
   private listeners = new Set<() => void>();
-  /** ADR 0175: Abschluss je Eintrag (bestätigt/abgelehnt) – für den objektbezogenen Speicherstatus */
+  /** ADR 0175: Conclusion per entry (confirmed/rejected) – for the object-related memory status */
   private observers = new Set<(e: OutboxEntry, ok: boolean, err?: unknown) => void>();
   private userId: string | null = null;
   private running = false;
@@ -142,7 +140,7 @@ export class Outbox {
   private timer: unknown;
   private status: OutboxStatus = { pending: 0, waiting: false };
   private version = 0;
-  /** true, wenn Einträge nur im Arbeitsspeicher liegen (localStorage gesperrt) */
+  /** true if entries are only in memory (localStorage locked) */
   volatile = false;
 
   constructor(private d: OutboxDeps) {
@@ -155,7 +153,7 @@ export class Outbox {
     this.handlers.set(kind, h);
   }
 
-  /** Angemeldete Person setzen (null = abgemeldet); startet das Senden */
+  /** Set logged-in person (zero = logged-out); starts sending */
   setUser(id: string | null) {
     this.userId = id;
     this.recompute();
@@ -172,7 +170,7 @@ export class Outbox {
     return p;
   }
 
-  /** Noch nicht gesendeten Eintrag zurücknehmen (z. B. „Rückgängig“ offline). true = zurückgenommen */
+  /** Remove not yet sent entry (e.g. "Undo" offline). true = Removed */
   cancel(opId: string): boolean {
     if (this.inflight === opId || !this.mem.some((e) => e.opId === opId)) return false;
     this.mutate((l) => l.filter((e) => e.opId !== opId));
@@ -181,12 +179,12 @@ export class Outbox {
     return true;
   }
 
-  /** Offene Einträge der angemeldeten Person, optional je Projekt (für die Anzeige) */
+  /** Open entries of the registered person, optional per project (for display) */
   entries(projectId?: string): OutboxEntry[] {
     return this.mem.filter((e) => e.userId === this.userId && (!projectId || e.projectId === projectId));
   }
 
-  /** Einträge der angemeldeten Person verwerfen (Abmelden trotz offener Änderungen) */
+  /** Discard the registered person’s entries (unregister despite open changes) */
   discardMine() {
     const mine = new Set(this.entries().map((e) => e.opId));
     this.mutate((l) => l.filter((e) => !mine.has(e.opId)));
@@ -196,13 +194,13 @@ export class Outbox {
     }
   }
 
-  /** Abschluss eines Eintrags beobachten (Ersatzeinträge nach Konflikt-Neuaufsatz zählen als noch offen) */
+  /** Observe the completion of an entry (replacement entries after conflict re-article count as still open) */
   observe(fn: (e: OutboxEntry, ok: boolean, err?: unknown) => void) {
     this.observers.add(fn);
     return () => void this.observers.delete(fn);
   }
 
-  /** Läuft gerade genau dieser Eintrag? */
+  /** Is this entry running right now? */
   isInflight(opId: string) {
     return this.inflight === opId;
   }
@@ -217,7 +215,7 @@ export class Outbox {
     };
   };
 
-  /** Speicher wurde von einem anderen Tab geändert */
+  /** Memory was changed by another tab */
   reload() {
     const l = this.d.load();
     if (l) this.mem = l;
@@ -225,7 +223,7 @@ export class Outbox {
     this.emit();
   }
 
-  /** Lebenszeichen schreiben und Einträge verwaister Tabs übernehmen */
+  /** Write signs of life and take entries of orphaned tabs */
   heartbeat() {
     const now = this.d.now();
     const tabs = { ...(this.d.loadTabs() ?? {}) };
@@ -239,7 +237,7 @@ export class Outbox {
     }
   }
 
-  /** Jetzt senden (Netz wieder da, Tab sichtbar, neuer Eintrag) */
+  /** Send now (net back, tab visible, new entry) */
   wake() {
     this.delay = 0;
     this.d.clearTimer(this.timer);
@@ -262,8 +260,8 @@ export class Outbox {
       for (;;) {
         const e = this.next();
         if (!e) break;
-        // Ohne registrierte Aktion (Modul noch nicht geladen, z. B. nach Neuladen in einem anderen Werkzeug) trotzdem
-        // senden – die Änderung darf nicht verloren gehen; nur die Anzeige-Nacharbeit (done/fail) entfällt.
+        // Without registered action (module not yet loaded, e.g. after reloading in another tool) nevertheless
+        // Send – the change must not be lost; only the display rework (done/fail) is omitted.
         const h = this.handlers.get(e.kind);
         if (this.d.now() - e.createdAt > MAX_AGE_MS) {
           this.drop(e.opId);
@@ -312,7 +310,7 @@ export class Outbox {
         this.inflight = null;
         this.delay = 0;
         this.setWaiting(false);
-        // Erst die Serverfassung übernehmen, dann das Overlay entfernen – so flackert nichts
+        // First take over the server, then remove the overlay – so nothing flickers
         try {
           h?.done(e, result);
         } catch (inner) {
@@ -351,7 +349,7 @@ export class Outbox {
   }
 
   private mutate(fn: (l: OutboxEntry[]) => OutboxEntry[]) {
-    // Immer vom gemeinsamen Stand ausgehen, damit Einträge anderer Tabs nicht verloren gehen
+    // Always start from the common stand so that entries of other tabs are not lost
     const base = this.d.load() ?? this.mem;
     this.mem = fn(base);
     if (!this.d.save(this.mem)) this.volatile = true;
@@ -377,7 +375,7 @@ export class Outbox {
   }
 }
 
-/** Anzeige = Serverstand + offene Änderungen */
+/** Display = Server status + open changes */
 export function applyOverlays(tasks: TaskDto[], entries: OutboxEntry[]): TaskDto[] {
   if (!entries.length) return tasks;
   let out = tasks;
@@ -394,7 +392,7 @@ export function applyOverlays(tasks: TaskDto[], entries: OutboxEntry[]): TaskDto
   return out;
 }
 
-/** Kommentare einer Aufgabe = Serverstand + offene Kommentar-Änderungen */
+/** Comments of a task = server status + open comment changes */
 export function applyCommentOverlays(comments: CommentDto[], entries: OutboxEntry[], taskId: string): CommentDto[] {
   let out = comments;
   for (const e of entries) {
@@ -406,7 +404,7 @@ export function applyCommentOverlays(comments: CommentDto[], entries: OutboxEntr
   return out;
 }
 
-/** Checkliste einer Aufgabe = Serverstand + offene Änderungen, nach Position */
+/** Checklist of a task = server status + open changes, by position */
 export function applyChecklistOverlays(items: ChecklistItemDto[], entries: OutboxEntry[], taskId: string): ChecklistItemDto[] {
   let out = items;
   for (const e of entries) {
@@ -419,8 +417,8 @@ export function applyChecklistOverlays(items: ChecklistItemDto[], entries: Outbo
 }
 
 /**
- * Ordnerinhalt = Serverstand + offene Ablage-Änderungen. Eine verschobene Datei verschwindet aus ihrem alten Ordner
- * (ein neuer Ordner zeigt sie nach Bestätigung), umbenannte und gelöschte Einträge wirken sofort.
+ * Folder content = server status + open storage changes. A moved file disappears from its old folder (a new
+ * folder shows it after confirmation), renamed and deleted entries are immediately effective.
  */
 export function applyFileOverlays<T extends { folders: FolderDto[]; files: FileDto[] }>(content: T, entries: OutboxEntry[], folderId: string | null): T {
   let { folders, files } = content;
@@ -452,7 +450,7 @@ export function applyFileOverlays<T extends { folders: FolderDto[]; files: FileD
 
 const byPosition = <T extends { position: string; id: string }>(a: T, b: T) => (a.position < b.position ? -1 : a.position > b.position ? 1 : a.id < b.id ? -1 : 1);
 
-/** Seiten eines Projekts = Serverstand + offene Änderungen (anlegen, umbenennen, verschieben, löschen) */
+/** Pages of a project = server status + open changes (create, rename, move, delete) */
 export function applyPageOverlays(pages: PageDto[], entries: OutboxEntry[]): PageDto[] {
   let out = pages;
   for (const e of entries) {
@@ -468,7 +466,7 @@ export function applyPageOverlays(pages: PageDto[], entries: OutboxEntry[]): Pag
   return out === pages ? pages : [...out].sort(byPosition);
 }
 
-/** Kommentare einer Seite = Serverstand + offene Änderungen */
+/** Comments from a page = server status + open changes */
 export function applyPageCommentOverlays(comments: PageCommentDto[], entries: OutboxEntry[], pageId: string): PageCommentDto[] {
   let out = comments;
   for (const e of entries) {
@@ -480,7 +478,7 @@ export function applyPageCommentOverlays(comments: PageCommentDto[], entries: Ou
   return out;
 }
 
-/** W08: Rückmeldungen einer Datei = Serverstand + offene Änderungen */
+/** W08: File feedback = server status + open changes */
 export function applyFileCommentOverlays(comments: FileCommentDto[], entries: OutboxEntry[], fileId: string): FileCommentDto[] {
   let out = comments;
   for (const e of entries) {
@@ -489,14 +487,14 @@ export function applyFileCommentOverlays(comments: FileCommentDto[], entries: Ou
     else if (o?.type === 'fileCommentPatch' && o.fileId === fileId) out = out.map((c) => (c.id === o.commentId ? { ...c, ...o.fields } : c));
     else if (o?.type === 'fileCommentRemove' && o.fileId === fileId) {
       const id = o.commentId;
-      // wie der Server: eine Rückmeldung mit Antworten bleibt als Platzhalter stehen
+      // like the server: a feedback with answers remains as a placeholder
       out = out.some((c) => c.parentId === id && !c.deleted) ? out.map((c) => (c.id === id ? { ...c, deleted: true, body: '' } : c)) : out.filter((c) => c.id !== id);
     }
   }
   return out;
 }
 
-/** Themen = Serverstand + offene Änderungen; neue zuerst (nach letzter Aktivität) */
+/** Topics = Server status + open changes; new ones first (after last activity) */
 export function applyTopicOverlays<T extends TopicDto>(topics: T[], entries: OutboxEntry[], state: 'open' | 'resolved'): T[] {
   let out = topics;
   for (const e of entries) {
@@ -521,7 +519,7 @@ export function applyTopicDetailOverlays<T extends { topic: TopicDto; posts: Pos
   return topic === d.topic && posts === d.posts ? d : { ...d, topic, posts };
 }
 
-/** Chat = Serverstand (alt → neu) + offene Nachrichten (ans Ende) */
+/** Chat = Server stand (old → new) + open messages (end) */
 export function applyMessageOverlays(messages: ChatMessageDto[], entries: OutboxEntry[]): ChatMessageDto[] {
   let out = messages;
   for (const e of entries) {
@@ -533,7 +531,7 @@ export function applyMessageOverlays(messages: ChatMessageDto[], entries: Outbox
   return out;
 }
 
-/** Bereiche = Serverstand + offene Änderungen, nach Position */
+/** Areas = Server status + open changes, by position */
 export function applyAreaOverlays(areas: AreaDto[], entries: OutboxEntry[]): AreaDto[] {
   let out = areas;
   for (const e of entries) {
@@ -544,7 +542,7 @@ export function applyAreaOverlays(areas: AreaDto[], entries: OutboxEntry[]): Are
   return out === areas ? areas : [...out].sort(byPosition);
 }
 
-/** Listen = Serverstand + offene Listen-Änderungen, nach Position sortiert */
+/** Lists = Server status + open list changes, sorted by position */
 export function applyListOverlays(lists: TaskListDto[], entries: OutboxEntry[]): TaskListDto[] {
   let out = lists;
   for (const e of entries) {
@@ -556,7 +554,7 @@ export function applyListOverlays(lists: TaskListDto[], entries: OutboxEntry[]):
   return out === lists ? lists : [...out].sort((a, b) => (a.position < b.position ? -1 : a.position > b.position ? 1 : a.id < b.id ? -1 : 1));
 }
 
-/** Spalten bleiben auch offline sofort an ihrer neuen Stelle und behalten ihre Farbe. */
+/** Columns also remain offline immediately in their new place and retain their color. */
 export function applyStatusOverlays(statuses: TaskStatusDto[], entries: OutboxEntry[]): TaskStatusDto[] {
   let out = statuses;
   for (const e of entries) {
@@ -575,7 +573,7 @@ export function useOutboxStatus(box: Outbox): OutboxStatus {
   return useSyncExternalStore(box.subscribe, box.getStatus);
 }
 
-/** Offene Einträge eines Projekts; neu berechnet, wenn sich der Ausgangskorb ändert */
+/** Open entries of a project; recalculated when the starting basket changes */
 export function useOutboxEntries(box: Outbox, projectId?: string): OutboxEntry[] {
   useSyncExternalStore(box.subscribe, box.getVersion);
   return box.entries(projectId);

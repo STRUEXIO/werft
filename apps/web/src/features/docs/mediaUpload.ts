@@ -6,7 +6,7 @@ import { toast } from '../../platform/toast.js';
 import { uploadPageImage } from './docActions.js';
 
 const uploads = new PluginKey<DecorationSet>('doc-media-uploads');
-/** Platzhalter wandern bei eigenen und gemeinsamen Textänderungen mit der Einfügestelle mit. */
+/** Placeholders migrate with the insertion frames for own and common text changes. */
 export const MediaUploads = Extension.create({
   name: 'mediaUploads',
   addProseMirrorPlugins: () => [new Plugin<DecorationSet>({
@@ -66,7 +66,7 @@ export async function insertPageMedia(view: EditorView, pageId: string, files: F
       const src = await uploadPageImage(pageId, file);
       if (view.isDestroyed) return;
       const point = uploads.getState(view.state)?.find(undefined, undefined, (s) => s.id === id)[0];
-      // Die Einfügestelle wurde während des Hochladens gelöscht: keinen Inhalt anderswo einsetzen.
+      // The insert was deleted during the upload: do not insert content elsewhere.
       if (!point) return;
       const kind = file.type.startsWith('video/') || /\.(mp4|webm)$/i.test(file.name) ? 'video' : 'image';
       const node = view.state.schema.nodes[kind]!.create({ src, alt: file.name, display: 'full' });

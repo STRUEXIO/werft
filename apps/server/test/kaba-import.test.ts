@@ -63,7 +63,7 @@ function kabaPackage(over: { exportId?: string; mutate?: (zip: Record<string, Ui
   return { body: zipSync(zip, { level: 0 }), exportId: manifest.exportId };
 }
 
-dbDescribe('KaBa-Import (ADR 0273)', () => {
+dbDescribe('KaBa import (ADR 0273)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -101,7 +101,7 @@ dbDescribe('KaBa-Import (ADR 0273)', () => {
     gast = { cookie: cookieFrom(acc.res), id: '' };
   });
 
-  it('P3: Vorschau nennt Mengen, Spalten, Personen mit Vorschlag und Verluste – ohne zu schreiben', async () => {
+  it('P3: Preview lists quantities, columns, people with proposals and losses – without writing', async () => {
     const { body } = kabaPackage();
     const r = await send(ana, body, 'preview=1');
     expect(r.status).toBe(200);
@@ -113,7 +113,7 @@ dbDescribe('KaBa-Import (ADR 0273)', () => {
     expect((await rows()).tasks).toHaveLength(0);
   });
 
-  it('P4: kaputte Pakete brechen ab, ohne etwas anzulegen', async () => {
+  it('P4: Broken packages break off without putting on anything', async () => {
     const wrongSum = kabaPackage({ mutate: (z) => (z[`files/${sha(pdf)}`] = strToU8('manipuliert')) });
     expect((await send(ana, wrongSum.body, options())).status).toBe(422);
     const missing = kabaPackage({ mutate: (z) => delete z[`files/${sha(pdf)}`] });
@@ -127,7 +127,7 @@ dbDescribe('KaBa-Import (ADR 0273)', () => {
     expect((await rows()).tasks).toHaveLength(0);
   });
 
-  it('P1/P2: importiert Spalten, Labels, Karten mit Beschreibung, Checklisten, Kommentaren, Abhängigkeiten, Verweisen und Dateien', async () => {
+  it('P1/P2: imported columns, labels, cards with description, checklists, comments, dependencies, references and files', async () => {
     const pkg = kabaPackage();
     const r = await send(ana, pkg.body, options());
     expect(r.status, JSON.stringify(r.data)).toBe(201);
@@ -135,7 +135,7 @@ dbDescribe('KaBa-Import (ADR 0273)', () => {
     const { db, schema, eq, tasks } = await rows();
     const byTitle = (t: string) => tasks.find((x) => x.title === t)!;
     const buehne = byTitle('Bühne buchen');
-    expect(buehne.priority).toBe(2); // KaBa „Hoch“ (3) → Werft „Hoch“ (2)
+    expect(buehne.priority).toBe(2); // KaBa “Hoch” (3) → Werft “Hoch” (2)
     expect(buehne.dueDate).toBe('2027-05-20');
     expect(buehne.startDate).toBe('2027-05-01');
     const doc = JSON.stringify(buehne.descriptionDoc);
@@ -178,7 +178,7 @@ dbDescribe('KaBa-Import (ADR 0273)', () => {
     expect((await rows()).tasks).toHaveLength(3);
   });
 
-  it('Wiederholung derselben Anfrage (opId) liefert dasselbe Ergebnis ohne Duplikate', async () => {
+  it('Repeat of same request (opId) delivers the same result without duplicates', async () => {
     const other = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Zweites' })).data.id as string;
     const pkg = kabaPackage();
     const qs = options({ memberMap: {} });

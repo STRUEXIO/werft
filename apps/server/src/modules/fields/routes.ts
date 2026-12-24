@@ -12,7 +12,7 @@ import * as repo from './repository.js';
 import * as service from './service.js';
 import { listsWithCounts } from '../tasks/repository.js';
 
-/** Eigene Felder (P18, ADR 0021): verwalten wie Labels – Mitglieder, keine Gäste */
+/** Custom fields (P18, ADR 0021): manage like labels – members, not guests */
 export const fieldRoutes = new Hono<AppEnv>();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const opBody = z.object({ opId: opIdSchema });
@@ -36,8 +36,8 @@ fieldRoutes.get('/projects/:pid/fields', async (c) => {
 });
 
 /**
- * ADR 0240: Terminfeld – welche Termine schon Aufgaben haben („vergeben“), nur sichtbare, nicht archivierte Aufgaben.
- * Für die Auswahl im Feld: so sieht man, welcher Termin einer Reihe noch kein Thema hat.
+ * ADR 0240: Terminfeld – which events already have tasks (“assign”), only visible, unarchived tasks. For the
+ * selection in the field: so you can see which event of a series has not yet a topic.
  */
 fieldRoutes.get('/fields/:id/event-usage', async (c) => {
   const { ctx, id } = await fieldCtx(c);
@@ -64,13 +64,13 @@ fieldRoutes.delete('/fields/:id', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** ADR 0238: Namen für Kontaktfelder (Anzeige und Auswahl) – nur Namen, keine Kontaktdaten */
+/** ADR 0238: Names for contact fields (display and selection) – only names, no contact details */
 fieldRoutes.get('/projects/:pid/contact-names', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   return c.json({ items: await contacts.contactNames(ctx) });
 });
 
-/** ADR 0238: Person (nur Name) für ein Kontaktfeld anlegen */
+/** ADR 0238: Create person (name only) for a contact field */
 fieldRoutes.post('/projects/:pid/contact-names', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   const r = await contacts.createNamedContact(ctx, await parseJson(c, createNamedContactInput));

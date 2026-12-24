@@ -22,7 +22,7 @@ export function agendaTimes(start: string | null, minutes: (number | null)[]): (
   });
 }
 
-/** ADR 0329: „Agenda mit KI“ – proposed points from what is open in the project; the person picks and adds them */
+/** ADR 0329: “Agenda with AI” – proposed points from what is open in the project; the person picks and adds them */
 export function AiAgenda({ event: e, onApply }: { event: ProjectEventDto; onApply: (items: EventAgendaItem[]) => Promise<boolean> }) {
   const ai = useAiStatus(e.projectId, true);
   const [busy, setBusy] = useState(false);

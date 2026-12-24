@@ -3,15 +3,16 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 
 type User = { cookie: string; id: string };
 
-/** 1×1-PNG (gültiges Bild für Quelle und Vorschaubild) */
+/** 1×1 PNG (valid image for source and thumbnail) */
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64');
 
 /**
- * Projektinsel W03/W04: Akzentfarbe aus der Palette, Titelbild aus einer sichtbaren Projektbilddatei mit kleinem
- * Vorschaubild (nie öffentlich, Quelle im Papierkorb → kein Bild mehr, Entfernen löscht die Quelle nicht),
- * Darstellungsvorgabe des Projekts (nur Projektleitung), Kopie über Vorlage nimmt Akzent und Titelbild kontrolliert mit.
+ * Project Island W03/W04: Accent color from the palette, cover image from a visible project image file with
+ * small thumbnail image (never public, source in the trash → no image anymore, remove does not delete the
+ * source), presentation specification of the project (project management only), copy via template takes accent
+ * and cover image in a controlled manner.
  */
-dbDescribe('Gestaltung: Akzent, Titelbild, Darstellung (W03/W04)', () => {
+dbDescribe('Design: Accent, cover picture, presentation (W03/W04)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -44,7 +45,7 @@ dbDescribe('Gestaltung: Akzent, Titelbild, Darstellung (W03/W04)', () => {
     textId = await upload('Notiz.txt', 'text/plain', 'Text');
   });
 
-  it('Akzentfarbe aus der Palette oder eigene Farbe (ADR 0134); anderes abgelehnt', async () => {
+  it('Accent color from the palette or own color (ADR 0134); otherwise rejected', async () => {
     const t0 = await task();
     expect(t0.accent).toBeNull();
     const set = await as(ana).patch(`/api/tasks/${taskId}`, { opId: op(), expectedVersion: t0.version, patch: { accent: 'teal' } });
@@ -56,14 +57,14 @@ dbDescribe('Gestaltung: Akzent, Titelbild, Darstellung (W03/W04)', () => {
     expect(back.data.accent).toBe('teal');
   });
 
-  it('Bildauswahl: nur sichtbare Bilder, nichts aus dem Papierkorb', async () => {
+  it('Image selection: only visible images, nothing from the trash', async () => {
     const items = (await as(ana).get(`/api/projects/${pid}/files/images`)).data.items as { id: string }[];
     expect(items.map((x) => x.id)).toEqual([imageId]);
   });
 
-  it('Titelbild: nur Bilder, mit Vorschaubild, Ausschnitt/Alternativtext ohne neues Bild änderbar', async () => {
+  it('Cover image: only images, with preview image, detail/alternative text without new image changeable', async () => {
     expect((await setCover(ana, { fileId: textId, y: 50, ratio: 1.5, alt: 'x' })).status).toBe(422);
-    expect((await setCover(ana, { fileId: imageId, y: 50, ratio: 1.5, alt: 'Entwurf' }, null)).status).toBe(422); // erstes Mal ohne Vorschaubild
+    expect((await setCover(ana, { fileId: imageId, y: 50, ratio: 1.5, alt: 'Entwurf' }, null)).status).toBe(422); // First time without a thumbnail
     const r = await setCover(ana, { fileId: imageId, y: 30, ratio: 1.5, alt: 'Plakatentwurf' });
     expect(r.status).toBe(200);
     const t = await task();
@@ -72,13 +73,13 @@ dbDescribe('Gestaltung: Akzent, Titelbild, Darstellung (W03/W04)', () => {
     expect(img.status).toBe(200);
     expect(img.headers.get('content-type')).toBe('image/png');
     expect(img.headers.get('cache-control')).toContain('private');
-    // nur Ausschnitt ändern – gleiches Vorschaubild
+    // Change only the section – same thumbnail
     expect((await setCover(ana, { fileId: imageId, y: 70, ratio: 1.5, alt: 'Plakatentwurf' }, null)).status).toBe(200);
     const t2 = await task();
     expect([t2.cover.y, t2.cover.v]).toEqual([70, t.cover.v]);
   });
 
-  it('Bild nie öffentlich; Kolleg:in sieht es; Quelle im Papierkorb → kein Bild, wiederhergestellt → wieder da', async () => {
+  it('Image never publicly; Kolleg:in sees it; source in the waste bin → no image, restored → back there', async () => {
     expect((await app.request(`/api/tasks/${taskId}/cover`)).status).toBe(401);
     expect((await app.request(`/api/tasks/${taskId}/cover`, { headers: { cookie: ben.cookie } })).status).toBe(200);
     await as(ana).del(`/api/files/${imageId}`, { opId: op() });
@@ -87,7 +88,7 @@ dbDescribe('Gestaltung: Akzent, Titelbild, Darstellung (W03/W04)', () => {
     expect((await app.request(`/api/tasks/${taskId}/cover`, { headers: { cookie: ana.cookie } })).status).toBe(200);
   });
 
-  it('Darstellungsvorgabe: nur Projektleitung; Ausgangszustand ohne Vorgabe', async () => {
+  it('Presentation specification: Project management only; initial state without specification', async () => {
     const p = (await as(ana).get(`/api/projects/${pid}`)).data;
     expect(p.display.board.mode).toBe('normal');
     const display = { list: { density: 'compact', wrap: true, props: ['due'] }, board: { mode: 'visual', props: ['cover', 'labels'] } };
@@ -99,7 +100,7 @@ dbDescribe('Gestaltung: Akzent, Titelbild, Darstellung (W03/W04)', () => {
     expect(back.data.display.board.mode).toBe('normal');
   });
 
-  it('Kopie als neues Projekt: Akzent und Titelbild (mit kopierter Datei) kommen mit', async () => {
+  it('Copy as a new project: Accent and cover image (with copied file) come with', async () => {
     const copy = await as(ana).post(`/api/projects/${pid}/duplicate`, { opId: op(), name: 'Entwürfe 2' });
     expect([200, 201]).toContain(copy.status);
     const to = copy.data.id ?? copy.data.project?.id;
@@ -111,7 +112,7 @@ dbDescribe('Gestaltung: Akzent, Titelbild, Darstellung (W03/W04)', () => {
     expect((await app.request(`/api/tasks/${t.id}/cover`, { headers: { cookie: ana.cookie } })).status).toBe(200);
   });
 
-  it('Entfernen: Verweis weg, Quelldatei bleibt', async () => {
+  it('Remove: reference away, source file remains', async () => {
     const r = await raw(ana, 'DELETE', `/api/tasks/${taskId}/cover?opId=${op()}`, null);
     expect(r.status).toBe(200);
     expect((await task()).cover).toBeNull();

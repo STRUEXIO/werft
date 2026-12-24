@@ -7,7 +7,7 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
  * a mail to the instance admins and further recipients – each alert at most once per hour, recorded as `alert.sent`;
  * environment variables win.
  */
-dbDescribe('Sicherheitswarnungen (ADR 0302)', () => {
+dbDescribe('Safety Alerts (ADR 0302)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, admin: ReturnType<typeof client>, ws: string, ben: { cookie: string; id: string };
   const drain = async () => { const { runOneJob } = await import('../src/platform/jobs.js'); while (await runOneJob()) {} };
   const alerts = async () => { await drain(); const { sentMails } = await import('../src/platform/mail.js'); return sentMails.filter((m) => m.log?.kind === 'security-alert'); };
@@ -20,14 +20,14 @@ dbDescribe('Sicherheitswarnungen (ADR 0302)', () => {
   });
   afterEach(() => { delete process.env.WERFT_SECURITY_ALERTS; delete process.env.WERFT_SECURITY_ALERT_TO; });
 
-  it('Vorgabe: an, alle Ereignisse, an die Instanz-Admins; nur für Admins', async () => {
+  it('Specify: to, all events, to the instance admins; only for admins', async () => {
     const d = (await admin.get('/api/admin/security-alerts')).data;
     expect(d).toMatchObject({ enabledSource: 'default', settings: { enabled: true, failedThreshold: 10, extraRecipients: [] }, admins: ['admin@werft.test'] });
     expect(d.settings.events).toContain('failed-sign-ins');
     expect((await client(app, ben.cookie).get('/api/admin/security-alerts')).status).toBe(403);
   });
 
-  it('viele Fehlanmeldungen: eine Warnung ab der Schwelle, danach eine Stunde Ruhe', async () => {
+  it('many mis-registerings: a warning from the threshold, then a rest for an hour', async () => {
     await reset();
     for (let i = 0; i < 9; i++) await failSignIn('ben@werft.test');
     expect(await alerts()).toHaveLength(0);
@@ -44,7 +44,7 @@ dbDescribe('Sicherheitswarnungen (ADR 0302)', () => {
     expect((await admin.get('/api/admin/deliveries?recipient=admin@werft.test')).data.items.some((i: any) => i.kind === 'security-alert')).toBe(true);
   });
 
-  it('neues API-Token und Admin-Rolle warnen; Einstellungen ändern warnt immer; abgewählte Ereignisse nicht', async () => {
+  it('Warn new API token and admin role; change settings always warns; do not select events', async () => {
     await reset();
     await admin.post('/api/me/tokens', { opId: op(), id: randomUUID(), name: 'SIEM', scope: 'read', expiresInDays: 30 });
     expect((await alerts()).map((m) => m.subject)).toEqual([expect.stringContaining('Neues API-Token')]);
@@ -64,7 +64,7 @@ dbDescribe('Sicherheitswarnungen (ADR 0302)', () => {
     expect(await alerts()).toHaveLength(0);
   });
 
-  it('Umgebungsvariablen gewinnen; Testwarnung geht sofort an alle', async () => {
+  it('Gaining environmental variables; test warning goes to everyone immediately', async () => {
     process.env.WERFT_SECURITY_ALERT_TO = 'soc@firma.test';
     await reset();
     expect((await admin.post('/api/admin/security-alerts/test', { opId: op() })).data.recipients).toBe(2);

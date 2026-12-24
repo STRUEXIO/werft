@@ -11,8 +11,8 @@ import { toast } from '../../platform/toast.js';
 import { Button } from '../../ui/ui.js';
 
 /**
- * ADR 0114: Fälligkeit an einen Termin gebunden – sichtbar als kleines Etikett im Arbeitsstand („3 Tage vor „Workshop“ –
- * wandert mit dem Termin“), mit „Bindung lösen“. Den Termintitel zeigt nur, wer den Termin sieht.
+ * ADR 0114: Due date tied to an event – visible as a small label in the work status (“3 days before the
+ * workshop” – wanders with the event) with “Resolve the event” The event title shows only who sees the event.
  */
 export function BindingNote({ task }: { task: TaskDto }) {
   const b = task.binding;

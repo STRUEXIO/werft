@@ -11,9 +11,9 @@ import { Button, Input, Notice, Select } from '../../ui/ui.js';
 import { removeStatus } from './structureActions.js';
 
 /**
- * W-R05 (ADR 0173): Spalte entfernen mit Vorschau. Der Server prüft die Voraussetzungen des Ziels je Aufgabe; gesperrte
- * Aufgaben stoppen den Vorgang. Wählbar sind nur: ein anderes Ziel, „nur erlaubte verschieben“ (die Spalte bleibt mit
- * den übrigen) oder – nur Leitung, nur bei erlaubter Ausnahme – alle mit Begründung (protokolliert).
+ * W-R05 (ADR 0173): Remove the column with preview. The server checks the prerequisites of the target per task;
+ * blocked tasks stop the process. Selectable are only: another target, “Move only allowed” (the column remains
+ * with the rest) or – only line, only allowed exception – all with reasoning (logged).
  */
 export function RemoveColumnDialog({ projectId, status, statuses, cards, onClose }: { projectId: string; status: TaskStatusDto; statuses: TaskStatusDto[]; cards: number; onClose: () => void }) {
   const rights = useRights();

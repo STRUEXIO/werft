@@ -5,8 +5,8 @@ import { schema } from '../../platform/db/index.js';
 import { journalEntry as j } from './schema.js';
 
 /**
- * ADR 0216: Herkunft eines Journaleintrags = verknüpfter Inhalt, der als Anlass gespeichert ist (`content_link.origin`,
- * gesetzt beim „Im Journal festhalten“). Filter über die Art des Anlasses; `none` = ohne Herkunft.
+ * ADR 0216: Origin of a journal entry = linked content stored as a cause (`content_link.origin`, set to "Retain
+ * in the Journal"). Filter about the type of cause; `none` = without origin.
  */
 const KINDS: Record<Exclude<JournalOrigin, 'none'>, string[]> = { task: ['task'], comment: ['comment'], page: ['page'], topic: ['topic'], file: ['file', 'folder'], event: ['event'], decision: ['decision', 'approval'] };
 

@@ -10,7 +10,7 @@ import { Button } from '../../ui/ui.js';
 
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t('error.generic'), { kind: 'error' });
 
-/** Knopf drücken – die opId entsteht beim Drücken, ein Doppelklick wirkt einmal */
+/** Press the button – the opId is created when you press, a double click works once */
 export function RunButton({ projectId, rule, taskId, onDone }: { projectId: string; rule: ManualRuleDto; taskId?: string; onDone?: () => void }) {
   const [busy, setBusy] = useState(false);
   async function run() {
@@ -35,7 +35,7 @@ export function RunButton({ projectId, rule, taskId, onDone }: { projectId: stri
 }
 
 
-/** ADR 0066: Knöpfe an einer Aufgabe (z. B. „Übergabe vorbereiten“) – nur, wenn es solche Regeln gibt */
+/** ADR 0066: buttons on a task (e.g., “Prepare handover”) – only if there are such rules */
 export function TaskRunButtons({ projectId, taskId }: { projectId: string; taskId: string }) {
   const q = useQuery({ queryKey: ['p', projectId, 'automations', 'manual'], queryFn: () => api.get<{ items: ManualRuleDto[] }>(`/api/projects/${projectId}/automations/manual`), staleTime: 60_000 });
   const items = (q.data?.items ?? []).filter((x) => x.trigger === 'manual.task');

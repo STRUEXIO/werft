@@ -6,7 +6,7 @@ import { getForDownload } from './service.js';
 
 type State = Omit<FilePreviewDto, 'versionId'>;
 type Entry = { state: State; pdf?: Uint8Array; expires: number };
-// Nur abgeleitete Daten: keine neuen Dateien/Versionen in der Ablage. Begrenzter, flüchtiger Cache.
+// Derived data only: no new files/versions in the shelf. Limited, volatile cache.
 const cache = new Map<string, Entry>();
 const MAX_BYTES = 64 * 1024 * 1024;
 const MAX_ENTRIES = 8;
@@ -24,7 +24,7 @@ function room(bytes: number, keep?: string) {
   }
 }
 
-/** Jeder Abruf wird vor Cachezugriff erneut gegen die sichtbare Aufgabe geprüft (Route + getForDownload). */
+/** Each call is checked against the visible task again before cache access (route + getForDownload). */
 type PreviewRow = { name: string; size: number; storageKey: string };
 async function entryOf(row: PreviewRow) {
   const ext = officeExt(row.name);
@@ -37,7 +37,7 @@ async function entryOf(row: PreviewRow) {
     entry = { state: empty('pending'), expires: 0 };
     cache.set(row.storageKey, entry);
     const current = entry;
-    // Höchstens eine Anhang-Umwandlung gleichzeitig; Dateibytes erst im laufenden Auftrag lesen.
+    // At most one attachment conversion at the same time; read file bytes only in the current job.
     tail = tail.then(async () => {
       const fail = (reason: State['reason']) => { current.state = { ...empty('failed'), reason }; };
       try {
@@ -66,12 +66,12 @@ export async function pdfOf(projectId: string, id: string) {
   const row = await getForDownload(projectId, id); if (!row) throw notFound();
   return pdfForRow(row);
 }
-/** Nur mit einer zuvor rechtegeprüften Zeile aufrufen. */
+/** Only with a previously right-checked line. */
 export async function previewForRow(row: PreviewRow): Promise<State> { return (await entryOf(row)).entry.state; }
 export async function pdfForRow(row: PreviewRow) {
   const { entry } = await entryOf(row);
   if (!entry.pdf) throw notFound('Die Vorschau ist noch nicht verfügbar.');
   return { pdf: entry.pdf, name: row.name.replace(/\.[^.]+$/, '') + '.pdf' };
 }
-/** Tests warten auf abgeschlossene Umwandlungen, bevor sie Originale/Datenbank entfernen. */
+/** Tests wait for conversions to be completed before removing originals/database. */
 export const idle = () => tail;

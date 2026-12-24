@@ -38,8 +38,8 @@ function describe(a: AiActionDto): { head: string; detail?: string; list?: strin
 }
 
 /**
- * ADR 0325: suggestions of the AI under its answer – each with „Übernehmen“ (through the normal endpoints, with the
- * person's own rights) and „Verwerfen“; taken over ones show what was created, as links.
+ * ADR 0325: suggestions of the AI under its answer – each with “Take over” (through the normal endpoints, with
+ * the person’s own rights) and “Reject”; taken over one’s show what was created, as links.
  */
 export function AiSuggestions({ actions: all0, target, canApply, names }: { actions?: AiActionDto[]; target: ActionTarget; canApply: boolean; names: Map<string, string> }) {
   const navigate = useNavigate();

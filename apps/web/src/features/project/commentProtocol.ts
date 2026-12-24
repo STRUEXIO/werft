@@ -13,7 +13,7 @@ export function protocolDraft(value: string, fallback?: CommentProtocol | null):
       if (!p[key]) continue;
       const doc = normalizeDescriptionLinks(p[key]);
       if (validDescription(doc)) { p[key] = doc; p[field] = descriptionText(doc).trim(); }
-      else delete p[key]; // Vorhandenen Klartext aus älteren/unvollständigen Entwürfen erhalten.
+      else delete p[key]; // Existing plain text obtained from older/incomplete drafts.
     }
     if (p.quote) {
       p.quote = { ...emptyQuote, ...p.quote };
@@ -24,6 +24,6 @@ export function protocolDraft(value: string, fallback?: CommentProtocol | null):
       }
     }
     return p;
-  } } catch { /* leerer oder alter Entwurf */ }
+  } } catch { /* empty or old draft */ }
   return fallback ?? emptyProtocol;
 }

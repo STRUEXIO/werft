@@ -5,8 +5,8 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 type Card = { card: string; total: number; offset: number; items: { kind: string; id: string; title: string; reasons: { reason: string }[] }[] };
 
-/** 0.156.3 – Nachprüfung 0.156.0, Paket 3: R156-05 Einsätze ohne Terminwerkzeug, G156-01 vollständiger Bestand je Karte. */
-dbDescribe('Korrektur 0.156.3: Übersicht', () => {
+/** 0.156.3 – Check 0.156.0, Package 3: R156-05 assignments without event tool, G156-01 complete stock per card. */
+dbDescribe('Correction 0.156.3: Overview', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: User;
   let gast: User;
@@ -41,7 +41,7 @@ dbDescribe('Korrektur 0.156.3: Übersicht', () => {
     await as(ana).post(`/api/projects/${pid}/shifts`, { opId: op(), id: lose, title: 'Aufbau', when: { startDay: '2027-03-12', startTime: '08:00', endTime: '12:00' } });
   });
 
-  it('R156-05: nur Einsätze → Karte da, offene Einsätze ohne Termintitel', async () => {
+  it('R156-05: only assignments → card there, open assignments without a date title', async () => {
     await tools(['resources']);
     const s = await signals(ana);
     expect(s.available).toContain('schedule');
@@ -50,21 +50,21 @@ dbDescribe('Korrektur 0.156.3: Übersicht', () => {
       [linked, 'Garderobe'],
     ]);
     expect(JSON.stringify(s)).not.toContain('Vertrauliche Gala');
-    // Gast plant keine Einsätze: keine Karte zur Auswahl ohne sichtbares Werkzeug, kein Signal
+    // Guest does not plan any assignments: no card to choose from without visible tool, no signal
     expect(card(await signals(gast), 'schedule')).toBeUndefined();
   });
 
-  it('R156-05: beide → verknüpfter Einsatz mit Termintitel; nur Termine → keine Einsätze; keines → keine Karte', async () => {
+  it('R156-05: both → linked assignment with event title; only events → no assignments; neither → no card', async () => {
     await tools(['events', 'resources']);
     expect(card(await signals(ana), 'schedule')!.items.find((i) => i.id === linked)!.title).toBe('Garderobe · Vertrauliche Gala');
     await tools(['events']);
-    expect(card(await signals(ana), 'schedule')).toBeUndefined(); // Termin erst am 14. – heute/morgen nichts
+    expect(card(await signals(ana), 'schedule')).toBeUndefined(); // Date only on the 14th – today/tomorrow nothing
     expect((await signals(ana)).available).toContain('schedule');
     await tools([]);
     expect((await signals(ana)).available).not.toContain('schedule');
   });
 
-  it('G156-01: 51 fällige Seiten – zweiter Teil über offset; derselbe Bestand', async () => {
+  it('G156-01: 51 due pages – second part over offset; same stock', async () => {
     await tools(['docs']);
     for (let i = 0; i < 51; i++) {
       const p = (await as(ana).post(`/api/projects/${pid}/pages`, { opId: op(), title: `Seite ${String(i).padStart(2, '0')}` })).data;
@@ -79,7 +79,7 @@ dbDescribe('Korrektur 0.156.3: Übersicht', () => {
     expect(card(second, 'docs')!.items.map((i) => i.title)).toEqual(['Seite 50']);
     const ids = new Set([...first.items, ...card(second, 'docs')!.items].map((i) => i.id));
     expect(ids.size).toBe(51);
-    // ungültige Angaben: normale Antwort
+    // Invalidity: normal response
     expect((await signals(ana, '&card=kaputt&offset=-1')).signals.map((x) => x.card)).toEqual(['docs']);
   });
 });

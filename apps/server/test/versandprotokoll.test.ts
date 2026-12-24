@@ -7,7 +7,7 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
  * ADR 0300: delivery log. Every mail gets one row (kind, recipient, project, trigger, outcome) – without content, the
  * subject only when switched on; security mails also in the audit log; instance, workspace and own view; retention.
  */
-dbDescribe('Versandprotokoll (ADR 0300)', () => {
+dbDescribe('Shipping log (ADR 0300)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, admin: ReturnType<typeof client>, member: ReturnType<typeof client>, ws: string, pid: string, taskId: string, memberId: string;
   const drain = async () => { const { runOneJob } = await import('../src/platform/jobs.js'); while (await runOneJob()) {} };
   const comment = async (body: string) => { expect((await admin.post(`/api/tasks/${taskId}/comments`, { opId: op(), body })).status).toBe(201); await drain(); };
@@ -24,7 +24,7 @@ dbDescribe('Versandprotokoll (ADR 0300)', () => {
     await drain();
   });
 
-  it('Hinweis-Mail: eine Zeile mit Art, Empfänger, Projekt, Auslöser und Ergebnis – ohne Betreff', async () => {
+  it('Note-Mail: a line with type, recipient, project, trigger and result – without subject', async () => {
     await comment(`Hallo <@${memberId}>, bitte ansehen.`);
     const items = (await admin.get('/api/admin/deliveries?channel=mail')).data.items;
     const row = items.find((i: any) => i.recipient === 'franzi@werft.test' && i.kind === 'notification');
@@ -32,7 +32,7 @@ dbDescribe('Versandprotokoll (ADR 0300)', () => {
     expect(JSON.stringify(items)).not.toContain('Geheimer Titel');
   });
 
-  it('Betreff nur, wenn eingeschaltet', async () => {
+  it('Subject only when switched on', async () => {
     const st = (await admin.get('/api/admin/storage')).data;
     expect(st.deliveries).toMatchObject({ subjects: false, subjectsSource: 'default', effectiveDays: 90 });
     expect((await admin.put('/api/admin/limits', { opId: op(), expectedVersion: st.version, limits: { deliverySubjects: true } })).status).toBe(200);
@@ -41,7 +41,7 @@ dbDescribe('Versandprotokoll (ADR 0300)', () => {
     expect(row.subject).toContain('Geheimer Titel');
   });
 
-  it('Sicherheitsmails stehen auch im Audit-Protokoll', async () => {
+  it('Security emails are also in the audit protocol', async () => {
     const d = (await admin.get(`/api/admin/users/${memberId}/details`)).data;
     expect((await admin.post(`/api/admin/users/${memberId}/password-mail`, { opId: op(), expectedVersion: d.updatedAt })).status).toBe(200);
     const audit = (await admin.get('/api/admin/audit?group=auth')).data.items;
@@ -49,7 +49,7 @@ dbDescribe('Versandprotokoll (ADR 0300)', () => {
     expect((await admin.get('/api/admin/deliveries?recipient=franzi')).data.items.some((i: any) => i.kind === 'password-reset')).toBe(true);
   });
 
-  it('Sichten: eigene Mails für alle, Arbeitsgruppe für ihre Verwaltung, sonst nichts', async () => {
+  it('Views: own mails for everyone, workspace for their administration, nothing else', async () => {
     const mine = (await member.get('/api/me/deliveries')).data.items;
     expect(mine.length).toBeGreaterThan(0);
     expect(mine.every((i: any) => i.recipient === 'franzi@werft.test' && i.actorEmail === null)).toBe(true);
@@ -62,7 +62,7 @@ dbDescribe('Versandprotokoll (ADR 0300)', () => {
     expect([200, 401]).toContain(csv.status);
   });
 
-  it('Aufbewahrung: ältere Zeilen werden entfernt', async () => {
+  it('Retention: older lines are removed', async () => {
     await db.insert(schema.deliveryLog).values({ channel: 'mail', kind: 'other', recipient: 'alt@werft.test', status: 'sent', at: new Date(Date.now() - 100 * 86_400_000) });
     const before = (await admin.get('/api/admin/storage')).data.deliveries.entries;
     await pruneDeliveries(90);

@@ -6,14 +6,14 @@ type User = { cookie: string; id: string };
 type TC = { taskId: string; contactId: string; name: string; roles: string[]; done: boolean };
 
 /**
- * ADR 0227: Übersicht „Wer macht was“ mit Beteiligten ohne Konto – Beteiligte je Aufgabe (alle Rollen), Tabellenfilter
- * nach Kontakt/Rolle/„ohne“. Nur mit Personendaten-Recht; ohne Recht 403 bzw. Filter wirkungslos; Gäste nie; Teambereiche
- * bleiben verborgen.
+ * ADR 0227: Overview “Who does what” with participants without an account – participants per task (all roles),
+ * table filters by contact/role/“without”. Only with personal data rights; without right 403 or filters
+ * ineffective; guests never; team areas remain hidden.
  */
-dbDescribe('Beteiligte an Aufgaben', () => {
+dbDescribe('Participants in tasks', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
-  let ana: User; // Leitung
-  let ben: User; // Mitglied mit Bearbeiten, ohne Personendaten-Freischaltung
+  let ana: User; // Manager
+  let ben: User; // Member with editing, without personal data activation
   let pid: string;
   let kim: string;
   let lou: string;
@@ -42,7 +42,7 @@ dbDescribe('Beteiligte an Aufgaben', () => {
     expect((await role(lou, t['Einladung schreiben']!, 'Führt aus')).status).toBe(201);
   });
 
-  it('liefert je Aufgabe und Kontakt alle Rollen; erledigte Aufgaben markiert', async () => {
+  it('delivers all roles per task and contact; completed tasks marked', async () => {
     const done = (await as(ana).get(`/api/tasks/${t['Raum buchen']}`)).data;
     await as(ana).patch(`/api/tasks/${t['Raum buchen']}`, { opId: op(), expectedVersion: done.version, patch: { completed: true } });
     const items = (await as(ana).get(`/api/projects/${pid}/task-contacts`)).data.items as TC[];
@@ -52,14 +52,14 @@ dbDescribe('Beteiligte an Aufgaben', () => {
     expect(items.some((x) => x.taskId === t['Protokoll versenden'])).toBe(false);
   });
 
-  it('Tabelle filtert nach Kontakt, Rolle (ohne Groß-/Kleinschreibung) und „ohne Beteiligte“', async () => {
+  it('Table filters by contact, role (without capital/case) and “without participants”', async () => {
     expect(await table(ana, `state=all&contact=${kim}`)).toEqual(['Kassenprüfung', 'Raum buchen']);
     expect(await table(ana, `state=all&contact=${lou}&role=führt%20aus`)).toEqual(['Einladung schreiben']);
     expect(await table(ana, `state=all&role=FÜHRT%20AUS`)).toEqual(['Einladung schreiben', 'Kassenprüfung', 'Raum buchen']);
     expect(await table(ana, 'state=all&contact=none')).toEqual(['Protokoll versenden']);
   });
 
-  it('ohne Personendaten-Recht: Liste 403, Filter wirkungslos (verrät nichts); nach Freischaltung sichtbar', async () => {
+  it('without personal data rights: List 403, filter ineffective (does not reveal anything); visible after activation', async () => {
     expect((await as(ben).get(`/api/projects/${pid}/task-contacts`)).status).toBe(403);
     expect(await table(ben, `state=all&contact=${kim}`)).toEqual(['Einladung schreiben', 'Kassenprüfung', 'Protokoll versenden', 'Raum buchen']);
     await as(ana).put(`/api/projects/${pid}/people/access`, { opId: op(), userIds: [ben.id] });
@@ -67,7 +67,7 @@ dbDescribe('Beteiligte an Aufgaben', () => {
     expect(await table(ben, `state=all&contact=${kim}`)).toEqual(['Kassenprüfung', 'Raum buchen']);
   });
 
-  it('Aufgaben in einem Teambereich ohne Zugang erscheinen nicht', async () => {
+  it('Tasks in a team area without access do not appear', async () => {
     const a = (await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Personal' })).data;
     await as(ana).patch(`/api/areas/${a.id}`, { opId: op(), expectedVersion: a.version, patch: { visibility: 'team' } });
     const list = (await as(ana).post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Personal' })).data;

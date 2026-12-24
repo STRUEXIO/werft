@@ -5,11 +5,11 @@ type User = { cookie: string; id: string };
 type Status = { id: string; name: string; category: 'open' | 'active' | 'done'; version: number };
 
 /**
- * ADR 0126 (Nachprüfung 0.111 U01 Stufe 1): Spalten frei benennen, Bedeutung sichtbar festlegen. Offen ↔ in Arbeit frei;
- * über „abgeschlossen“ hinweg nur bei leerer Spalte (nie still abhaken oder Abschlussdaten verlieren); immer eine offene
- * und eine abgeschlossene Spalte.
+ * ADR 0126 (Review 0.111 U01 Level 1): Freely name columns, set meaning visibly. Open ↔ in work free; over
+ * “completed” only with empty column (never tick off silently or lose closing data); always an open and a
+ * closed column.
  */
-dbDescribe('Bedeutung der Board-Spalten', () => {
+dbDescribe('Significance of the Board Columns', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: User;
   let pid: string;
@@ -26,14 +26,14 @@ dbDescribe('Bedeutung der Board-Spalten', () => {
     pid = (await as().post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Redaktion' })).data.id;
   });
 
-  it('Umbenennen ändert die Bedeutung nicht: „Ergebnis“ bleibt abgeschlossen', async () => {
+  it('Renaming does not change the meaning: “Result” remains completed', async () => {
     const done = (await statuses()).find((s) => s.category === 'done')!;
     expect((await patch(done, { name: 'Ergebnis' })).data).toMatchObject({ name: 'Ergebnis', category: 'done' });
     const t = (await as().post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Text', statusId: done.id })).data;
     expect(t.completedAt).not.toBeNull();
   });
 
-  it('Spaltenfarbe wird validiert, versioniert gespeichert und lässt sich zurücksetzen', async () => {
+  it('Column color is validated, saved in versions and can be reset', async () => {
     const s = (await statuses())[0]!;
     const invalid = await patch(s, { color: 'red; background: url(example)' });
     expect(invalid.status).toBe(400);
@@ -47,7 +47,7 @@ dbDescribe('Bedeutung der Board-Spalten', () => {
     expect((await patch(renamed.data, { color: null })).data.color).toBeNull();
   });
 
-  it('Die Erledigt-Markierung ist optional und eindeutig; Umkonfigurieren erhält Abschlussdaten', async () => {
+  it('The Done Mark is optional and unique; Reconfigure gets completion data', async () => {
     const old = (await statuses()).find(s => s.category === 'done')!;
     const s = (await as().post(`/api/projects/${pid}/statuses`, { opId: op(), name: 'Abgelegt', category: 'active' })).data as Status;
     expect((await patch(s, { category: 'done' })).status).toBe(422);

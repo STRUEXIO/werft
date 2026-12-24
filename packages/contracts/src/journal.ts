@@ -7,7 +7,7 @@ import type { TalkAttachmentDto } from './talk.js';
 
 export const JOURNAL_KINDS = ['update', 'email', 'meeting', 'call', 'decision', 'issue', 'test', 'insight', 'quote'] as const;
 export type JournalKind = typeof JOURNAL_KINDS[number];
-/** ADR 0216: Filter „Herkunft“ – woraus ein Eintrag entstanden ist (Datei umfasst Ordner); `none` = ohne Herkunft */
+/** ADR 0216: Filter “Origin” – from which an entry was created (file includes folders); `none` = without origin */
 export const JOURNAL_ORIGINS = ['task', 'comment', 'page', 'topic', 'file', 'event', 'decision', 'none'] as const;
 export type JournalOrigin = typeof JOURNAL_ORIGINS[number];
 export interface JournalEntryDto {
@@ -15,7 +15,7 @@ export interface JournalEntryDto {
   id: string; projectId: string; areaId: string | null; title: string; kind: JournalKind;
   occurredOn: string; body: string; bodyDoc: DescriptionNode | null; attachments: TalkAttachmentDto[];
   authorId: string | null; createdAt: string; updatedAt: string; archived: boolean; version: number;
-  /** ADR 0214: intern – erscheint in keinem Journal-Freigabelink */
+  /** ADR 0214: internal – does not appear in any journal sharing link */
   internal: boolean;
   /** ADR 0326: written by the AI journal – `day:…`, `week:…` or `manual:…` */
   aiPeriod?: string | null;
@@ -55,7 +55,7 @@ export interface ProjectStatisticsDto {
   week: { id: string; title: string; due: number; overdue: number }[];
 }
 
-/** ADR 0220: Kommentar an einem Journaleintrag (nie in Freigabelinks) */
+/** ADR 0220: Comment on a journal entry (never in share links) */
 export interface JournalCommentDto {
   id: string;
   journalId: string;

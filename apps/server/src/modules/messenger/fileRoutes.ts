@@ -19,7 +19,7 @@ messengerFiles.post('/:id/files', async c => {
   const actor = requireUser(c), { c: conversation } = await conversationAccess(actor, c.req.param('id'), db, true);
   if (c.req.header('x-werft-upload') !== '1') throw badRequest('Ungültiger Upload.');
   const op = opIdSchema.safeParse(c.req.query('opId')); if (!op.success) throw badRequest('opId fehlt.');
-  let filename = 'Datei'; try { filename = decodeURIComponent(c.req.header('x-file-name') ?? filename); } catch { /* Standard */ }
+  let filename = 'Datei'; try { filename = decodeURIComponent(c.req.header('x-file-name') ?? filename); } catch { /* Default */ }
   const name = cleanName(filename), rawMime = c.req.header('content-type') ?? '', mime = /^[\w.+-]+\/[\w.+-]+$/.test(rawMime) ? rawMime.toLowerCase() : 'application/octet-stream';
   const upload = await files.receive(c.req.raw.body), id = randomUUID(), storageKey = `${conversation.workspaceId}/${id}`;
   let used = false;

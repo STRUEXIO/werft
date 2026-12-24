@@ -6,9 +6,9 @@ import { uuidSchema } from './common.js';
 import { daySchema } from './projects.js';
 
 /**
- * Abnahme 0.58 N01: ganzes Projekt per Link (ADR 0055). Wer den Link öffnet, gibt einen Anzeigenamen an und bekommt
- * ein leichtes Linkgast-Konto (ohne E-Mail, ohne Passwort), das an diesen Link gebunden ist und wie ein Projektgast
- * mit „ganzem Projekt“ arbeitet – mit derselben Rechteprüfung. Kein Workspace-Zugang, keine weiteren Projekte.
+ * Approval 0.58 N01: whole project by link (ADR 0055). If you open the link, you enter a display name and get a
+ * light link guest account (without email, without password) that is linked to this link and works like a
+ * project guest with "whole project" - with the same rights check. No workspace access, no other projects.
  */
 const passwordSchema = z.string().min(4, 'Mindestens 4 Zeichen').max(200);
 
@@ -16,13 +16,13 @@ export const createProjectLinkInput = z.object({
   opId: opIdSchema,
   label: z.string().trim().max(80).default(''),
   access: guestAccessSchema,
-  /** letzter gültiger Tag (einschließlich); null = ohne Ablauf */
+  /** last valid day (inclusive); zero = without expiration */
   expiresOn: daySchema.nullable().default(null),
   password: passwordSchema.nullable().default(null),
-  /** ADR 0235: ganzes Projekt (Vorgabe) oder nur diese Bereiche samt Unterbereichen */
+  /** ADR 0235: whole project (determination) or only these areas including sub-areas */
   wholeProject: z.boolean().default(true),
   areaIds: z.array(uuidSchema).max(20).default([]),
-  /** ADR 0235: freigegebene Werkzeuge – null = alle, leer = nur Aufgaben */
+  /** ADR 0235: shared tools – zero = all, empty = only tasks */
   tools: linkToolsSchema.default(null),
 }).refine((x) => x.wholeProject || x.areaIds.length > 0, { message: 'Bitte das ganze Projekt oder mindestens einen Bereich wählen.', path: ['areaIds'] });
 export type CreateProjectLinkInput = z.infer<typeof createProjectLinkInput>;
@@ -36,9 +36,9 @@ export type UpdateProjectLinkInput = z.infer<typeof updateProjectLinkInput>;
 
 export interface ProjectLinkGuestDto {
   userId: string;
-  /** selbst angegeben */
+  /** self-reported */
   name: string;
-  /** false = ruht (Sperre, Ablauf) */
+  /** false = resting (lock, expiration) */
   active: boolean;
   joinedAt: string;
 }
@@ -47,11 +47,11 @@ export interface ProjectLinkDto {
   id: string;
   label: string;
   access: GuestAccess;
-  /** ADR 0235: Umfang – ganzes Projekt oder Bereiche; Werkzeuge (null = alle) */
+  /** ADR 0235: Scope – whole project or areas; tools (zero = all) */
   wholeProject: boolean;
   areaIds: string[];
   tools: GuestChoice[] | null;
-  /** nur für Projektleitung (zum erneuten Kopieren); null nach Widerruf */
+  /** only for project management (for re-copying); zero after revocation */
   url: string | null;
   expiresOn: string | null;
   expired: boolean;
@@ -65,7 +65,7 @@ export interface ProjectLinkDto {
   version: number;
 }
 
-/** Öffentliche Sicht vor dem Beitreten – nur das Nötigste */
+/** Public View Before Joining – Only the Necessary */
 export interface PublicProjectLinkDto {
   project: string;
   brand?: import('./administration.js').PublicBrandDto;
@@ -73,9 +73,9 @@ export interface PublicProjectLinkDto {
   access: GuestAccess;
   expiresOn: string | null;
   hasPassword: boolean;
-  /** zugeschaltete Werkzeuge (Namen für die Zusammenfassung) */
+  /** Tools connected (names for the summary) */
   tools: string[];
-  /** schon angemeldet: als Linkgast dieses Links (weiter) oder mit einem Konto (Hinweis) */
+  /** already registered: as a link guest of this link (further) or with an account (note) */
   signedIn: null | { name: string; linkGuest: boolean; member: boolean; projectId: string | null };
 }
 

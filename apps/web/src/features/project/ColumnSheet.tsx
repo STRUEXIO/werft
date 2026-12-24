@@ -15,8 +15,8 @@ type Category = TaskStatusDto['category'];
 const CATEGORIES: Category[] = ['active', 'done'];
 
 /**
- * ADR 0126 (Nachprüfung 0.111 U01 Stufe 1): Spalte bearbeiten – Name frei, Bedeutung sichtbar und wählbar. Der Text sagt die
- * Wirkung bei künftigen Spaltenwechseln. Bestehende Abschlussdaten bleiben beim Umkonfigurieren erhalten.
+ * ADR 0126 (Review 0.111 U01 Level 1): Edit column – name free, meaning visible and selectable. The text says
+ * the effect on future column changes. Existing completion data is retained when reconfigured.
  */
 export function ColumnSheet({ projectId, status, statuses, cards, onClose }: { projectId: string; status: TaskStatusDto; statuses: TaskStatusDto[]; cards: number; onClose: () => void }) {
   const snap = useProjectSnapshot(projectId);
@@ -74,7 +74,7 @@ export function ColumnSheet({ projectId, status, statuses, cards, onClose }: { p
           </Button>
         </div>
       </form>
-      {/* ADR 0170 (W3): Voraussetzungen – nur Leitung */}
+      {/* ADR 0170 (W3): Requirements – only line */}
       {lead && <StatusRules projectId={projectId} status={status} fields={snap.data?.fields ?? []} />}
     </Sheet>
   );

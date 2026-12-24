@@ -4,9 +4,9 @@ import { ts } from '../../platform/db/types.js';
 import { project } from '../projects/schema.js';
 
 /**
- * Audit F07: Seiten, Dateien und Themen an der Projektübersicht – gleichwertig mit angehefteten Aufgaben
- * (`task.pinned_at`). Ein Eintrag je Inhalt; ohne Fremdschlüssel auf den Inhalt (mehrere Arten) – gelesen wird nur,
- * was es noch gibt und was die Person sieht.
+ * Audit F07: Pages, files and topics on the project overview – equivalent to attached tasks
+ * ()`task.pinned_at`One entry per content; without foreign key to the content (several types) - only what is
+ * left and what the person sees is read.
  */
 export const projectPin = pgTable(
   'project_pin',

@@ -10,9 +10,9 @@ import { isSvg } from './svg.js';
 import { SvgPreview } from './SvgPreview.js';
 
 /**
- * 0.146: Medien groß ansehen – Bilder und PDFs mit Zoom, Video/Audio mit Wiedergabe – in einem bildschirmfüllenden
- * Fenster über dem Datei-Arbeitsplatz. Die Seitenleiste bleibt die Arbeitsfläche (Rückmeldungen, Markierungen); hier
- * nur ansehen. Office-Dateien nutzen ihre PDF-Vorschau.
+ * 0.146: Watch media large – images and PDFs with zoom, video/audio with playback – in a screen-filled window
+ * above the file workstation. The sidebar remains the workspace (returns, markers); view only here. Office
+ * files use their PDF preview.
  */
 export type MediaKind = 'image' | 'svg' | 'pdf' | 'video' | 'audio';
 export function mediaKind(mime: string, name: string): MediaKind | null {
@@ -28,7 +28,7 @@ const STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
 export function MediaViewer({ file, kind, src, downloadHref, onClose, children }: { file: Pick<FileDto, 'name'>; kind: MediaKind | 'document'; src: string; downloadHref?: string | null; onClose: () => void; children?: ReactNode }) {
   const trigger = useRef(captureTrigger());
-  // Zoom: null = einpassen, sonst Faktor zur natürlichen Größe (Bild) bzw. zur Fensterbreite (PDF)
+  // Zoom: zero = fit, otherwise factor to the natural size (image) or to the window width (PDF)
   const [zoom, setZoom] = useState<number | null>(null);
   const zoomable = kind === 'image' || kind === 'svg' || kind === 'pdf';
   const step = (dir: 1 | -1) =>
@@ -37,7 +37,7 @@ export function MediaViewer({ file, kind, src, downloadHref, onClose, children }
       const next = dir > 0 ? STEPS.find((s) => s > cur + 0.001) : [...STEPS].reverse().find((s) => s < cur - 0.001);
       return next ?? cur;
     });
-  // Tastatur: + / − / 0 (einpassen)
+  // Keyboard: + / − / 0 (fit)
   useEffect(() => {
     if (!zoomable) return;
     const on = (e: KeyboardEvent) => {
@@ -108,7 +108,7 @@ function ZoomImage({ src, alt, zoom, onDouble, onError }: { src: string; alt: st
         <img src={src} alt={alt} onError={onError} onLoad={(e) => setNatural({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })} onDoubleClick={onDouble} className="max-h-full max-w-full object-contain" data-media-image="" />
       </div>
     );
-  // gezoomt: echte Größe × Faktor, verschieben über das Scrollen der Fläche (Maus, Touch, Tastatur)
+  // zoomed: real size × factor, move over scrolling of the area (mouse, touch, keyboard)
   return (
     <div className="grid min-h-full min-w-full place-items-center p-2" style={{ width: natural ? natural.w * zoom + 16 : undefined }}>
       <img src={src} alt={alt} onError={onError} onDoubleClick={onDouble} style={natural ? { width: natural.w * zoom, height: natural.h * zoom, maxWidth: 'none' } : { transform: `scale(${zoom})` }} data-media-image="" />
@@ -140,7 +140,7 @@ function PdfPages({ url, zoom }: { url: string; zoom: number }) {
       doc.current?.destroy();
     };
   }, [url]);
-  // bei jedem Zoom neu zeichnen (scharf statt hochskaliert)
+  // Redraw at each zoom (sharp instead of upscaled)
   useEffect(() => {
     const d = doc.current;
     const el = box.current;
@@ -173,7 +173,7 @@ function PdfPages({ url, zoom }: { url: string; zoom: number }) {
   );
 }
 
-/** Knopf „Groß öffnen“ über der Vorschau */
+/** Open large button above the preview */
 export function OpenLargeButton({ onOpen }: { onOpen: () => void }) {
   return (
     <button type="button" onClick={onOpen} className="inline-flex min-h-11 items-center gap-2 rounded-lg px-3 text-sm font-medium text-[var(--color-accent-text)] hover:bg-zinc-100 dark:hover:bg-zinc-800" data-media-open="">

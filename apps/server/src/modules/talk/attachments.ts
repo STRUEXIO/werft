@@ -20,7 +20,7 @@ export async function attachmentsFor(q: Tx | typeof db, workspaceId: string, ids
   return result;
 }
 
-/** Sperrt Dateien beim Übergang vom privaten Entwurf zum Beitrag. Keine fremden Entwürfe übernehmen. */
+/** Locks files when moving from private draft to post. */
 export async function content(tx: Tx, ctx: ProjectCtx, kind: Kind, id: string, input: TalkContent) {
   if (kind === 'message' && input.bodyDoc) throw unprocessable('Der Chat verwendet Klartext.');
   const body = input.bodyDoc ? descriptionText(input.bodyDoc).trim() : input.body.trim();
@@ -52,7 +52,7 @@ export async function createAttachment(ctx: ProjectCtx, input: { opId: string; n
     const result = await runOperation<TalkAttachmentDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId: input.opId, kind: 'talk.attachment.upload', request: { projectId: ctx.projectId, name, mime, size: input.upload.size, sha256: input.upload.sha256 } }, 201, async tx => {
       if (!used) { await files.commit(input.upload.tmpPath, storageKey); used = true; }
       const [r] = await tx.insert(a).values({ id, workspaceId: ctx.workspaceId, projectId: ctx.projectId, uploaderId: ctx.actor.id, name, mime, storageKey, sha256: input.upload.sha256, size: input.upload.size }).returning();
-      // Entwürfe sind privat: erst das Absenden veröffentlicht ein Inhaltsereignis.
+      // Designs are private: only the submission publishes a content event.
       return dto(r!);
     });
     if (result.replayed) await files.discard(input.upload.tmpPath);
@@ -64,7 +64,7 @@ export async function attachmentRow(workspaceId: string, projectId: string, id: 
   return (await db.select().from(a).where(and(eq(a.workspaceId, workspaceId), eq(a.projectId, projectId), eq(a.id, id), isNull(a.deletedAt))))[0];
 }
 
-/** Private, nie abgesendete Entwürfe nach 30 Tagen; entfernte Anhänge nach der Aufbewahrungsfrist. */
+/** Private, never-submitted drafts after 30 days; removed attachments after the retention period. */
 export async function purgeTalkAttachments(days: number) {
   const rows = await db.select().from(a).where(sql`(${a.targetId} is null and ${a.createdAt} < now() - interval '30 days') or ${a.deletedAt} < now() - make_interval(days => ${days})`).limit(200);
   for (const r of rows) {
@@ -73,7 +73,7 @@ export async function purgeTalkAttachments(days: number) {
   }
 }
 
-/** ADR 0220: bereits abgelegte Datei als Entwurfsanhang der Person eintragen (Mail-Antwort); `content()` hängt sie an */
+/** ADR 0220: Enter already file as a draft attachment of the person (mail response); `content()` attaches it */
 export async function insertStoredDraft(tx: Tx, ctx: ProjectCtx, f: { id: string; name: string; mime: string; size: number; sha256: string; storageKey: string }) {
   await tx.insert(a).values({ id: f.id, workspaceId: ctx.workspaceId, projectId: ctx.projectId, uploaderId: ctx.actor.id, name: cleanName(f.name), mime: f.mime, storageKey: f.storageKey, sha256: f.sha256, size: f.size });
   return f.id;

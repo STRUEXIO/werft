@@ -38,7 +38,7 @@ export function AiCard() {
       setNoKey(d.configured && !d.hasKey);
     }
   }, [d]);
-  // ADR 0331: mit gespeicherter Schnittstelle die Modelle einmal von selbst abrufen
+  // ADR 0331: with saved interface retrieve the models once by itself
   useEffect(() => {
     if (d?.configured && d.baseUrl && d.kind && !autoLoaded) {
       setAutoLoaded(true);

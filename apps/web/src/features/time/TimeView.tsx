@@ -21,8 +21,8 @@ import { TimeBilling } from './TimeBilling.js';
 import { TimeQuota } from './TimeQuota.js';
 
 /**
- * Zeit & Nachweise (W6/G07, ADR 0085): eigene Zeiten erfassen (Timer oder Dauer), Entwürfe einreichen, Auswertung nach
- * Person/Tätigkeit/Aufgabe – Entwürfe und Eingereichtes getrennt. Die Leitung gibt Nachweise als feste Fassung frei.
+ * Time & Receipts (W6/G07, ADR 0085): Record own times (timer or duration), submit drafts, evaluate by
+ * person/activity/task – drafts and submissions separately.
  */
 const ZONE = 'Europe/Berlin';
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t('error.generic'), { kind: 'error' });
@@ -400,18 +400,18 @@ function Reports({ pid, data, from, to, snapshot }: { pid: string; data: TimeOve
   const [userId, setUserId] = useState('');
   const [open, setOpen] = useState<TimeReportDto | null>(null);
   const [costing, setCosting] = useState<TimeReportDto | null>(null);
-  // ADR 0140: Kostenübernahme nur mit Werkzeug „Budget“, nur aus der neuesten Fassung
+  // ADR 0140: Cost assumption only with tool “Budget”, only from the latest version
   const canCost = data.lead && snapshot.project.tools.includes('budget');
   const people = snapshot.members.filter((m) => m.role !== 'guest' && !m.viaLink);
-  // 0.144: nach der Freigabe die Übernahme anbieten (mit Vorschau, „Später“ möglich); offene Übernahmen bleiben markiert
+  // 0.144: offer takeover after release (with preview, “Later” possible); open takeovers remain marked
   const [offer, setOffer] = useState<string | null>(null);
   const openCosts = useOpenCosts(pid, canCost);
-  // ADR 0168 (W2): Sprung aus der Übersicht („Kosten übernehmen“) öffnet die bestehende Übernahme mit Vorschau – einmal
+  // ADR 0168 (W2): Jump out of the overview (“Assume costs”) opens the existing takeover with a preview – once
   const { kosten } = useSearch({ strict: false }) as { kosten?: string };
   const nav = useNavigate();
   useEffect(() => {
     if (!kosten || !canCost) return;
-    // Nachweis außerhalb des gezeigten Monats: die Übernahme lädt ihn selbst (Nummer aus der Vorschau)
+    // Proof outside the month shown: the takeover loads it itself (number from the preview)
     setCosting(data.reports.find((x) => x.id === kosten) ?? ({ id: kosten, number: 0 } as TimeReportDto));
     void nav({ to: '/p/$projectId/zeit', params: { projectId: pid }, search: { bereich: 'nachweise' }, replace: true });
   }, [kosten, canCost, data.reports, nav, pid]);

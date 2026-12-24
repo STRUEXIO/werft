@@ -1,8 +1,8 @@
 /*
- * 0.63 „Mehrere Aufgaben auf einmal“ (ADR 0057): Einfügen ins Aufgabenfeld mit Rückfrage und Dialog „Aufgaben
- * importieren …“. EINE Operation: fehlende Status und Labels anlegen, dann jede Aufgabe über `insertTask` (gleiche
- * Regeln wie von Hand: Mitglieder, Zugriffsbereich, Benachrichtigung, Ereignis), Checklisten dazu. Zuordnung in
- * `matchImportTargets` (@werft/domain) – dieselbe Rechnung wie in der Vorschau.
+ * 0.63 “Several tasks at once” (ADR 0057): Insert into the task field with query and dialogue “Import tasks
+ * ...”. one Operation: create missing statuses and labels, then each task over `insertTask` (same rules as by
+ * hand: members, access area, notification, event), checklists for them `matchImportTargets` (@werft/domain) –
+ * same invoice as in the preview.
  */
 import { and, eq, inArray, isNull } from 'drizzle-orm';
 import type { ImportTasksInput, ImportTasksResult, TaskDto } from '@werft/contracts';
@@ -50,13 +50,13 @@ export async function importPlanTx(tx: Tx, ctx: ProjectCtx & { role: string }, o
     const guest = ctx.role === 'guest';
     const targets = matchImportTargets(plan, { statuses, labels }, { statusId: input.statusId ?? null, useSourceColumns: input.useSourceColumns && !guest });
 
-    // Gäste legen keine Status und Labels an (ADR 0018) – solche Angaben fallen weg und werden gezählt
+    // Guests do not create statuses and labels (ADR 0018) – such information is omitted and counted
     let skipped = 0;
     const newStatus = new Map<string, string>();
     if (!guest) {
       for (const s of targets.newStatuses) {
         const last = (await taskRepo.statusesForList(tx, ctx.projectId, list.id)).at(-1);
-        // Erledigt-Status ans Ende, alle anderen vor den ersten Erledigt-Status
+        // Completed status at the end, all others before the first Completed status
         const dto = await insertStatus(tx, ctx, opId, { name: s.name, listId: list.ownWorkflow ? list.id : null, category: s.category === 'done' && (await taskRepo.statusesForList(tx, ctx.projectId, list.id)).some(x => x.category === 'done') ? 'active' : s.category, ...(s.category === 'done' && last ? { afterId: last.id } : {}) });
         newStatus.set(s.name.toLowerCase(), dto.id);
       }
@@ -79,7 +79,7 @@ export async function importPlanTx(tx: Tx, ctx: ProjectCtx & { role: string }, o
       return 'id' in t ? t.id : (newLabel.get(t.newName.toLowerCase()) ?? null);
     };
 
-    // Personen: nur Projektmitglieder (Gäste nicht) – Name sonst in der Beschreibung
+    // Persons: only project members (guests not) – name otherwise in the description
     const people = new Map<string, string>();
     for (const [key, userId] of Object.entries(input.memberMap)) {
       if (!userId || !memberKeys.has(key)) continue;
@@ -102,7 +102,7 @@ export async function importPlanTx(tx: Tx, ctx: ProjectCtx & { role: string }, o
         ? { ...t.descriptionDoc, content: [...(t.descriptionDoc.content ?? []), ...(note ? [{ type: 'paragraph', content: [{ type: 'text', text: note }] }] : [])] }
         : null;
       let dto = await insertTask(tx, ctx, opId, {
-        // ADR 0377: KI-Vorschläge zählen als „per KI“, eingefügte Listen als „von Hand“, Dateien und Werkzeuge als Import
+        // ADR 0377: AI proposals count as “per AI”, inserted lists as “by hand”, files and tools as import
         origin: input.source === 'ai' ? 'ai' : input.source === 'paste' || input.source === 'text' ? 'manual' : 'import',
         title: t.title,
         listId: input.listId,
@@ -117,7 +117,7 @@ export async function importPlanTx(tx: Tx, ctx: ProjectCtx & { role: string }, o
       }, undefined, held);
       if (t.completed && !dto.completedAt) dto = await updateTaskTx(tx, ctx, dto.id, { expectedVersion: dto.version, patch: { completed: true } }, opId);
       if (t.checklist.length) await insertItems(tx, ctx, opId, dto.id, t.checklist);
-      // Zähler der Checkliste im Ergebnis (das Ereignis hat `emitParentCounts` schon gesendet)
+      // Counter of the checklist in the result (the event has already sent `emitParentCounts`)
       items.push(t.checklist.length ? await reload(tx, ctx, dto.id) : dto);
       idByKey.set(t.key, dto.id);
     }
@@ -125,7 +125,7 @@ export async function importPlanTx(tx: Tx, ctx: ProjectCtx & { role: string }, o
   }
 }
 
-/** „Rückgängig“ nach dem Import: nur eigene, noch nicht archivierte Aufgaben dieses Projekts archivieren */
+/** “Undo” after import: archive only own, not yet archived tasks of this project */
 export async function undoImport(ctx: ProjectCtx, input: { opId: string; taskIds: string[] }) {
   const { opId, ...request } = input;
   return runOperation<{ archived: number }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'task.import.undo', request: { projectId: ctx.projectId, ...request } }, 200, async (tx: Tx) => {

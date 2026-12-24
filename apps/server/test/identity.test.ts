@@ -7,14 +7,14 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 import { db, schema } from '../src/platform/db/index.js';
 import { unseal } from '../src/modules/administration/vault.js';
 
-it('Anbieter akzeptieren nur HTTPS-Issuer ohne Zugangsdaten oder Abfragen', () => {
+it('Providers only accept HTTPS issuers without access data or queries', () => {
   const base = { id: randomUUID(), opId: op(), expectedVersion: 0, label: 'Firma', issuer: 'https://idp.example/realm', clientId: 'werft', clientSecret: 'secret', workspaceId: null, enabled: true };
   expect(identityProviderInput.safeParse(base).success).toBe(true);
   for (const issuer of ['http://idp.example', 'https://user:pass@idp.example', 'https://idp.example?x=1', 'https://idp.example/#x'])
     expect(identityProviderInput.safeParse({ ...base, issuer }).success).toBe(false);
 });
 
-dbDescribe('Konfigurierbare Anmeldeanbieter und echte OIDC-Prüfung', () => {
+dbDescribe('Configurable sign-in providers and true OIDC verification', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, admin: string, ws: string, member: { id: string; cookie: string };
   const id = randomUUID(), key = `oidc-${id}`, issuer = 'https://identity.example.test';
   const base = { id, opId: op(), expectedVersion: 0, label: 'Mit Firma anmelden', issuer, clientId: 'werft-test', clientSecret: 'super-secret-client', workspaceId: null as string | null, enabled: true };
@@ -51,7 +51,7 @@ dbDescribe('Konfigurierbare Anmeldeanbieter und echte OIDC-Prüfung', () => {
     return { path: `/api/auth/callback/${key}?code=valid-code&state=${u.searchParams.get('state')}`, cookie: `${link ? cookie + '; ' : ''}${cookieFrom(r.res)}` };
   }
   async function finish(flow: Awaited<ReturnType<typeof start>>) { return app.request(flow.path, { headers: { cookie: flow.cookie } }); }
-  it('nur Instanz-Admins konfigurieren; Antworten und Operationen enthalten keine Secrets', async () => {
+  it('Configure only instance admins; answers and operations do not contain secrets', async () => {
     expect((await client(app, member.cookie).put('/api/admin/identity-providers', base)).status).toBe(403);
     expect((await client(app, admin).put('/api/admin/identity-providers', base)).status).toBe(200);
     expect((await client(app, admin).put('/api/admin/identity-providers', base)).data.version).toBe(1);
@@ -67,13 +67,13 @@ dbDescribe('Konfigurierbare Anmeldeanbieter und echte OIDC-Prüfung', () => {
     const operations = await db.select().from(schema.operation).where(eq(schema.operation.kind, 'identity.update'));
     expect(JSON.stringify(operations)).not.toContain(base.clientSecret);
   });
-  it('gleiche verifizierte E-Mail verknüpft keine Konten automatisch', async () => {
+  it('same verified email does not automatically link accounts', async () => {
     const result = await finish(await start());
     expect(result.headers.get('location')).toContain('error=');
     expect((await db.select().from(schema.account).where(eq(schema.account.providerId, key)))).toHaveLength(0);
   });
-  it('verknüpft ausdrücklich und meldet anschließend mit signiertem ID-Token an', async () => {
-    verified = false; // Wie bei Entra: ausdrückliches Verknüpfen ohne email_verified-Claim.
+  it('explicitly linked and then logged in with signed ID token', async () => {
+    verified = false; // As with Entra: explicit linking without email_verified claim.
     const result = await finish(await start(true));
     expect(result.headers.get('location')).toBe('/');
     const [account] = await db.select().from(schema.account).where(eq(schema.account.providerId, key));
@@ -83,7 +83,7 @@ dbDescribe('Konfigurierbare Anmeldeanbieter und echte OIDC-Prüfung', () => {
     expect(login.headers.get('location')).toBe('/');
     expect((await client(app, cookieFrom(login)).get('/api/me')).data.user.id).toBe(member.id);
   });
-  it('weist falsche Nonce, Audience, fehlendes State-Cookie und wiederholte Callbacks ab', async () => {
+  it('rejects false nonce, audience, missing state cookie and repeated callbacks', async () => {
     invalidNonce = true;
     expect((await finish(await start())).headers.get('location')).toContain('error='); invalidNonce = false;
     invalidAudience = true;
@@ -93,7 +93,7 @@ dbDescribe('Konfigurierbare Anmeldeanbieter und echte OIDC-Prüfung', () => {
     const once = await start(); await finish(once);
     expect((await finish(once)).headers.get('location')).toContain('error=');
   });
-  it('mehrere Anbieter bleiben unabhängig; fremde Mitglieder dürfen keine Arbeitsgruppen-Anbieter verknüpfen', async () => {
+  it('multiple providers remain independent; foreign members may not link workspace providers', async () => {
     const otherId = randomUUID();
     const other = { ...base, id: otherId, opId: op(), label: 'Zweiter Anbieter', workspaceId: null };
     expect((await client(app, admin).put('/api/admin/identity-providers', other)).status).toBe(200);
@@ -106,7 +106,7 @@ dbDescribe('Konfigurierbare Anmeldeanbieter und echte OIDC-Prüfung', () => {
     expect(await db.select().from(schema.account).where(eq(schema.account.accountId, subject))).toHaveLength(0);
     email = 'member@werft.test'; subject = 'person-1';
   });
-  it('keine offene Registrierung oder fremde Arbeitsgruppe; Sperre wirkt auf laufenden Callback', async () => {
+  it('no open registration or third-party workspace; blocking affects ongoing callback', async () => {
     subject = 'unknown'; email = 'unknown@werft.test';
     expect((await finish(await start())).headers.get('location')).toContain('error=');
     expect(await db.select().from(schema.user).where(eq(schema.user.email, email))).toHaveLength(0);
@@ -122,7 +122,7 @@ dbDescribe('Konfigurierbare Anmeldeanbieter und echte OIDC-Prüfung', () => {
     expect((await finish(flow)).headers.get('location')).toBe('/anmelden?providerError=1');
     expect((await client(app).get('/api/config')).data.loginProviders).toEqual([]);
     expect((await client(app, admin).put('/api/admin/identity-providers', { ...withoutSecret, opId: op(), expectedVersion: 2, issuer: 'https://replacement.example' })).status).toBe(422);
-    // Auch nach kaskadierter Löschung einer Arbeitsgruppe darf die alte externe Identität nicht neu gebunden werden.
+    // Even after cascaded deletion of a workspace, the old external identity must not be rebounded.
     await db.delete(schema.identityProvider).where(eq(schema.identityProvider.id, id));
     expect((await client(app, admin).put('/api/admin/identity-providers', { ...base, opId: op(), issuer: 'https://replacement.example' })).status).toBe(422);
   });

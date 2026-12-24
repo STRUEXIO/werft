@@ -1,4 +1,4 @@
-/* Ein durchgehender Arbeitsplatz; nur die Karten und die horizontale Boardachse scrollen. */
+/* A continuous workstation; only the cards and horizontal board axis scroll. */
 .project-workspace.board-workspace {
   display: flex;
   flex-direction: column;
@@ -28,7 +28,7 @@
   scroll-snap-type: x proximity;
 }
 .kanban-column { width: min(82vw, var(--column-width, 288px)); }
-/* 0.338.0: am Handy eine Spalte je Wisch, der Rand der nächsten bleibt sichtbar */
+/* 0.338.0: on the mobile phone one column per swipe, the edge of the next remains visible */
 @media (max-width: 639.98px) {
   .kanban-column { width: calc(100vw - 72px); max-width: 420px; }
   .kanban-scroller { scroll-snap-type: x mandatory; scroll-padding-left: 2px; }
@@ -70,7 +70,7 @@
 }
 .kanban-resize:hover::after, .kanban-resize:focus-visible::after { background: var(--color-accent); }
 .kanban-resize:focus-visible { outline: 2px solid var(--color-accent); }
-/* Während des Ziehens nicht einrasten – sonst springt die Spalte unter dem Finger zurück */
+/* Do not latch during pulling – otherwise the column under the finger will jump back */
 .kanban-scroller[data-dragging] { scroll-snap-type: none; }
 @media (min-width: 640px) {
   .kanban-column { width: var(--column-width, 288px); }

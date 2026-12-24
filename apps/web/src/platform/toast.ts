@@ -1,16 +1,16 @@
 import { useSyncExternalStore } from 'react';
 
-/** Kurze Hinweise unten am Bildschirm, optional mit Aktion (z. B. „Rückgängig“). Für Screenreader als status. */
+/** Short notes at the bottom of the screen, optional with action (e.g. "Undo"). */
 export interface Toast {
   id: number;
   text: string;
-  /** `success`: ruhige besondere Rückmeldung (AF13, z. B. Meilenstein erreicht) */
+  /** `success`: quiet special feedback (AF13, e.g. milestone reached) */
   kind: 'info' | 'error' | 'success';
   action?: { label: string; run: () => void };
 }
 
 let toasts: Toast[] = [];
-/** Für Tests: aktuelle Hinweise */
+/** For tests: current indications */
 export const currentToasts = (): readonly Toast[] => toasts;
 let next = 1;
 const listeners = new Set<() => void>();
@@ -26,7 +26,7 @@ export function toast(text: string, opts: { kind?: Toast['kind']; action?: Toast
 
 const timers = new Map<number, ReturnType<typeof setTimeout>>();
 
-/** AF13: Hinweise verschwinden nicht, während man mit ihnen arbeitet (Zeiger darauf, Fokus darin) */
+/** AF13: Clues don’t disappear while working with them (pointer on them, focus on them) */
 export function hold(id: number) {
   clearTimeout(timers.get(id));
   timers.delete(id);

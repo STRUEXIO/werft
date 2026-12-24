@@ -4,7 +4,7 @@ import { chunked, type CopyRun } from '../templates/types.js';
 
 const { projectPin } = schema;
 
-/** Angeheftete Seiten und Dateien kommen mit, wenn der Inhalt mitkommt (Themen werden nicht kopiert) */
+/** Pinned pages and files come along when the content comes along (topics are not copied) */
 export async function copyPins(run: CopyRun) {
   const rows = await run.tx.select().from(projectPin).where(eq(projectPin.projectId, run.from));
   const map = { page: run.maps.page, file: run.maps.file, topic: new Map<string, string>() } as const;

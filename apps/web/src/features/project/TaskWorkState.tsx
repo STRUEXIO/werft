@@ -21,11 +21,10 @@ import { Button, Input } from '../../ui/ui.js';
 const PickerPanel = lazy(() => import('./PickerPanels.js'));
 
 /**
- * Auftrag „Projektinsel“ W01/W02: Arbeitsstand einer Aufgabe – in allen Bereichen des Aufgabenfensters gleich
- * (Übersicht, Details, Kommentare, Verlauf). Erledigen/Wieder öffnen, Status, Zuständige, Fälligkeit und ein kurzer
- * Hinweis auf offene Vorgänger. Zuständige und Termin haben hier ihren einzigen Bearbeitungsort im Fenster (dieselben
- * Auswahlbausteine wie in Liste, Board und Tabelle). Ohne Bearbeitungsrecht nur Anzeige – keine scheinbar bedienbaren
- * Elemente.
+ * Project Island W01/W02: Work status of a task – the same in all areas of the task window (overview, details,
+ * comments, history). Complete/Reopen, status, responsible, due date and a brief reference to open
+ * predecessors. Responsible persons and events have their only processing location in the window (the same
+ * selection modules as in list, board and table).
  */
 export function TaskWorkState({ task, snapshot, onOpenTask, onSave }: { task: TaskDto; snapshot: ProjectSnapshotDto; onOpenTask: (id: string) => void; onSave: (patch: Parameters<typeof updateTask>[1], fields: Partial<TaskDto>) => void }) {
   snapshot = { ...snapshot, statuses: listStatuses(snapshot.statuses, snapshot.lists.find(l => l.id === task.listId)) };
@@ -36,7 +35,7 @@ export function TaskWorkState({ task, snapshot, onOpenTask, onSave }: { task: Ta
   const people = task.assigneeIds.map((id) => ({ id, name: nameOr(names, id), image: snapshot.members.find(m => m.userId === id)?.image }));
   const status = snapshot.statuses.find((s) => s.id === task.statusId);
   const deps = useDependencies(task.projectId, task.id, !done && task.blockers > 0 && !task.id.startsWith('tmp-'));
-  // ADR 0170 (W3): bekannte Voraussetzungen der Status vor dem Wechsel zeigen (geprüft wird beim Schreiben)
+  // ADR 0170 (W3): Known prerequisites of showing status before the change (checked while writing)
   const trans = useTransitions(task.projectId, task.id, rights.execute && !task.id.startsWith('tmp-'));
   const missing = (statusId: string) => (trans.data?.statuses.find((x) => x.statusId === statusId)?.problems ?? []);
   const lead = snapshot.project.role === 'lead';
@@ -59,7 +58,7 @@ export function TaskWorkState({ task, snapshot, onOpenTask, onSave }: { task: Ta
 
   return (
     <div role="group" aria-label={t('work.title')} data-work-state="" className="flex flex-wrap items-center gap-x-1 gap-y-1 rounded-xl border border-zinc-200 bg-zinc-50/70 px-2 py-1 dark:border-zinc-800 dark:bg-zinc-900/50">
-      {/* W02: Erledigen/Wieder öffnen – immer an derselben Stelle, unabhängig vom Bereich */}
+      {/* W02: Done/Reopen – always in the same place, regardless of area */}
       {rights.execute ? (
         <button
           type="button"
@@ -80,13 +79,13 @@ export function TaskWorkState({ task, snapshot, onOpenTask, onSave }: { task: Ta
             <Check className="size-4 text-emerald-700" aria-hidden /> {t('work.done')}
           </span>
         ) : (
-          // offen: der Status nennt es schon – nur für Screenreader, keine doppelte Anzeige
+          // open: the status already calls it – only for screen readers, no double display
           <span className="sr-only" data-done-state="">
             {t('work.open')}
           </span>
         )
       )}
-      {/* Status: konkrete Workflowstufe; „erledigt“-Kategorie und Häkchen sind derselbe Zustand */}
+      {/* Status: specific workflow level; “completed” category and check marks are the same state */}
       <label className={`${item} relative`}>
         <span className="sr-only">{t('task.status')}</span>
         <span className="truncate font-medium">{status?.name ?? '–'}</span>
@@ -114,7 +113,7 @@ export function TaskWorkState({ task, snapshot, onOpenTask, onSave }: { task: Ta
           </select>
         )}
       </label>
-      {/* W01: Zuständigkeit direkt im Arbeitsstand */}
+      {/* W01: Responsibility directly in the employment status */}
       {rights.edit
         ? pop(
             'people',
@@ -149,7 +148,7 @@ export function TaskWorkState({ task, snapshot, onOpenTask, onSave }: { task: Ta
               <CalendarDays className="size-4 shrink-0" aria-hidden /> {formatDueAt(task.dueDate, task.dueTime)}
             </span>
           )}
-      {/* ADR 0170: Erledigen hat Voraussetzungen – vorher sagen, was fehlt (Leitung: Ausnahme mit Begründung, falls erlaubt) */}
+      {/* ADR 0170: Complete has prerequisites – say beforehand what is missing (guide: Exception with justification, if allowed) */}
       {doneMissing.length > 0 && doneStatus && (
         <span className="basis-full px-2 text-xs text-amber-800 dark:text-amber-300" data-transition-missing={doneStatus.id}>
           {t('rules.before', { status: doneStatus.name, missing: doneMissing.map((p) => problemText(p, snapshot.fields)).join(', ') })}
@@ -179,7 +178,7 @@ export function TaskWorkState({ task, snapshot, onOpenTask, onSave }: { task: Ta
           </Button>
         </form>
       )}
-      {/* W01: vorhandene Blockade nicht in Details verstecken – kurzer Weg zum Vorgänger */}
+      {/* W01: existing blockade not hidden in details – short way to the predecessor */}
       {!done && task.blockers > 0 && (
         <button
           type="button"

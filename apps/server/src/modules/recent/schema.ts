@@ -4,9 +4,9 @@ import { ts } from '../../platform/db/types.js';
 import { project } from '../projects/schema.js';
 
 /**
- * Briefing „Arbeitsfreude“ AF14: zuletzt selbst geöffnete Inhalte („Weiterarbeiten“ in der Lobby), geräteübergreifend.
- * Sparsam: je Inhalt nur der letzte Zeitpunkt und der zuletzt genutzte Bereich (z. B. Kommentare), höchstens 30 je
- * Person, auf Wunsch löschbar (Profil). Kein Verlauf, keine Auswertung, keine Entwürfe.
+ * Briefing “Jobby” AF14: last self-opened content (“Continuing work” in the lobby), cross-device. Sparse: only
+ * the last time and the last area used per content (e.g. comments), maximum 30 per person, deleted on request
+ * (profile).
  */
 export const userRecent = pgTable(
   'user_recent',
@@ -20,7 +20,7 @@ export const userRecent = pgTable(
     projectId: uuid('project_id')
       .notNull()
       .references(() => project.id, { onDelete: 'cascade' }),
-    /** zuletzt genutzter Bereich des Inhalts (z. B. `kommentare`) – nie Text oder Entwürfe */
+    /** Recent area of content (e.g. `kommentare`) – never text or drafts */
     context: text('context'),
     usedAt: ts('used_at').notNull().defaultNow(),
   },

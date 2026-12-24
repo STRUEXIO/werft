@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { t } from '../../i18n/index.js';
 
-/** Einstellungsbereiche; optional mit Symbol und kurzer Erklärung (0.154, Administration) */
+/** Settings ranges; optional with icon and short explanation (0.154, administration) */
 export function SettingsNav({ value, onChange, items }: { value: string; onChange: (v: string) => void; items: (string[] | [string, string, ReactNode?, string?])[] }) {
   return (
     <nav

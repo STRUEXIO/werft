@@ -9,7 +9,7 @@ function deferred<T>() {
 }
 
 describe('SerialSaver', () => {
-  it('speichert nie zwei Stände gleichzeitig und speichert Neueres mit der bestätigten Revision nach', async () => {
+  it('Never stores two stands at the same time and stores new things with the confirmed revision', async () => {
     const calls: { value: string; revision: number }[] = [];
     const pending: ReturnType<typeof deferred<number>>[] = [];
     const states: SerialState[] = [];
@@ -27,12 +27,12 @@ describe('SerialSaver', () => {
     s.reset('a', 1);
     s.change('ab');
     const f = s.flush();
-    s.change('abc'); // während des ersten Speicherns
+    s.change('abc'); // during the first storage
     expect(calls).toEqual([{ value: 'ab', revision: 1 }]);
     pending[0]!.resolve(2);
     await new Promise((r) => setTimeout(r, 0));
     expect(calls[1]).toEqual({ value: 'abc', revision: 2 });
-    expect(states.some((x) => x.kind === 'saved')).toBe(false); // noch nicht alles gespeichert
+    expect(states.some((x) => x.kind === 'saved')).toBe(false); // Not all of it stored
     pending[1]!.resolve(3);
     await f;
     expect(s.dirty).toBe(false);
@@ -40,7 +40,7 @@ describe('SerialSaver', () => {
     expect(states.at(-1)).toEqual({ kind: 'saved' });
   });
 
-  it('blockiert bei Konflikt und verliert die Eingabe nicht', async () => {
+  it('blocks in case of conflict and does not lose input', async () => {
     let fail = true;
     const s = new SerialSaver<string>({
       send: async (_v, r) => {
@@ -61,7 +61,7 @@ describe('SerialSaver', () => {
     expect(s.revision).toBe(8);
   });
 
-  it('offline: versucht selbst erneut und speichert, sobald das Netz wieder da ist', async () => {
+  it('offline: tries again and saves as soon as the network is back', async () => {
     vi.useFakeTimers();
     try {
       let down = true;
@@ -90,7 +90,7 @@ describe('SerialSaver', () => {
     }
   });
 
-  it('hold: wiederhergestellter Entwurf wird erst nach einer Entscheidung gespeichert', async () => {
+  it('hold: restored draft is saved only after a decision', async () => {
     const sent: string[] = [];
     const s = new SerialSaver<string>({ send: async (v, r) => (sent.push(v), r + 1), classify: () => 'error', onState: () => {}, delayMs: 0 });
     s.reset('Server', 3);
@@ -103,7 +103,7 @@ describe('SerialSaver', () => {
     expect(s.revision).toBe(6);
   });
 
-  describe('Nachprüfung 0.167.1 R02: „Erneut versuchen“ sendet wirklich erneut', () => {
+  describe('Check 0.167.1 R02: “Try again” really sends again', () => {
     const make = (fail: () => unknown) => {
       const sent: string[] = [];
       const states: string[] = [];
@@ -124,7 +124,7 @@ describe('SerialSaver', () => {
       return { s, sent, states, count: () => n };
     };
 
-    it('vorübergehender Fehler, dann Wiederholen: 1 → 2 Versuche, aktueller Text auf dem Server', async () => {
+    it('temporary error, then repeat: 1 → 2 attempts, current text on the server', async () => {
       let down = true;
       const { s, sent, states } = make(() => (down ? { kind: 'error' } : null));
       s.change('Erste Fassung');
@@ -138,13 +138,13 @@ describe('SerialSaver', () => {
       expect(states.at(-1)).toBe('saved');
     });
 
-    it('nach dem Fehler weitertippen: Wiederholen speichert die NEUESTE Eingabe', async () => {
+    it('After the error, continue typing: Repeat saves the latest Entry', async () => {
       let down = true;
       const { s, sent } = make(() => (down ? { kind: 'error' } : null));
       s.change('alt');
       await s.flush();
       s.change('neu');
-      await s.flush(); // gesperrt: kein stilles Weitersenden nach einem Fehler
+      await s.flush(); // blocked: no silent forwarding after an error
       expect(sent).toEqual(['alt']);
       down = false;
       await s.retry();
@@ -152,7 +152,7 @@ describe('SerialSaver', () => {
       expect(s.dirty).toBe(false);
     });
 
-    it('Doppelklick: ein laufender Versuch wird nicht verdoppelt; erneuter Fehler hält den Entwurf', async () => {
+    it('Double click: an ongoing attempt is not doubled; another error holds the draft', async () => {
       let release!: () => void;
       let mode: 'error' | 'wait' = 'error';
       const sent: string[] = [];
@@ -181,7 +181,7 @@ describe('SerialSaver', () => {
       expect(s.blockedBy).toBe('error');
     });
 
-    it('Konflikt, Rechteentzug, Löschen und abgelehnte Eingabe werden nicht still wiederholt', async () => {
+    it('Conflict, deprivation of rights, deletion and rejected input are not silently repeated', async () => {
       for (const kind of ['conflict', 'forbidden', 'gone', 'invalid'] as const) {
         const { s, count } = make(() => ({ kind }));
         s.change('x');
@@ -192,7 +192,7 @@ describe('SerialSaver', () => {
       }
     });
 
-    it('Briefing Arbeitsalltag A1: abgelehnte Eingabe korrigieren → wieder speicherbar (ohne Wiederholen-Knopf)', async () => {
+    it('Briefing Daily Working A1: Correct rejected input → can be stored again (without repeat button)', async () => {
       let reject = true;
       const { s, sent } = make(() => (reject ? { kind: 'invalid' } : null));
       s.change('zu lang');
@@ -205,7 +205,7 @@ describe('SerialSaver', () => {
       expect(s.dirty).toBe(false);
     });
 
-    it('classifyStatus: nur 5xx/408/429 sind vorübergehend', () => {
+    it('classifyStatus: only 5xx/408/429 are temporary', () => {
       expect(classifyStatus(503)).toBe('error');
       expect(classifyStatus(429)).toBe('error');
       expect(classifyStatus(422)).toBe('invalid');

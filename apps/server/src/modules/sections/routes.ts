@@ -9,7 +9,7 @@ import { createSectionInput, moveSectionInput, opIdSchema, updateSectionInput } 
 export const sections = new Hono<AppEnv>();
 const opBody = z.object({ opId: opIdSchema });
 
-/** Über die Abschnitts-ID das Projekt ermitteln – fremd und unbekannt sehen gleich aus (404) */
+/** Determine the project via the section ID – strange and unknown look the same (404) */
 async function sectionCtx(c: Context<AppEnv>) {
   const id = c.req.param('id') ?? '';
   return { ctx: await entityCtx(c, 'section', id), id };

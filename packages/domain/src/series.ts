@@ -1,6 +1,6 @@
 /**
- * Projektserien (G16, ADR 0093): Namensvorschlag für die nächste Ausgabe – eine Jahreszahl im Namen zählt hoch
- * („Sommerfest 2026“ → „Sommerfest 2027“), sonst wird die Ausgabe angehängt.
+ * Project series (G16, ADR 0093): Name proposal for the next edition – a year in the name counts up
+ * (“Summerfest 2026” → “Summerfest 2027”), otherwise the edition will be attached.
  */
 export function nextEditionName(name: string, edition: number): string {
   const m = [...name.matchAll(/\b(19|20)\d{2}\b/g)].pop();

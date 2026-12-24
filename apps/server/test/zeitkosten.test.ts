@@ -5,11 +5,11 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * ADR 0139/0140 (Briefing Paket F): Stundensätze mit Gültigkeit, kontrollierte Kostenübernahme aus freigegebenen
- * Nachweisen (nie doppelt, Korrektur als Differenz, nur neueste Fassung, Vorschau-Schlüssel) und anteilige Budgets
- * (Anteil getrennt von der Gesamtsumme, kopierbar).
+ * ADR 0139/0140 (briefing package F): hourly rates with validity, controlled cost assumption from released
+ * proofs (never double, correction as difference, only latest version, preview key) and pro rata budgets
+ * (proportion separate from the total, copyable).
  */
-dbDescribe('Zeitkosten und Budgetanteile', () => {
+dbDescribe('Time costs and budgetary shares', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -44,7 +44,7 @@ dbDescribe('Zeitkosten und Budgetanteile', () => {
     await entry(ana, 60);
   });
 
-  it('Sätze: nur Leitung, Gültigkeit ohne Überschneidung; ohne Satz keine Übernahme', async () => {
+  it('Sentences: only conduct, validity without overlap; without sentence no takeover', async () => {
     const r = await release();
     const p0 = await plan(r.id);
     expect(p0.missingRates.length).toBe(2);
@@ -57,7 +57,7 @@ dbDescribe('Zeitkosten und Budgetanteile', () => {
     expect((await as(ana).post(`/api/projects/${pid}/time-rates`, { opId: op(), id: randomUUID(), userId: gast.id, cents: 1, validFrom: '2026-01-01', validTo: null })).status).toBe(422);
   });
 
-  it('Übernahme: Vorschau, einmalig, Wiederholung gleich; Korrektur als Differenz nur aus der neuesten Fassung', async () => {
+  it('Takeover: preview, one-time, same repetition; correction as difference only from the latest version', async () => {
     const r = ((await as(ana).get(`/api/projects/${pid}/time?from=2026-10-01&to=2026-10-31`)).data.reports as { id: string; supersededBy: unknown }[]).find((x) => !x.supersededBy)!;
     const p = await plan(r.id);
     expect(p.missingRates).toEqual([]);
@@ -67,17 +67,17 @@ dbDescribe('Zeitkosten und Budgetanteile', () => {
     expect(t.status).toBe(201);
     expect((await as(ana).post(`/api/projects/${pid}/time-reports/${r.id}/costs`, { opId, lineId: line, expectedPlan: p.planKey })).data.expenseId).toBe(t.data.expenseId);
     expect((await sums()).actualCents).toBe(18_000);
-    // nichts doppelt
+    // nothing double
     const again = await plan(r.id);
     expect(again).toMatchObject({ skipped: 2, totalCents: 0 });
     expect((await as(ana).post(`/api/projects/${pid}/time-reports/${r.id}/costs`, { opId: op(), lineId: line, expectedPlan: again.planKey })).status).toBe(422);
-    // Korrektur: 90 → 60 Minuten, neue Fassung; die alte lässt sich nicht mehr übernehmen
+    // Correction: 90 → 60 minutes, new version; the old one can no longer be accepted
     await as(ben).patch(`/api/projects/${pid}/time/${benEntry.id}`, { opId: op(), expectedVersion: benEntry.version, patch: { minutes: 60 }, reason: 'Pause abgezogen' });
     const r2 = await release();
     expect((await as(ana).get(`/api/projects/${pid}/time-reports/${r.id}/costs`)).status).toBe(422);
     const p2 = await plan(r2.id);
     expect(p2).toMatchObject({ correctionCents: -4_000, newCents: 0, skipped: 1 });
-    // Planänderung zwischen Vorschau und Ausführung wird erkannt
+    // Change of plan between preview and execution is detected
     const rates = (await as(ana).get(`/api/projects/${pid}/time-rates`)).data.items as { id: string; userId: string | null; version: number }[];
     const benRate = rates.find((x) => x.userId === ben.id)!;
     await as(ana).patch(`/api/projects/${pid}/time-rates/${benRate.id}`, { opId: op(), expectedVersion: benRate.version, patch: { cents: 8400 } });
@@ -90,7 +90,7 @@ dbDescribe('Zeitkosten und Budgetanteile', () => {
     expect(JSON.stringify(budget)).toContain(`Korrektur Arbeitszeit (Nachweis Nr. ${r2.number})`);
   });
 
-  it('Anteilige Budgets: Anteil getrennt von der Gesamtsumme, Verknüpfung entsteht, Duplikat übernimmt', async () => {
+  it('Shared budgets: share separate from the total, linkage arises, duplicate takes over', async () => {
     const task = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Technik' })).data.id as string;
     const set = await as(ana).put(`/api/projects/${pid}/budget/lines/${line}/allocations/${task}`, { opId: op(), cents: 120_000, note: 'Beamer und Ton' });
     expect(set.status).toBe(200);

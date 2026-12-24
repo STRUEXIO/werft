@@ -5,11 +5,11 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * ADR 0169 (Briefing „Zusammenhänge“ W4): Teamabgleich mit „nicht mehr im Team“ (bleibt Mitglied), eine Person in
- * mehreren Teams nur einmal im Projekt, Vorschau vor dem Entfernen (Zuständigkeiten, Abnahmen, Beiträge bleiben),
- * Teamwechsel ändert keinen Zugriff, ausdrücklicher Entzug schon.
+ * ADR 0169 (briefing “Contexts” W4): Team matching with “no longer in the team” (remains a member), one person
+ * in several teams only once in the project, preview before removal (responsibilities, approvals, contributions
+ * remain), team change does not change access, explicit withdrawal already.
  */
-dbDescribe('W4: Teams und Bereiche', () => {
+dbDescribe('W4: Teams and Areas', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let admin: User;
@@ -43,25 +43,25 @@ dbDescribe('W4: Teams und Bereiche', () => {
     await saveTeam(teamB, 'Technik', [ben.id]);
   });
 
-  it('Person in zwei Teams wird nur einmal Mitglied; Übernahme wird gemerkt', async () => {
+  it('Person in two teams becomes member only once; takeover is noted', async () => {
     expect((await as(ana).post(`/api/projects/${pid}/members/bulk`, { opId: op(), userIds: [ben.id, cara.id], role: 'member', teamId: teamA })).status).toBe(201);
     const r = await as(ana).post(`/api/projects/${pid}/members/bulk`, { opId: op(), userIds: [ben.id], role: 'member', teamId: teamB });
     expect(r.data).toMatchObject({ added: [], skipped: [{ userId: ben.id, reason: 'member' }] });
     expect((await members()).filter((x) => x === ben.id)).toHaveLength(1);
   });
 
-  it('Teamaustritt: „nicht mehr im Team“, bleibt Projektmitglied mit unverändertem Zugriff', async () => {
+  it('Team exit: “no longer in the team”, remains a project member with unchanged access', async () => {
     await saveTeam(teamA, 'Bildung', [cara.id]);
     expect(await status(teamA)).toEqual({ cara: 'member', ben: 'left' });
-    // im anderen Team weiterhin dabei – dort ganz normal
+    // Continue to be part of the other team – there as normal
     expect(await status(teamB)).toEqual({ ben: 'member' });
     expect(await members()).toContain(ben.id);
     expect((await as(ben).get(`/api/projects/${pid}`)).status).toBe(200);
-    // Gruppenstruktur nur für die Leitung
+    // Group structure for management only
     expect((await as(ben).get(`/api/projects/${pid}/teams`)).status).toBe(403);
   });
 
-  it('Entfernen mit Vorschau: Zuständigkeiten, Abnahmen, Beiträge; nur Leitung oder die Person selbst', async () => {
+  it('Remove with preview: responsibilities, approvals, contributions; only management or the person himself', async () => {
     const t1 = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Programm' })).data;
     const t2 = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Raum' })).data;
     await as(ana).patch(`/api/tasks/${t1.id}/assignees`, { opId: op(), add: [ben.id], remove: [] });
@@ -70,17 +70,17 @@ dbDescribe('W4: Teams und Bereiche', () => {
     await as(ben).post(`/api/tasks/${t2.id}/comments`, { opId: op(), body: 'Raum 3 ist frei.' });
     const pv = (await as(ana).get(`/api/projects/${pid}/members/${ben.id}/removal`)).data;
     expect(pv).toEqual({ openTasks: 2, soleAssignee: 1, pendingApprovals: 1, upcomingShifts: 0, comments: 1, timeEntries: 0, viaTeams: ['Bildung'] });
-    // die Person selbst sieht ihre Vorschau ohne Teamnamen, andere Mitglieder gar nicht
+    // the person himself sees their preview without team name, other members not at all
     expect((await as(ben).get(`/api/projects/${pid}/members/${ben.id}/removal`)).data.viaTeams).toEqual([]);
     expect((await as(cara).get(`/api/projects/${pid}/members/${ben.id}/removal`)).status).toBe(404);
-    // Vorschau ändert nichts
+    // Preview does not change anything
     expect(await members()).toContain(ben.id);
-    // ausdrücklicher Entzug wirkt; Beitrag bleibt
+    // Explicit withdrawal; contribution remains
     expect((await as(ana).del(`/api/projects/${pid}/members/${ben.id}`, { opId: op() })).status).toBe(200);
     expect((await as(ben).get(`/api/projects/${pid}`)).status).toBe(404);
     const comments = (await as(ana).get(`/api/tasks/${t2.id}/comments`)).data.items as { body: string }[];
     expect(comments.map((c) => c.body)).toContain('Raum 3 ist frei.');
-    // Team bleibt unverändert, Teamstatus zeigt die Person nicht mehr als „nicht mehr im Team“
+    // Team remains unchanged, team status no longer shows the person as “no longer in the team”
     expect(await status(teamB)).toEqual({ ben: 'new' });
     expect(await status(teamA)).toEqual({ cara: 'member' });
   });

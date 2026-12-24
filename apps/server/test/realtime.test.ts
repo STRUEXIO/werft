@@ -3,8 +3,8 @@ import type { AddressInfo } from 'node:net';
 import type { ServerMessage } from '@werft/contracts';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-/** Live-Abgleich gegen einen echten Server mit WebSocket (Leitlinie, Seite 8 und 12) */
-dbDescribe('Echtzeit', () => {
+/** Live matching against a real server with WebSocket (guideline, page 8 and 12) */
+dbDescribe('Real time', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let base: string;
   let close: () => Promise<void>;
@@ -52,9 +52,9 @@ dbDescribe('Echtzeit', () => {
     return { sock, messages, opened, until, send: (m: unknown) => sock.send(JSON.stringify(m)) };
   }
 
-  it('Snapshot + Cursor: Ereignisse während des Ladens werden nachgeliefert, keine doppelt', async () => {
+  it('Snapshot + Cursor: Events during loading are delivered, not double', async () => {
     const snap = await client(app, admin).get(`/api/workspaces/${ws}/members`);
-    // Änderung NACH dem Snapshot, aber VOR dem Abonnieren
+    // Change after the snapshot but before subscription
     const w = await client(app, admin).get(`/api/workspaces/${ws}`);
     await client(app, admin).patch(`/api/workspaces/${ws}`, { opId: op(), expectedVersion: w.data.version, patch: { name: 'Live' } });
     const c = connect(admin);
@@ -63,7 +63,7 @@ dbDescribe('Echtzeit', () => {
     const ev = await c.until((m) => m.type === 'event' && m.event.type === 'workspace.updated');
     expect(ev.type === 'event' && (ev.event.payload as { name: string }).name).toBe('Live');
     await c.until((m) => m.type === 'subscribed');
-    // Live: nächste Änderung kommt über NOTIFY
+    // Live: next change comes via NOTIFY
     await client(app, admin).patch(`/api/workspaces/${ws}`, { opId: op(), expectedVersion: w.data.version + 1, patch: { name: 'Live 2' } });
     await c.until((m) => m.type === 'event' && (m.event.payload as { name?: string })?.name === 'Live 2');
     const seqs = c.messages.filter((m) => m.type === 'event').map((m) => (m.type === 'event' ? m.event.seq : 0));
@@ -72,7 +72,7 @@ dbDescribe('Echtzeit', () => {
     c.sock.close();
   });
 
-  it('fremde Ströme lassen sich nicht abonnieren', async () => {
+  it('Foreign streams cannot be subscribed to', async () => {
     const other = await client(app, admin).post('/api/workspaces', { opId: op(), name: 'Fremd', adminEmail: 'fremd@werft.test' });
     const c = connect(admin);
     await c.opened;
@@ -83,7 +83,7 @@ dbDescribe('Echtzeit', () => {
     c.sock.close();
   });
 
-  it('Eingang: nach Erstverbindung und Wiederverbindung werden verpasste Hinweise nachgeladen', async () => {
+  it('Reception: after initial connection and reconnection, missed notes are reloaded', async () => {
     const member = await inviteNewUser(app, admin, ws, 'eingang-live@werft.test');
     const p = (await client(app, admin).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Eingang' })).data;
     await client(app, admin).post(`/api/projects/${p.id}/members`, { opId: op(), userId: member.id });
@@ -92,7 +92,7 @@ dbDescribe('Echtzeit', () => {
       const task = (await client(app, admin).post(`/api/projects/${p.id}/tasks`, { opId: op(), title })).data;
       expect((await client(app, admin).patch(`/api/tasks/${task.id}/assignees`, { opId: op(), add: [member.id], remove: [] })).status).toBe(200);
     }
-    // Hinweis nach dem HTTP-Snapshot, bevor überhaupt eine Verbindung registriert ist.
+    // Note after the HTTP snapshot before a connection is registered at all.
     await assign('Während des Verbindungsaufbaus');
     const first = connect(member.cookie);
     try {
@@ -102,13 +102,13 @@ dbDescribe('Echtzeit', () => {
     await assign('Während der Netzunterbrechung');
     const next = connect(member.cookie);
     try {
-      // Kein weiteres Fachereignis nötig: Anmeldung am Socket stößt den Abgleich selbst an.
+      // No further technical event necessary: registration on the socket triggers the matching itself.
       await next.until(m => m.type === 'inbox');
       expect((await client(app, member.cookie).get('/api/notifications/unread')).data.unread).toBe(before + 2);
     } finally { next.sock.close(); }
   });
 
-  it('Zugriff wird entzogen: Abo endet, weitere Ereignisse kommen nicht mehr an', async () => {
+  it('Access is withdrawn: subscription ends, further events no longer arrive', async () => {
     const m = await inviteNewUser(app, admin, ws, 'live@werft.test');
     const c = connect(m.cookie);
     await c.opened;
@@ -125,7 +125,7 @@ dbDescribe('Echtzeit', () => {
     c.sock.close();
   });
 
-  it('Projektstrom: Aufgaben kommen live an; wer das Projekt verlässt, verliert das Abo', async () => {
+  it('Project stream: tasks arrive live; who leaves the project loses the subscription', async () => {
     const m = await inviteNewUser(app, admin, ws, 'projekt@werft.test');
     const p = (await client(app, admin).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Live-Projekt' })).data;
     await client(app, admin).post(`/api/projects/${p.id}/members`, { opId: op(), userId: m.id });
@@ -143,14 +143,14 @@ dbDescribe('Echtzeit', () => {
     await client(app, admin).post(`/api/projects/${p.id}/tasks`, { opId: op(), title: 'Geheim' });
     await new Promise((r) => setTimeout(r, 300));
     expect(c.messages.slice(before).some((x) => x.type === 'event')).toBe(false);
-    // Fremde können den Projektstrom gar nicht erst abonnieren
+    // Strangers can not subscribe to the project stream in the first place
     c.send({ type: 'subscribe', scope: { type: 'project', id: p.id }, after: 0 });
     await new Promise((r) => setTimeout(r, 200));
     expect(c.messages.slice(before).some((x) => x.type === 'event')).toBe(false);
     c.sock.close();
   });
 
-  it('Präsenz (P9): wer im Projekt ist und welche Aufgabe offen hat – nur für Abonnenten, weg beim Schließen', async () => {
+  it('Presence (P9): who is in the project and what task is open – only for subscribers, away at closing', async () => {
     const m = await inviteNewUser(app, admin, ws, 'praesenz@werft.test');
     const fremd = await inviteNewUser(app, admin, ws, 'fremd-praesenz@werft.test');
     const p = (await client(app, admin).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Präsenz' })).data;
@@ -165,7 +165,7 @@ dbDescribe('Echtzeit', () => {
     b.send({ type: 'subscribe', scope, after: 0 });
     await a.until((msg) => msg.type === 'subscribed');
     await b.until((msg) => msg.type === 'subscribed');
-    // Ohne Abo zählt eine Meldung nicht (fremdes Projekt)
+    // Without a subscription, a message does not count (another project)
     x.send({ type: 'presence', projectId: p.id, taskId: null });
     a.send({ type: 'presence', projectId: p.id, taskId: null });
     b.send({ type: 'presence', projectId: p.id, taskId: t.id });
@@ -181,7 +181,7 @@ dbDescribe('Echtzeit', () => {
     x.sock.close();
   });
 
-  it('ohne Anmeldung wird die Verbindung geschlossen', async () => {
+  it('without registration, the connection is closed', async () => {
     const sock = new WebSocket(`ws://${base}/api/ws`);
     const code = await new Promise<number>((r) => (sock.onclose = (e) => r(e.code)));
     expect(code).toBe(4401);

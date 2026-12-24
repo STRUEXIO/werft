@@ -4,11 +4,11 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 import { CATALOG } from '../src/modules/blueprints/catalog.js';
 
 /**
- * ADR 0105: jede mitgelieferte Vorlage lässt sich anlegen – mit allen Stichtagen und allen wählbaren Bausteinen.
- * Prüft je Vorlage: Vorschau = Ergebnis (Aufgaben, Notizen, Termine), Startseite zugeschaltet, Angeheftetes da,
- * Formulare nur als Entwurf, Regeln nur pausiert, keine Personen außer der anlegenden.
+ * ADR 0105: every template included can be created – with all deadlines and all selectable building blocks.
+ * Check for each template: Preview = Result (tasks, notes, events), Start page connected, Sticked there, forms
+ * only as a draft, rules only paused, no people except the one creating.
  */
-dbDescribe('Vorlagenkatalog: jede Vorlage anlegen', () => {
+dbDescribe('Catalogue of templates: Create each template', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: { cookie: string; id: string };
@@ -32,7 +32,7 @@ dbDescribe('Vorlagenkatalog: jede Vorlage anlegen', () => {
     const pid = r.data.id as string;
     const snap = (await as().get(`/api/projects/${pid}/snapshot`)).data;
     if (bp.home !== 'tasks') expect(snap.project.tools).toContain(bp.home);
-    // F03: Werkzeuge = Grundpaket + gewählte Bausteine (dieselbe Auflösung in Vorschau und Installation)
+    // F03: Tools = Basic package + selected building blocks (same resolution in preview and installation)
     expect(snap.project.tools).toEqual(plan.tools);
     for (const m of bp.modules.filter((x) => modules.includes(x.key))) for (const tool of m.tools) expect(snap.project.tools, `${key}/${m.key}`).toContain(tool);
     expect((await as().get(`/api/projects/${pid}/plan`)).data.missingTools).toEqual([]);
@@ -43,13 +43,13 @@ dbDescribe('Vorlagenkatalog: jede Vorlage anlegen', () => {
     if (plan.counts.events) expect((await as().get(`/api/projects/${pid}/events`)).data.items).toHaveLength(plan.counts.events);
     if (plan.counts.forms) expect(((await as().get(`/api/projects/${pid}/forms`)).data.items as { state: string }[]).every((f) => f.state === 'draft')).toBe(true);
     if (plan.counts.rules) expect(((await as().get(`/api/projects/${pid}/automations`)).data.items as { state: string }[]).every((x) => x.state === 'paused')).toBe(true);
-    // alle Fristen mit gesetzten Stichtagen liegen in der Zukunft → nichts „ohne Datum, weil vergangen“
+    // all deadlines with set deadlines are in the future → nothing “without date, because passed”
     expect(plan.past).toEqual([]);
   });
 
-  // F03: jeder Baustein einzeln – seine Werkzeuge sind nach der Installation erreichbar
+  // F03: each building block individually – its tools are reachable after installation
   const single = CATALOG.flatMap((b) => b.modules.filter((m) => !m.onlyFor && m.tools.length).map((m) => [b.key, m.key] as const));
-  it.each(single)('%s + Baustein %s einzeln', async (key, mod) => {
+  it.each(single)('%s+block %s individually', async (key, mod) => {
     const bp = CATALOG.find((b) => b.key === key)!;
     const r = await as().post(`/api/workspaces/${ws}/blueprints/${key}/install`, { opId: op(), name: `${key} ${mod}`, anchors: {}, roles: {}, modules: [mod] });
     expect(r.status, JSON.stringify(r.data)).toBe(201);

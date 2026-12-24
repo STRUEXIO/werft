@@ -17,14 +17,14 @@ import { emitEvent } from '../../platform/events.js';
 import { runOperation } from '../../platform/ops.js';
 
 /**
- * Webhooks je Projekt (G12, ADR 0095). Zustellung liest den Ereignisstrom des Projekts (seq) mit eigenem Zeiger –
- * nach dem Commit, in Reihenfolge, wiederholbar; die fachlichen Wege bleiben unberührt. Nutzlast nur Art, Kennung und
- * Zeitpunkt (nie Inhalte, Titel oder Personen). Keine Adressen im internen Netz (Prüfung beim Verbinden, auch nach
- * DNS-Auflösung), keine Weiterleitungen. Notfallsperre pausiert, 24 h Fehler stoppen.
+ * Webhooks per project (G12, ADR 0095). Delivery reads the project event stream (seq) with its own pointer – in
+ * order, repeatable; the professional paths remain unaffected. Payload only type, identifier and time (never
+ * content, title or people). No addresses in the internal network (checking when connecting, even after DNS
+ * resolution), no forwarding. Emergency block pauses, 24 h stop errors.
  */
 const { projectWebhook, event, project } = schema;
 
-/** Welche Ereignisarten zu welcher Gruppe gehören – Gespräche, Personen, Zeiten, Budget und Einsätze nie */
+/** Which types of events belong to which group – conversations, people, times, budget and assignments never */
 export const GROUP_TYPES: Record<WebhookGroup, RegExp> = {
   tasks: /^(task|list|section|status|comment|checklist|attachment)\./,
   files: /^(file|folder)\./,
@@ -99,7 +99,7 @@ const headSeq = async (q: Tx | typeof db, projectId: string) => {
   return Number(r?.n ?? 0);
 };
 
-/** Adresse prüfen: https (http nur mit WERFT_WEBHOOK_ALLOW_PRIVATE), keine Zugangsdaten in der Adresse */
+/** Check address: https (http only with WERFT_WEBHOOK_ALLOW_PRIVATE), no access data in the address */
 function checkUrl(url: string, format: WebhookFormat = 'werft') {
   if (format === 'slack' && !isSlackUrl(url)) throw unprocessable('Bitte die Adresse eines Slack-Webhooks angeben (Slack-App › Incoming Webhooks, beginnt mit https://hooks.slack.com/).', { url: ['ungültig'] });
   if (format === 'gchat' && !isGoogleChatUrl(url)) throw unprocessable('Bitte die Webhook-Adresse eines Google-Chat-Bereichs angeben (Bereich › Apps und Integrationen › Webhooks).', { url: ['ungültig'] });
@@ -140,7 +140,7 @@ export async function create(ctx: HookCtx, input: { opId: string; id: string; ur
       const [{ n }] = (await tx.select({ n: sql<number>`count(*)::int` }).from(projectWebhook).where(eq(projectWebhook.projectId, ctx.projectId))) as [{ n: number }];
       if (n >= 10) throw forbidden('Höchstens 10 Webhooks je Projekt.');
       const secret = 'whsec_' + randomBytes(24).toString('base64url');
-      // Kein Rückstau: zugestellt wird ab jetzt
+      // No backlog: delivered from now on
       const [row] = await tx
         .insert(projectWebhook)
         .values({ id: input.id, workspaceId: ctx.workspaceId, projectId: ctx.projectId, url: input.url, secretSealed: seal(secret), groups: [...new Set(input.groups)], format, cursor: await headSeq(tx, ctx.projectId), createdBy: ctx.actor.id })
@@ -168,7 +168,7 @@ export async function update(ctx: HookCtx, id: string, input: { opId: string; ex
     if (input.patch.groups) checkGroups(r.format, input.patch.groups);
     if (r.version !== input.expectedVersion) throw versionConflict(toDto(r, await lockedOf(tx, ctx.projectId)));
     const p = input.patch;
-    // Wieder einschalten (auch nach einem Stopp): neu ab jetzt, ohne Rückstau und ohne alten Fehlerstand
+    // Turn on again (even after a stop): new from now, without backlog and without old error status
     const restart = p.active === true && (!r.active || !!r.stoppedAt);
     const [row] = await tx
       .update(projectWebhook)
@@ -197,7 +197,7 @@ export async function remove(ctx: HookCtx, id: string, opId: string) {
   });
 }
 
-/** „Externe Zugriffe“: Webhook beenden (ohne Projektkontext der Route, Rechte prüft der Aufrufer) */
+/** “External access”: Webhook terminates (without project context of the route, rights are checked by the caller) */
 export async function removeTx(tx: Tx, actor: SessionUser, id: string, opId: string) {
   const [r] = await tx.select().from(projectWebhook).where(eq(projectWebhook.id, id)).for('update');
   if (!r) return false;
@@ -206,12 +206,12 @@ export async function removeTx(tx: Tx, actor: SessionUser, id: string, opId: str
   return true;
 }
 
-/* ---------- Zustellung ---------- */
+/* ---------- Notification ---------- */
 
 /** ADR 0271: shared egress policy – internal means anything that is not global unicast */
 const privateAddress = (ip: string) => !publicAddress(ip);
 
-/** DNS-Auflösung mit Prüfung – die geprüfte Adresse ist die, mit der verbunden wird (kein DNS-Rebinding) */
+/** DNS resolution with verification – the tested address is the one to which it is connected (no DNS rebinding) */
 const safeLookup = ((hostname: string, options: { all?: boolean }, cb: (err: Error | null, address: string | LookupAddress[], family?: number) => void) => {
   dnsLookup(hostname, { all: true }, (err, list) => {
     if (err) return cb(err, '');
@@ -227,7 +227,7 @@ export async function post(url: string, secret: string, payload: WebhookPayload,
   const body = JSON.stringify(message ?? payload);
   const timestamp = String(Math.floor(Date.now() / 1000));
   const u = new URL(url);
-  // IP-Adressen in der URL löst Node nicht auf – dann hier prüfen (Hostnamen prüft `safeLookup` beim Verbinden)
+  // IP addresses in the URL do not resolve Node – then check here (hostname checks `safeLookup` when connecting)
   const literal = u.hostname.replace(/^\[|\]$/g, '');
   if (isIP(literal) && privateAddress(literal) && !config.webhookAllowPrivate) return { status: null, ok: false, error: 'Adresse im internen Netz ist nicht erlaubt' };
   const send = u.protocol === 'https:' ? httpsRequest : httpRequest;
@@ -251,7 +251,7 @@ export async function post(url: string, secret: string, payload: WebhookPayload,
       (res) => {
         res.resume();
         const status = res.statusCode ?? 0;
-        // Weiterleitungen werden nicht verfolgt – sie gelten als Fehler
+        // Redirects are not tracked – they are considered errors
         resolve(status >= 200 && status < 300 ? { status, ok: true, error: null } : { status, ok: false, error: status >= 300 && status < 400 ? 'Weiterleitung wird nicht verfolgt' : `Antwort ${status}` });
       },
     );
@@ -266,7 +266,7 @@ const channelOf = (format: string) => (format === 'teams' || format === 'slack' 
 const log = (r: Row, entry: Row['deliveries'][number]) => [entry, ...r.deliveries].slice(0, 10);
 const backoff = (failingMs: number) => (failingMs < 60_000 ? 30_000 : failingMs < 10 * 60_000 ? 2 * 60_000 : failingMs < 3_600_000 ? 10 * 60_000 : 30 * 60_000);
 
-/** Ein Durchgang: je Webhook die nächsten Ereignisse zustellen (mehrere Instanzen: Anspruch per Zeitfenster) */
+/** One pass: send the next events per webhook (several instances: claim per time window) */
 export async function deliverWebhooks(now = new Date(), maxPerHook = 50): Promise<number> {
   let sent = 0;
   await syncWorkspaceTeams();
@@ -276,7 +276,7 @@ export async function deliverWebhooks(now = new Date(), maxPerHook = 50): Promis
     .innerJoin(project, eq(project.id, projectWebhook.projectId))
     .where(and(eq(projectWebhook.active, true), isNull(projectWebhook.stoppedAt), isNull(project.archivedAt), sql`((${project.settings}->'externalLock') is null or (${project.settings}->'externalLock') = 'null'::jsonb)`, or(isNull(projectWebhook.nextAttemptAt), lte(projectWebhook.nextAttemptAt, now))));
   for (const { id } of due) {
-    // Anspruch: zwei Minuten lang gehört dieser Webhook diesem Durchgang
+    // Claim: for two minutes this webhook belongs to this passage
     const [hook] = await db
       .update(projectWebhook)
       .set({ nextAttemptAt: new Date(now.getTime() + 120_000) })
@@ -296,7 +296,7 @@ export async function deliverWebhooks(now = new Date(), maxPerHook = 50): Promis
         actorId: event.actorId,
         // F10: Teams only gets events from areas open to the whole project
         restricted: sql<boolean>`(${event.scoped} and ${event.areaId} in (select a.id from area a where a.visibility <> 'project'))`,
-        // ADR 0210: Ereignisse aus privaten Bereichen verlassen Werft nie – der Zeiger läuft darüber hinweg
+        // ADR 0210: Events from private areas never leave Werft – the pointer runs over it
         private: sql<boolean>`(${event.scoped} and ${event.areaId} in (select a.id from area a where a.visibility = 'private'))`,
       })
       .from(event)
@@ -325,7 +325,7 @@ export async function deliverWebhooks(now = new Date(), maxPerHook = 50): Promis
         : undefined;
       const r = await post(hook.url, secret, { id: `${hook.projectId}:${e.seq}`, type: e.type, projectId: hook.projectId, entityId: e.entityId, at: e.createdAt.toISOString() }, message);
       deliveries = log({ ...hook, deliveries }, { at: new Date().toISOString(), type: e.type, status: r.status, ok: r.ok, error: r.error });
-      // ADR 0300: Versandprotokoll – jede Zustellung; ein Fehler nur beim ersten Mal (Wiederholungen alle paar Minuten fluten sonst)
+      // ADR 0300: shipping log – any delivery; an error only the first time (repetitions every few minutes flood otherwise)
       if (r.ok || !hook.failingSince) await recordDelivery(db, { channel: channelOf(hook.format), kind: meta.action ? `${e.type}:${meta.action}` : e.type, recipient: hostOf(hook.url), workspaceId: ws.id, projectId: hook.projectId, actorId: e.actorId ?? null, trigger: e.actorId ? 'person' : 'system', status: r.ok ? 'sent' : 'failed', error: r.error }).catch(() => {});
       if (!r.ok) {
         failure = r.error;
@@ -385,7 +385,7 @@ async function namesFor(events: { actorId: string | null; meta: unknown }[]) {
   return new Map(rows.map((u) => [u.id, u.name]));
 }
 
-/** „Testen“: eine Ping-Zustellung sofort, Ergebnis zurück (ändert Zeiger und Fehlerstand nicht) */
+/** “Testing”: a ping delivery immediately, result back (does not change pointer and error level) */
 export async function ping(ctx: HookCtx, id: string) {
   requireLead(ctx);
   const r = await ownRow(db, ctx, id);

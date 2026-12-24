@@ -6,7 +6,7 @@ import { choicesText, effectiveElement, markerNumbers, planTotals } from '@werft
 import { t, type MessageKey } from '../../i18n/index.js';
 import { PLAN_COLORS_CSS, PlanCanvas } from '../plans/PlanCanvas.js';
 
-/** ADR 0357: Plan per Link – Zeichnung, Legende und PDF, nur lesen. Antippen eines Elements zeigt seine Angaben. */
+/** ADR 0357: plan by link – drawing, legend and PDF, read only. tapping an element shows its details. */
 export default function SharedPlan({ info }: { info: SharedPlanDto }) {
   const [sel, setSel] = useState<string | null>(null);
   const numbers = markerNumbers(info.elements);

@@ -3,7 +3,7 @@ import { keyBetween } from '@werft/domain';
 import { newOpId } from '../../platform/api.js';
 import { outbox } from '../../platform/sync.js';
 
-/** Spalte an einen Index verschieben (Menü „nach links/rechts“) */
+/** Move the column to an index (left/right menu) */
 export function moveStatus(projectId: string, s: TaskStatusDto, ordered: TaskStatusDto[], to: number) {
   if (to < 0 || to >= ordered.length || ordered[to]?.id === s.id) return;
   const others = ordered.filter((x) => x.id !== s.id);
@@ -13,7 +13,7 @@ export function moveStatus(projectId: string, s: TaskStatusDto, ordered: TaskSta
   try {
     position = keyBetween(prev?.position ?? null, next?.position ?? null);
   } catch {
-    /* Server rechnet neu */
+    /* Servers are recalculating */
   }
   const opId = newOpId();
   void outbox
@@ -29,7 +29,7 @@ export function moveStatus(projectId: string, s: TaskStatusDto, ordered: TaskSta
     .catch(() => {});
 }
 
-/** Farbe gilt für das ganze Projekt; Rückmeldung und Offline-Speicherung über den Ausgangskorb. */
+/** Color applies to the whole project; feedback and offline storage via the starting basket. */
 export function setStatusColor(projectId: string, s: TaskStatusDto, color: string | null, icon: TaskStatusDto['icon'] = s.icon) {
   const opId = newOpId();
   void outbox.enqueue({

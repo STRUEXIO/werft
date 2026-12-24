@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-dbDescribe('Formatierte Gespräche und geschützte Medien', () => {
+dbDescribe('Formatted conversations and protected media', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, ws: string, pid: string;
   let owner: { cookie: string; id: string }, member: { cookie: string; id: string };
   const as = (u = owner) => client(app, u.cookie);
@@ -18,7 +18,7 @@ dbDescribe('Formatierte Gespräche und geschützte Medien', () => {
     pid = (await as().post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Gespräche' })).data.id;
     await as().post(`/api/projects/${pid}/members`, { opId: op(), userId: member.id });
   });
-  it('privater Upload, idempotentes Senden, Formatierung, echte Erwähnung und Anhänge', async () => {
+  it('private upload, idempotent sending, formatting, real mention and attachments', async () => {
     const token = op(), a = await upload(owner, pid, 'image/png', token); expect(a.status).toBe(201);
     expect((await upload(owner, pid, 'image/png', token)).data.id).toBe(a.data.id);
     expect((await get(a.data.id, member)).status).toBe(404);
@@ -35,7 +35,7 @@ dbDescribe('Formatierte Gespräche und geschützte Medien', () => {
     await as().del(`/api/topics/${t.data.id}`, { opId: op() });
     expect((await get(a.data.id, member)).status).toBe(404); expect((await get(p.data.id, member)).status).toBe(404);
   });
-  it('keine fremden Entwürfe, fremden Projekte oder fremden Bildquellen übernehmen', async () => {
+  it('do not take over foreign designs, another projects or foreign image sources', async () => {
     const a = await upload();
     const input = { opId: op(), id: randomUUID(), body: '', attachmentIds: [a.data.id] };
     expect((await as(member).post(`/api/projects/${pid}/chat`, input)).status).toBe(404);
@@ -46,7 +46,7 @@ dbDescribe('Formatierte Gespräche und geschützte Medien', () => {
     expect((await as().post(`/api/projects/${pid}/topics`, { opId: op(), id: randomUUID(), title: 'Falsch', body: '', bodyDoc: doc(a.data.id) })).status).toBe(422);
     expect((await as().post(`/api/projects/${pid}/chat`, { opId: op(), id: randomUUID(), body: '' })).status).toBe(422);
   });
-  it('Datei allein im Chat, Bereiche nach Verschieben und entfernte Anhänge bleiben geschützt', async () => {
+  it('File alone in chat, areas after moving and removed attachments remain protected', async () => {
     const a = await upload(owner, pid, 'text/html');
     const m = await as().post(`/api/projects/${pid}/chat`, { opId: op(), id: randomUUID(), body: '', attachmentIds: [a.data.id] }); expect(m.status).toBe(201);
     const file = await get(a.data.id, member, '?inline=1'); expect(file.headers.get('content-type')).toBe('application/octet-stream'); expect(file.headers.get('content-security-policy')).toContain('sandbox');

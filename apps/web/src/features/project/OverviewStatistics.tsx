@@ -25,7 +25,7 @@ export function OverviewStatistics({ snapshot, area, areas = [] }: { snapshot: P
   const pid = snapshot.project.id, navigate = useNavigate();
   const look = useInsightStyle();
   const [dimension, setDimension] = useState<'status' | 'areas' | 'assignees' | 'contacts'>('status');
-  // ADR 0227: Verteilung nach Beteiligten (Kontakte ohne Konto) – aus derselben Abfrage wie Zeilenhinweis und Filter
+  // ADR 0227: Distribution by participant (contacts without an account) – from the same query as line reference and filter
   const involved = useTaskContacts(pid);
   const [contactRole, setContactRole] = useState('');
   const day = today();

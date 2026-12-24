@@ -5,10 +5,10 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * Paket P24 „Portfolio“: Phase und Zeitraum je Projekt, Lobby-Karten mit Verzug, nächstem Meilenstein und Leitung,
- * Zeitachse über alle eigenen Projekte – immer nur Sichtbares (Zugriffsbereich, Gast auf einzelnen Aufgaben).
+ * Package P24 “Portfolio”: phase and period per project, lobby cards with delay, next milestone and lead,
+ * timeline over all own projects – always only visible (access area, guest on individual tasks).
  */
-dbDescribe('Portfolio: Phase, Zeitraum, Zeitachse', () => {
+dbDescribe('Portfolio: phase, period, timeline', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -46,7 +46,7 @@ dbDescribe('Portfolio: Phase, Zeitraum, Zeitachse', () => {
     await as(ana).patch(`/api/tasks/${done.id}`, { opId: op(), expectedVersion: done.version, patch: { statusId: statuses.find((s) => s.category === 'done')!.id } });
   });
 
-  it('Phase und Zeitraum: nur die Leitung, Ende nicht vor Beginn, Verlauf nennt die Phase', async () => {
+  it('Phase and period: only the line, end not before beginning, course calls the phase', async () => {
     const p = (await as(ana).get(`/api/projects/${pid}`)).data;
     expect(p).toMatchObject({ phase: 'active', startDate: null, endDate: null });
     expect((await as(ana).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { startDate: '2026-07-10', endDate: '2026-07-01' } })).status).toBe(422);
@@ -58,19 +58,19 @@ dbDescribe('Portfolio: Phase, Zeitraum, Zeitachse', () => {
     await as(ana).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: r.data.version, patch: { phase: 'active' } });
   });
 
-  it('Lobby-Karte: Verzug, nächster offener Meilenstein, Leitung', async () => {
+  it('Lobby Card: Delay, Next Open Milestone, Lead', async () => {
     const c = await card(ana, pid);
     expect(c).toMatchObject({ phase: 'active', overdueTasks: 1, nextMilestone: { title: 'Programm steht', dueDate: addDays(today, 5) } });
     expect(c.leads).toEqual([{ userId: ana.id, name: 'ana' }]);
     expect((await card(ben, other)).leads.map((l: { name: string }) => l.name)).toEqual(['ben']);
   });
 
-  it('Zeitachse: nur eigene Projekte, Spanne und Meilensteine (auch erledigte), keine Vorlagen', async () => {
+  it('Timeline: only own projects, span and milestones (even completed), no templates', async () => {
     const tpl = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Vorlage' })).data;
     await as(ana).patch(`/api/projects/${tpl.id}`, { opId: op(), expectedVersion: tpl.version, patch: { template: true } });
     const pf = (await as(ana).get(`/api/workspaces/${ws}/portfolio`)).data;
     expect(pf.today).toBe(today);
-    expect(pf.items.map((x: { projectId: string }) => x.projectId)).toEqual([pid]); // nicht Bens Projekt, keine Vorlage
+    expect(pf.items.map((x: { projectId: string }) => x.projectId)).toEqual([pid]); // Not Ben's project, not a template
     const row = pf.items[0];
     expect(row).toMatchObject({ first: addDays(today, -30), last: addDays(today, 40) });
     expect(row.milestones.map((m: { title: string; done: boolean }) => [m.title, m.done])).toEqual([
@@ -81,7 +81,7 @@ dbDescribe('Portfolio: Phase, Zeitraum, Zeitachse', () => {
     expect((await as(ana).get(`/api/workspaces/00000000-0000-0000-0000-000000000000/portfolio`)).status).toBe(404);
   });
 
-  it('Gast auf einer Aufgabe: Karte und Zeitachse zeigen nur diese', async () => {
+  it('Guest on a task: Card and timeline show only this', async () => {
     const r = await as(ana).post(`/api/projects/${pid}/guests`, { opId: op(), email: 'tara@extern.test', access: 'view', wholeProject: false, taskIds: [ids['Anmeldung schließen']] });
     const acc = await client(app).post(`/api/invitations/${r.data.acceptUrl.split('/').pop()}/accept`, { name: 'Tara', password: 'geheim-1234' });
     const cookie = cookieFrom(acc.res);
@@ -94,10 +94,10 @@ dbDescribe('Portfolio: Phase, Zeitraum, Zeitachse', () => {
     expect(pf.items[0].milestones.map((m: { title: string }) => m.title)).toEqual(['Anmeldung schließen']);
   });
 
-  it('Duplizieren: Kopie beginnt „geplant“, Zeitraum wandert mit dem neuen Starttermin', async () => {
+  it('Duplicate: copy starts “planned”, period migrates with the new start date', async () => {
     const p = (await as(ana).get(`/api/projects/${pid}`)).data;
     await as(ana).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { startDate: '2026-07-01', endDate: '2026-07-31' } });
-    // erster Aufgabentermin: heute − 30 → neuer Start 30 Tage später verschiebt alles um +30
+    // first task date: today − 30 → new start 30 days later postpones everything by +30
     const shiftTo = addDays(addDays(today, -30), 30);
     const copy = (await as(ana).post(`/api/projects/${pid}/duplicate`, { opId: op(), name: 'Sommercamp 2027', shiftTo })).data;
     expect(copy).toMatchObject({ phase: 'planned', startDate: '2026-07-31', endDate: '2026-08-30' });

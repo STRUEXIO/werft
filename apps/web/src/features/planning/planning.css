@@ -111,7 +111,7 @@
   outline: 3px solid var(--plan-accent);
   outline-offset: 2px;
 }
-/* Ein Scrollbereich und eine gemeinsame Breite für Köpfe und Zeitraster. */
+/* A scroll area and a common width for heads and time grids. */
 .plan-canvas {
   width: 100%;
 }
@@ -303,7 +303,7 @@
   flex-direction: column;
   gap: 4px;
 }
-/* Native Datumsfelder und lange Aufgabennamen dürfen die Dialogbreite nicht aufziehen. */
+/* Native date fields and long task names must not display the dialog width. */
 .plan-form > *,
 .plan-fields > * {
   min-width: 0;

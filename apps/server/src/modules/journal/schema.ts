@@ -6,7 +6,7 @@ import { ts } from '../../platform/db/types.js';
 import { project } from '../projects/schema.js';
 import { area } from '../areas/schema.js';
 
-/** Fachlich gepflegtes Projektjournal; technische Historie bleibt im Ereignisstrom. */
+/** Professionally maintained project journal; technical history remains in the event stream. */
 export const journalEntry = pgTable('journal_entry', {
   id: uuid('id').primaryKey(), workspaceId: uuid('workspace_id').notNull(), projectId: uuid('project_id').notNull(),
   areaId: uuid('area_id').references(() => area.id, { onDelete: 'set null' }),
@@ -15,7 +15,7 @@ export const journalEntry = pgTable('journal_entry', {
   authorId: text('author_id').references(() => user.id, { onDelete: 'set null' }),
   version: integer('version').notNull().default(1), createdAt: ts('created_at').notNull().defaultNow(),
   updatedAt: ts('updated_at').notNull().defaultNow(), archivedAt: ts('archived_at'),
-  /** ADR 0214: nie in Journal-Freigabelinks */
+  /** ADR 0214: never in journal sharing links */
   internal: boolean('internal').notNull().default(false),
   /** ADR 0326: written by the AI journal; one entry per project and period */
   aiPeriod: text('ai_period'),
@@ -23,7 +23,7 @@ export const journalEntry = pgTable('journal_entry', {
   uniqueIndex('journal_ai_period').on(t.projectId, t.aiPeriod),
   foreignKey({ columns: [t.workspaceId, t.projectId], foreignColumns: [project.workspaceId, project.id] }).onDelete('cascade').onUpdate('cascade')]);
 
-/** ADR 0220: Kommentare an Journaleinträgen (in der App und per Mail-Antwort). Nie in Journal-Freigabelinks. */
+/** ADR 0220: comments on journal entries (in the app and by email response). */
 export const journalComment = pgTable('journal_comment', {
   id: uuid('id').primaryKey(), workspaceId: uuid('workspace_id').notNull(), projectId: uuid('project_id').notNull(),
   journalId: uuid('journal_id').notNull().references(() => journalEntry.id, { onDelete: 'cascade' }),

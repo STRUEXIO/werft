@@ -1,8 +1,8 @@
 import type { ProjectHome } from '@werft/contracts';
 
 /**
- * Einstieg in ein Projekt (Lobby, Palette, Zeitachse der Lobby): die gewählte Startseite (Audit F07). `/p/:id` bleibt
- * immer die Aufgabenansicht (ADR 0012) – die Startseite wirkt nur auf Einstiege.
+ * Entry into a project (lobby, palette, timeline of the lobby): the selected start page (audit F07). `/p/:id`
+ * always remains the task view (ADR 0012) – the start page only affects entry points.
  */
 export const HOME_ROUTES = {
   tasks: '/p/$projectId',

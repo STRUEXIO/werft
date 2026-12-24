@@ -6,7 +6,7 @@ import type { Policies } from '@werft/contracts';
 export interface WorkspaceSettings {
   timeZone?: string;
   holidays?: HolidayRegion;
-  /** ADR 0215: Vorgabe „Im Verlauf antworten“ (fehlt = Instanz) */
+  /** ADR 0215: Preset “Respond in progress” (missing = instance) */
   commentTaskReply?: boolean;
   /** ADR 0345: industry – the template catalog opens there */
   industry?: string;
@@ -24,12 +24,12 @@ export interface GuestInvitation {
 import { user } from '../../platform/db/authSchema.js';
 import { ts } from '../../platform/db/types.js';
 
-/** Workspace = Mandantengrenze. Alles Fachliche trägt später `workspace_id`. */
+/** Workspace = tenant boundary. Everything technical later carries `workspace_id`. */
 export const workspace = pgTable('workspace', {
   id: uuid('id').primaryKey().defaultRandom(),
   name: text('name').notNull(),
   slug: text('slug').notNull().unique(),
-  /** ADR 0102: Zeitzone (Vorgabe für Termine) und Feiertagskalender (Werktage) der Arbeitsgruppe */
+  /** ADR 0102: Time zone (determination for events) and holiday calendar (working days) of the workspace */
   settings: jsonb('settings').$type<WorkspaceSettings>().notNull().default(sql`'{}'::jsonb`),
   version: integer('version').notNull().default(1),
   createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
@@ -54,7 +54,7 @@ export const workspaceMember = pgTable(
   (t) => [primaryKey({ columns: [t.workspaceId, t.userId] }), index('workspace_member_user_idx').on(t.userId)],
 );
 
-/** Einladungen: Token nur als SHA-256-Hash gespeichert; je Workspace und Adresse höchstens eine offene. */
+/** Invitations: Tokens are only stored as SHA-256 hash; one open one per workspace and address at most. */
 export const invitation = pgTable(
   'invitation',
   {
@@ -70,7 +70,7 @@ export const invitation = pgTable(
     acceptedAt: ts('accepted_at'),
     acceptedBy: text('accepted_by').references(() => user.id, { onDelete: 'set null' }),
     revokedAt: ts('revoked_at'),
-    /** Gast-Einladung (P15): in welche Projekte mit welcher Stufe und Freigabe */
+    /** Guest invitation (P15): in which projects with which stage and release */
     guest: jsonb('guest').$type<GuestInvitation>(),
     createdAt: ts('created_at').notNull().defaultNow(),
   },

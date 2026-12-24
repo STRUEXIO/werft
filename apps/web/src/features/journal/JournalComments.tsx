@@ -16,7 +16,7 @@ import { MentionArea, RichText, toBody } from '../project/Collab.js';
 
 export const journalCommentsKey = (pid: string, id: string) => ['p', pid, 'journal', 'comments', id] as const;
 
-/** ADR 0220: Kommentare am Journaleintrag – auch Ziel von Antworten per Mail. Nie in Freigabelinks. */
+/** ADR 0220: Comments on the journal entry – also target of responses by mail. */
 export function JournalComments({ projectId, entryId, archived, members, meId }: { projectId: string; entryId: string; archived: boolean; members: ProjectMemberDto[]; meId: string }) {
   const key = journalCommentsKey(projectId, entryId);
   const q = useQuery({ queryKey: key, queryFn: () => api.get<{ items: JournalCommentDto[] }>(`/api/journal/${entryId}/comments`) });

@@ -1,9 +1,21 @@
 import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { fromAcceptLanguage, tr, translate } from './index.js';
 
 describe('server texts (ADR 0244)', () => {
+  it('defaults to English when no instance language is configured', async () => {
+    vi.stubEnv('WERFT_LANGUAGE', undefined);
+    try {
+      vi.resetModules();
+      const { config } = await import('../../app/config.js');
+      expect(config.defaultLanguage).toBe('en');
+    } finally {
+      vi.unstubAllEnvs();
+      vi.resetModules();
+    }
+  });
+
   it('every German source text has an English entry', () => {
     const root = join(__dirname, '../../../../..');
     const out = (() => {

@@ -2,11 +2,11 @@ import { z } from 'zod';
 import { opIdSchema, patchOf, uuidSchema } from './common.js';
 import { daySchema } from './projects.js';
 
-/* ---------- Entscheidungsanfragen (G11 Stufe 1, ADR 0077) ---------- */
+/* ---------- Decision requests (G11 Level 1); ADR 0077 ---------- */
 
 /**
- * Entwurf → Offen → Entschieden oder Zurückgezogen. Eine Entscheidung wird nie still überschrieben: eine neue
- * Entscheidung ersetzt die bisherige mit Bezug darauf, die bisherige bleibt lesbar.
+ * Draft → Open → Decide or withdraw a decision is never silently overwritten: a new decision replaces the
+ * previous one with reference to it, the previous one remains legible.
  */
 export const DECISION_STATES = ['draft', 'open', 'decided', 'withdrawn'] as const;
 export type DecisionState = (typeof DECISION_STATES)[number];
@@ -32,9 +32,9 @@ export const createDecisionInput = z.object({
   responsibleId: fields.responsibleId,
   dueDate: fields.dueDate.optional(),
   areaId: uuidSchema.nullable().optional(),
-  /** Ursprung: Gesprächsthema */
+  /** Origin: topic of conversation */
   topicId: uuidSchema.nullable().optional(),
-  /** false = als Entwurf speichern (noch niemand wird gefragt) */
+  /** false = save as a draft (no one is asked yet) */
   open: z.boolean().default(true),
 });
 export const updateDecisionInput = z.object({ opId: opIdSchema, expectedVersion: z.number().int().nonnegative(), patch: patchOf(fields) });
@@ -56,7 +56,7 @@ export interface DecisionRecordDto {
   rationale: string | null;
   decidedBy: string | null;
   decidedAt: string;
-  /** ersetzte (frühere) Entscheidung */
+  /** Replaced (former) decision */
   supersedesId: string | null;
 }
 
@@ -77,8 +77,8 @@ export interface DecisionRequestDto {
   withdrawnAt: string | null;
   withdrawReason: string | null;
   version: number;
-  /** geltende Entscheidung */
+  /** Current decision */
   record: DecisionRecordDto | null;
-  /** frühere, ersetzte Entscheidungen (neueste zuerst) */
+  /** Previous, replaced decisions (latest first) */
   history: DecisionRecordDto[];
 }

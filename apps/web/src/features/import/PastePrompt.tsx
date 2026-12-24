@@ -9,9 +9,8 @@ import { importTasks } from '../project/taskActions.js';
 import { openTaskImport } from './store.js';
 
 /**
- * 0.63 (ADR 0057): Rückfrage im Aufgabenfeld, wenn mehrere Aufgaben eingefügt wurden – „n Aufgaben anlegen“,
- * „Prüfen …“ (Dialog mit Vorschau) oder „Als eine Aufgabe“. Esc gibt den Text ans Feld zurück.
- * Nachgeladen: der Leser kommt erst mit dieser Rückfrage ins Paket.
+ * 0.63 (ADR 0057): query in the task field when several tasks have been inserted – “Create n tasks”, “Check...”
+ * (dialogue with preview) or “As a task”. Esc returns the text to the field.
  */
 export function PastePrompt(props: {
   projectId: string;
@@ -28,7 +27,7 @@ export function PastePrompt(props: {
   const parsed = useMemo(() => pastedTasks(props.text), [props.text]);
   const primary = useRef<HTMLButtonElement>(null);
   useEffect(() => {
-    // Doch nur eine Aufgabe (z. B. eine Zeile mit eingerückten Punkten): wie bisher als eine Aufgabe ins Feld
+    // But only one task (e.g. a row with indented points): as previously as a task in the field
     if (!parsed) props.onCancel();
     else primary.current?.focus();
   }, [parsed]); // eslint-disable-line react-hooks/exhaustive-deps

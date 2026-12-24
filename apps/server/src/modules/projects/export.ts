@@ -3,12 +3,12 @@ import { db } from '../../platform/db/index.js';
 import * as repo from './repository.js';
 
 /**
- * ADR 0125: Projekt-Export vor dem endgültigen Löschen (nur Leitung, auch im Papierkorb). Lesbares JSON mit Struktur und
- * Inhalten: Listen, Status, Labels, Aufgaben (mit Checklisten und Kommentaren), Notizen als Text, Gespräche mit
- * Entscheidungen, Termine, Dateiverzeichnis (ohne Dateiinhalte), Budgetpositionen, Ziele und Risiken, Mitwirkung (Rolle und
- * Beitrag am Anlass, ohne Namen – ADR 0135). Nicht enthalten:
- * Kontaktdaten und Eingangsvorgänge (Personendaten – eigener CSV-Export mit Aufbewahrungsfrist), Zeiten, Dateiinhalte.
- * Namen erscheinen nur als Anzeigename.
+ * ADR 0125: Project export before final deletion (only line, also in the trash); readable JSON with structure
+ * and contents: lists, statuses, labels, tasks (with checklists and comments), notes as text, conversations
+ * with decisions, events, file directory (without file contents), budget positions, goals and risks,
+ * participation (role and contribution on the occasion, without name – ADR 0135); Not included: contact details
+ * and receipts (personal data – own CSV export with retention period), times, file contents. Names appear only
+ * as display name.
  */
 const rows = async <T>(q: ReturnType<typeof sql>) => (await db.execute(q)) as unknown as T[];
 
@@ -38,7 +38,7 @@ export async function exportProject(projectId: string) {
     rows(sql`select title, category, plan_cents as "planCents", currency, note from budget_line where project_id = ${projectId} order by title`),
     rows(sql`select title, criterion, unit, baseline, target, to_char(due_date, 'YYYY-MM-DD') as "dueDate", state from project_goal where project_id = ${projectId} order by title`),
     rows(sql`select title, cause, event, impact, probability, severity, state from project_risk where project_id = ${projectId} order by title`),
-    // ADR 0135: Mitwirkung ohne Personendaten – Rolle und Beitrag am Anlass, nur ob jemand zugeordnet ist
+    // ADR 0135: Participation without personal data – role and contribution on the occasion, only whether someone is assigned
     rows(sql`select target_kind as "targetKind", target_id as "targetId", role, contribution, contact_id is not null as assigned from link_role where project_id = ${projectId} order by created_at`),
   ]);
   return {
@@ -55,10 +55,10 @@ export async function exportProject(projectId: string) {
     pages,
     topics,
     journal: await rows(sql`select x.id, x.title, x.kind, x.occurred_on as "occurredOn", x.area_id as "areaId", x.body, x.body_doc as "bodyDoc", ${name} as author, x.created_at as "createdAt", x.archived_at is not null as archived from journal_entry x where x.workspace_id = ${p.workspaceId} and x.project_id = ${projectId} order by x.occurred_on, x.id`),
-    // ADR 0220: Kommentare an Journaleinträgen
+    // ADR 0220: Comments on Journal Entries
     journalComments: await rows(sql`select c.id, c.journal_id as "journalId", c.body, (select u.name from "user" u where u.id = c.author_id) as author, c.created_at as "createdAt" from journal_comment c where c.workspace_id = ${p.workspaceId} and c.project_id = ${projectId} and c.deleted_at is null order by c.created_at, c.id`),
     posts,
-    // Nur veröffentlichte Dateien, ohne private Uploadentwürfe oder Speicherpfade.
+    // Only published files, without private upload designs or storage paths.
     talkAttachments: await rows(sql`select id, target_kind as "targetKind", target_id as "targetId", name, mime, size from talk_attachment a where workspace_id = ${p.workspaceId} and project_id = ${projectId} and deleted_at is null and
       ((target_kind = 'journal' and exists(select 1 from journal_entry j where j.id = a.target_id)) or (target_kind = 'topic' and exists(select 1 from talk_topic t where t.id = a.target_id and t.deleted_at is null)) or
        (target_kind = 'post' and exists(select 1 from talk_post t join talk_topic tp on tp.id = t.topic_id where t.id = a.target_id and t.deleted_at is null and tp.deleted_at is null)) or

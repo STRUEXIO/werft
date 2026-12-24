@@ -7,11 +7,11 @@ type User = { cookie: string; id: string };
 type Req = { tools?: unknown[]; messages: { role: string; content: unknown; tool_calls?: unknown }[] };
 
 /**
- * ADR 0323: „@KI“ in Gruppen- und Direktchats – eigener Schalter (nur zusammen mit dem Assistenten), Antwort als
- * Nachricht im Chat mit Belegen, nur Inhalte, die alle Teilnehmenden sehen dürfen; Arbeitsgruppen mit KI aus bekommen
- * einen Hinweis; jede Frage wird nur einmal beantwortet.
+ * ADR 0323: “@AI” in group and direct chats – own counter (only together with the assistant), reply as a
+ * message in the chat with receipts, only content that all participants are allowed to see; workgroups with AI
+ * get a hint; each question is answered only once.
  */
-dbDescribe('KI im Gruppenchat', () => {
+dbDescribe('AI in group chat', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let admin: string, ana: User, ben: User, cara: User, w1: string;
   let team: string, direct: string;
@@ -67,13 +67,13 @@ dbDescribe('KI im Gruppenchat', () => {
   });
   afterAll(() => server?.close());
 
-  it('erkennt @KI nur als eigenes Wort', async () => {
+  it('Recognizes @AI only as its own word', async () => {
     const { MENTION } = await import('../src/modules/ai/chatMention.js');
     for (const yes of ['@KI wo ist das?', 'Frage an @ki: wann?', '(@AI) bitte', 'Hey @KI!']) expect(MENTION.test(yes)).toBe(true);
     for (const no of ['@KIosk', 'mail@KI.de', 'KI hilft', '@Kira']) expect(MENTION.test(no)).toBe(false);
   });
 
-  it('standardmäßig aus – auch mit Assistent; der Schalter gilt nur, solange der Assistent an ist', async () => {
+  it('Off standard – even with assistant; the switch is valid only as long as the assistant is on', async () => {
     await client(app, admin).put('/api/admin/assistant', { opId: op(), mode: 'all' });
     expect((await as(ana).get('/api/me')).data.assistantChat).toBeUndefined();
     got.length = 0;
@@ -87,19 +87,19 @@ dbDescribe('KI im Gruppenchat', () => {
     expect((await as(cara).get('/api/me')).data.assistantChat).toBe(true);
   });
 
-  it('Gruppenchat: Antwort als Nachricht mit Belegen – nur was alle sehen dürfen; Verlauf als Kontext; einmal je Frage', async () => {
+  it('Group chat: Answer as a message with receipts – only what everyone is allowed to see; progression as context; once a question', async () => {
     await send(ben, team, 'Wir brauchen noch den Plan für die Halle.');
     got.length = 0;
     script = [() => call('search', { query: 'Messestand' }), () => say('Das steht in [1].')];
     const opId = op();
     const q = await send(ana, team, '@KI wo hatten wir den Messestand geplant?', opId);
     await settled();
-    // gleiche Operation noch einmal: keine zweite Antwort
+    // same operation again: no second answer
     await as(ana).post(`/api/messenger/${team}/messages`, { opId, id: q.id, body: q.body });
     await settled();
     const result = toolResults(got[1]!)[0]!;
     expect(result).toContain('Messestand planen');
-    expect(result).not.toContain('Messestand-Budget'); // Cara ist nicht im Projekt Vorstand
+    expect(result).not.toContain('Messestand-Budget'); // Cara is not on the Project Board
     const system = String(got[0]!.messages[0]!.content);
     expect(system).toMatch(/Gruppenchat „Messeteam“/);
     expect(system).toMatch(/Gefragt hat ana/);
@@ -109,12 +109,12 @@ dbDescribe('KI im Gruppenchat', () => {
     expect(bots).toHaveLength(1);
     expect(bots[0]).toMatchObject({ bot: 'assistant', askedBy: ana.id, body: 'Das steht in [1].', replyTo: { id: q.id } });
     expect(bots[0]!.sources!.map((x) => x.hit.title)).toEqual(['Messestand planen']);
-    // zählt für die anderen als ungelesen
+    // counts for others as unread
     const inbox = (await as(cara).get('/api/messenger')).data;
     expect(inbox.conversations.find((c: { id: string }) => c.id === team).lastMessage.bot).toBe(true);
   });
 
-  it('Direktchat: was beide sehen dürfen, also auch das gemeinsame Vorstandsprojekt', async () => {
+  it('Direct chat: what both are allowed to see, so also the joint board project', async () => {
     got.length = 0;
     script = [() => call('search', { query: 'Messestand' }), () => say('Siehe [1] und [2].')];
     await send(ben, direct, '@KI was gibt es zum Messestand?');
@@ -125,7 +125,7 @@ dbDescribe('KI im Gruppenchat', () => {
     expect((await chat(ana, direct)).filter((m) => m.bot)[0]!.sources).toHaveLength(2);
   });
 
-  it('Arbeitsgruppe mit KI aus: nur ein Hinweis, nichts geht an die KI', async () => {
+  it('Workspace with AI: just a hint, nothing goes to AI', async () => {
     const pol = (await client(app, admin).get(`/api/workspaces/${w1}/policies`)).data;
     expect((await client(app, admin).put(`/api/workspaces/${w1}/policies`, { opId: op(), expectedVersion: pol.version, policies: { ai: false } })).status).toBe(200);
     got.length = 0;

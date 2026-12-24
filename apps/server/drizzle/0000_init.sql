@@ -158,9 +158,9 @@ CREATE INDEX "operation_created_idx" ON "operation" USING btree ("created_at");-
 CREATE UNIQUE INDEX "invitation_open_idx" ON "invitation" USING btree ("workspace_id","email") WHERE accepted_at is null and revoked_at is null;--> statement-breakpoint
 CREATE INDEX "workspace_member_user_idx" ON "workspace_member" USING btree ("user_id");--> statement-breakpoint
 CREATE SEQUENCE IF NOT EXISTS "event_seq_seq";--> statement-breakpoint
--- Ereignisreihenfolge (Leitlinie, Seite 8; Muster aus KaBa): Der Trigger läuft beim Commit (deferred) und
--- sperrt den Strom bis zum Ende der Transaktion. Dadurch entspricht `seq` je Strom genau der
--- Commit-Reihenfolge – ein einfacher Auto-Increment-Wert würde bei parallelen Transaktionen zu früh übersprungen.
+-- Event ordering (guidelines, p. 8, following KaBa). The deferred trigger runs at commit
+-- and locks each stream until the transaction ends. This keeps each stream's `seq` in commit order.
+-- With concurrent transactions a simple auto-increment counter could cause readers to skip events.
 CREATE OR REPLACE FUNCTION werft_event_commit() RETURNS trigger AS $$
 BEGIN
   PERFORM pg_advisory_xact_lock(hashtextextended(NEW.scope_type || ':' || NEW.scope_id::text, 7));

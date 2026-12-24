@@ -7,10 +7,11 @@ type User = { cookie: string; id: string };
 type Task = { id: string; title: string; version: number; dueDate: string | null; startDate: string | null; completedAt: string | null; repeat: unknown; milestone: boolean; position: string; parentId: string | null };
 
 /**
- * Paket P19 „Wiederkehrende Aufgaben und Meilensteine“: Die nächste Aufgabe entsteht beim Erledigen – genau einmal,
- * mit verschobenem Termin, Labels, Zuständigen, Checkliste (offen) und Feldern. Meilensteine sind markierte Aufgaben.
+ * Package P19 “Recurring tasks and milestones”: The next task is created when you complete it – exactly once,
+ * with a postponed event, labels, responsible persons, checklist (open) and fields. Milestones are marked
+ * tasks.
  */
-dbDescribe('Wiederholung und Meilensteine', () => {
+dbDescribe('Repetition and milestones', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -36,7 +37,7 @@ dbDescribe('Wiederholung und Meilensteine', () => {
     statuses = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.statuses;
   });
 
-  it('Erledigen legt die nächste an: Termin + Beginn verschoben, mit Labels, Zuständigen, Checkliste und Feldern', async () => {
+  it('Done next: Date + Start postponed, with labels, responsible, checklist and fields', async () => {
     let t = await mk('Wochenbericht', { dueDate: addDays(today, 3), assigneeIds: [ben.id] });
     await mk('Danach');
     t = await patch(t, { startDate: addDays(today, 1), repeat: { unit: 'week', interval: 1, basis: 'due' } });
@@ -55,18 +56,18 @@ dbDescribe('Wiederholung und Meilensteine', () => {
     expect(n).toMatchObject({ dueDate: addDays(today, 10), startDate: addDays(today, 8), repeat: { unit: 'week', interval: 1, basis: 'due' } });
     const full = (await as(ana).get(`/api/tasks/${n!.id}`)).data;
     expect(full).toMatchObject({ assigneeIds: [ben.id], labelIds: [label], fields: { [field]: 2 }, checklistCount: 1, checklistDone: 0, commentCount: 0 });
-    // direkt unter der erledigten Aufgabe (vor „Danach“)
+    // directly under the completed task (before "after")
     const order = (await as(ana).get(`/api/projects/${pid}/table?state=open`)).data.items.map((x: Task) => x.title);
     expect(order.indexOf('Wochenbericht')).toBeLessThan(order.indexOf('Danach'));
     const act = (await as(ana).get(`/api/projects/${pid}/activity?task=${n!.id}`)).data.items;
     expect(act[0].meta.action).toBe('repeated');
-    // Wieder öffnen und erneut erledigen erzeugt keine zweite
+    // Reopening and re-doing does not create a second
     const reopened = await patch(done, { completed: false });
     await patch(reopened, { completed: true });
     expect(await openNamed('Wochenbericht')).toHaveLength(1);
   });
 
-  it('Bezug: verpasste Termine werden übersprungen; „ab Erledigt“ rechnet ab heute; ohne Termin ab heute', async () => {
+  it('Relation: missed events are skipped; “from done” counts from today; without event from today', async () => {
     let a = await mk('Blumen gießen', { dueDate: addDays(today, -10) });
     a = await patch(a, { repeat: { unit: 'day', interval: 3, basis: 'due' } });
     await patch(a, { completed: true });
@@ -82,7 +83,7 @@ dbDescribe('Wiederholung und Meilensteine', () => {
     expect((await openNamed('Backup prüfen'))[0]!.dueDate).toBe(addMonths(today, 12));
   });
 
-  it('auch über den Status (Board) und als Unteraufgabe; Prüfung der Regel', async () => {
+  it('also about the status (board) and as a subtask; examination of the rule', async () => {
     let t = await mk('Post holen', { dueDate: today });
     t = await patch(t, { repeat: { unit: 'day', interval: 1, basis: 'due' } });
     const doneStatus = statuses.find((s) => s.category === 'done')!.id;
@@ -98,7 +99,7 @@ dbDescribe('Wiederholung und Meilensteine', () => {
     expect((await as(ana).patch(`/api/tasks/${t.id}`, { opId: op(), expectedVersion: 99, patch: { repeat: { unit: 'hour', interval: 1, basis: 'due' } } })).status).toBe(400);
   });
 
-  it('Meilensteine: setzen, Verlauf, Tabellenfilter, Abo mit Raute; Duplizieren behält Meilenstein und Wiederholung', async () => {
+  it('Milestones: Set, History, Table Filter, Subscription with diamond; Duplication retains Milestone and Repeat', async () => {
     let m = await mk('Messe eröffnet', { dueDate: addDays(today, 20) });
     m = await patch(m, { milestone: true });
     expect(m.milestone).toBe(true);
@@ -112,7 +113,7 @@ dbDescribe('Wiederholung und Meilensteine', () => {
     const copy = (await as(ana).post(`/api/projects/${pid}/duplicate`, { opId: op(), name: 'Büro 2027' })).data.id;
     const items = (await as(ana).get(`/api/projects/${copy}/table?state=open&limit=500`)).data.items as Task[];
     expect(items.find((x) => x.title === 'Messe eröffnet')!.milestone).toBe(true);
-    // erledigte Vorgänger der Serie kommen nicht wieder – nur die offene Nachfolgerin
+    // The predecessors of the series will not come back – only the open successor
     expect(items.filter((x) => x.title === 'Wochenbericht').map((x) => x.repeat)).toEqual([{ unit: 'week', interval: 1, basis: 'due' }]);
     expect(items.filter((x) => x.title === 'Blumen gießen')).toHaveLength(1);
   });

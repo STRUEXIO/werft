@@ -1,19 +1,18 @@
 /**
- * Rollen im Workspace (Konzept: „Rollen, Rechte und Teilen mit Gästen“). Gäste (P15) sehen nur die Projekte bzw.
- * Bereiche, in die sie eingeladen sind – keine Mitgliederliste, keine Projekte anlegen, nie einladen.
- * Instanz-Admin ist keine Workspace-Rolle, sondern ein Merkmal des Kontos.
+ * Roles in the workspace (concept: “Roles, rights and shares with guests”). Guests (P15) only see the projects
+ * or areas in which they are invited – no list of members, no projects created, never invite.
  */
 export const WORKSPACE_ROLES = ['guest', 'member', 'admin'] as const;
 export type WorkspaceRole = (typeof WORKSPACE_ROLES)[number];
-/** Rollen, die über die Workspace-Verwaltung vergeben werden (Gäste kommen über Projekte) */
+/** Roles assigned through workspace management (guests come through projects) */
 export const MEMBER_ROLES = ['member', 'admin'] as const;
 
 const rank: Record<WorkspaceRole, number> = { guest: 0, member: 1, admin: 2 };
 
 /**
- * Stufen für Gäste (P15) und – seit 0.66 (ADR 0063) – eingeschränkte Mitglieder: Ansehen, Kommentieren (Kommentare,
- * Antworten, Chat, Reaktionen), Ausführen (sichtbare Aufgaben erledigen/wieder öffnen, Status, Checklisten abhaken),
- * Bearbeiten (Aufgaben, Dateien, Seiten). Löschen, Einstellungen und Einladen nie.
+ * Levels for guests (P15) and – since 0.66 (ADR 0063) – restricted members: View, comment (comments, replies,
+ * chat, reactions), perform (complete/reopen visible tasks, check statuses, check checklists), edit (tasks,
+ * files, pages), delete, settings and never invite.
  */
 export const GUEST_ACCESS = ['view', 'comment', 'execute', 'edit'] as const;
 export type GuestAccess = (typeof GUEST_ACCESS)[number];
@@ -27,8 +26,8 @@ export function workspaceRoleAtLeast(role: WorkspaceRole | null | undefined, nee
 }
 
 /**
- * Ein Workspace braucht immer mindestens eine aktive Administration. Prüft, ob eine Änderung die letzte
- * aktive Admin-Rolle entfernen würde.
+ * A workspace always needs at least one active administration, and checks if a change would remove the last
+ * active admin role.
  */
 export function wouldRemoveLastAdmin(
   members: ReadonlyArray<{ userId: string; role: WorkspaceRole; suspended: boolean }>,
@@ -41,8 +40,8 @@ export function wouldRemoveLastAdmin(
 }
 
 /**
- * Abnahme 0.58 N01: Linkgäste – leichte Konten ohne E-Mail und Passwort, entstanden beim ersten Öffnen eines
- * Projektlinks. Erkennbar an dieser nicht zustellbaren Adresse (RFC 2606 `.invalid`); nie Mail an sie senden.
+ * Approval 0.58 N01: Link guests – easy accounts without email and password, created when a project link was
+ * first opened. Recognizable at this non-deliverable address (RFC 2606 `.invalid`); never send mail to them.
  */
 export const LINK_GUEST_DOMAIN = 'link.werft.invalid';
 export const isLinkGuestEmail = (email: string | null | undefined): boolean => !!email && email.toLowerCase().endsWith(`@${LINK_GUEST_DOMAIN}`);

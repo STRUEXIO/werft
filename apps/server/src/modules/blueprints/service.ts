@@ -43,16 +43,16 @@ import { fillBoard, shiftBoundTasks } from '../tasks/service.js';
 import { t } from '../../platform/i18n/index.js';
 
 /**
- * Vorlagenkatalog (ADR 0062): Vorschau ohne Schreibwirkung, idempotente Installation (opId) in EINER Transaktion,
- * Stichtage (G05) mit Vorschau beim Verschieben, Fachrollen als Platzhalter (keine Rechte), Arbeitsbausteine (G13).
- * Erzeugt normale Werft-Inhalte mit neuen IDs; nichts wird veröffentlicht, versendet oder aktiviert.
+ * Catalogue of templates ADR 0062: Preview without writing effect, idempotent installation (opId) one
+ * Transaction, deadlines (G05) with preview when moving, specialist roles as placeholders (no rights), working
+ * blocks (G13). Creates normal Werft content with new IDs; nothing is published, sent or activated.
  */
 const { project, projectMember, area, areaMember, taskList, taskStatus, task, taskAssignee, taskDependency, checklistItem, folder, docPage, docContent, contentLink, projectPin, user, workspaceMember } = schema;
 const today = () => todayIn(config.timeZone);
 
-/* ---------- Katalog prüfen ---------- */
+/* ---------- Checking the catalogue ---------- */
 
-/** Referenzen eines Manifests prüfen (beim Laden und im Test) – wirft mit verständlicher Meldung */
+/** Check references of a manifest (at loading and in the test) – throws with understandable message */
 export function validateBlueprint(bp: Blueprint): void {
   const fail = (m: string) => {
     throw new Error(`Vorlage ${bp.key}: ${m}`);
@@ -88,7 +88,7 @@ export function validateBlueprint(bp: Blueprint): void {
       if (t.onDate && (t.due || t.bind)) fail(`${name}: Aufgabe ${t.key} → Kalenderdatum und Stichtag zugleich`);
       if (t.onDate && !t.repeat) fail(`${name}: Aufgabe ${t.key} → Kalenderdatum ohne Wiederholung`);
       for (const d of t.dependsOn ?? []) if (!all.tasks.has(d) || d === t.key) fail(`${name}: Aufgabe ${t.key} → unbekannter Vorgänger ${d}`);
-      // ADR 0118: Vorbereitung relativ zu einem Termin – nur mit bekanntem Termin, nie zugleich mit Stichtag-Frist
+      // ADR 0118: Preparation relative to an event – only with a known event, never at the same time with a deadline
       if (t.bind) {
         const ev = parts.flatMap((x) => x.c.events).find((e) => e.key === t.bind);
         if (!ev) fail(`${name}: Aufgabe ${t.key} → unbekannter Termin ${t.bind}`);
@@ -102,7 +102,7 @@ export function validateBlueprint(bp: Blueprint): void {
       if (!!e.startTime !== !!e.endTime) fail(`${name}: Termin ${e.key} braucht Beginn UND Ende`);
       if (!bp.tools.includes('events') && !(c.tools ?? []).includes('events')) fail(`${name}: Termin ${e.key} ohne Werkzeug „Termine“`);
     }
-    // ADR 0087: Fachwerkzeuge – Bereich gültig, Werkzeug zugeschaltet, Rollen der Freigabestufen bekannt
+    // ADR 0087: Specialist Tools – Area valid, tool switched on, roles of approval levels known
     const has = (tool: string) => bp.tools.includes(tool as never) || (c.tools ?? []).includes(tool as never);
     for (const [k, tool, label] of [['budget', 'budget', 'Budgetposition'], ['resources', 'resources', 'Ressource'], ['goals', 'goals', 'Ziel'], ['risks', 'goals', 'Risiko']] as const)
       for (const x of c[k]) {
@@ -140,7 +140,7 @@ export function validateBlueprint(bp: Blueprint): void {
       if (l.from.kind === 'folder' || (l.to.kind === 'folder' && l.from.kind !== 'task')) fail(`${name}: Ordner nur als Material einer Aufgabe`);
     }
   }
-  // Ergänzungsbericht: Formulare und Regeln – Bezüge gültig, Parameter nach Rezept gültig, Werkzeug „Eingang“ vorhanden
+  // Supplementary report: Forms and rules – references valid, parameters valid by recipe, tool “input” available
   const moduleTools = new Set(bp.modules.flatMap((m) => m.tools));
   for (const { name, c } of [{ name: 'Grundpaket', c: bp as Pick<BlueprintModule, 'forms' | 'rules' | 'tools'> }, ...bp.modules.map((m) => ({ name: m.key, c: m }))]) {
     const tools = new Set([...bp.tools, ...(c.tools ?? [])]);
@@ -160,7 +160,7 @@ export function validateBlueprint(bp: Blueprint): void {
     }
   }
   void moduleTools;
-  // 0.98 (ADR 0098): Labels, Felder, Abschnitte, Ansichten, Gesprächsentwürfe
+  // 0.98 (ADR 0098): Labels, fields, sections, views, draft conversations
   const labelKeys = new Set<string>();
   for (const l of bp.labels) {
     if (labelKeys.has(l.key)) fail(`doppelter Schlüssel labels:${l.key}`);
@@ -211,10 +211,10 @@ export function validateBlueprint(bp: Blueprint): void {
 }
 for (const bp of CATALOG) validateBlueprint(bp);
 
-/** Entwicklerbericht S. 23: die zwölf empfohlenen ersten Vorlagen – im Katalog zuerst */
+/** Developer report S. 23: the twelve recommended first templates – first in the catalogue */
 export const RECOMMENDED = ['T01', 'T02', 'T05', 'T07', 'T08', 'T13', 'T19', 'T25', 'T27', 'T31', 'T43', 'T49'];
 
-/* ---------- ADR 0337: Branchen ---------- */
+/* ---------- ADR 0337: Sectors ---------- */
 
 export async function hiddenIndustries(q: Tx | typeof db = db): Promise<BlueprintIndustry[]> {
   const hidden = (await getInstance(q))?.catalog?.hiddenIndustries ?? [];
@@ -245,7 +245,7 @@ export async function setIndustries(actor: SessionUser, input: { opId: string; h
   return industriesDto(actor);
 }
 
-/** Katalog mit „zuletzt von mir verwendet“ (nur eigene Projekte dieser Arbeitsgruppe, nie fremde Namen) */
+/** Catalogue with “last used by me” (only own projects of this workspace, never foreign names) */
 export async function catalog(workspaceId: string, userId: string): Promise<BlueprintSummaryDto[]> {
   const hidden = await hiddenIndustries();
   const used = await db
@@ -281,7 +281,7 @@ export function blueprint(key: string): Blueprint {
   return b;
 }
 
-/* ---------- Notizinhalt aus einfacher Gliederung ---------- */
+/* ---------- Note content from a simple structure ---------- */
 
 export function bodyToJson(title: string, body: string): JSONContent {
   const content: JSONContent[] = [];
@@ -319,7 +319,7 @@ export function bodyToJson(title: string, body: string): JSONContent {
   return { type: 'doc', content: content.length ? content : [{ type: 'paragraph' }] };
 }
 
-/* ---------- Termine aus Stichtagen ---------- */
+/* ---------- Dates from reference dates ---------- */
 
 const dateOf = (rule: AnchorRule | undefined, anchors: Record<string, string | null>, isHoliday?: (day: string) => boolean) => {
   if (!rule) return null;
@@ -327,7 +327,7 @@ const dateOf = (rule: AnchorRule | undefined, anchors: Record<string, string | n
   return a ? fromAnchor(a, rule.offset, rule.unit, isHoliday) : null;
 };
 
-/* ---------- Vorschau ---------- */
+/* ---------- Preview ---------- */
 
 type Setup = Pick<InstallBlueprintInput, 'anchors' | 'roles' | 'modules'> & { roleTeams?: Record<string, string | null> };
 
@@ -338,7 +338,7 @@ function parts(bp: Blueprint, modules: string[]) {
   return [bp as Pick<Blueprint, 'areas' | 'lists' | 'folders' | 'tasks' | 'pages' | 'links' | 'forms' | 'rules' | 'events' | 'budget' | 'resources' | 'goals' | 'risks' | 'approvalSteps' | 'topics' | 'runSheets' | 'materialLists' | 'guestLists' | 'floorPlans'>, ...bp.modules.filter((m) => modules.includes(m.key))];
 }
 
-/** ADR 0103: Teammitglieder einer Fachrolle – nur aktive Mitglieder der Arbeitsgruppe (keine Gäste) */
+/** ADR 0103: Team members of a specialist role – only active members of the workspace (no guests) */
 async function teamPeople(q: Tx | typeof db, workspaceId: string, teamId: string) {
   const [t] = await q.select().from(schema.team).where(and(eq(schema.team.id, teamId), eq(schema.team.workspaceId, workspaceId), eq(schema.team.archived, false)));
   if (!t) throw unprocessable('Dieses Team gibt es in der Arbeitsgruppe nicht (mehr).', { roleTeams: ['unbekannt'] });
@@ -371,8 +371,9 @@ async function rolePeople(q: Tx | typeof db, workspaceId: string, bp: Blueprint,
 }
 
 /**
- * Nachprüfung 0.111 F03: EINE Auflösung der Werkzeuge – Grundpaket plus gewählte Bausteine, ohne Doppel, Reihenfolge
- * stabil (Grundpaket zuerst). Vorschau, Installation, Baustein ergänzen und die Reparatur bestehender Projekte nutzen sie.
+ * Test 0.111 F03: one Resolution of the tools – basic package plus selected building blocks, without doubles,
+ * order stable (basic package first). preview, installation, complement building block and repair of existing
+ * projects use them.
  */
 export function toolsOf(bp: Blueprint, moduleKeys: readonly string[]): ProjectTool[] {
   const out: ProjectTool[] = [...bp.tools];
@@ -387,7 +388,7 @@ export async function plan(actor: SessionUser, workspaceId: string, key: string,
   const teams = await roleTeamsOf(db, workspaceId, bp, setup.roleTeams ?? {});
   for (const t of teams.values()) for (const [id, n] of t.people) people.set(id, n);
   const now = today();
-  // ADR 0102: Werktage nach dem Feiertagskalender der Arbeitsgruppe
+  // ADR 0102: Use the same holiday calendar and working days as the server.
   const { isHoliday } = await calendarOf(workspaceId);
   const dated: BlueprintPlanDto['dated'] = [];
   const past: BlueprintPlanDto['past'] = [];
@@ -457,13 +458,13 @@ interface Ctx {
   actor: SessionUser;
   anchors: Record<string, string | null>;
   roles: Record<string, string | null>;
-  /** ADR 0103: Fachrolle → Teammitglieder (zuständig, sofern sie den Bereich sehen) */
+  /** ADR 0103: Professional Role → Team Members (responsible if they see the area) */
   roleTeams: Record<string, string[]>;
   members: Set<string>;
   maps: { area: Map<string, string>; list: Map<string, string>; section: Map<string, string>; label: Map<string, string>; field: Map<string, string>; folder: Map<string, string>; task: Map<string, string>; page: Map<string, string>; event: Map<string, string>; goal: Map<string, string>; risk: Map<string, string>; form: Map<string, string>; budget: Map<string, string> };
   defaultList: string | null;
   openStatus: string;
-  /** ADR 0102: Feiertage der Arbeitsgruppe (Werktage) und Zeitzone (Vorgabe für Termine) */
+  /** ADR 0102: Workspace holidays (working days) and time zone (dates) */
   isHoliday: (day: string) => boolean;
   zone: string;
 }
@@ -474,10 +475,10 @@ async function seesArea(c: Ctx, userId: string, areaId: string | null) {
   return seesStructure(a, areaId);
 }
 
-/** Inhalte eines Teils (Grundpaket oder Baustein) anlegen – alle Schlüssel werden auf neue IDs abgebildet */
+/** Create content of a part (basic package or building block) – all keys are mapped to new IDs */
 async function materialize(c: Ctx, part: Pick<Blueprint, 'areas' | 'lists' | 'folders' | 'tasks' | 'pages' | 'links' | 'forms' | 'rules' | 'events' | 'budget' | 'resources' | 'goals' | 'risks' | 'approvalSteps' | 'topics' | 'runSheets' | 'materialLists' | 'guestLists' | 'floorPlans'>): Promise<{ tasks: number }> {
   const done = await materializeContent(c, part);
-  // Ergänzungsbericht: Formulare nur als Entwurf, Regeln nur pausiert – nichts wird durch eine Vorlage aktiv
+  // Supplementary report: Forms only as a draft, rules only paused – nothing is active by a template
   for (const f of part.forms) {
     const formId = randomUUID();
     c.maps.form.set(f.key, formId);
@@ -544,7 +545,7 @@ async function materializeContent(c: Ctx, part: Pick<Blueprint, 'areas' | 'lists
       const id = randomUUID();
       c.maps.area.set(a.key, id);
       await tx.insert(area).values({ id, workspaceId, projectId, parentId: null, name: a.name, position: pos[i]!, visibility: a.visibility === 'team' ? 'team' : 'project', createdBy: c.actor.id });
-      // Wer anlegt, leitet die Bereiche (wie beim Duplizieren) – Teambereiche sieht sonst niemand
+      // Who creates, leads the areas (as in duplication) – Team areas no one else sees
       await tx.insert(areaMember).values({ areaId: id, projectId, userId: c.actor.id, role: 'lead' });
     }
   }
@@ -575,8 +576,8 @@ async function materializeContent(c: Ctx, part: Pick<Blueprint, 'areas' | 'lists
     c.maps.folder.set(f.key, id);
     await tx.insert(folder).values({ id, workspaceId, projectId, parentId: null, areaId: f.area ? c.maps.area.get(f.area)! : null, name: f.name, createdBy: c.actor.id });
   }
-  // ADR 0074: Termine – mit gesetztem Stichtag geplant, sonst Entwurf; die Regel bleibt am Termin. ADR 0118: vor den
-  // Aufgaben, damit Vorbereitungen ihren Termin kennen
+  // ADR 0074: Dates – scheduled with a set deadline, otherwise draft; the rule remains on the date. ADR 0118: Before the
+  // Tasks so that preparations know their event
   for (const e of part.events) {
     const id = randomUUID();
     c.maps.event.set(e.key, id);
@@ -585,7 +586,7 @@ async function materializeContent(c: Ctx, part: Pick<Blueprint, 'areas' | 'lists
     await tx.insert(schema.projectEvent).values({ id, workspaceId, projectId, areaId: e.area ? (c.maps.area.get(e.area) ?? null) : null, title: e.title, ...cols, location: e.location ?? null, anchorRule: rule, createdBy: c.actor.id });
   }
   await materializePlans(c, part, now);
-  // Aufgaben (Reihenfolge wie im Manifest), Unteraufgaben, Checklisten, Zuständige aus Rollen
+  // Tasks (order as in the manifest), subtasks, checklists, responsible persons from roles
   const listPos = new Map<string, string | null>();
   for (const t of part.tasks) {
     const listId = t.list ? c.maps.list.get(t.list) ?? null : c.defaultList;
@@ -593,7 +594,7 @@ async function materializeContent(c: Ctx, part: Pick<Blueprint, 'areas' | 'lists
     if (!listPos.has(listId)) listPos.set(listId, (await tx.select({ p: task.position }).from(task).where(eq(task.listId, listId)).orderBy(asc(task.position))).pop()?.p ?? null);
     const [position] = keysBetween(listPos.get(listId)!, null, 1);
     listPos.set(listId, position!);
-    // ADR 0118: Vorbereitung am Termin – Frist aus dem Terminbeginn, Bindung bleibt auch ohne Datum (folgt beim Datum)
+    // ADR 0118: Preparation on the event – deadline from the start of the event, binding also remains without date (follows on the date)
     const boundEvent = t.bind && t.due ? c.maps.event.get(t.bind) : undefined;
     const evStart = boundEvent ? (part.events.find((e) => e.key === t.bind) ?? c.bp.events.find((e) => e.key === t.bind))?.start : undefined;
     const binding = boundEvent && evStart ? { eventId: boundEvent, offset: t.due!.offset - evStart.offset, unit: t.due!.unit } : null;
@@ -601,7 +602,7 @@ async function materializeContent(c: Ctx, part: Pick<Blueprint, 'areas' | 'lists
     const start = dateOf(t.start, c.anchors, c.isHoliday);
     const id = randomUUID();
     c.maps.task.set(t.key, id);
-    // ADR 0121: Materialordner sind jetzt eine direkt öffnende Beziehung (unten) – kein Texthinweis mehr
+    // ADR 0121: Material folders are now a direct opening relationship (below) – no more text reference
     const description = t.description || null;
     const anchorRule = t.due || t.start ? { ...(t.due ? { due: t.due } : {}), ...(t.start ? { start: t.start } : {}) } : null;
     await tx.insert(task).values({
@@ -612,7 +613,7 @@ async function materializeContent(c: Ctx, part: Pick<Blueprint, 'areas' | 'lists
       title: t.title,
       description,
       statusId: c.openStatus,
-      // keine Fristen in der Vergangenheit: der Plan bleibt in `anchor_rule` erhalten
+      // No deadlines in the past: the plan will be maintained in `anchor_rule`
       dueDate: due && due >= now ? due : null,
       startDate: start && start >= now ? start : null,
       milestone: !!t.milestone,
@@ -631,7 +632,7 @@ async function materializeContent(c: Ctx, part: Pick<Blueprint, 'areas' | 'lists
     const [listRow] = await tx.select({ areaId: taskList.areaId }).from(taskList).where(eq(taskList.id, listId));
     const owners = t.role ? (c.roles[t.role] ? [c.roles[t.role]!] : (c.roleTeams[t.role] ?? [])) : [];
     for (const owner of owners) if (await seesArea(c, owner, listRow?.areaId ?? null)) await tx.insert(taskAssignee).values({ projectId, taskId: id, userId: owner }).onConflictDoNothing();
-    // ADR 0377: Aufgaben aus Vorlagen melden sich mit Herkunft „Vorlage“ (greift nur, wenn eine Regel das angehakt hat)
+    // ADR 0377: Tasks from templates log in with origin “template” (only works if a rule has checked it)
     await signalCreated(tx, { workspaceId, projectId, actor: c.actor }, id, 'template');
     for (const [i, s] of (t.subtasks ?? []).entries()) {
       const [sp] = keysBetween(null, null, (t.subtasks ?? []).length).slice(i, i + 1);
@@ -642,14 +643,14 @@ async function materializeContent(c: Ctx, part: Pick<Blueprint, 'areas' | 'lists
       await tx.insert(checklistItem).values(t.checklist.map((text, i) => ({ workspaceId, projectId, taskId: id, text, done: false, position: pos[i]! })));
     }
   }
-  // ADR 0172: Boardposition je Status in Listenreihenfolge
+  // ADR 0172: Board position per status in list order
   await fillBoard(tx, projectId);
   for (const t of part.tasks)
     for (const d of t.dependsOn ?? []) {
       const on = c.maps.task.get(d);
       if (on) await tx.insert(taskDependency).values({ projectId, taskId: c.maps.task.get(t.key)!, dependsOnId: on }).onConflictDoNothing();
     }
-  // Notizen mit Inhalt
+  // Notes with content
   if (part.pages.length) {
     const last = (await tx.select({ p: docPage.position }).from(docPage).where(and(eq(docPage.projectId, projectId), isNull(docPage.parentId))).orderBy(asc(docPage.position))).pop()?.p ?? null;
     const pos = keysBetween(last, null, part.pages.length);
@@ -661,7 +662,7 @@ async function materializeContent(c: Ctx, part: Pick<Blueprint, 'areas' | 'lists
       await tx.insert(docContent).values({ pageId: id, projectId, docId: randomUUID(), state: Buffer.from(jsonToState(json)), html: jsonToHtml(json), text: jsonToText(json) });
     }
   }
-  // ADR 0087: Fachwerkzeuge – nur Struktur (Positionen ohne Betrag, Ressourcen, Ziele/Risiken); nichts wird gebucht
+  // ADR 0087: Specialised tools – structure only (items without amount, resources, goals/risks); nothing is booked
   const areaOfKey = (k?: string) => (k ? (c.maps.area.get(k) ?? null) : null);
   for (const b of part.budget) {
     const id = randomUUID();
@@ -681,17 +682,17 @@ async function materializeContent(c: Ctx, part: Pick<Blueprint, 'areas' | 'lists
     await tx.insert(schema.projectRisk).values({ id, workspaceId, projectId, areaId: areaOfKey(r.area), title: r.title, cause: r.cause ?? null, event: r.event ?? null, impact: r.impact ?? null, probability: r.probability, severity: r.severity, createdBy: c.actor.id });
     await tx.insert(schema.riskReview).values({ riskId: id, probability: r.probability, severity: r.severity, state: 'open', note: 'Ersteinschätzung aus der Vorlage', reviewedBy: c.actor.id });
   }
-  // 0.98: Gesprächsentwürfe – neue Themen der anlegenden Person (keine nachgebildeten Verläufe, keine Erwähnungen)
+  // 0.98: Draft conversations – new topics of the person creating the conversation (no recreational processes, no mentions)
   for (const tp of part.topics)
     await tx.insert(schema.talkTopic).values({ id: randomUUID(), workspaceId, projectId, title: tp.title, body: tp.body, authorId: c.actor.id, lastAuthorId: c.actor.id, areaId: areaOfKey(tp.area), decisionNeeded: !!tp.decision });
-  // ADR 0118: gebundene Vorbereitungen erzählen ihre Herkunft („Vorbereitung für“ den Termin)
+  // ADR 0118: bound preparations tell their origins ("preparation for" the date)
   const prepLinks = part.tasks.filter((t) => t.bind && c.maps.event.has(t.bind)).map((t) => ({ from: { kind: 'event' as const, key: t.bind! }, to: { kind: 'task' as const, key: t.key }, origin: true, meaning: 'prep' as const }));
-  // Beziehungen (Ordner sind Material in der Aufgabenbeschreibung, keine Verknüpfungsart)
+  // Relationships (folders are material in the task description, not a linking type)
   for (const l of [...prepLinks, ...part.links]) {
     const idOf = (r: { kind: 'task' | 'page' | 'folder' | 'event' | 'goal' | 'risk' | 'budget'; key: string }) => (r.kind === 'task' ? c.maps.task.get(r.key) : r.kind === 'event' ? c.maps.event.get(r.key) : r.kind === 'goal' ? c.maps.goal.get(r.key) : r.kind === 'risk' ? c.maps.risk.get(r.key) : r.kind === 'budget' ? c.maps.budget.get(r.key) : r.kind === 'folder' ? c.maps.folder.get(r.key) : c.maps.page.get(r.key));
     const from = { kind: l.from.kind, id: idOf(l.from)! };
     const to = { kind: l.to.kind, id: idOf(l.to)! };
-    // nachträglich ergänzte Bausteine kennen die Inhalte des Grundpakets nicht – solche Beziehungen entfallen
+    // Subsequently supplemented building blocks do not know the contents of the basic package – such relationships are eliminated
     if (!from.id || !to.id) continue;
     const swap = !(`${from.kind}:${from.id}` < `${to.kind}:${to.id}`);
     const [a, b] = swap ? [to, from] : [from, to];
@@ -701,7 +702,7 @@ async function materializeContent(c: Ctx, part: Pick<Blueprint, 'areas' | 'lists
   return { tasks: part.tasks.length };
 }
 
-/** 0.98 (ADR 0098): Labels und eigene Felder der Vorlage – vor den Aufgaben, damit Werte und Labels gleich sitzen */
+/** 0.98 (ADR 0098): Labels and custom fields of the template – before the tasks, so that values and labels are the same */
 async function structure(c: Ctx) {
   const { tx, workspaceId, projectId, bp } = c;
   for (const l of bp.labels) {
@@ -719,7 +720,7 @@ async function structure(c: Ctx) {
   }
 }
 
-/** Ansichten der Vorlage: für alle im Projekt geteilt, Eigentum der anlegenden Person; Schlüssel → neue IDs */
+/** Views of the template: shared for everyone in the project, property of the creator; key → new IDs */
 async function views(c: Ctx) {
   for (const v of c.bp.views) {
     const { label: lk, field: fk, ...rest } = v.filters;
@@ -754,9 +755,9 @@ export async function install(actor: SessionUser, workspaceId: string, key: stri
       firstStep: bp.firstStep,
       planSteps: planState({ blueprint: { key: bp.key, contentVersion: bp.contentVersion, modules: [...input.modules] } }).steps,
       planModules: planState({ blueprint: { key: bp.key, contentVersion: bp.contentVersion, modules: [...input.modules] } }).modules,
-      // ADR 0087: Vorschlag für Freigabeverfahren (letzter Teil mit Stufen gewinnt)
+      // ADR 0087: Proposal for approval procedure (last part with stages wins)
       ...(ps.some((p) => p.approvalSteps.length) ? { approvalPreset: ps.filter((p) => p.approvalSteps.length).at(-1)!.approvalSteps } : {}),
-      // Bestandsprüfung W0: R4 „keine öffentlichen Projektlinks“ – nicht nur als Text, sondern als Startzustand
+      // Examination W0: R4 “no public project links” – not only as text, but as a starting state
       ...(bp.rights === 'R4' ? { sharing: 'off' as const } : {}),
     };
     const [row] = await tx
@@ -767,13 +768,13 @@ export async function install(actor: SessionUser, workspaceId: string, key: stri
     if (bp.coverUrl) await assignProjectCover(tx, workspaceId, projectId, bp.coverUrl);
     const members = new Set<string>([actor.id]);
     await tx.insert(projectMember).values({ workspaceId, projectId, userId: actor.id, role: 'lead' });
-    // Fachrolle ≠ Recht: wer eine Rolle übernimmt, wird Mitglied (in der Vorschau angekündigt) – nie Leitung, nie Teambereich
+    // Professional role ≠ Right: whoever takes on a role becomes a member (announced in the preview) – never management, never team area
     for (const id of people.keys())
       if (!members.has(id)) {
         await tx.insert(projectMember).values({ workspaceId, projectId, userId: id, role: 'member' });
         members.add(id);
       }
-    // Status: aus der Vorlage oder Standard
+    // Status: from the template or standard
     const statuses = bp.statuses ?? DEFAULT_STATUSES.map((s) => ({ name: t(s.name), category: s.category }));
     const spos = keysBetween(null, null, statuses.length);
     const inserted = await tx
@@ -781,7 +782,7 @@ export async function install(actor: SessionUser, workspaceId: string, key: stri
       .values(statuses.map((s, i) => ({ workspaceId, projectId, name: s.name, category: s.category, position: spos[i]! })))
       .returning({ id: taskStatus.id, category: taskStatus.category });
     const openStatus = inserted.find((s) => s.category === 'open')!.id;
-    // ohne eigene Listen: die unsichtbare erste Liste (Regel R6)
+    // without own lists: the invisible first list (Rule R6)
     if (!ps.some((p) => p.lists.length)) await tx.insert(taskList).values({ workspaceId, projectId, name: null, position: keysBetween(null, null, 1)[0]! });
     const c: Ctx = { tx, bp, workspaceId, projectId, actor, anchors: input.anchors, roles: input.roles, roleTeams: Object.fromEntries([...teams].filter(([k]) => !input.roles[k]).map(([k, t]) => [k, [...t.people.keys()]])), members, maps: { area: new Map(), list: new Map(), section: new Map(), label: new Map(), field: new Map(), folder: new Map(), task: new Map(), page: new Map(), event: new Map(), goal: new Map(), risk: new Map(), form: new Map(), budget: new Map() }, defaultList: null, openStatus, ...(await calendarOf(workspaceId)) };
     await structure(c);
@@ -794,7 +795,7 @@ export async function install(actor: SessionUser, workspaceId: string, key: stri
   });
 }
 
-/* ---------- im Projekt: Plan, Stichtage, Rollen, Bausteine ---------- */
+/* ---------- in the project: plan, deadlines, roles, building blocks ---------- */
 
 export function projectPlan(row: typeof project.$inferSelect): ProjectPlanDto {
   const s = row.settings ?? {};
@@ -809,18 +810,18 @@ export function projectPlan(row: typeof project.$inferSelect): ProjectPlanDto {
           .map((m) => ({ key: m.key, name: m.name, summary: m.summary, installed: s.blueprint!.modules.includes(m.key), bridge: m.bridge ?? null, tools: m.tools, forms: m.forms.length, rules: m.rules.length, events: m.events.length }))
       : [],
     firstStep: s.firstStep ?? null,
-    // F03: Werkzeuge installierter Bausteine, die im Projekt fehlen (ältere Installationen) – nur angeboten, nie still zugeschaltet
-    // ADR 0118: Grundwerkzeuge nur der eigenen Fassung – eine ältere Fassung bekommt keine Werkzeuge einer neueren nahegelegt
+    // F03: Tools of installed building blocks missing from the project (older installations) – only offered, never switched on silently
+    // ADR 0118: Basic tools of only the own version – an older version does not get tools of a newer one
     missingTools: bp && s.blueprint ? toolsOf(s.blueprint.contentVersion === bp.contentVersion ? bp : { ...bp, tools: [] }, s.blueprint.modules).filter((t) => !(s.tools ?? []).includes(t)) : [],
     version: row.version,
-    // ADR 0171: Arbeitsweg nur, wenn die installierte Fassung die aktuelle ist (ältere Projekte bleiben unverändert)
+    // ADR 0171: Work only if the installed version is the current one (older projects remain unchanged)
     workpath: s.planSteps ? s.planSteps.map(({ title, tool, creates, separate, manual }) => ({ title, tool, creates, ...(separate ? { separate } : {}), ...(manual ? { manual } : {}) })) : bp && s.blueprint && s.blueprint.contentVersion === bp.contentVersion ? bp.workpath : [],
   };
 }
 
 /**
- * ADR 0121: Einrichtungsschritte eines Vorlagenprojekts – Stichtage, Rollen, fehlende Werkzeuge, Formular-Entwürfe und
- * pausierte Regeln der Vorlage (über Titel/Name aus Grundpaket und installierten Bausteinen erkannt). Nur Leitung.
+ * ADR 0121: Template project setup steps – deadlines, roles, missing tools, draft forms and paused template
+ * rules (recognized via title/name from basic package and installed building blocks).
  */
 export async function setupSteps(row: typeof project.$inferSelect): Promise<SetupStepDto[]> {
   const s = row.settings ?? {};
@@ -845,7 +846,7 @@ export async function setupSteps(row: typeof project.$inferSelect): Promise<Setu
   return out;
 }
 
-/** Wirkung eines neuen Stichtags: berechnete Termine ändern sich, von Hand gesetzte bleiben (Vorschau = Ergebnis) */
+/** Effect of a new deadline: calculated dates change, remain hand set (preview = result) */
 async function anchorShift(q: Tx | typeof db, row: typeof project.$inferSelect, key: string, date: string | null): Promise<AnchorShiftDto> {
   const { isHoliday } = await calendarOf(row.workspaceId);
   const old = Object.fromEntries((row.settings?.anchors ?? []).map((a) => [a.key, a.date]));
@@ -858,12 +859,12 @@ async function anchorShift(q: Tx | typeof db, row: typeof project.$inferSelect, 
     for (const field of ['due', 'start'] as const) {
       const rule = t.anchorRule?.[field];
       if (!rule || rule.anchor !== key) continue;
-      // ADR 0118: an einen Termin gebundene Fristen folgen dem Termin (unten), nicht dem Stichtag
+      // ADR 0118: Deadlines bound to an event follow the date (below), not the deadline
       if (field === 'due' && t.eventBinding) continue;
       const current = field === 'due' ? t.dueDate : t.startDate;
       const before = dateOf(rule, old, isHoliday);
       const expectedBefore = before && before >= now ? before : null;
-      // von Hand gesetzt = weicht vom bisher berechneten Termin ab (auch: gesetzt, obwohl der Stichtag fehlte)
+      // Set by hand = deviates from the previously calculated date (also: set, although the deadline was missing)
       if (current !== expectedBefore && current !== before) {
         out.fixed.push({ taskId: t.id, title: t.title, date: current, field });
         continue;
@@ -877,7 +878,7 @@ async function anchorShift(q: Tx | typeof db, row: typeof project.$inferSelect, 
       if (after !== current) out.changes.push({ taskId: t.id, title: t.title, from: current, to: after, field });
     }
   }
-  // ADR 0074: Termine aus Vorlagen-Regeln wandern mit, von Hand verschobene bleiben
+  // ADR 0074: Dates from Template Rules Walk With, Stay Moved by Hand
   out.events = [];
   out.eventsFixed = [];
   for (const e of await schedule.rulesFor(q, row.id, key)) {
@@ -887,9 +888,9 @@ async function anchorShift(q: Tx | typeof db, row: typeof project.$inferSelect, 
     }
     const after = schedule.whenFromRule(e.anchorRule!, next, now, isHoliday);
     const to = after?.startDay ?? null;
-    // auch das Ende zählt (z. B. Messeende verschoben, Beginn bleibt)
+    // The end also counts (e.g. end of the trade fair postponed, start remains)
     if (to !== e.startDay || (after?.endDay ?? null) !== (e.endDay ?? null)) out.events.push({ eventId: e.id, title: e.title, from: e.startDay, to });
-    // ADR 0118: an den Termin gebundene Vorbereitungen wandern mit – Vorschau nennt sie, Übernehmen setzt sie
+    // ADR 0118: preparations linked to the date wander with – preview calls them, take over sets them
     if (to && to !== e.startDay)
       for (const b of await shiftBoundTasks(q as Tx, { workspaceId: row.workspaceId, projectId: row.id, actor: { id: '' } } as never, null, e.id, to, true))
         if (!out.changes.some((x) => x.taskId === b.taskId && x.field === 'due')) out.changes.push({ taskId: b.taskId, title: b.title, from: b.from, to: b.to, field: 'due' });
@@ -940,16 +941,16 @@ export async function setAnchor(ctx: Pctx, key: string, input: { opId: string; e
     const [updated] = await tx.update(project).set({ settings, version: row.version + 1 }).where(eq(project.id, row.id)).returning();
     const name = (row.settings?.anchors ?? []).find((a) => a.key === key)?.name ?? key;
     await emitEvent(tx, { scope: { type: 'project', id: row.id }, workspaceId: row.workspaceId, type: 'project.updated', actorId: ctx.actor.id, opId: input.opId, entityId: row.id, payload: { id: row.id, name: updated!.name, key: updated!.key, color: updated!.color, archived: !!updated!.archivedAt, version: updated!.version, ...projects.projectSettings(updated!) }, meta: { action: 'anchor-set', name: `${name}: ${input.date ?? 'offen'} · ${shift.changes.length + (shift.events?.length ?? 0)} Termine` } });
-    // Aufgaben gezielt neu laden (eine Änderung, viele Aufgaben – wie list.merged)
+    // Targeted reloading of tasks (one change, many tasks – like list.merged)
     if (shift.changes.length) await emitEvent(tx, { scope: { type: 'project', id: row.id }, workspaceId: row.workspaceId, type: 'list.merged', actorId: ctx.actor.id, opId: input.opId, area: null, payload: { projectId: row.id } });
     return { plan: projectPlan(updated!), shift: await visibleAnchorShift(tx, ctx, shift) };
   });
 }
 
 /**
- * Rolle besetzen: offene Aufgaben dieser Rolle ohne Zuständige bekommen die Person – bzw. (ADR 0103) die Mitglieder des
- * Teams, die im Projekt sind. Nur wer den Bereich sieht; Rechte ändern sich nie (Teammitglieder außerhalb des Projekts
- * werden nicht hinzugefügt, sondern gezählt).
+ * Occupying a role: open tasks of this role without a person in charge get the person – or (ADR 0103) the
+ * members of the team who are in the project.Only those who see the area; rights never change (team members
+ * outside the project are not added, but counted).
  */
 export async function setRole(ctx: Pctx, key: string, input: { opId: string; expectedVersion: number; userId: string | null; teamId?: string | null }) {
   return runOperation<{ plan: ProjectPlanDto; assigned: number; outside?: number }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId: input.opId, kind: 'project.role', request: { projectId: ctx.projectId, key, userId: input.userId, teamId: input.teamId ?? null, expectedVersion: input.expectedVersion } }, 200, async (tx) => {
@@ -1001,8 +1002,8 @@ export async function setRole(ctx: Pctx, key: string, input: { opId: string; exp
   });
 }
 
-/** G13: Baustein der Vorlage nachträglich ergänzen – nur einmal, Stichtage und Rollen wie im Projekt */
-/** F03: fehlende Werkzeuge installierter Bausteine zuschalten (nur auf Wunsch der Leitung; Rechte ändern sich nicht) */
+/** G13: Subsequently add the template module – only once, deadlines and roles as in the project */
+/** F03: Connect missing tools of installed modules (only at the request of the line; rights do not change) */
 export async function repairTools(ctx: Pctx, opId: string) {
   return runOperation<ProjectPlanDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'project.tools-repair', request: { projectId: ctx.projectId } }, 200, async (tx) => {
     const row = await projects.getProject(tx, ctx.projectId, true);
@@ -1047,7 +1048,7 @@ export async function insertModule(tx: Tx, ctx: Pctx, row: typeof project.$infer
       const wm = await workspaces.membership(tx, row.workspaceId, role.userId);
       if (pm && pm.role !== 'guest' && wm && !wm.suspended && wm.role !== 'guest') roles[role.key] = role.userId;
     }
-    // ADR 0103: Fachrolle → Team: heutige Teammitglieder, die im Projekt sind
+    // ADR 0103: Professional Role → Team: Today’s Team Members in the Project
     const roleTeams: Record<string, string[]> = {};
     for (const r of s.roles ?? [])
       if (r.teamId && !r.userId) {
@@ -1055,7 +1056,7 @@ export async function insertModule(tx: Tx, ctx: Pctx, row: typeof project.$infer
         const inProject = people.size ? await tx.select({ id: projectMember.userId }).from(projectMember).where(and(eq(projectMember.projectId, row.id), inArray(projectMember.userId, [...people.keys()]), sql`${projectMember.role} <> 'guest'`)) : [];
         roleTeams[r.key] = inProject.map((x) => x.id);
       }
-    // vorhandene Inhalte des Grundpakets über Namen wiederfinden (Listen/Bereiche der Vorlage)
+    // Retrieve existing contents of the basic package via names (lists/areas of the template)
     const c: Ctx = { tx, bp, workspaceId: row.workspaceId, projectId: row.id, actor: ctx.actor, anchors, roles, roleTeams, members: new Set(), maps: { area: new Map(), list: new Map(), section: new Map(), label: new Map(), field: new Map(), folder: new Map(), task: new Map(), page: new Map(), event: new Map(), goal: new Map(), risk: new Map(), form: new Map(), budget: new Map() }, defaultList: null, openStatus, ...(await calendarOf(row.workspaceId)) };
     const areas = await tx.select({ id: area.id, name: area.name }).from(area).where(eq(area.projectId, row.id));
     for (const a of bp.areas) {
@@ -1067,7 +1068,7 @@ export async function insertModule(tx: Tx, ctx: Pctx, row: typeof project.$infer
       const hit = lists.find((x) => x.name === l.name);
       if (hit) c.maps.list.set(l.key, hit.id);
     }
-    // Labels/Felder/Abschnitte der Vorlage über Namen wiederfinden – fehlt eins, entfällt nur die Zuordnung
+    // Retrieve labels/fields/sections of the template via names – if one is missing, only the assignment is omitted
     const labels = await tx.select({ id: schema.label.id, name: schema.label.name }).from(schema.label).where(eq(schema.label.projectId, row.id));
     for (const l of bp.labels) {
       const hit = labels.find((x) => x.name === l.name);
@@ -1090,7 +1091,7 @@ export async function insertModule(tx: Tx, ctx: Pctx, row: typeof project.$infer
     const needLists = mod.tasks.map((t) => t.list).filter((k): k is string => !!k && !ownLists.has(k) && !c.maps.list.has(k));
     if (needAreas.length || needLists.length) throw unprocessable('Dieser Baustein braucht Bereiche oder Listen, die es im Projekt nicht mehr gibt.', { missing: [...needAreas, ...needLists] });
     await materialize(c, mod);
-    // Werkzeuge des Bausteins zuschalten (in der Vorschau genannt) – Reihenfolge ergänzt toolOrder
+    // Connect tools of the module (called in the preview) – order complements toolOrder
     const tools = [...new Set([...(s.tools ?? []), ...mod.tools])];
     const settings: ProjectSettings = { ...s, tools, ...(s.blueprint ? { blueprint: { ...s.blueprint, modules: [...new Set([...s.blueprint.modules, moduleKey])] } } : {}), ...(s.planModules ? { planModules: s.planModules.map(m => m.key === moduleKey ? { ...m, installed: true, runs: (m.runs ?? (m.installed ? 1 : 0)) + 1 } : m) } : {}), ...(mod.approvalSteps.length ? { approvalPreset: mod.approvalSteps } : {}) };
     const [updated] = await tx.update(project).set({ settings, version: row.version + 1 }).where(eq(project.id, row.id)).returning();

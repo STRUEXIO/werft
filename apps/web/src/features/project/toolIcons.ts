@@ -2,8 +2,8 @@ import { BadgeCheck, CalendarDays, Contact, FileText, Folder, HandHelping, Inbox
 import type { Tool } from './Overview.js';
 
 /**
- * 0.200.0: ein Symbol je Werkzeug – überall gleich (Werkzeugleiste, Befehlspalette, „Werkzeuge verwalten“), damit man
- * es schnell wiedererkennt. Abgenommen am 17.11.2026.
+ * 0.200.0: one symbol per tool – everywhere the same (toolbar, command palette, “Manage tools”) so that it can
+ * be recognized quickly.
  */
 export const TOOL_ICONS: Record<Tool, LucideIcon> = {
   journal: NotebookPen,

@@ -7,11 +7,11 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * ADR 0137/0138 (Briefing Paket E, Stufe 4–5): Wiki-Paket als ZIP (lesbares Markdown mit relativen Links und Bildern,
- * verlustfreier Inhalt, Manifest) – nur Sichtbares. Import mit Vorschau, ohne unbemerkte Duplikate; Markdown, HTML und
- * Word einzeln; unsichere Pfade und aktive Inhalte fallen weg.
+ * ADR 0137/0138 (Briefing Package E, Level 4–5): Wiki Package as ZIP (readable markdown with relative links and
+ * images, lossless content, manifest) – only visible. Import with preview, without unnoticed duplicates;
+ * Markdown, HTML and Word individually; unsafe paths and active content are eliminated.
  */
-dbDescribe('Wiki-Paket', () => {
+dbDescribe('Wiki package', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -65,7 +65,7 @@ dbDescribe('Wiki-Paket', () => {
     hb = await page('Handbuch', { noteDate: '2026-11-05', tags: ['Team'] });
     an = await page('Anreise', { parentId: hb });
     geh = await page('Gehälter', { areaId: a.id });
-    // Bild an der Startseite
+    // Image on the front page
     const png = new Uint8Array(Buffer.concat([Buffer.from('89504e470d0a1a0a0000000d494844520000001000000010', 'hex'), Buffer.alloc(32)]));
     const img = await app.request(`/api/pages/${hb}/assets?opId=${op()}`, { method: 'POST', headers: { cookie: ana.cookie, origin: 'http://localhost:3999', 'content-type': 'image/png', 'x-werft-upload': '1' }, body: png as BodyInit });
     const src = ((await img.json()) as { src: string }).src;
@@ -79,7 +79,7 @@ dbDescribe('Wiki-Paket', () => {
     await write(geh, [{ type: 'paragraph', content: [{ type: 'text', text: 'Vertraulich 4711' }] }]);
   });
 
-  it('Export-Vorschau und Paket: nur Sichtbares, relative Links, Bilder, verlustfreier Inhalt, Manifest', async () => {
+  it('Export preview and package: only visible, relative links, images, lossless content, manifest', async () => {
     expect((await as(ben).get(`/api/projects/${pid}/pages/package/preview`)).data).toMatchObject({ pages: 2, images: 1 });
     expect((await as(ana).get(`/api/projects/${pid}/pages/package/preview`)).data).toMatchObject({ pages: 3, images: 1 });
     const r = await get(ana, `/api/projects/${pid}/pages/package?root=${hb}`);
@@ -95,7 +95,7 @@ dbDescribe('Wiki-Paket', () => {
     expect(strFromU8(z['seiten/Handbuch/Anreise.md']!)).toContain('[Handbuch](../Handbuch.md)');
     expect(Object.keys(z).some((k) => k.startsWith('bilder/'))).toBe(true);
     expect(JSON.parse(strFromU8(z['seiten/Handbuch.werft.json']!)).content[1].content[1]).toEqual({ type: 'werftPageLink', attrs: { pageId: an } });
-    // Ben: ganzes Wiki ohne den vertraulichen Bereich
+    // Ben: whole wiki without the confidential area
     const b = unzipSync((await get(ben, `/api/projects/${pid}/pages/package`)).bytes);
     const all = Object.entries(b).map(([k, v]) => k + strFromU8(v as Uint8Array)).join('\n');
     expect(all).not.toContain('Vertraulich 4711');
@@ -103,7 +103,7 @@ dbDescribe('Wiki-Paket', () => {
     expect(strFromU8(b['seiten/Handbuch.md']!)).toContain('nicht verfügbare Notiz');
   });
 
-  it('Import mit Vorschau, Verweise und Bilder neu, keine unbemerkten Duplikate, Wiederholung gleich', async () => {
+  it('Import with preview, references and pictures new, no unnoticed duplicates, repetition equal', async () => {
     const zip = (await get(ana, `/api/projects/${pid}/pages/package?root=${hb}`)).bytes;
     const pv = await upload(ana, other, 'Handbuch.zip', zip, 'preview=1');
     expect(pv.status).toBe(200);
@@ -128,14 +128,14 @@ dbDescribe('Wiki-Paket', () => {
     expect(md).toContain(`[Anreise](/p/${other}/notizen?seite=${nan.id})`);
     expect(md).toMatch(/!\[Lageplan\]\(\/api\/doc-assets\/[0-9a-f-]{36}\)/);
     expect(md).toContain('- [x] Schlüssel abholen');
-    // zweites Mal: Vorschau nennt die vorhandenen Seiten, „überspringen“ legt nichts an
+    // Second time: preview calls the existing pages, "skip" does not add anything
     expect((await upload(ana, other, 'Handbuch.zip', zip, 'preview=1')).data).toMatchObject({ existing: 2 });
     expect((await upload(ana, other, 'Handbuch.zip', zip, `opId=${op()}`)).data).toMatchObject({ created: 0, skipped: 2 });
     expect((await upload(ana, other, 'Handbuch.zip', zip, `opId=${op()}&existing=copy`)).data).toMatchObject({ created: 2 });
     expect((await upload(gast, other, 'Handbuch.zip', zip, `opId=${op()}`)).status).toBe(403);
   });
 
-  it('Markdown, HTML und Word einzeln; unsichere Pfade und aktive Inhalte fallen weg (gemeldet)', async () => {
+  it('Markdown, HTML and Word individually; unsafe paths and active content are eliminated (reported)', async () => {
     const md = '# Packliste\n\n- [x] Zelt\n- [ ] Kocher\n\n| Tag | Ort |\n|---|---|\n| Mo | Berg |\n\n![fremd](https://example.org/x.png)\n\n<script>alert(1)</script>\n';
     const pv = await upload(ana, other, 'packliste.md', strToU8(md), 'preview=1');
     expect(pv.data.pages[0].title).toBe('Packliste');
@@ -157,7 +157,7 @@ dbDescribe('Wiki-Paket', () => {
     expect(hout).not.toContain('javascript');
     expect(hout).not.toContain('bad()');
 
-    // Word: eigenes Export-Dokument wieder einlesen
+    // Word: Read your own export document again
     const rt = await import('../src/modules/docs/richtext.js');
     const docx = await rt.jsonToDocx({ type: 'doc', content: [{ type: 'heading', attrs: { level: 1 }, content: [{ type: 'text', text: 'Ablauf' }] }, { type: 'paragraph', content: [{ type: 'text', text: 'Erst ' }, { type: 'text', text: 'fett', marks: [{ type: 'bold' }] }] }] }, 'Ablauf', async () => null);
     const w = await upload(ana, other, 'Ablauf.docx', new Uint8Array(docx), `opId=${op()}`);
@@ -165,14 +165,14 @@ dbDescribe('Wiki-Paket', () => {
     const wout = await (await app.request(`/api/pages/${w.data.rootIds[0]}/export?format=md`, { headers: { cookie: ana.cookie } })).text();
     expect(wout).toContain('**fett**');
 
-    // Pfade außerhalb des Pakets und verschachtelte Archive werden ignoriert
+    // Paths outside the package and nested archives are ignored
     const evil = zipSync({ '../boese.md': strToU8('# Böse\n'), 'ok/Seite.md': strToU8('# Gut\n\nText'), 'nest.zip': new Uint8Array([0x50, 0x4b, 3, 4]) });
     const e = await upload(ana, other, 'fremd.zip', evil, 'preview=1');
     expect(e.data.pages.map((p: { title: string }) => p.title)).toEqual(['Gut']);
     expect((await upload(ana, other, 'x.exe', strToU8('MZ'), 'preview=1')).status).toBe(422);
   });
 
-  it('Sammelausgabe mit Inhaltsverzeichnis: Word immer, PDF mit Umwandler; nur Sichtbares', async () => {
+  it('Collective output with table of contents: Word always, PDF with converter; only visible', async () => {
     const d = await get(ben, `/api/projects/${pid}/pages/collection?format=docx`);
     expect(d.status).toBe(200);
     const z = unzipSync(d.bytes);
@@ -190,7 +190,7 @@ dbDescribe('Wiki-Paket', () => {
     }
   }, 120_000);
 
-  it('N08: fremde Markdown-Pakete behalten ihre internen Verweise; unbekannte Ziele bleiben lesbar und werden gemeldet', async () => {
+  it('N08: foreign markdown packages retain their internal references; unknown targets remain readable and reported', async () => {
     const zip = zipSync({
       'Start.md': strToU8('# Start\n\nWeiter zur [Anreise](Anreise.md), zu [Unterlagen](teil/Unterlagen.md#liste), [Über uns](%C3%9Cber%20uns.md), [Fehlt](Fehlt.md), [Extern](https://example.org/x) und [oben](#start).\n'),
       'Anreise.md': strToU8('# Anreise\n\nZurück zum [Start](Start.md).\n'),
@@ -227,11 +227,11 @@ dbDescribe('Wiki-Paket', () => {
     expect(JSON.stringify(start)).toContain('https://example.org/x');
     expect(linksOf(await content('Anreise'))).toEqual(['Start']);
     expect(linksOf(await content('Unterlagen'))).toEqual(['Start', 'Anreise']);
-    // Rückverweise entstehen wie beim Schreiben
+    // Redirections are like writing
     const back = ((await as(ana).get(`/api/pages/${byTitle.get('Start')}/backlinks`)).data.items as { title: string }[]).map((x) => x.title).sort();
     expect(back).toEqual(['Anreise', 'Unterlagen']);
 
-    // Export → in Markdown bearbeitet → Import: das bearbeitete Markdown gilt, Verweise bleiben navigierbar
+    // Export → edited in Markdown → Import: the edited markdown applies, references remain navigable
     const pa = await page('Paket A');
     const pb = await page('Paket B', { parentId: pa });
     await write(pa, [{ type: 'paragraph', content: [{ type: 'text', text: 'Siehe ' }, { type: 'werftPageLink', attrs: { pageId: pb } }] }]);

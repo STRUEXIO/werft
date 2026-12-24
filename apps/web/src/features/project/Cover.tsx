@@ -5,10 +5,10 @@ import '../../i18n/deLazy.js';
 import { t } from '../../i18n/index.js';
 
 /**
- * Projektinsel W03: Titelbild und Akzent einer Aufgabe – in Liste, Board, Tabelle und Fenster dieselbe Identität.
- * Bild immer über die geprüfte Aufgaben-Adresse (nie öffentlich), kleines Vorschaubild, feste Höhe je Darstellung
- * (keine unkontrollierten Bildhöhen), nicht ziehbar. Fehlt das Bild (Quelle im Papierkorb, kein Zugriff), bleibt
- * einfach Platz für den Text – nichts Kaputtes.
+ * Project Island W03: Title image and accent of a task – same identity in list, board, table and window. Always
+ * image over the checked task address (never public), small thumbnail, fixed height per display (no
+ * uncontrolled image heights), not pullable. If the image is missing (source in the trash, no access), there is
+ * simply room for the text – nothing broken.
  */
 export function coverUrl(task: Pick<TaskDto, 'id' | 'cover'>) {
   return task.cover ? `/api/tasks/${task.id}/cover?v=${task.cover.v}` : '';
@@ -33,7 +33,7 @@ export function TaskCover({ task, className, decorative = false }: { task: Pick<
   );
 }
 
-/** Akzent als schmaler Streifen – färbt nie Titel, Warnungen oder Fokus */
+/** Accent as a narrow stripe – never colors titles, warnings or focus */
 export function AccentBar({ accent, className }: { accent: TaskDto['accent']; className: string }) {
   if (!accent) return null;
   const d = dotStyle(accent);
@@ -41,8 +41,8 @@ export function AccentBar({ accent, className }: { accent: TaskDto['accent']; cl
 }
 
 /**
- * Vorschaubild im Browser erzeugen (Original bleibt in der Ablage): höchstens 640 px breit, WebP – so lädt ein Board
- * mit vielen Karten nie die Originale.
+ * Create thumbnail image in the browser (original remains in the shelf): maximum 640 px wide, WebP – so a board
+ * with many cards never loads the originals.
  */
 export async function makeThumb(source: Blob, maxWidth = 640): Promise<{ blob: Blob; ratio: number }> {
   const bitmap = await createImageBitmap(source);
@@ -58,6 +58,6 @@ export async function makeThumb(source: Blob, maxWidth = 640): Promise<{ blob: B
   const blob = await new Promise<Blob>((resolve, reject) =>
     canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(t('error.coverFailed')))), 'image/webp', 0.82),
   );
-  // Ältere Browser liefern statt WebP ein PNG – beides nimmt der Server an
+  // Older browsers deliver a PNG instead of WebP – both are accepted by the server
   return { blob, ratio: ratio || w / h };
 }

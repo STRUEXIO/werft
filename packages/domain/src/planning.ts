@@ -1,4 +1,4 @@
-/** Persönliche Planung: Fristen, belegte Zeit und Zeitnachweise bleiben getrennt. */
+/** Personal planning: Deadlines, time taken and time proofs remain separate. */
 export type PlanProvider = 'google' | 'microsoft' | 'caldav' | 'ics';
 export type PlanDisplay = 'details' | 'busy' | 'hidden';
 export type PlanHealth = 'connecting' | 'syncing' | 'ready' | 'stale' | 'paused' | 'reauth' | 'error';
@@ -168,7 +168,7 @@ export function planLocal(at: number | string | Date, zone: string): { day: stri
   const parts = Object.fromEntries(f.formatToParts(new Date(at)).map((p) => [p.type, p.value]));
   return { day: `${parts.year}-${parts.month}-${parts.day}`, time: `${parts.hour}:${parts.minute}` };
 }
-/** Liefert 0, 1 oder 2 Zeitpunkte. Lücken und doppelte Uhrzeiten nie still auflösen. */
+/** Delivers 0, 1 or 2 times. Never quietly resolve gaps and double times. */
 export function planZonedTimes(day: string, time: string, zone: string): string[] {
   if (!planDayValid(day) || !/^([01]\d|2[0-3]):[0-5]\d$/.test(time) || !planZoneValid(zone)) return [];
   const nominal = Date.parse(`${day}T${time}:00Z`);
@@ -188,7 +188,7 @@ export function planZonedTimes(day: string, time: string, zone: string): string[
     .map((t) => new Date(t).toISOString());
 }
 export function planMidnight(day: string, zone: string): number {
-  // Auch Zonen mit einer Umstellung um Mitternacht: erste gültige Minute dieses Tages.
+  // Also zones with a change at midnight: first valid minute of this day.
   for (let m = 0; m < 1440; m++) {
     const t = planZonedTimes(
       day,

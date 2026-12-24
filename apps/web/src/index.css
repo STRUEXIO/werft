@@ -1,17 +1,17 @@
 @import 'tailwindcss';
-/* ADR 0248: Inter (selbst gehostet) – wird nur im lebendigen Stil verwendet */
+/* ADR 0248: Inter (self-hosted) – used only in a lively style */
 @import '@fontsource-variable/inter/wght.css';
 
 /*
- * 0.151 (ADR 0153): persönliche Darstellung. `public/theme-boot.js` setzt vor dem ersten Zeichnen
- * `data-theme` (aufgelöst: light/dark), `data-density` und `data-motion` an <html>. Alles Dunkle hängt an
- * `data-theme` – nicht mehr direkt an prefers-color-scheme –, damit die persönliche Wahl überall gilt.
+ * 0.151 (ADR 0153): personal representation. `public/theme-boot.js` sets `data-theme` (resolved: light/dark),
+ * `data-density` and `data-motion` on <html> before the first drawing. Everything dark is attached to
+ * `data-theme` - no longer directly to prefers-color-scheme - so that the personal choice applies everywhere.
  */
 @custom-variant dark (&:where([data-theme='dark'], [data-theme='dark'] *));
 
 @theme {
   --font-sans: ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  /* Mennige – siehe docs/marke/README.md (Weiß darauf 5,2:1) */
+  /* Red lead accent. White text has a contrast ratio of 5.2:1. */
   --color-accent: #c2410c;
   --color-accent-hover: #9a3412;
   --color-on-accent: #ffffff;
@@ -41,7 +41,7 @@
   body {
     @apply bg-zinc-50 text-zinc-900 antialiased dark:bg-zinc-950 dark:text-zinc-100;
   }
-  /* Sichtbarer Fokus für Tastaturbedienung (in base, damit Komponenten ihn nicht still abschalten) */
+  /* Visible focus for keyboard operation (in base, so components do not shut it down) */
   :focus-visible {
     outline: 2px solid var(--color-accent);
     outline-offset: 2px;
@@ -56,12 +56,12 @@
   content: attr(data-glyph);
 }
 
-/* Editorleisten in Seitenfenstern beziehen sich auf deren eigenen Scrollbereich. */
+/* Editor bars in side windows refer to their own scroll area. */
 [data-sheet-scroll] {
   --editor-sticky-top: 0px;
 }
 
-/* ---------- Seiten (Notizen, P12) ---------- */
+/* ---------- Pages (notes, P12) ---------- */
 :root {
   --werft-comment-bg: #fef3c7;
   --werft-comment-line: #f59e0b;
@@ -72,7 +72,7 @@
   --werft-comment-line: #d97706;
   --werft-comment-active: rgb(180 83 9 / 0.6);
 }
-/* ADR 0134: eigene Farben – getönter Grund, Rand und Farbmarke; Schrift bleibt neutral und damit immer lesbar */
+/* ADR 0134: own colors – tinted background, edge and color mark; font remains neutral and thus always readable */
 .color-chip {
   background: color-mix(in srgb, var(--c) 14%, #ffffff);
   color: #27272a;
@@ -110,7 +110,7 @@
 .werft-doc > * + * {
   margin-top: 0.75em;
 }
-/* ADR 0214: Journaltext in der Gastansicht – ruhiger, kleiner, dichter */
+/* ADR 0214: Journal text in the guest view – quieter, smaller, denser */
 .werft-doc.journal-text {
   font-size: 0.9375rem;
   line-height: 1.6;
@@ -286,7 +286,7 @@
   width: 100%;
   table-layout: fixed;
 }
-/* ADR 0128: Die Tabelle bleibt eine Tabelle in voller Breite; waagerecht scrollt nur ihr Rahmen */
+/* ADR 0128: The table remains a full-width table; horizontally scrolls only its frame */
 .werft-doc .tableWrapper {
   position: relative;
   overflow-x: auto;
@@ -352,7 +352,7 @@
 [data-theme='dark'] .werft-doc th {
   background: rgb(255 255 255 / 0.05);
 }
-/* Cursor der anderen beim gemeinsamen Schreiben */
+/* Cursor of others in joint writing */
 .collaboration-carets__caret {
   border-left: 1px solid;
   border-right: 1px solid;
@@ -375,7 +375,7 @@
   user-select: none;
   white-space: nowrap;
 }
-/* Drucken einer Seite (features/docs/print.ts): nur der Druckbereich */
+/* Printing a page (features/docs/print.ts): only the print area */
 #werft-print {
   display: none;
 }
@@ -394,7 +394,7 @@
     margin-bottom: 1rem;
     color: var(--print-accent, #000);
   }
-  /* 0.309: Corporate Design im Druck */
+  /* 0.309: Branded print layout */
   html.werft-printing #werft-print .werft-print-head {
     align-items: center;
     border-bottom: 2px solid var(--print-accent, #d4d4d8);
@@ -417,15 +417,15 @@
   html.werft-printing body {
     background: #fff;
   }
-  /* Statusbericht (ADR 0091): Bedienelemente nicht drucken */
+  /* Status report (ADR 0091): Controls not printed */
   html.werft-printing #werft-print .print\:hidden {
     display: none !important;
   }
 }
 
-/* Stabile Arbeitsflächen: Rahmen trägt Orientierung, Inhalte behalten ihre Lesebreite. */
+/* Stable work surfaces: Frame carries orientation, contents retain their reading width. */
 @layer components {
-  /* Gemeinsame weiße Inhaltsfläche auf dem grauen Hintergrund aller Seitenleisten. */
+  /* Common white content area on the grey background of all sidebars. */
   .sheet-surface {
     @apply min-w-0 rounded-xl border border-zinc-200 bg-white p-3 sm:p-4 dark:border-zinc-800 dark:bg-zinc-950;
   }
@@ -435,7 +435,7 @@
   .section-toolbar {
     @apply mb-4 flex min-h-14 flex-wrap items-center gap-3 border-b border-zinc-200 pb-3 dark:border-zinc-700;
   }
-  /* ADR 0132 Gestaltungsvertrag: Werkzeugkopf, Ansichtswechsel, Filter, Abschnitte (Skala 4/8/12/16/24/32 px) */
+  /* ADR 0132 Design Contract: Tool head, change of view, filters, sections (scale 4/8/12/16/24/32 px) */
   .tool-header {
     @apply gap-2;
   }
@@ -489,7 +489,7 @@
   .project-workspace.work-surface {
     @apply p-3 sm:p-4;
   }
-  /* Breite Arbeitsfläche, kurze Blickwege: Zeilen bleiben auch ohne Metadaten verfolgbar. */
+  /* Wide workspace, short viewing paths: lines remain traceable even without metadata. */
   .project-workspace[data-task-view='liste'] li[data-task-id] {
     @apply border-b border-zinc-100 dark:border-zinc-800/60;
   }
@@ -510,7 +510,7 @@
   .docs-breadcrumb {
     display: none;
   }
-  /* Nach Bereichen und Seitenbaum zählt der verbleibende Platz, nicht die Fensterbreite. */
+  /* By area and side tree counts the remaining space, not the window width. */
   @container project-workspace (min-width: 52rem) {
     .docs-layout {
       grid-template-columns: 16rem minmax(0, 1fr);
@@ -539,7 +539,7 @@
       grid-template-columns: 18rem minmax(0, 1fr);
     }
   }
-  /* Text bleibt lesbar; Tabellen, Bilder und Werkzeugleisten dürfen die Breite nutzen. */
+  /* Text remains readable; tables, images and toolbars may use the width. */
   .project-workspace .werft-doc > :is(p, h1, h2, h3, h4, ul, ol, blockquote) {
     max-width: 75ch;
   }
@@ -550,11 +550,11 @@
 html { scrollbar-gutter: stable; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; }
-  /* Etappe D (W3C 2.3.3): keine Übergänge und Animationen außer dem Ladekreis – Zustand bleibt in Text/Farbe erkennbar */
+  /* Stage D (W3C 2.3.3): no transitions and animations except the charging circuit – condition remains recognizable in text/colour */
   *:not(.animate-spin), *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
 }
-/* Briefing „Arbeitsfreude“ AF13: dosierte Bewegung – nur bei eigener Bedienung, kurz, abschaltbar per System */
-/* 0.151: persönliche Einstellung „Reduziert“ wirkt wie die Systemeinstellung; das System hat immer Vorrang */
+/* Briefing “Jobby” AF13: dosed movement – only with own operation, short, switchable by system */
+/* 0.151: personal setting “reduced” acts like the system setting; the system always takes precedence */
 :root[data-motion='reduced'] *:not(.animate-spin), :root[data-motion='reduced'] *::before, :root[data-motion='reduced'] *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
 @media (prefers-reduced-motion: no-preference) {
   input[data-pop]:checked { animation: werft-pop 180ms ease-out; }
@@ -562,11 +562,13 @@ html { scrollbar-gutter: stable; }
   .toast-success, .hint-in { animation: werft-rise 200ms ease-out; }
   .card-flash { animation: werft-flash 1100ms ease-out; }
   .cell-saved { animation: werft-saved 1400ms ease-out; }
-  /* 0.157 (ADR 0163): Ladestruktur erscheint erst nach 150 ms (kein Blinken bei schneller Antwort), dann ruhiges Atmen */
+  /* 0.157 (ADR 0163): Charging structure appears only after 150 ms (no flashing when responding quickly), then calm breathing */
   .skeleton > [aria-hidden] { animation: werft-skel-in 150ms linear 150ms backwards, werft-breathe 1.6s ease-in-out 300ms infinite; }
 }
-/* 0.160 (ADR 0166): gemeinsame Bewegungszeiten – Startwerte aus dem Briefing, am Gerät abgestimmt. Räumlich nur transform,
-   Sichtbarkeit nur opacity; nie `transition: all`. Bei „Reduziert“ (Konto oder System) entfällt jede Bewegung. */
+/*
+ * 0.160 (ADR 0166): common movement times – starting values from the briefing, tuned on the device. spatially
+ * transform only, visibility only opacity; never `transition: all`.
+ */
 :root {
   --motion-hover: 100ms;
   --motion-pop: 100ms;
@@ -577,20 +579,22 @@ html { scrollbar-gutter: stable; }
   --ease-in: cubic-bezier(0.4, 0, 1, 1);
 }
 @media (prefers-reduced-motion: no-preference) {
-  /* Seitenfenster: Rahmen vom Rand an seinen Platz, Overlay kurz; Schließen kürzer. Radix hält beim Schließen über
-     `open={false}` die Exit-Phase; während ihr ist nichts mehr klickbar (siehe unten). */
+  /*
+   * Side window: Frame from the edge to its place, overlay short; close shorter `open={false}` the exit phase;
+   * while you are clickable nothing more (see below).
+   */
   .sheet-panel[data-state='open'] { animation: werft-sheet-in var(--motion-panel-in) var(--ease-out); }
   .sheet-panel[data-state='closed'] { animation: werft-sheet-out var(--motion-panel-out) var(--ease-in); }
   .sheet-overlay[data-state='open'] { animation: werft-fade-in 160ms var(--ease-out); }
-  /* ADR 0359: Vollbild blendet ein (keine Bewegung über die ganze Breite) */
+  /* ADR 0359: Full screen fades (no movement over the entire width) */
   .sheet-full[data-state='open'] { animation: werft-fade-in 140ms var(--ease-out); }
   .sheet-full[data-state='closed'] { animation: werft-fade-out var(--motion-panel-out) var(--ease-in); }
   .sheet-overlay[data-state='closed'] { animation: werft-fade-out var(--motion-panel-out) var(--ease-in); }
-  /* Popover/Menü: 2 px Weg, Anker bleibt fest */
+  /* Popover/menu: 2 px away, anchor remains firm */
   .menu-pop[data-state='open'] { animation: werft-pop-in var(--motion-pop) var(--ease-out); }
-  /* Sofort-Hinweis (ui/Tip): nur Einblenden – Position steht sofort, keine Wartezeit */
+  /* Instant note (ui/tip): only display – position is instant, no waiting time */
   .tip-pop { animation: werft-fade-in var(--motion-pop) var(--ease-out); }
-  /* Werkzeugwechsel: Rahmen bleibt, Ziel blendet kurz ein (keine seitliche Bewegung) */
+  /* Tool change: frame remains, target briefly fades in (no lateral movement) */
   .tool-in { animation: werft-fade-in var(--motion-tool) var(--ease-out); }
 }
 .sheet-panel[data-state='closed'], .sheet-full[data-state='closed'], .sheet-overlay[data-state='closed'] { pointer-events: none !important; }
@@ -599,7 +603,7 @@ html { scrollbar-gutter: stable; }
 @keyframes werft-fade-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes werft-fade-out { from { opacity: 1; } to { opacity: 0; } }
 @keyframes werft-pop-in { from { opacity: 0; transform: translateY(-2px); } to { opacity: 1; transform: none; } }
-/* ohne Bewegung: Ladestruktur sofort und ruhig (auch Systemvorgabe „reduziert“) */
+/* without movement: loading structure immediately and quietly (also system specification "reduced") */
 .skeleton > [aria-hidden] { opacity: 1; }
 @keyframes werft-skel-in { from { opacity: 0; } to { opacity: 1; } }
 @keyframes werft-breathe { 0%, 100% { opacity: 1; } 50% { opacity: 0.65; } }
@@ -609,11 +613,12 @@ html { scrollbar-gutter: stable; }
 @keyframes werft-flash { 0%, 40% { box-shadow: 0 0 0 3px color-mix(in srgb, var(--color-accent) 45%, transparent); } 100% { box-shadow: 0 0 0 0 transparent; } }
 @keyframes werft-saved { 0%, 35% { background-color: color-mix(in srgb, #10b981 22%, transparent); } 100% { background-color: transparent; } }
 
-/* ---------- Abnahme 0.58 F07: kein Fokuszoom in mobilen Formularen ----------
- * iOS vergrößert beim Antippen Felder mit weniger als 16 px Schrift. Auf Touch-Geräten bekommt jedes Eingabefeld
- * deshalb mindestens 16 px – schon vor dem Fokussieren und unabhängig von Utilities wie `text-sm`/`text-xs`
- * (diese Regel steht außerhalb der Tailwind-Layer und gewinnt damit). Größere Schrift (Titel) bleibt über
- * `revert-layer`. Kein `maximum-scale`/`user-scalable=no`: bewusster Fingerzoom bleibt möglich. Desktop behält die Dichte. */
+/*
+ * ---------- Approval 0.58 F07: no focus zoom in mobile forms iOS On touch devices, each input field therefore
+ * receives at least 16 px – even before focusing and regardless of utilities such as `text-sm`/`text-xs` (this
+ * rule is outside the tailwind layer and wins with it) `revert-layer`None `maximum-scale`/`user-scalable=no`:
+ * conscious finger zoom remains possible. Desktop retains the density. ----------
+ */
 @media (pointer: coarse) {
   :is(input:not([type='checkbox'], [type='radio'], [type='range'], [type='color'], [type='file'], [type='button'], [type='submit'], [type='reset'], [type='image']), textarea, select, [contenteditable='true'], [contenteditable='']) {
     font-size: max(1rem, 16px);
@@ -623,14 +628,15 @@ html { scrollbar-gutter: stable; }
   }
 }
 
-/* ---------- 0.151 (ADR 0153): Dichte „Kompakt“ ----------
- * Weniger Luft in Leseflächen (Notizen, Kopfzeilen, Abstände zwischen Zeilen) – nie kleinere Touchziele: alle
- * Bedienelemente behalten ihre min-h-11/size-11. */
+/*
+ * ---------- 0.151 ADR 0153: Density "compact" Less air in reading areas (notes, headers, distances between
+ * lines) – never smaller touch targets: all controls keep their min-h-11/size-11. ----------
+ */
 :root[data-density='compact'] .werft-doc { line-height: 1.5; }
 :root[data-density='compact'] .werft-doc > * + * { margin-top: 0.5em; }
 :root[data-density='compact'] .docs-reading .werft-doc { font-size: 1rem; line-height: 1.6; }
 
-/* Aufgabenbeschreibung: eigener Scrollbereich hält die Werkzeugleiste erreichbar. */
+/* Task description: own scroll area keeps the toolbar accessible. */
 .description-prose p { margin: .45rem 0; }
 .description-prose h2 { font-size: 1.3rem; font-weight: 650; margin: 1rem 0 .5rem; }
 .description-prose h3 { font-size: 1.1rem; font-weight: 650; margin: .8rem 0 .4rem; }
@@ -648,27 +654,31 @@ html { scrollbar-gutter: stable; }
 .description-prose pre { min-height: 3rem; margin: .6rem 0; background: #18181b; color: #f4f4f5; border-radius: .5rem; padding: .75rem 1rem; overflow-x: auto; font-size: .875em; line-height: 1.5; white-space: pre; tab-size: 2; }
 .description-prose pre code { background: none; padding: 0; border-radius: 0; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .description-prose pre.has-code-copy { padding-right: 6.5rem; }
-/* ADR 0367: ``` in Klartext-Feldern (Chats, Journal-Kommentare) – als Block, aber aus Inline-Elementen */
+/* ADR 0367: ``` in plaintext fields (chats, journal comments) - as a block, but from inline elements */
 .code-fence { display: block; margin: .4rem 0; background: #18181b; color: #f4f4f5; border-radius: .5rem; padding: .75rem 6.5rem .75rem 1rem; min-height: 3rem; overflow-x: auto; font-size: .875em; line-height: 1.5; white-space: pre; text-align: left; }
 .code-fence > code { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; background: none; padding: 0; }
 
-/* Farbsymbole bleiben auch mit sehr hellen eigenen Farben erkennbar. */
+/* Color symbols remain recognizable even with very bright colors of their own. */
 .symbol-tone { color: color-mix(in srgb, var(--symbol-color) 70%, #18181b); }
 .dark .symbol-tone { color: color-mix(in srgb, var(--symbol-color) 65%, #fafafa); }
 
-/* 0.205.0/0.206.0 (ADR 0212/0213): angedockte Seitenleiste in voller Höhe – Kopfzeile und Hauptbereich weichen aus, so
-   bleiben Glocke, Profil und Projektmenü erreichbar */
+/*
+ * 0.205.0/0.206.0 (ADR 0212/0213): docked sidebar at full height – header and main area dodge, so bell, profile
+ * and project menu remain accessible
+ */
 @media (min-width: 1280px) {
   html[data-sheet-docked] [data-shell-header] { padding-right: var(--dock-width, 0px); }
-  /* Kopfzeile wird schmaler: Suche als Symbol (wie am Tablet), Verbindungsanzeige ausgeblendet */
+  /* Header becomes narrower: search as icon (as on tablet), connection display hidden */
   html[data-sheet-docked] [data-shell-grid] { grid-template-columns: minmax(0, 1fr) auto; }
   html[data-sheet-docked] [data-shell-search], html[data-sheet-docked] [data-shell-sync] { display: none; }
   html[data-sheet-docked] [data-shell-search-btn] { display: inline-flex; }
-  /* Lobby/Mein Tag nur als Symbol (Name bleibt für Screenreader) – sonst überlappen sie die Knöpfe rechts */
+  /* Lobby/My day only as a symbol (name remains for screen readers) – otherwise they overlap the buttons on the right */
   html[data-sheet-docked] [data-shell-nav-label] { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
   html[data-sheet-docked] main[data-shell-main] { margin-right: var(--dock-width, 0px); max-width: none; transition: margin-right var(--motion-panel-in, 160ms) var(--ease-out, ease-out); }
-  /* ADR 0223: zu wenig Platz zum Ausweichen – die Leiste liegt in voller Höhe über dem rechten Teil des Inhalts, der
-     Inhalt behält seine volle Breite und bleibt bedienbar */
+  /*
+   * ADR 0223: too little space to avoid – the bar is full height above the right part of the content, the content
+   * retains its full width and remains operable
+   */
   html[data-sheet-floating] .sheet-panel.sheet-docked { box-shadow: -12px 0 32px -12px rgb(0 0 0 / .22), -1px 0 0 rgb(0 0 0 / .04); }
   html[data-theme="dark"][data-sheet-floating] .sheet-panel.sheet-docked { box-shadow: -12px 0 32px -12px rgb(0 0 0 / .7); }
 }
@@ -700,7 +710,7 @@ html { scrollbar-gutter: stable; }
   background-size: 24px 24px;
   border-color: color-mix(in srgb, var(--color-accent) 28%, #27272a);
 }
-/* Kleine graue Beschriftungen bleiben auf dem dunklen Grund lesbar (≥ 4,5:1) */
+/* Small grey labels remain legible on the dark background (≥ 4,5:1) */
 .insight-frame[data-insight-look='dark'] .text-zinc-500 { color: #a1a1aa; }
 .insight-frame[data-insight-look='plain'] { background: #ffffff; border-color: #e4e4e7; }
 :root[data-theme='dark'] .insight-frame[data-insight-look='plain'] { background: #18181b; border-color: #27272a; }
@@ -712,21 +722,21 @@ html { scrollbar-gutter: stable; }
   background: color-mix(in srgb, var(--color-accent) 14%, #18181b);
   border-color: color-mix(in srgb, var(--color-accent) 35%, #18181b);
 }
-/* Leere Spuren und Felder bleiben auf dem getönten Grund sichtbar */
+/* Empty tracks and fields remain visible on the tinted ground */
 .insight-frame[data-insight-look='accent'] .bg-zinc-100 { background-color: rgb(0 0 0 / 0.07); }
 .insight-frame[data-insight-look='accent'] .bg-zinc-200 { background-color: rgb(0 0 0 / 0.1); }
 
-/* ---------- ADR 0248: lebendiger Stil (abschaltbar unter Profil › Darstellung › Stil „Schlicht“) ---------- */
+/* ---------- ADR 0248: lively style (switched off under profile › Presentation › Style “Simply”) ---------- */
 :root[data-style='lively'] {
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   font-feature-settings: 'cv11', 'ss03';
 }
-/* Ruhige Zeilen: Menü und Pfeil, Fahne ohne Priorität erst bei Zeiger/Fokus (nur Geräte mit Zeiger; Touch unverändert) */
+/* Quiet lines: menu and arrow, flag without priority only at pointer/focus (only devices with pointer; touch unchanged) */
 :root[data-style='lively'] li[data-task-id]:not([data-row-touch]):not([data-row-over]):not(:focus-within):not(:has([data-state='open'])) :is([data-row-tool] > *, button[data-row-tool], [data-empty-meta] > *, [data-priority-flag='4']) {
   opacity: 0;
 }
 :root[data-style='lively'] li[data-task-id] :is([data-row-tool] > *, button[data-row-tool], [data-empty-meta] > *, [data-priority-flag='4']) { transition: opacity var(--motion-hover) var(--ease-out); }
-/* Flächen statt Linien: Listen in den Werkzeugen ohne harten Rahmen, mit leicht getöntem Grund */
+/* Areas instead of lines: Lists in the tools without hard frames, with slightly tinted background */
 :root[data-style='lively'] .work-surface ul.divide-y.rounded-xl.border {
   border-color: transparent;
   background: rgb(9 9 11 / 0.025);
@@ -734,7 +744,7 @@ html { scrollbar-gutter: stable; }
 :root[data-style='lively'][data-theme='dark'] .work-surface ul.divide-y.rounded-xl.border { background: rgb(255 255 255 / 0.03); }
 :root[data-style='lively'] .work-surface ul.divide-y.rounded-xl.border > li { border-color: rgb(9 9 11 / 0.05); }
 :root[data-style='lively'][data-theme='dark'] .work-surface ul.divide-y.rounded-xl.border > li { border-color: rgb(255 255 255 / 0.05); }
-/* Farbige Avatare: feste Farbe je Name (Initialen; Fotos bleiben Fotos) */
+/* Colored avatars: fixed color per name (initials; photos remain photos) */
 :root[data-style='lively'] [data-avatar] {
   background-color: hsl(var(--av-h) 70% 87%);
   color: hsl(var(--av-h) 55% 24%);
@@ -751,13 +761,15 @@ html { scrollbar-gutter: stable; }
   30% { transform: scale(1.35); }
   100% { box-shadow: 0 0 0 12px transparent; transform: scale(1); }
 }
-/* Kalender: Wochenende leicht getönt, heute mit Akzentfläche */
+/* Calendar: weekend slightly tinted, today with accent surface */
 :root[data-style='lively'] [role='gridcell'][data-weekend] { background-color: rgb(9 9 11 / 0.025); }
 :root[data-style='lively'][data-theme='dark'] [role='gridcell'][data-weekend] { background-color: rgb(255 255 255 / 0.025); }
 :root[data-style='lively'] [role='gridcell'][data-today] { background-color: color-mix(in srgb, var(--color-accent) 6%, transparent); box-shadow: inset 0 2px 0 var(--color-accent); }
 
-/* ADR 0248: Auswahllisten gestaltet statt als nackte Systemliste (Chromium/Edge: anpassbares <select>; andere Browser
-   behalten die Systemliste – sie funktioniert, nur ungestaltet). Gilt für alle einfachen Auswahlfelder. */
+/*
+ * ADR 0248: Selection lists designed instead of naked system list (Chromium/Edge: customizable <select>; other
+ * browsers keep the system list – it works, only undesigned).
+ */
 @supports (appearance: base-select) {
   select:not([multiple]):not([size]),
   select:not([multiple]):not([size])::picker(select) {
@@ -814,7 +826,7 @@ html { scrollbar-gutter: stable; }
   select:not([multiple]):not([size]) option:disabled { opacity: 0.5; }
   select:not([multiple]):not([size]) optgroup { padding-top: 0.25rem; font-size: 0.75rem; font-weight: 600; color: #71717a; }
 }
-/* Lobby-Karten: Ordner und (nicht gesetzter) Stern erst bei Zeiger/Fokus */
+/* Lobby cards: folder and (unset) star only at pointer/focus */
 @media (hover: hover) and (pointer: fine) {
   :root[data-style='lively'] .project-card:not(:hover):not(:focus-within) .card-tool { opacity: 0; }
   :root[data-style='lively'] .project-card .card-tool { transition: opacity var(--motion-hover) var(--ease-out); }
@@ -827,8 +839,10 @@ html { scrollbar-gutter: stable; }
 .task-date-input::-webkit-datetime-edit {
   padding: 0;
 }
-/* ADR 0249: eigener Kalender für Datumsfelder (Maus/Stift) – das Systemsymbol wird zum ruhigen Kalendersymbol, das
-   ebenfalls unseren Kalender öffnet; am Touchgerät bleibt die Systemauswahl. */
+/*
+ * ADR 0249: own calendar for date fields (mouse/pen) – the system icon becomes the quiet calendar icon that
+ * also opens our calendar; the system selection remains on the touch device.
+ */
 @media (pointer: fine) {
   input[type='date'] { cursor: pointer; }
   input[type='date']::-webkit-calendar-picker-indicator {
@@ -836,7 +850,7 @@ html { scrollbar-gutter: stable; }
     opacity: 0.55;
   }
 }
-/* ADR 0249: Board im lebendigen Stil – Karten mit weichem Schatten statt Rahmen (wie die Lobby-Karten), Spalten als Fläche */
+/* ADR 0249: Board in a lively style – cards with soft shadow instead of frames (like the lobby cards), columns as a surface */
 :root[data-style='lively'] [data-card-mode]:not([aria-selected]) {
   border-color: transparent;
   box-shadow: 0 1px 2px rgb(9 9 11 / 0.06), 0 0 0 1px rgb(9 9 11 / 0.07);
@@ -847,7 +861,7 @@ html { scrollbar-gutter: stable; }
   :root[data-style='lively'] [data-card-mode]:not([aria-selected]):hover { box-shadow: 0 6px 16px -6px rgb(9 9 11 / 0.18), 0 0 0 1px rgb(9 9 11 / 0.1); }
 }
 :root[data-style='lively'] .kanban-column { border-color: transparent; }
-/* Aufgabenfenster: Projektfarbe im Kopf – Schlüssel als getöntes Schild, feine Akzentkante */
+/* Task window: Project color in the head – key as a tinted shield, fine accent edge */
 :root[data-style='lively'] [data-task-head] { box-shadow: inset 3px 0 0 var(--color-accent); padding-left: 0.75rem; border-radius: 2px; }
 :root[data-style='lively'] [data-task-key] {
   align-self: flex-start;
@@ -858,7 +872,7 @@ html { scrollbar-gutter: stable; }
   font-weight: 600;
 }
 
-/* ADR 0251: Kopieren aus Codeblöcken und Inline-Code */
+/* ADR 0251: Copying from code blocks and inline code */
 .has-code-copy {
   position: relative;
 }
@@ -898,7 +912,7 @@ html { scrollbar-gutter: stable; }
 .code-copy > span {
   display: inline-flex;
 }
-/* Platz für den Knopf, damit die erste Zeile nicht darunter liegt */
+/* Space for the button so that the first line is not under it */
 .werft-doc pre.has-code-copy {
   padding-right: 6.5rem;
 }
@@ -942,7 +956,7 @@ html { scrollbar-gutter: stable; }
   }
 }
 
-/* ADR 0333 (0.337.1): schlanke Scrollbalken in Widget-Feldern und Auswahllisten – Farbe über --lw-thumb */
+/* ADR 0333 (0.337.1): slim scroll bars in widget fields and selection lists – color over --lw-thumb */
 .lw-scroll {
   scrollbar-width: thin;
   scrollbar-color: var(--lw-thumb, rgb(113 113 122 / 0.5)) transparent;
@@ -968,7 +982,7 @@ html { scrollbar-gutter: stable; }
   background: transparent;
 }
 
-/* ADR 0359: Aufgabe im Vollbild – ist die Mitte breit genug, stehen Schritte und Material nebeneinander */
+/* ADR 0359: Task in the full screen – is the middle wide enough, steps and material next to each other */
 .task-full-main { container: task-main / inline-size; }
 @container task-main (min-width: 60rem) {
   .task-full-overview { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 1.5rem; align-items: start; }
@@ -977,8 +991,8 @@ html { scrollbar-gutter: stable; }
 }
 
 /*
- * ADR 0360: gemeinsames Vollbild-Gerüst für Detailansichten ohne eigene Anordnung – lesbare Breite, ab genug Platz
- * stehen die Abschnitte in zwei Spalten (von oben nach unten gelesen, kein Abschnitt wird geteilt).
+ * ADR 0360: common full-screen scaffold for detailed views without their own arrangement – legible width, from
+ * enough space the sections are in two columns (read from top to bottom, no section is divided).
  */
 .sheet-full-auto { container: detail-full / inline-size; }
 @container detail-full (min-width: 62rem) {

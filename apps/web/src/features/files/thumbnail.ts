@@ -1,7 +1,7 @@
 import { preview } from '../../platform/preview.js';
 import { svgImageSource } from './svg.js';
 
-/** Kleine Rasterbilder, keine dauerhaft gehaltenen PDF-Dokumente oder Original-Blobs. */
+/** Small raster images, no permanently held PDF documents or original blobs. */
 export type ThumbnailKind = 'image' | 'svg' | 'pdf' | 'video' | 'text';
 export type Thumbnail = { image: string } | { text: string };
 export const THUMB_MAX = 25 * 1024 * 1024;
@@ -10,7 +10,7 @@ const queue: Array<() => void> = [];
 let running = 0;
 
 export async function thumbnail(url: string, kind: ThumbnailKind, signal: AbortSignal): Promise<Thumbnail> {
-  // Ordner mit vielen Dokumenten dürfen nicht gleichzeitig Dutzende PDF-Worker/Decoder starten.
+  // Folders with many documents must not simultaneously launch dozens of PDF workers/decoders.
   await new Promise<void>((resolve) => {
     const start = () => { running++; resolve(); };
     if (running < 2) start(); else queue.push(start);

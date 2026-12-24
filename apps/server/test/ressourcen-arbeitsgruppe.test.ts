@@ -5,11 +5,11 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * Ressourcen der Arbeitsgruppe (G09, ADR 0096): Administration legt an; Projekte buchen unter derselben Sperre;
- * Konflikte über Projektgrenzen (mit Puffer); Belegung anderer Projekte nur als Zeit und Menge – nie Projekt, Termin
- * oder Buchungskennung; ändern nur die Administration; archiviert = nicht mehr buchbar.
+ * Resources of the workspace (G09, ADR 0096): Administration creates; book projects under the same block;
+ * conflicts over project boundaries (with buffer); assignment of other projects only as time and amount – never
+ * project, date or booking identifier; change only the administration; archived = no longer bookable.
  */
-dbDescribe('Ressourcen der Arbeitsgruppe', () => {
+dbDescribe('Resources of the Workspace', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let admin: User;
@@ -38,7 +38,7 @@ dbDescribe('Ressourcen der Arbeitsgruppe', () => {
     }
   });
 
-  it('nur die Administration legt an; alle Projekte sehen sie', async () => {
+  it('only the administration sets up; all projects see them', async () => {
     expect((await as(ana).post(`/api/workspaces/${ws}/resources`, { opId: op(), id: randomUUID(), name: 'x' })).status).toBe(403);
     const r = await as(admin).post(`/api/workspaces/${ws}/resources`, { opId: op(), id: randomUUID(), name: 'Großer Saal', kind: 'room', units: 1, bufferMinutes: 30 });
     expect(r.status).toBe(201);
@@ -47,11 +47,11 @@ dbDescribe('Ressourcen der Arbeitsgruppe', () => {
       const o = (await as(u).get(`/api/projects/${pid}/resources`)).data;
       expect(o.resources.find((x: { id: string }) => x.id === saal.id)).toMatchObject({ name: 'Großer Saal', projectId: null });
     }
-    // im Projekt nicht änderbar
+    // Non-changeable in the project
     expect((await as(ana).patch(`/api/projects/${pa}/resources/${saal.id}`, { opId: op(), expectedVersion: saal.version, patch: { name: 'Mein Saal' } })).status).toBe(404);
   });
 
-  it('Konflikt über Projektgrenzen mit Puffer; andere sehen nur Zeit und Menge', async () => {
+  it('Conflict over project boundaries with buffer; others only see time and amount', async () => {
     const ev = (await as(ana).post(`/api/projects/${pa}/events`, { opId: op(), id: randomUUID(), title: 'Geheimtermin A', when: { allDay: false, startDay: '2027-03-10', startTime: '10:00', endTime: '12:00' } })).data;
     const a1 = await book(ana, pa, '10:00', '12:00', { eventId: ev.id, note: 'Notiz A' });
     expect(a1.status).toBe(201);
@@ -68,15 +68,15 @@ dbDescribe('Ressourcen der Arbeitsgruppe', () => {
     expect(raw).not.toMatch(/Geheimtermin|Notiz A/);
     expect(raw).not.toContain(a1.data.id);
     expect(raw).not.toContain(pa);
-    // Buchung eines anderen Projekts ist nicht änderbar
+    // Booking of another project is not changeable
     expect((await as(ben).patch(`/api/projects/${pb}/bookings/${a1.data.id}`, { opId: op(), expectedVersion: a1.data.version, patch: { state: 'cancelled' } })).status).toBe(404);
   });
 
-  it('Administration: Zahl der Buchungen ohne Projekte; weniger Puffer/Einheiten nur, wenn es passt; archiviert', async () => {
+  it('Administration: Number of bookings without projects; fewer buffers/units only if it fits; archived', async () => {
     const list = (await as(admin).get(`/api/workspaces/${ws}/resources`)).data.items;
     expect(list[0]).toMatchObject({ name: 'Großer Saal', upcoming: 2 });
     expect(JSON.stringify(list)).not.toMatch(/Projekt A|Projekt B/);
-    // mehr Puffer würde die zweite Buchung mit der ersten kollidieren lassen
+    // more buffer would make the second booking collide with the first
     const cur = list[0];
     expect((await as(admin).patch(`/api/workspaces/${ws}/resources/${saal.id}`, { opId: op(), expectedVersion: cur.version, patch: { bufferMinutes: 60 } })).status).toBe(422);
     const arch = await as(admin).patch(`/api/workspaces/${ws}/resources/${saal.id}`, { opId: op(), expectedVersion: cur.version, patch: { archived: true } });
@@ -84,7 +84,7 @@ dbDescribe('Ressourcen der Arbeitsgruppe', () => {
     const late = await book(ana, pa, '16:00', '17:00');
     expect(late.status).toBe(422);
     expect(late.data.message).toMatch(/archiviert/);
-    // archiviert: bleibt sichtbar, solange das Projekt dort Buchungen hat – sonst nicht mehr angeboten
+    // archived: remains visible as long as the project has bookings there – otherwise no longer offered
     expect((await as(ana).get(`/api/projects/${pa}/resources`)).data.resources.find((r: { id: string }) => r.id === saal.id)).toMatchObject({ archived: true });
   });
 });

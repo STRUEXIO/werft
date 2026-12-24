@@ -9,15 +9,15 @@ import { toast } from '../../platform/toast.js';
 import { Button, Input } from '../../ui/ui.js';
 
 /**
- * Gäste feiner (P21, ADR 0024): einzelne Aufgaben freigeben, „nur zugewiesene“, Vorschau „Als Gast ansehen“.
+ * Guests finer (P21, ADR 0024): Share individual tasks, “Assigned only”, preview “View as a guest”.
  */
 
-/** „Als Gast ansehen“: eigener Tab mit der Sicht des Gastes */
+/** “View as a guest”: own tab with the view of the guest */
 export function openPreview(projectId: string, userId: string) {
   window.open(`/p/${projectId}?als=${encodeURIComponent(userId)}`, '_blank', 'noopener');
 }
 
-/** Aufgaben suchen und auswählen (für die Gast-Freigabe) */
+/** Search and select tasks (for guest sharing) */
 export function TaskPicker({
   projectId,
   selected,
@@ -27,7 +27,7 @@ export function TaskPicker({
   projectId: string;
   selected: { id: string; title: string }[];
   onChange: (tasks: { id: string; title: string }[]) => void;
-  /** P26: nicht anbieten (z. B. die Aufgabe selbst) */
+  /** P26: not offering (e.g. the task itself) */
   exclude?: string[];
 }) {
   const [q, setQ] = useState('');
@@ -77,12 +77,12 @@ export function TaskPicker({
   );
 }
 
-/** Aufgabendetails (Projektleitung): diese Aufgabe einzelnen Gästen freigeben */
+/** Task details (project management): this task is shared with individual guests */
 export function TaskGuests({ task, snapshot }: { task: TaskDto; snapshot: ProjectSnapshotDto }) {
   const hasGuests = snapshot.members.some((m) => m.role === 'guest');
   const guests = useGuests(snapshot.project.id, hasGuests && snapshot.project.role === 'lead');
   const list = guests.data?.guests ?? [];
-  // sofort zeigen, was gewählt wurde; der Server bestätigt (oder setzt zurück)
+  // Show immediately what was chosen; the server confirms (or resets)
   const [local, setLocal] = useState<Record<string, boolean>>({});
   if (!hasGuests || snapshot.project.role !== 'lead' || !list.length) return null;
   async function toggle(g: GuestDto, on: boolean) {

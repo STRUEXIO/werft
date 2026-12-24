@@ -92,7 +92,7 @@ export const PAKET_11: unknown[] = [
     acceptance: 'Jede Anforderung hat eine verantwortliche Stelle und einen Nachweis; Befunde bleiben im vertraulichen Bereich.',
   },
 
-  /* ====================================================================== T105 Tarifeinführung */
+  /* =============================================================================================================================================== */
   {
     key: 'T105',
     contentVersion: 1,
@@ -158,7 +158,7 @@ export const PAKET_11: unknown[] = [
     acceptance: 'Kalkulation und Bedingungsentwürfe sind bis zur Einführung vertraulich; ohne Ende-zu-Ende-Test wird nichts freigeschaltet.',
   },
 
-  /* ====================================================================== T106 Großschaden */
+  /* ======================================================================================================================================= */
   {
     key: 'T106',
     contentVersion: 1,
@@ -227,7 +227,7 @@ export const PAKET_11: unknown[] = [
     acceptance: 'Sofortmaßnahmen sind am ersten Werktag veranlasst; Deckung, Reserven und Regress bleiben intern.',
   },
 
-  /* ====================================================================== T107 Jahresgespräch Makler */
+  /* =============================================================================================================================================== */
   {
     key: 'T107',
     contentVersion: 1,
@@ -274,7 +274,7 @@ export const PAKET_11: unknown[] = [
     acceptance: 'Jedes Gespräch ist dokumentiert; Kundendaten sind nur im Team sichtbar.',
   },
 
-  /* ====================================================================== T108 Unfallinstandsetzung */
+  /* =============================================================================================================================================== */
   {
     key: 'T108',
     contentVersion: 1,
@@ -346,7 +346,7 @@ export const PAKET_11: unknown[] = [
     acceptance: 'Ohne Freigabe der Versicherung werden keine Teile bestellt; Kalkulation und Schriftverkehr bleiben intern.',
   },
 
-  /* ====================================================================== T109 Fahrzeugauslieferung */
+  /* =============================================================================================================================================== */
   {
     key: 'T109',
     contentVersion: 1,
@@ -395,7 +395,7 @@ export const PAKET_11: unknown[] = [
     acceptance: 'Am Übergabetag sind Zulassung, Aufbereitung und Finanzierung erledigt.',
   },
 
-  /* ====================================================================== T110 Reifensaison */
+  /* ======================================================================================================================================= */
   {
     key: 'T110',
     contentVersion: 2,
@@ -446,7 +446,7 @@ export const PAKET_11: unknown[] = [
     acceptance: 'Vor dem Start sind Lager geprüft, Reifen bestellt und Personal geplant.',
   },
 
-  /* ====================================================================== T111 E-Flotte */
+  /* =============================================================================================================================================== */
   {
     key: 'T111',
     contentVersion: 1,
@@ -506,7 +506,7 @@ export const PAKET_11: unknown[] = [
     acceptance: 'Kein Fahrzeug wird umgestellt, bevor am Standort geladen werden kann.',
   },
 
-  /* ====================================================================== T112 Neueröffnung */
+  /* ======================================================================================================================================= */
   {
     key: 'T112',
     contentVersion: 1,
@@ -579,7 +579,7 @@ export const PAKET_11: unknown[] = [
     acceptance: 'Vor der Eröffnung gibt es einen Probebetrieb; Finanzen und Personal bleiben intern.',
   },
 
-  /* ====================================================================== T113 Saisonstart */
+  /* ======================================================================================================================================= */
   {
     key: 'T113',
     contentVersion: 1,
@@ -626,7 +626,7 @@ export const PAKET_11: unknown[] = [
     acceptance: 'Verschiebt sich der Saisonstart, wandern alle Vorbereitungen mit.',
   },
 
-  /* ====================================================================== T114 Bankett */
+  /* ======================================================================================================================================= */
   {
     key: 'T114',
     contentVersion: 2,
@@ -719,7 +719,7 @@ export const PAKET_11: unknown[] = [
     changes: 'Neu: Ablaufplan mit Gästezahlen, Gästeliste mit Menüwahl und Materialliste am Termin. In bestehenden Projekten am Termin unter „Ablauf“ anlegen.',
   },
 
-  /* ====================================================================== T115 Praxiseröffnung */
+  /* =============================================================================================================================================== */
   {
     key: 'T115',
     contentVersion: 1,
@@ -784,7 +784,7 @@ export const PAKET_11: unknown[] = [
     acceptance: 'Vor dem ersten Tag läuft ein vollständiger Testlauf; Patientendaten sind ausgeschlossen.',
   },
 
-  /* ====================================================================== T116 QM Praxis */
+  /* =============================================================================================================================================== */
   {
     key: 'T116',
     contentVersion: 2,
@@ -831,7 +831,7 @@ export const PAKET_11: unknown[] = [
     acceptance: 'Jede Unterweisung und jedes Training hat einen Nachweis im Ordner.',
   },
 
-  /* ====================================================================== T117 Jahresabschluss */
+  /* ======================================================================================================================================= */
   {
     key: 'T117',
     contentVersion: 1,
@@ -952,7 +952,7 @@ export const PAKET_11: unknown[] = [
     acceptance: 'Jede Frist hat eine Vorfrist; Mandatsinhalte sind nur im Team sichtbar.',
   },
 
-  /* ====================================================================== T119 Inbetriebnahme */
+  /* ======================================================================================================================================= */
   {
     key: 'T119',
     contentVersion: 1,
@@ -1075,7 +1075,7 @@ export const PAKET_11: unknown[] = [
     acceptance: 'Befunde aus internen Audits sind vor dem Audit geschlossen; Abweichungen bekommen eine Korrekturmaßnahme mit Frist.',
   },
 
-  /* ====================================================================== T121 PV-Anlage */
+  /* =============================================================================================================================================== */
   {
     key: 'T121',
     contentVersion: 1,

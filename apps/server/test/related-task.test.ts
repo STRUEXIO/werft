@@ -1,8 +1,8 @@
 import { expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-dbDescribe('Vor- und Folgeaufgaben im Netzplan', () => {
-  it('legt beide Richtungen atomar, idempotent und in derselben Liste an; Konflikt/fehlende Rechte erzeugen keine Aufgabe', async () => {
+dbDescribe('Preliminary and follow-up tasks in the Network Plan', () => {
+  it('creates both directions atomic, idempotent and in the same list; conflict/lack of rights does not create a task', async () => {
     await resetDatabase(); const app = await makeApp();
     const { cookie, workspaceId } = await setupInstance(app), c = client(app, cookie);
     const foreign = await inviteNewUser(app, cookie, workspaceId, 'related-stranger@werft.test');

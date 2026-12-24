@@ -8,13 +8,13 @@ import { keys, queryClient, useConfig } from '../../platform/queries.js';
 import { AuthLayout, Button, Field, Input, Notice } from '../../ui/ui.js';
 import { signInWithPasskey } from '../../platform/passkey.js';
 
-/** Anmeldung: Magic Link als Standard (wenn E-Mail eingerichtet), Passwort und Passkey als Alternativen */
+/** Sign-up: Magic Link as default (if email set up), password and passkey as alternatives */
 export function LoginPage({ redirect }: { redirect?: string }) {
   const navigate = useNavigate();
   const config = useConfig();
   const mail = config.data?.mailEnabled ?? false;
-  // Erst mit geladener Konfiguration steht fest, ob „Per Link“ oder „Mit Passwort“ gilt – vorher nichts anbieten,
-  // was beim Laden umspringt (sonst ginge ein schon getipptes Passwort als Link-Anforderung raus)
+  // Only with loaded configuration is it clear whether "Per link" or "With password" applies - not offer anything beforehand,
+  // What to do when loading (otherwise a password already typed would be out as a link request)
   const ready = config.data !== undefined || config.isError;
   const [mode, setMode] = useState<'link' | 'password'>('link');
   const effective = mail ? mode : 'password';

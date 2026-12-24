@@ -54,7 +54,7 @@ import { resetWidths, resizeColumn, setAlign, toggleHighlight } from './tableToo
 import { internalTarget, LinkPreview, SelectionBar, TaskFromText, type TextSel } from './TextActions.js';
 import { useNoteSide } from './noteSide.js';
 
-/** Cursor einer anderen Person: wie der Standard, aber für Screenreader ausgeblendet (Namen stehen im Kopf) */
+/** Cursor of another person: like the standard, but hidden for screen readers (names are in the head) */
 function caret(user: Record<string, unknown>): HTMLElement {
   const color = typeof user.color === 'string' ? user.color : '#666';
   const el = document.createElement('span');
@@ -70,10 +70,9 @@ function caret(user: Record<string, unknown>): HTMLElement {
 }
 
 /**
- * Die Cursor-Erweiterung zeichnet bei JEDER Awareness-Änderung neu – auch bei der eigenen, die sie selbst beim
- * Bewegen des Cursors auslöst. Das Neuzeichnen kommt dann vor dem Einlesen der Browser-Auswahl und setzt sie
- * zurück (schnelles Shift+Pfeil markiert zu wenig, Enter wirkt an der alten Stelle). Darum hört sie hier nur auf
- * Änderungen der anderen und liest vorher die Auswahl des Browsers ein.
+ * The cursor extension each Awareness change - also on your own, which she triggers herself when moving the
+ * cursor. The redrawing then comes before reading the browser selection and resets it (fast Shift+arrow marks
+ * too little, Enter appears in the old place).
  */
 export function remoteOnly(aw: Awareness, view: () => EditorView | null, self: string): Awareness {
   const wrapped = new Map<(...a: unknown[]) => void, (...a: unknown[]) => void>();
@@ -86,13 +85,13 @@ export function remoteOnly(aw: Awareness, view: () => EditorView | null, self: s
             let timer: ReturnType<typeof setTimeout> | undefined;
             const w = (...a: unknown[]) => {
               if (a[1] === 'local') return;
-              // Fremder Cursor bewegt: erst nach dem Einlesen der eigenen Browser-Auswahl neu zeichnen (gebündelt)
+              // Foreign cursor moves: only after reading in your own browser selection redraw (bundled)
               clearTimeout(timer);
               timer = setTimeout(() => {
                 try {
                   (view() as unknown as { domObserver?: { flush: () => void } } | null)?.domObserver?.flush();
                 } catch {
-                  /* Ansicht schon abgebaut */
+                  /* View already dismantled */
                 }
                 fn(...a);
               }, 0);
@@ -106,9 +105,9 @@ export function remoteOnly(aw: Awareness, view: () => EditorView | null, self: s
           }
         };
       }
-      // Eigene andere Tabs/Geräte nicht als fremden Cursor zeigen (nur andere Personen)
+      // Do not show your own other tabs/devices as a foreign cursor (only other people)
       if (prop === 'getStates') return () => new Map([...target.getStates()].filter(([id, st]) => id === target.clientID || (st as { user?: { self?: unknown } }).user?.self !== self));
-      // Die Cursor-Erweiterung setzt den Namen selbst – das Kennzeichen dabei mitgeben
+      // The cursor extension sets the name itself – giving the marker along with it
       if (prop === 'setLocalStateField') return (field: string, value: unknown) => target.setLocalStateField(field, field === 'user' && value && typeof value === 'object' ? { ...value, self } : value);
       const v = Reflect.get(target, prop, target) as unknown;
       return typeof v === 'function' ? (v as (...a: unknown[]) => unknown).bind(target) : v;
@@ -116,7 +115,7 @@ export function remoteOnly(aw: Awareness, view: () => EditorView | null, self: s
   });
 }
 
-/** Kommentar-Markierungen eines Threads entfernen (Thread gelöscht) */
+/** Remove comment marks of a thread (thread deleted) */
 export function removeThreadMark(editor: Editor, threadId: string) {
   const type = editor.schema.marks.comment;
   if (!type) return;
@@ -127,7 +126,7 @@ export function removeThreadMark(editor: Editor, threadId: string) {
   if (tr.docChanged) editor.view.dispatch(tr);
 }
 
-/** Thread-IDs in der Reihenfolge, in der sie im Text stehen (Kommentarleiste folgt dem Text) */
+/** Thread IDs in the order in which they are in the text (comment bar follows the text) */
 export function threadOrder(editor: Editor): string[] {
   const seen: string[] = [];
   editor.state.doc.descendants((node) => {
@@ -157,14 +156,14 @@ export function PageEditor({
   projectId: string;
   tasks: TaskDto[];
   onEditor: (e: Editor | null) => void;
-  /** Auswahl kommentieren: Text der Stelle */
+  /** Comment on Selection: Text of the body */
   onComment: (quote: string) => void;
   onThread: (threadId: string) => void;
-  /** P22: über einen Freigabelink – ohne Bilder hochladen, Aufgaben-Links und Kommentare (die gibt es dort nicht) */
+  /** P22: via a share link – without uploading pictures, task links and comments (which are not available there) */
   limited?: boolean;
-  /** Audit F11: Zugriff endgültig verloren (z. B. Link zurückgezogen) – nichts mehr eingeben, nur lesen und kopieren */
+  /** Audit F11: access finally lost (e.g. link withdrawn) – enter nothing more, just read and copy */
   readOnly?: boolean;
-  /** ADR 0132: Lesemodus – nicht bearbeitbar, keine Bearbeitungsleiste; Kommentieren an der Auswahl bleibt */
+  /** ADR 0132: Read mode – not editable, no editing bar; commenting on the selection remains */
   reading?: boolean;
 }) {
   const cb = useRef({ onThread });
@@ -174,10 +173,10 @@ export function PageEditor({
   const editor = useEditor(
     {
       immediatelyRender: true,
-      // Gäste ohne „Bearbeiten“ (P15) lesen nur – der Raum nimmt ihre Änderungen ohnehin nicht an
+      // Guests without “edit” (P15) only read – the room does not accept their changes anyway
       editable: rights.edit && !readOnly && !reading,
       extensions: [
-        // ADR 0129: Einbettungen zeigen ihre Daten live (mit den Rechten der betrachtenden Person)
+        // ADR 0129: Embeddings show their data live (with the rights of the viewing person)
         ...docExtensions(t('docs.placeholder')).map((x) =>
           x.name === 'werftEmbed'
             ? EmbedNode.extend({ addNodeView: () => ReactNodeViewRenderer((p: NodeViewProps) => <EmbedView {...p} projectId={projectId} />) })
@@ -187,7 +186,7 @@ export function PageEditor({
                 ? x.extend({ addNodeView: () => ReactNodeViewRenderer(MediaView) })
                 : x,
         ),
-        // ADR 0251: Kopieren aus Code (nur Darstellung)
+        // ADR 0251: Copy from Code (Representation only)
         CodeCopy,
         Collaboration.configure({ document: session.doc, field: FRAGMENT }),
         MediaUploads,
@@ -276,7 +275,7 @@ export function PageEditor({
       )}
       <LinkActions editor={editor} limited={limited} />
       <EditorContent editor={editor} />
-      {/* AF22: Aktionen an der Auswahl; AF23: Vorschau verlinkter Inhalte */}
+      {/* AF22: Actions to Select; AF23: Preview Linked Content */}
       {!readOnly && !limited && <SelectionBar editor={editor} canComment canTask={canTask} onComment={comment} onLinkTask={() => setTaskOpen(true)} onTask={setTaskFrom} onAnchor={canTask ? () => void copyAnchor() : undefined} onWrite={onWrite} />}
       {writeFrom && ai.data && (
         <Suspense fallback={null}>
@@ -364,7 +363,7 @@ function Toolbar({
 
   return (
     <div className="sticky z-10 -mx-1 grid auto-cols-max grid-flow-col grid-rows-2 items-center gap-0.5 overflow-x-auto rounded-t-lg border-b border-zinc-200 bg-white/95 px-1 py-1 shadow-sm backdrop-blur sm:flex sm:flex-wrap sm:overflow-visible dark:border-zinc-800 dark:bg-zinc-950/95" style={{ top: 'var(--editor-sticky-top, var(--shell-header-height, 0px))' }} role="toolbar" aria-label={t('docs.toolbar')} data-editor-toolbar="">
-      {/* Alle Werkzeuge direkt erreichbar; mobil zwei seitlich scrollbare Reihen. */}
+      {/* All tools directly accessible; mobile two laterally scrollable rows. */}
       <Btn active={s?.bold} label={t('docs.bold')} onClick={run((c) => c.toggleBold())} icon={<Bold className="size-4" />} />
       <Btn active={s?.italic} label={t('docs.italic')} onClick={run((c) => c.toggleItalic())} icon={<Italic className="size-4" />} />
       <span className="contents">
@@ -409,7 +408,7 @@ function Toolbar({
             <Btn disabled={uploading} label={uploading ? t('docs.mediaUploading') : t('docs.mediaInsert')} onClick={() => fileRef.current?.click()} icon={<ImagePlus className={`size-4 ${uploading ? 'animate-pulse' : ''}`} />} />
             <Sep />
             <Btn label={t('docs.comment')} disabled={!s?.selection} onClick={onComment} icon={<MessageSquarePlus className="size-4" />} />
-            {/* AF22: derselbe Weg wie in der Auswahlleiste – per Tastatur über die Werkzeugleiste */}
+            {/* AF22: same way as in the selection bar – via the toolbar via keyboard */}
             {onTask && (
               <Btn
                 label={t('docs.selTask')}
@@ -462,7 +461,7 @@ function TableMenu({ editor, active }: { editor: Editor; active: boolean }) {
               <MenuItem onSelect={() => editor.chain().focus().addColumnBefore().run()}>{t('docs.colBefore')}</MenuItem>
               <MenuSeparator />
               <MenuItem onSelect={() => editor.chain().focus().toggleHeaderRow().run()}>{t('docs.headerRow')}</MenuItem>
-              {/* ADR 0128: Breite, Ausrichtung, Hervorhebung – ohne Ziehen */}
+              {/* ADR 0128: width, alignment, emphasis – without pulling */}
               <MenuItem onSelect={() => resizeColumn(editor, 1)}>{t('docs.colWider')}</MenuItem>
               <MenuItem onSelect={() => resizeColumn(editor, -1)}>{t('docs.colNarrower')}</MenuItem>
               <MenuItem onSelect={() => resetWidths(editor)}>{t('docs.fullWidth')}</MenuItem>
@@ -543,7 +542,7 @@ export function sameOrigin(href: string): string {
   }
 }
 
-/** Vorschau und Aktionen direkt am Link; Aufgaben öffnen über, Dateien und Termine neben der Notiz (ADR 0226). */
+/** Preview and actions directly at the link; open tasks over, files and events next to the note (ADR 0226). */
 function LinkActions({ editor, limited }: { editor: Editor; limited?: boolean }) {
   const navigate = useNavigate();
   const openHere = useOpen(location.pathname.split('/')[2] ?? '', 'page');
@@ -570,7 +569,7 @@ function LinkActions({ editor, limited }: { editor: Editor; limited?: boolean })
     }} />;
 }
 
-/** Aufgabe des Projekts als Link einfügen */
+/** Insert the task of the project as a link */
 function TaskLinkSheet({ open, onClose, tasks, onPick }: { open: boolean; onClose: () => void; tasks: TaskDto[]; onPick: (t: TaskDto) => void }) {
   const [q, setQ] = useState('');
   const hits = tasks.filter((x) => x.title.toLowerCase().includes(q.trim().toLowerCase())).slice(0, 50);

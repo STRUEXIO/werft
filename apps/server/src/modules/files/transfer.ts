@@ -12,12 +12,12 @@ import { revokeLink } from '../shares/service.js';
 import { fileDtos } from './repository.js';
 
 /**
- * 0.145 / ADR 0147 (Ausbau nach der Nachprüfung 0.139.1): Dateien in ein anderes Projekt derselben Arbeitsgruppe
- * verschieben. Identität bleibt (gleiche ID, alle Fassungen, Rückmeldungen samt Markierungen, Vorschauen wandern über
- * ON UPDATE CASCADE mit). Abnahmen und Budget-Belege/-Angebote binden eine Datei an ihr Projekt – solche Dateien werden
- * nicht verschoben. Was im Ziel nicht gilt (Aufgaben-Verknüpfungen, andere Verknüpfungen, Anheftungen, Freigabelinks,
- * Entscheidungsbezüge, abgeleitete Aufgaben, Einbettungen/Links in Seiten), steht in der Vorschau und verlangt die
- * Bestätigung. Gleicher Name im Zielordner: die Datei bekommt einen freien Namen – nie still eine neue Fassung.
+ * 0.145 / ADR 0147 (extension after checking 0.139.1): Move files to another project of the same workgroup.
+ * Identity remains (same ID, all versions, feedbacks including markers, previews move via ON UPDATE CASCADE).
+ * Approvals and budget receipts/offers tie a file to your project - such files are not moved. What does not
+ * apply in the target (task shortcuts, other shortcuts, attachments, sharing links, decision references,
+ * derived tasks, embedments/links in pages), is in the preview and requires confirmation. Same name in the
+ * target folder: the file gets a free name - never silently a new version.
  */
 const { file, fileVersion, fileComment, fileLink, fileTag, fileTagLink, folder, approval, contentLink, projectPin, shareLink, talkDecision, notification, userRecent, budgetExpense, budgetCommitment, docContent, docPage, project } = schema;
 type Q = Tx | typeof db;
@@ -34,7 +34,7 @@ interface Target {
   workspaceId: string;
   folderId: string | null;
   areaId: string | null;
-  /** Zugriff der handelnden Person im Ziel (R156-01: nur dort sichtbare Tags zuordnen) */
+  /** Access of the acting person in the target (R156-01: assign visible tags only there) */
   access: Access;
 }
 
@@ -56,7 +56,7 @@ async function target(ctx: FileTransferCtx, input: { targetProjectId: string; ta
   return { projectId: r.project.id, workspaceId: r.project.workspaceId, folderId: f.id, areaId: f.areaId, access: r.access };
 }
 
-/** Tags im Ziel: alle Namen → ID, und welche davon die handelnde Person dort sieht */
+/** Tags in the target: all names → ID, and which of them the acting person sees there */
 async function targetTags(q: Q, ctx: FileTransferCtx, t: Target) {
   const rows = await q.select({ id: fileTag.id, name: fileTag.name }).from(fileTag).where(eq(fileTag.projectId, t.projectId));
   const seen = await visibleTagIds(q, { projectId: t.projectId, actor: ctx.actor, access: t.access });
@@ -64,7 +64,7 @@ async function targetTags(q: Q, ctx: FileTransferCtx, t: Target) {
   return { all, visible: new Set(rows.filter((r) => seen.has(r.id)).map((r) => r.name.toLocaleLowerCase('de'))) };
 }
 
-/** freier Name im Zielordner: „Plan.pdf“ → „Plan (2).pdf“ */
+/** free name in the destination folder: “Plan.pdf” → “Plan (2).pdf” */
 function freeName(name: string, taken: Set<string>): string | null {
   if (!taken.has(name.toLocaleLowerCase('de'))) return null;
   const dot = name.lastIndexOf('.');
@@ -82,7 +82,7 @@ async function plan(q: Q, ctx: FileTransferCtx, t: Target, fileIds: string[]) {
     .from(file)
     .leftJoin(folder, eq(folder.id, file.folderId))
     .where(and(eq(file.projectId, ctx.projectId), inArray(file.id, fileIds)));
-  // unbekannt, unsichtbar und gelöscht sehen gleich aus
+  // Unknown, Invisible and Deleted Look the Same
   for (const id of fileIds) {
     const r = rows.find((x) => x.f.id === id);
     if (!r || r.f.deletedAt || !ctx.access.sees(r.areaId ?? null)) throw notFound('Diese Datei gibt es hier nicht (mehr).');
@@ -93,7 +93,7 @@ async function plan(q: Q, ctx: FileTransferCtx, t: Target, fileIds: string[]) {
   for (const a of new Set((await q.select({ id: approval.targetId }).from(approval).where(and(eq(approval.projectId, ctx.projectId), eq(approval.targetKind, 'file'), inArray(approval.targetId, ids)))).map((x) => x.id))) blocked.push({ id: a, name: nameOf.get(a)!, reason: 'approval' });
   for (const a of new Set((await q.select({ id: budgetExpense.receiptFileId }).from(budgetExpense).where(and(eq(budgetExpense.projectId, ctx.projectId), inArray(budgetExpense.receiptFileId, ids)))).map((x) => x.id!))) blocked.push({ id: a, name: nameOf.get(a)!, reason: 'receipt' });
   for (const a of new Set((await q.select({ id: budgetCommitment.fileId }).from(budgetCommitment).where(and(eq(budgetCommitment.projectId, ctx.projectId), inArray(budgetCommitment.fileId, ids)))).map((x) => x.id!))) blocked.push({ id: a, name: nameOf.get(a)!, reason: 'offer' });
-  // Namen im Zielordner (bestehende + bereits vergebene der mitwandernden)
+  // Names in the destination folder (existing + already given by the wanderers)
   const taken = new Set((await q.select({ name: file.name }).from(file).where(and(eq(file.projectId, t.projectId), t.folderId ? eq(file.folderId, t.folderId) : isNull(file.folderId), isNull(file.deletedAt)))).map((x) => x.name.toLocaleLowerCase('de')));
   const versions = new Map((await q.select({ id: fileVersion.fileId, n: sql<number>`count(*)::int` }).from(fileVersion).where(inArray(fileVersion.fileId, ids)).groupBy(fileVersion.fileId)).map((x) => [x.id, x.n]));
   const comments = await q.select({ fileId: fileComment.fileId, anchor: fileComment.anchor, taskId: fileComment.taskId }).from(fileComment).where(and(inArray(fileComment.fileId, ids), isNull(fileComment.deletedAt)));
@@ -111,7 +111,7 @@ async function plan(q: Q, ctx: FileTransferCtx, t: Target, fileIds: string[]) {
   const shares = await q.select({ id: shareLink.id }).from(shareLink).where(and(eq(shareLink.projectId, ctx.projectId), eq(shareLink.kind, 'file'), inArray(shareLink.targetId, ids), isNull(shareLink.revokedAt)));
   const talkRefs = await count(and(eq(talkDecision.refKind, 'file'), inArray(talkDecision.refId, ids)), talkDecision);
   const derivedTasks = comments.filter((c) => !!c.taskId).length;
-  // Seiten des Quellprojekts, die eine dieser Dateien einbetten oder verlinken (Inhalt nennt ihre ID)
+  // Pages of the source project that embed or link one of these files (content calls their ID)
   const pages = ids.length
     ? ((await q
         .select({ n: sql<number>`count(distinct ${docContent.pageId})::int` })
@@ -119,7 +119,7 @@ async function plan(q: Q, ctx: FileTransferCtx, t: Target, fileIds: string[]) {
         .innerJoin(docPage, eq(docPage.id, docContent.pageId))
         .where(and(eq(docContent.projectId, ctx.projectId), isNull(docPage.archivedAt), or(...ids.map((id) => sql`${docContent.html} like ${`%${id}%`}`)))))[0]?.n ?? 0)
     : 0;
-  // 0.152: Tags – gleichnamige im Ziel werden zugeordnet (sichtbar gemacht), fehlende angelegt
+  // 0.152: Tags – eponymous in the target are assigned (visible), missing created
   const srcTags = ids.length
     ? await q
         .selectDistinct({ name: fileTag.name })
@@ -127,7 +127,7 @@ async function plan(q: Q, ctx: FileTransferCtx, t: Target, fileIds: string[]) {
         .innerJoin(fileTag, eq(fileTag.id, fileTagLink.tagId))
         .where(inArray(fileTagLink.fileId, ids))
     : [];
-  // R156-01: gleichnamige Tags im Ziel nur zuordnen, wenn ich sie dort sehe; sonst nicht mitnehmen (nie sichtbar machen)
+  // R156-01: assign tags of the same name in the target only if I see them there; otherwise do not take them with me (never make them visible)
   const tv = await targetTags(q, ctx, t);
   const tagNames = srcTags.map((x) => x.name).sort((a, b) => a.localeCompare(b, 'de'));
   const key = (n: string) => n.toLocaleLowerCase('de');
@@ -164,7 +164,7 @@ export async function transferFiles(ctx: FileTransferCtx, input: { opId: string;
   const { opId, ...request } = input;
   return runOperation<FileTransferResultDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'file.transfer', request }, 200, async (tx) => {
     const t = await target(ctx, input, tx);
-    // Sperrreihenfolge: Projekt (Quelle), dann Dateien
+    // Lock order: Project (source), then files
     await tx.select({ id: project.id }).from(project).where(eq(project.id, ctx.projectId)).for('update');
     await tx.select({ id: file.id }).from(file).where(and(eq(file.projectId, ctx.projectId), inArray(file.id, input.fileIds))).for('update');
     const p = await plan(tx, ctx, t, input.fileIds);
@@ -173,7 +173,7 @@ export async function transferFiles(ctx: FileTransferCtx, input: { opId: string;
     if (p.preview.confirmLoss && !input.allowLoss) throw unprocessable('Einiges funktioniert im Ziel nicht mehr (siehe Vorschau). Bitte ausdrücklich bestätigen.', { allowLoss: ['bestätigen'] });
     if (p.preview.wider && !input.allowWider) throw unprocessable(`Im Ziel sehen ${p.preview.newReaders === 1 ? 'eine weitere Person' : `${p.preview.newReaders} weitere Personen`} diese Dateien. Bitte ausdrücklich bestätigen.`, { allowWider: ['bestätigen'] });
     const ids = p.ids;
-    // 1. Was im Ziel nicht gilt, vorher lösen
+    // What does not apply in the goal, solve beforehand
     for (const id of p.shares) await revokeLink(tx, ctx.actor.id, id, opId);
     await tx.delete(fileLink).where(inArray(fileLink.fileId, ids));
     await tx.delete(contentLink).where(and(eq(contentLink.projectId, ctx.projectId), or(and(eq(contentLink.aKind, 'file'), inArray(contentLink.aId, ids)), and(eq(contentLink.bKind, 'file'), inArray(contentLink.bId, ids)))));
@@ -181,26 +181,26 @@ export async function transferFiles(ctx: FileTransferCtx, input: { opId: string;
     await tx.delete(notification).where(inArray(notification.fileId, ids));
     await tx.delete(userRecent).where(and(eq(userRecent.kind, 'file'), inArray(userRecent.targetId, ids)));
     await tx.update(fileComment).set({ taskId: null, taskAssigned: false }).where(inArray(fileComment.fileId, ids));
-    // Tags merken (Name je Datei) und lösen – sie gehören zum Quellprojekt
+    // Remember tags (name per file) and solve them – they belong to the source project
     const carriedTags = await tx
       .select({ fileId: fileTagLink.fileId, name: fileTag.name, color: fileTag.color })
       .from(fileTagLink)
       .innerJoin(fileTag, eq(fileTag.id, fileTagLink.tagId))
       .where(inArray(fileTagLink.fileId, ids));
     await tx.delete(fileTagLink).where(inArray(fileTagLink.fileId, ids));
-    // 2. Verschieben: Datei (Fassungen, Rückmeldungen, Lesestand folgen per Kaskade), Vorschau-PDFs nachführen, freie Namen
+    // Move: File (versions, feedbacks, reading status follow by cascade), preview PDFs track, free names
     for (const f of p.preview.files) {
       await tx.update(file).set({ projectId: t.projectId, workspaceId: t.workspaceId, folderId: t.folderId, name: f.newName ?? f.name, version: sql`${file.version} + 1`, updatedAt: new Date() }).where(eq(file.id, f.id));
     }
     await tx.update(fileComment).set({ workspaceId: t.workspaceId }).where(inArray(fileComment.fileId, ids));
-    // Tags im Ziel: gleichnamige zuordnen, fehlende anlegen (wie in der Vorschau genannt)
+    // Tags in the target: assign the same name, create missing (as mentioned in the preview)
     if (carriedTags.length) {
       await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'filetags:' + t.projectId}))`);
       const tv = await targetTags(tx, ctx, t);
       const byName = new Map([...tv.visible].map((k) => [k, tv.all.get(k)!]));
       for (const c of carriedTags) {
         const key = c.name.toLocaleLowerCase('de');
-        if (tv.all.has(key) && !tv.visible.has(key)) continue; // R156-01: nicht sichtbar → nicht mitnehmen
+        if (tv.all.has(key) && !tv.visible.has(key)) continue; // R156-01: not visible → do not take
         if (!byName.has(key)) {
           const [n] = await tx.insert(fileTag).values({ workspaceId: t.workspaceId, projectId: t.projectId, name: c.name, color: c.color, createdBy: ctx.actor.id }).returning({ id: fileTag.id });
           byName.set(key, n!.id);
@@ -210,7 +210,7 @@ export async function transferFiles(ctx: FileTransferCtx, input: { opId: string;
       if (links.length) await tx.insert(fileTagLink).values(links).onConflictDoNothing();
     }
     await tx.execute(sql`update file_preview set project_id = ${t.projectId} where version_id in (select id from file_version where file_id in (${sql.join(ids.map((id) => sql`${id}::uuid`), sql`, `)}))`);
-    // 3. Beide Projekte: Quelle entfernt, Ziel bekommt die Dateien; Verlauf nennt nur die Anzahl (Insel)
+    // Both projects: source removed, target gets the files; history only names the number (island)
     for (const id of ids) {
       await emitEvent(tx, { scope: { type: 'project', id: ctx.projectId }, workspaceId: ctx.workspaceId, type: 'file.removed', actorId: ctx.actor.id, opId, entityId: id, area: p.areaOf.get(id) ?? null, payload: { id }, ...(id === ids[0] ? { meta: { action: 'files-moved-out', name: String(ids.length) } } : {}) });
     }

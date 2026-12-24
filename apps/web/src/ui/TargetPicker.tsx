@@ -7,20 +7,19 @@ import { Sheet } from './Sheet.js';
 export interface TargetOption {
   id: string;
   label: string;
-  /** Einrückung im Baum (0 = oberste Ebene) */
+  /** Indentation in the tree (0 = top level) */
   depth?: number;
-  /** Pfad/Zusatz in kleiner Schrift (z. B. übergeordnete Ordner, Liste eines Abschnitts) */
+  /** Path/addition in small font (e.g. parent folder, list of a section) */
   hint?: string;
-  /** aktueller Ort – sichtbar markiert, nicht wählbar */
+  /** current location – marked visible, not selectable */
   current?: boolean;
-  /** fachlich nicht möglich – mit Grund statt stumm ausgeblendet */
+  /** technically not possible – with reason instead of silently hidden */
   blocked?: string;
 }
 
 /**
- * 0.150 (ADR 0152): durchsuchbarer Zielwähler statt langer Menülisten (Ordner, Listen, Abschnitte). Tastatur: Tippen
- * filtert, Pfeile wählen, Enter übernimmt; Touch: 44-px-Zeilen. Ohne Suche erscheint der Baum mit Einrückung, mit
- * Suche flach mit Pfad.
+ * 0.150 (ADR 0152): Searchable target selector instead of long menu lists (folders, lists, sections). Keyboard:
+ * Type filters, select arrows, enter takes over; touch: 44-px lines.
  */
 export function TargetPicker({ title, options, onPick, onClose, placeholder, closeOnPick = true }: { title: string; options: TargetOption[]; onPick: (id: string) => void; onClose: () => void; placeholder?: string; closeOnPick?: boolean }) {
   const [q, setQ] = useState('');

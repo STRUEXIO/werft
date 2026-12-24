@@ -24,16 +24,16 @@ export type ProjectSiteDto = z.infer<typeof projectSiteSchema>;
 export const listDisplaySchema = /* @__PURE__ */ (() => z.object({ heading: z.enum(['icon','title','both']).optional(), rowColor: z.enum(['none','status','list']).optional(), tint: z.boolean().optional(), status: statusDisplaySchema.optional(), density: z.enum(['compact', 'comfortable']), wrap: z.boolean(), props: displayPropsSchema }))();
 export const boardDisplaySchema = /* @__PURE__ */ (() => z.object({ colorMode: z.enum(['column', 'title', 'both', 'icon']).optional(), status: z.enum(['icon', 'title', 'both']).optional(), mode: z.enum(BOARD_MODES), props: displayPropsSchema }))();
 
-/** Mögliche Startseiten eines Projekts (Audit F07): Aufgaben oder ein Werkzeug */
+/** Possible start pages of a project (Audit F07): tasks or a tool */
 export const PROJECT_HOMES = ['tasks', ...PROJECT_TOOLS] as const;
 export type ProjectHome = (typeof PROJECT_HOMES)[number];
 
 export const projectRoleSchema = /* @__PURE__ */ (() => z.enum(PROJECT_ROLES))();
 export const daySchema = /* @__PURE__ */ (() => z.string().regex(DAY_PATTERN).refine(isPlausibleDay, 'Ungültiges Datum'))();
-/** Uhrzeit HH:MM (24 h) – z. B. Fälligkeitsuhrzeit einer Aufgabe (ADR 0370) */
+/** Time HH:MM (24 h) – e.g. due date of a task (ADR 0370) */
 export const timeSchema = /* @__PURE__ */ (() => z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'Ungültige Uhrzeit'))();
 export const colorSchema = /* @__PURE__ */ (() => z.string().regex(/^#[0-9a-fA-F]{6}$/))();
-/** ADR 0134: fachlicher Farbwert – Palettenname oder eigene Farbe; HEX wird zu `#RRGGBB` normalisiert */
+/** ADR 0134: professional color value – palette name or own color; HEX is normalized to `#RRGGBB` */
 export const colorValueSchema = /* @__PURE__ */ (() => z
   .string()
   .max(16)
@@ -46,16 +46,16 @@ export const colorValueSchema = /* @__PURE__ */ (() => z
     return c;
   }))();
 
-/* ---------- Projekte ---------- */
+/* ---------- Projects ---------- */
 
-/** W1 (ADR 0070): Vorschau beim Zuschalten – wer das Werkzeug sieht (nur Zahlen; Namen nur derer, die es nicht sehen) */
+/** W1 (ADR 0070): Preview when you turn on – who sees the tool (numbers only; names only of those who don’t see it) */
 export interface ToolAudienceDto {
   tool: ProjectTool;
   audience: 'all' | 'material' | 'members' | 'editors';
   sensitive: boolean;
   sees: { leads: number; members: number; guests: number; linkGuests: number };
   hidden: { members: number; guests: number; linkGuests: number };
-  /** Gäste, die im Werkzeug nur Inhalte ihrer Bereiche oder Aufgaben sehen */
+  /** Guests who only see content of their areas or tasks in the tool */
   scoped: number;
   hiddenNames: string[];
 }
@@ -64,66 +64,67 @@ export interface ProjectDto {
   id: string;
   workspaceId: string;
   name: string;
-  /** P25: Kürzel für Aufgaben-Schlüssel (KURS-42), im Workspace eindeutig */
+  /** P25: Abbreviation for task keys (course-42), unique in the workspace */
   key: string;
   color: string | null;
   archived: boolean;
   version: number;
-  /** Eigene Rolle der anfragenden Person */
+  /** Own role of the requesting person */
   role: z.infer<typeof projectRoleSchema>;
-  /** Nur für Gäste (P15): eigene Stufe und ob „Allgemein“ (ganzes Projekt) freigegeben ist */
-  guest?: { access: GuestAccess; wholeProject: boolean; tasksOnly: boolean; onlyAssigned: boolean; ownCreated?: boolean; material?: boolean; until?: string | null; /** ADR 0235: freigegebene Werkzeuge (fehlt = alle) */ tools?: GuestChoice[] };
-  /** ADR 0063: eingeschränktes Mitglied – eigene Stufe/Umfang (fehlt = uneingeschränkt) */
+  /** Guests only (P15): own level and whether “general” (whole project) is approved */
+  guest?: { access: GuestAccess; wholeProject: boolean; tasksOnly: boolean; onlyAssigned: boolean; ownCreated?: boolean; material?: boolean; until?: string | null; /** ADR 0235: released tools (missing = all) */ tools?: GuestChoice[] };
+  /** ADR 0063: restricted member – own level/size (missing = unrestricted) */
   limits?: { access: GuestAccess; onlyAssigned: boolean; ownCreated: boolean; material: boolean; intake?: 'all' | 'assigned'; /** ADR 0236 */ tools?: ScopeTool[] };
-  /** P21: Vorschau „Als Gast ansehen“ (Projektleitung) – nur lesen */
+  /** P21: Preview “View as a guest” (project management) – only read */
   preview?: boolean;
   createdAt: string;
-  /** Zugeschaltete Werkzeuge über die Aufgaben hinaus (P9); leer = schlichter Start */
+  /** Tools connected beyond tasks (P9); empty = simple start */
   tools: ProjectTool[];
-  /** Startseite: Aufgaben (Standard, Regel R3) oder ein zugeschaltetes Werkzeug (Audit F07: ein Dokumentprojekt
-   *  beginnt in den Notizen) */
+  /**
+   * Home: Tasks (Standard, Rule R3) or a connected tool (Audit F07: a document project starts in the notes)
+   */
   home: ProjectHome;
-  /** W07: Reihenfolge der Werkzeugleiste (zugeschaltete Werkzeuge inkl. Aufgaben); Startseite ist davon getrennt */
+  /** W07: Order of the tool bar (tools connected including tasks); home page is separate from it */
   order: ProjectHome[];
-  /** Position von „Allgemein“ zwischen den Hauptbereichen; fehlt/null = am Ende. */
+  /** Position of “general” between the main areas; missing/zero = at the end. */
   generalAreaPosition?: string | null;
-  /** Nur die Navigation ausblenden; Inhalte ohne Bereich behalten ihre Zuordnung und Sichtbarkeit. */
+  /** Hide only the navigation; content without area retains its assignment and visibility. */
   generalAreaHidden?: boolean;
-  /** W03/W04: Darstellungsvorgabe der Projektleitung für Liste und Board (persönliche Abweichung im Browser) */
+  /** W03/W04: Presentation specification of the project management for list and board (personal deviation in the browser) */
   display: ProjectDisplayDto;
-  /** W10: Notfallsperre externer Zugriffe (nur für die Projektleitung sichtbar, sonst null) */
+  /** W10: Emergency blocking of external accesses (visible only to project management, otherwise zero) */
   externalLock: { by: string | null; at: string; reason: string } | null;
-  /** Audit F07: kurzer Zweck des Projekts (Übersicht), null = nicht gepflegt */
+  /** Audit F07: short purpose of the project (overview), zero = not maintained */
   purpose: string | null;
-  /** ADR 0345: feste Kennzeichnung im Projekt, z. B. „Keine Patientendaten hier“ (null = keine) */
+  /** ADR 0345: fixed label in the project, e.g. “No patient data here” (zero = none) */
   dataNotice: string | null;
   /** ADR 0350: place of the project (construction site, venue, property) – label, address and directions note */
   site: ProjectSiteDto | null;
-  /** 0.155 (ADR 0157): eingestellte Karten der Übersicht (null = Vorauswahl) */
+  /** 0.155 (ADR 0157): cards set for the overview (zero = preselection) */
   overviewCards?: OverviewCard[] | null;
   overviewBlocks?: string[] | null;
-  /** ADR 0334: Widgets der Übersicht (null = bisheriger Aufbau aus overviewBlocks) */
+  /** ADR 0334: Widgets of the overview (zero = previous structure from overviewBlocks) */
   overviewWidgets?: OverviewWidget[] | null;
-  /** Projektstatus (Übersicht), null = nicht gesetzt */
+  /** Project status (overview), zero = not set */
   health: ProjectHealthDto | null;
-  /** P17: als Vorlage im Workspace angeboten */
+  /** P17: offered as a template in the workspace */
   template: boolean;
-  /** ADR 0104: Entwurf einer Vorlage – zuletzt veröffentlichte Fassung (null = nicht veröffentlicht) */
+  /** ADR 0104: Draft template – last published version (zero = not published) */
   templateRelease?: { version: number; publishedAt: string } | null;
-  /** P20: wer Freigabelinks erzeugen darf */
+  /** P20: who can create release links */
   sharing: SharingMode;
-  /** ADR 0215: Vorgabe „Im Verlauf antworten“ bei Aufgaben aus Kommentaren (null = von der Arbeitsgruppe übernehmen) */
+  /** ADR 0215: Defined “Respond in the course” for tasks from comments (zero = take over from the workspace) */
   commentTaskReply: boolean | null;
-  /** P24: Phase und geplanter Zeitraum (Tage, null = offen) */
+  /** P24: phase and planned period (days, zero = open) */
   phase: ProjectPhase;
   startDate: string | null;
   endDate: string | null;
-  /** Vorlagen (ADR 0062): ruhiger Hinweis auf den ersten sinnvollen Schritt; Stichtage/Rollen/Bausteine vorhanden */
+  /** Templates (ADR 0062): quiet reference to the first meaningful step; dates/rolls/building blocks available */
   firstStep?: string | null;
   planned?: boolean;
-  /** ADR 0093: Ausgabe einer Projektserie (Lobby zeigt die Serie, das Projekt selbst bleibt eine Insel) */
+  /** ADR 0093: Issue of a project series (lobby shows the series, the project itself remains an island) */
   series?: { id: string; edition: number } | null;
-  /** ADR 0087: vorgeschlagene Stufen für Freigabeverfahren (Personen aus den Rollen der Vorlage) */
+  /** ADR 0087: proposed levels for approval procedures (persons from the roles of the template) */
   approvalPreset?: { name: string; mode: 'all' | 'any'; approverIds: string[] }[] | null;
 }
 
@@ -132,53 +133,53 @@ export interface ProjectHealthDto {
   note: string | null;
   by: string | null;
   at: string;
-  /** 0.322: Bild zum Projektstand (Bibliothek oder GET /api/projects/:pid/status-image?v=…) */
+  /** 0.322: Image of the project status (library or GET /api/projects/:pid/status-image?v=...) */
   imageUrl?: string | null;
-  /** Bildpunkt in Prozent: senkrecht (imageFocus) und waagerecht (imageFocusX) */
+  /** Percentage of image point: vertical (imageFocus) and horizontal (imageFocusX) */
   imageFocus?: number;
   imageFocusX?: number;
 }
-/** 0.322: Projektstand – Notiz mit Absätzen (vorher 280 Zeichen) */
+/** 0.322: Project status – note with paragraphs (previously 280 characters) */
 export const HEALTH_NOTE_MAX = 2000;
 
-/** Projektkarte in der Lobby */
+/** Project map in the lobby */
 export interface ProjectCardDto extends ProjectDto {
   openTasks: number;
   doneTasks: number;
   lastActivityAt: string;
-  /** P24: offene Aufgaben mit Termin vor heute (sichtbare) */
+  /** P24: open tasks with event before today (visible) */
   overdueTasks: number;
-  /** P24: nächster offener Meilenstein (sichtbar), sonst null */
+  /** P24: next open milestone (visible), otherwise zero */
   nextMilestone: { id: string; title: string; dueDate: string } | null;
-  /** P24: Projektleitung (für Filter und Anzeige) */
+  /** P24: Project management (for filters and display) */
   leads: { userId: string; name: string }[];
-  /** ADR 0122: persönlicher Favorit */
+  /** ADR 0122: personal favorite */
   favorite: boolean;
-  /** ADR 0122: eigene Teams, die in diesem Projekt arbeiten (für den Teamfilter) – nie fremde Teams */
+  /** ADR 0122: own teams working in this project (for the team filter) – never foreign teams */
   teams: { id: string; name: string }[];
-  /** ADR 0124: persönlicher Lobby-Ordner (null = oberste Ebene) */
+  /** ADR 0124: personal lobby folder (zero = top level) */
   folderId: string | null;
-  /** ADR 0248: wirksames Titelbild als Adresse (null = keins) */
+  /** ADR 0248: effective cover image as address (zero = none) */
   coverUrl?: string | null;
   /** ADR 0249: vertical focus of the cover picture (percent) */
   coverFocus?: number;
 }
 
-/** P24: Zeitachse der Lobby – je Projekt Spanne der Termine und Meilensteine (nur Sichtbares) */
+/** P24: timeline of the lobby – for each project span of dates and milestones (only visible) */
 export interface PortfolioRowDto {
   projectId: string;
-  /** frühester/spätester Start- oder Fälligkeitstag sichtbarer Aufgaben */
+  /** Early/latest start or maturity date of visible tasks */
   first: string | null;
   last: string | null;
   milestones: { id: string; title: string; dueDate: string; done: boolean }[];
 }
 export interface PortfolioDto {
-  /** „Heute“ in der Zeitzone der Instanz */
+  /** “Today” in the time zone of the instance */
   today: string;
   items: PortfolioRowDto[];
 }
 
-/** Schlichter Einstieg (Briefing, Ablauf A): nur der Name ist Pflicht */
+/** Easy entry (briefing, expiration A): only the name is mandatory */
 export const createProjectInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
   name: nameSchema,
@@ -193,19 +194,19 @@ export const updateProjectInput = /* @__PURE__ */ (() => z.object({
     name: nameSchema,
     color: colorSchema.nullable(),
     archived: z.boolean(),
-    /** P9: Werkzeuge (Reihenfolge = Anzeige), Startseite, Status */
+    /** P9: Tools (order = display), start page, status */
     tools: z.array(z.enum(PROJECT_TOOLS)).max(PROJECT_TOOLS.length),
     home: z.enum(PROJECT_HOMES),
-    /** W07: Reihenfolge der Werkzeugleiste (inkl. 'tasks'); nicht Zugeschaltetes wird ignoriert */
+    /** W07: Order of the tool bar (incl. 'tasks'); not connected is ignored */
     order: z.array(z.enum(PROJECT_HOMES)).max(PROJECT_HOMES.length),
     generalAreaPosition: z.string().min(1).max(200).nullable(),
     generalAreaHidden: z.boolean(),
-    /** W03/W04: Darstellungsvorgabe (null = zurück zum Ausgangszustand) */
+    /** W03/W04: Display specification (zero = back to the initial state) */
     display: z.object({ list: listDisplaySchema, board: boardDisplaySchema }).nullable(),
     purpose: z.string().trim().max(280).nullable(),
     dataNotice: z.string().trim().max(200).nullable(),
     site: projectSiteSchema.nullable(),
-    /** 0.155 (ADR 0157): Karten der Übersicht (Reihenfolge = Anzeige; null = Vorauswahl aus den Werkzeugen) */
+    /** 0.155 (ADR 0157): Cards of the overview (order = display; zero = preselection from the tools) */
     overviewBlocks: z.array(z.enum(['steps','pinned','state','signals','statistics','journal','upcoming','activity'])).max(8).nullable(),
     overviewCards: z.array(z.enum(OVERVIEW_CARDS)).max(OVERVIEW_CARDS.length).nullable(),
     overviewWidgets: z.array(overviewWidgetSchema).max(OVERVIEW_MAX_WIDGETS).nullable(),
@@ -213,14 +214,14 @@ export const updateProjectInput = /* @__PURE__ */ (() => z.object({
       .object({
         kind: z.enum(PROJECT_HEALTH),
         note: z.string().trim().max(HEALTH_NOTE_MAX).nullable(),
-        /** 0.322: Bild zum Projektstand – Foto der Bibliothek oder eigenes Bild (Data-URL); null entfernt, fehlt = bleibt */
+        /** 0.322: Image on the project status – photo of the library or own image (data URL); zero removed, missing = remains */
         image: z.union([z.string().max(330_000).regex(/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/]+=*$/), z.string().max(160).refine(isProjectPhotoUrl)]).nullable().optional(),
         imageFocus: z.number().int().min(0).max(100).optional(),
-        /** 0.322.1: waagerechter Bildpunkt (Fotos der Bibliothek sind 3:1 und werden seitlich beschnitten) */
+        /** 0.322.1: horizontal pixel (photos of the library are 3:1 and are cropped laterally) */
         imageFocusX: z.number().int().min(0).max(100).optional(),
       })
       .nullable(),
-    /** P17: als Vorlage im Workspace anbieten */
+    /** P17: offer as a template in the workspace */
     template: z.boolean(),
     sharing: z.enum(SHARING_MODES),
     commentTaskReply: z.boolean().nullable(),
@@ -228,7 +229,7 @@ export const updateProjectInput = /* @__PURE__ */ (() => z.object({
     phase: z.enum(PROJECT_PHASES),
     startDate: daySchema.nullable(),
     endDate: daySchema.nullable(),
-    /** P25: Kürzel (Großbuchstaben); das alte bleibt als Verweis gültig */
+    /** P25: capital letters; the old one remains valid as a reference */
     key: z
       .string()
       .trim()
@@ -241,64 +242,64 @@ export type UpdateProjectInput = z.infer<typeof updateProjectInput>;
 export interface ProjectMemberDto {
   userId: string;
   name: string;
-  /** Geschützte Bildadresse; fehlt bei älteren Offline-Daten oder ohne Profilfoto. */
+  /** Protected image address; missing in older offline data or without profile photo. */
   image?: string | null;
   email: string;
   role: z.infer<typeof projectRoleSchema>;
   version: number;
-  /** N01: Linkgast – Name selbst angegeben, keine E-Mail (dann leer) */
+  /** N01: Link guest – name self-specified, no email (then empty) */
   viaLink?: boolean;
-  /** ADR 0063: Zugangsprofil eines Mitglieds (fehlt = uneingeschränkt) */
-  profile?: { access: GuestAccess; onlyAssigned: boolean; ownCreated: boolean; material: boolean; intake?: 'all' | 'assigned'; /** ADR 0236: null = alle */ tools?: ScopeTool[] | null };
+  /** ADR 0063: Member access profile (missing = unrestricted) */
+  profile?: { access: GuestAccess; onlyAssigned: boolean; ownCreated: boolean; material: boolean; intake?: 'all' | 'assigned'; /** ADR 0236: zero = all */ tools?: ScopeTool[] | null };
 }
 
 /**
- * ADR 0103: „Warum hat diese Person Zugriff?“ – alle Zugriffsquellen und Grenzen in Klartext (nur Leitung oder die Person
- * selbst). Administrative Rolle in der Arbeitsgruppe ist ausdrücklich KEIN inhaltlicher Zugriff.
+ * ADR 0103: “Why does this person have access?” – all sources of access and limits in plain text (only
+ * management or the person himself) no content access.
  */
 export type AccessReasonKind = 'workspace' | 'project' | 'team' | 'coordinate' | 'profile' | 'grant' | 'tasks' | 'until' | 'link' | 'role' | 'hidden';
 export interface AccessExplanationDto {
   userId: string;
   name: string;
   role: z.infer<typeof projectRoleSchema>;
-  /** ein Satz: was die Person sieht und tun kann */
+  /** a sentence: what the person sees and can do */
   summary: string;
   reasons: { kind: AccessReasonKind; text: string }[];
 }
 
-/** Audit 0.36 F02: mehrere Personen auf einmal ins Projekt holen (z. B. ein Team) – einmalige Übernahme */
+/** Audit 0.36 F02: bringing several people into the project at once (e.g. a team) – one-off takeover */
 export const addProjectMembersInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
   userIds: z.array(z.string().min(1).max(100)).min(1).max(100),
   role: z.enum(PROJECT_MEMBER_ROLES).default('member'),
-  /** aus diesem Team übernommen: seine heutigen Mitglieder gelten als „gesehen“ (kein Hinweis) */
+  /** adopted from this team: its current members are considered “seen” (no indication) */
   teamId: uuidSchema.optional(),
 }))();
 export interface AddProjectMembersResultDto {
   added: ProjectMemberDto[];
-  /** nicht übernommen (schon im Projekt, Gast, gesperrt, nicht in der Arbeitsgruppe) */
+  /** not taken over (already in the project, guest, blocked, not in the workspace) */
   skipped: { userId: string; reason: 'member' | 'guest' | 'suspended' | 'unknown' }[];
 }
 
-/** Audit 0.36 F02: Team aus Sicht eines Projekts – wer käme dazu, wer ist schon da, wer geht nicht */
+/** Audit 0.36 F02: Team from the perspective of a project – who would join, who is already there, who is not */
 export interface ProjectTeamDto {
   id: string;
   name: string;
-  /** dem Projekt organisatorisch zugeordnet (Verwaltung → Teams) */
+  /** organizationally assigned to the project (administration → teams) */
   assigned: boolean;
   /**
-   * ADR 0169 (W4): `left` = früher über dieses Team übernommen, inzwischen nicht mehr im Team – bleibt Projektmitglied,
-   * bis jemand den Zugriff ausdrücklich ändert
+   * ADR 0169 (W4): `left` = previously taken over by this team, now no longer in the team – stays a project
+   * member until someone explicitly changes the access
    */
   members: { userId: string; name: string; email: string; status: 'new' | 'member' | 'lead' | 'guest' | 'unavailable' | 'left' }[];
-  /** zugeordnetes Team: neue Teammitglieder, die noch nicht im Projekt sind und nicht ausgeblendet wurden */
+  /** assigned team: new team members who are not yet in the project and have not been hidden */
   unseen: string[];
 }
 
 /**
- * ADR 0169 (W4): Vorschau vor „Aus dem Projekt entfernen“ – nur Zahlen. Offene Zuständigkeiten werden gelöst (alleinige
- * Zuständigkeit = Aufgabe bleibt ohne Zuständige), Beiträge bleiben unter dem Namen erhalten, offene Abnahmen und
- * kommende Einsätze müssen neu vergeben werden.
+ * ADR 0169 (W4): Preview before “Remove from the project” – only numbers. Open responsibilities are solved
+ * (sole responsibility = task remains without responsible), contributions are preserved under the name, open
+ * approvals and upcoming assignments must be reassigned.
  */
 export interface MemberRemovalDto {
   openTasks: number;
@@ -307,7 +308,7 @@ export interface MemberRemovalDto {
   upcomingShifts: number;
   comments: number;
   timeEntries: number;
-  /** über ein Team übernommen (Teamname nur für die Leitung) */
+  /** Taken over a team (team name only for the management) */
   viaTeams: string[];
 }
 
@@ -322,7 +323,7 @@ export const updateProjectMemberInput = /* @__PURE__ */ (() => z.object({
   patch: patchOf({ role: z.enum(PROJECT_MEMBER_ROLES), profile: memberProfileSchema.nullable() }),
 }))();
 
-/* ---------- Listen und Status ---------- */
+/* ---------- Lists and statuses ---------- */
 
 export interface TaskListDto {
   icon?: SymbolId | null;
@@ -331,13 +332,13 @@ export interface TaskListDto {
   ownWorkflow?: boolean;
   id: string;
   projectId: string;
-  /** Fortschritt im Listenkopf (P8): Aufgaben der obersten Ebene */
+  /** Progress in the list header (P8): Top-level tasks */
   openCount?: number;
   doneCount?: number;
-  /** null = die automatisch angelegte erste Liste (Regel R6: ohne sichtbare Auswahl, solange sie die einzige ist) */
+  /** null = the automatically created first list (Rule R6: without visible selection, as long as it is the only one) */
   name: string | null;
   position: string;
-  /** Bereich (P14), null = Allgemein */
+  /** Range (P14), zero = General */
   areaId: string | null;
   version: number;
 }
@@ -350,12 +351,12 @@ export interface TaskStatusDto {
   category: (typeof STATUS_CATEGORIES)[number];
   position: string;
   color: string | null;
-  /** Hinweis-Grenze für offene Karten in der Spalte (P9), null = keine */
+  /** Indication limit for open cards in column (P9), zero = no */
   wipLimit: number | null;
   version: number;
 }
 
-/** `id` optional vom Browser (Audit F04: Liste und erste Aufgabe in einem Zug über den Ausgangskorb) */
+/** `id` optional from the browser (audit F04: list and first task in a train over the starting basket) */
 export const createListInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, id: uuidSchema.optional(), name: nameSchema, areaId: uuidSchema.nullable().optional() }))();
 export const updateListInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
@@ -363,7 +364,7 @@ export const updateListInput = /* @__PURE__ */ (() => z.object({
   patch: patchOf({ name: nameSchema, icon: z.enum(SYMBOL_IDS).nullable(), color: colorSchema.nullable(), display: z.object({ list: listDisplaySchema, board: boardDisplaySchema }).nullable() }),
 }))();
 
-/** Liste umsortieren: Nachbarn angeben, die Position rechnet der Server */
+/** Resort list: specify neighbors, the position is calculated by the server */
 export const moveListInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
   expectedVersion: z.number().int().nonnegative(),
@@ -372,8 +373,8 @@ export const moveListInput = /* @__PURE__ */ (() => z.object({
 }))();
 
 /**
- * Liste zusammenführen (Rückweg für „Liste hinzufügen“): alle Aufgaben wandern in Reihenfolge ans Ende der Ziel-Liste,
- * IDs und Links bleiben; die leere Liste wird ausgeblendet (archiviert), nichts wird gelöscht.
+ * Merge list (return for “Add list”): all tasks move in order to the end of the destination list, IDs and links
+ * remain; the empty list is hidden (archived), nothing is deleted.
  */
 export const mergeListInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, targetListId: uuidSchema, mapping: z.record(uuidSchema, uuidSchema).optional() }))();
 
@@ -381,11 +382,11 @@ export const listWorkflowInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
   expectedVersion: z.number().int().nonnegative(),
   own: z.boolean(),
-  /** Beim Rückweg Zuordnung der bisherigen Spalten zur Projektvorgabe. */
+  /** When returning, assignment of the previous columns to the project specification. */
   mapping: z.record(uuidSchema, uuidSchema).optional(),
 }))();
 
-/** Board-Spalte (Status) anlegen; ohne Angabe vor der ersten Erledigt-Spalte */
+/** Create board column (status); without specifying before the first completed column */
 export const createStatusInput = /* @__PURE__ */ (() => z.object({
   listId: uuidSchema.nullable().optional(),
   opId: opIdSchema,
@@ -396,21 +397,21 @@ export const createStatusInput = /* @__PURE__ */ (() => z.object({
 export const updateStatusInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
   expectedVersion: z.number().int().nonnegative(),
-  // ADR 0126: Bedeutung der Spalte (offen / in Arbeit / abgeschlossen) – Wechsel über „abgeschlossen“ nur bei leerer Spalte
+  // ADR 0126: Column meaning (open / in work / completed) – change over “completed” only when the column is empty
   patch: patchOf({ name: nameSchema, icon: z.enum(SYMBOL_IDS).nullable(), color: colorSchema.nullable(), wipLimit: z.number().int().min(1).max(WIP_LIMIT_MAX).nullable(), category: z.enum(STATUS_CATEGORIES) }),
 }))();
-/** Board-Spalte verschieben (P9) */
+/** Move board column (P9) */
 export const moveStatusInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
   expectedVersion: z.number().int().nonnegative(),
   afterId: uuidSchema.nullable().optional(),
   beforeId: uuidSchema.nullable().optional(),
 }))();
-/** Status entfernen: seine Aufgaben wechseln in den Ziel-Status (nichts verschwindet) */
+/** Remove status: his tasks change to the target status (nothing disappears) */
 /**
- * W-R05 (ADR 0173): Spalte entfernen prüft die Voraussetzungen des Ziels je Aufgabe. Gesperrte Aufgaben stoppen den
- * Vorgang, außer mit `mode: 'allowed'` (nur erlaubte verschieben – die Spalte bleibt mit den übrigen bestehen) oder
- * `override` (Leitung, nur Regeln mit erlaubter Ausnahme, protokolliert). `expectedPlan` aus der Vorschau.
+ * W-R05 ADR 0173: Remove column checks the target prerequisites for each task `mode: 'allowed'` (Move only
+ * allowed – the column remains with the rest) or `override` (Guide, only rules with permitted exception,
+ * logged). `expectedPlan` from the preview.
  */
 export const removeStatusInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
@@ -421,24 +422,24 @@ export const removeStatusInput = /* @__PURE__ */ (() => z.object({
 }))();
 export interface StatusRemovalDto {
   targetStatusId: string;
-  /** Aufgaben, die die Voraussetzungen des Ziels erfüllen (oder nur Hinweise auslösen) */
+  /** Tasks that meet the prerequisites of the goal (or only trigger indications) */
   allowed: number;
-  /** gesperrte Aufgaben – Titel nur, wenn die Person die Aufgabe sieht */
+  /** blocked tasks – title only if the person sees the task */
   blocked: { id: string; title: string | null; problems: TransitionProblemDto[]; reason: string }[];
-  /** alle Sperren erlauben eine Ausnahme durch die Leitung */
+  /** All locks allow an exception through the line */
   exceptionAllowed: boolean;
   planKey: string;
 }
 export interface StatusRemovalResultDto {
   moved: number;
-  /** in der Spalte verblieben (Teilverarbeitung) – die Spalte besteht dann weiter */
+  /** Then the column is left in the column (partial processing) – the column continues to exist */
   kept: number;
   removed: boolean;
 }
 
-/* ---------- Aufgaben ---------- */
+/* ---------- Tasks ---------- */
 
-/** ADR 0115: Abschließen und nächsten Schritt anlegen (eine Operation) */
+/** ADR 0115: Complete and Create Next Step (An Operation) */
 export const nextStepInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
   expectedVersion: z.number().int().nonnegative(),
@@ -447,7 +448,7 @@ export const nextStepInput = /* @__PURE__ */ (() => z.object({
   dueDate: daySchema.nullable().optional(),
 }))();
 
-/** ADR 0114: Fälligkeit relativ zu einem Termin */
+/** ADR 0114: Due date relative to a date */
 export interface TaskBindingDto {
   eventId: string;
   offset: number;
@@ -456,7 +457,7 @@ export interface TaskBindingDto {
 export const taskBindingInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
   expectedVersion: z.number().int().nonnegative(),
-  /** null = Bindung lösen (Datum bleibt); sonst binden – mit `offset` oder dem jetzigen Abstand (ohne `offset`) */
+  /** zero = release binding (date remains); otherwise binding – with `offset` or the current distance (without `offset`) */
   eventId: uuidSchema.nullable(),
   offset: z.number().int().min(-730).max(730).optional(),
   unit: z.enum(['days', 'workdays']).default('days'),
@@ -465,15 +466,15 @@ export const taskBindingInput = /* @__PURE__ */ (() => z.object({
 export interface TaskDto {
   id: string;
   /**
-   * W-R06 (ADR 0173): nur in der Antwort eines Statuswechsels – Text der Hinweisregeln des Ziels („… empfiehlt: …“).
-   * Nie in Ereignissen oder im Cache.
+   * W-R06 (ADR 0173): only in the response of a status change – text of the target's guidance rules
+   * ("...recommends:...").
    */
   transitionHint?: string;
   projectId: string;
-  /** P25: laufende Nummer im Projekt – Schlüssel = Projektkürzel + „-“ + Nummer */
+  /** P25: serial number in the project – key = project abbreviation + “-” + number */
   number: number;
   listId: string;
-  /** Abschnitt in der Liste (P8) */
+  /** List section (P8) */
   sectionId: string | null;
   parentId: string | null;
   title: string;
@@ -483,40 +484,40 @@ export interface TaskDto {
   completedAt: string | null;
   startDate: string | null;
   dueDate: string | null;
-  /** ADR 0370: optionale Uhrzeit zur Fälligkeit (HH:MM, Zeitzone des Projekts); nur mit `dueDate` */
+  /** ADR 0370: optional time at maturity (HH:MM, time zone of the project); only with `dueDate` */
   dueTime: string | null;
   priority: number | null;
   assigneeIds: string[];
-  /** Anzahl sichtbarer Kommentare und Anhänge (Paket P6) – Änderungen kommen als task.changed ohne neue Version */
+  /** Number of visible comments and attachments (package P6) – changes come as task.changed without a new version */
   commentCount: number;
   attachmentCount: number;
-  /** P8: Labels, Unteraufgaben und Checkliste (Zähler) */
+  /** P8: Labels, subtasks and checklist (counter) */
   labelIds: string[];
-  /** P19: Meilenstein (Raute) und Wiederholung – die nächste Aufgabe entsteht beim Erledigen */
+  /** P19: Milestone (Raute) and repetition – the next task arises when you complete it */
   milestone: boolean;
   repeat: Repeat | null;
-  /** die nächste Wiederholung gibt es schon (erneutes Erledigen legt keine weitere an) */
+  /** The next repetition already exists (again, no further finishing is scheduled) */
   repeatSpawned: boolean;
-  /** P18: Werte eigener Felder (Feld-ID → Wert); fehlend = leer */
+  /** P18: Values of custom fields (Field ID → Value); missing = empty */
   fields: Record<string, FieldValue>;
-  /** W03: Akzentfarbe (Palette) und Titelbild – Bild über GET /api/tasks/:id/cover?v=… (nie öffentlich) */
+  /** W03: Accent color (palette) and cover image – image via GET /api/tasks/:id/cover?v=... (never public) */
   accent: ColorValue | null;
   cover: TaskCoverDto | null;
-  /** ADR 0114: Fälligkeit wandert mit dem Termin (`offset` Tage bzw. Werktage relativ zum Beginn); null = fest */
+  /** ADR 0114: Due date moves with the date ()`offset` days or working days relative to the beginning; zero = fixed */
   binding?: TaskBindingDto | null;
-  /** P26: wartet auf diese Aufgaben (IDs im selben Projekt) und wie viele davon noch offen sind */
+  /** P26: waiting for these tasks (IDs in the same project) and how many of them are still open */
   dependsOn: string[];
   blockers: number;
   subtaskCount: number;
   subtaskDone: number;
   checklistCount: number;
   checklistDone: number;
-  /** P9: auf der Projektübersicht angeheftet (für alle im Projekt) – nicht zu verwechseln mit „Mein Tag“-Vormerken */
+  /** P9: pinned on the project overview (for everyone in the project) – not to be confused with “My Day” notes */
   onOverview: boolean;
   position: string;
   /**
-   * 0.166 (Nachprüfung W-R02): eigene Reihenfolge im Board je Status, unabhängig von der Liste. `null` nur bei Altbestand
-   * ohne Zuordnung – steht dann nach allen eingeordneten Karten in Listenreihenfolge.
+   * 0.166 (check W-R02): own order in the board per status, regardless of the list. `null` only for old stock
+   * without assignment – is then after all classified cards in list order.
    */
   boardPosition: string | null;
   version: number;
@@ -525,7 +526,7 @@ export interface TaskDto {
   updatedAt: string;
 }
 
-/** W03: Titelbild setzen – Bild-Bytes (kleines Vorschaubild) im Rumpf, Angaben im Query */
+/** W03: Set cover image – image bytes (small thumbnail) in the hull, details in the query */
 export const setCoverQuery = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
   fileId: uuidSchema,
@@ -539,13 +540,13 @@ export interface TaskCoverDto {
   y: number;
   alt: string;
   ratio: number;
-  /** Fassung des Vorschaubilds (Cache-Schlüssel) */
+  /** Preview image (cache key) version */
   v: string;
 }
 
 const titleSchema = /* @__PURE__ */ (() => z.string().trim().min(1, 'Bitte einen Titel eingeben').max(TASK_TITLE_MAX))();
 const prioritySchema = /* @__PURE__ */ (() => z.number().int().min(1).max(4))();
-/** P19: alle N Tage/Wochen/Monate/Jahre, ab Termin oder ab dem Erledigen */
+/** P19: all N days/weeks/months/years, from date or from date of completion */
 export const repeatSchema = /* @__PURE__ */ (() => z.object({
   unit: z.enum(REPEAT_UNITS), interval: z.number().int().min(1).max(99), basis: z.enum(REPEAT_BASES),
   monthWeek: z.object({ weekday: z.number().int().min(0).max(6), occurrence: z.union([z.literal(1), z.literal(2), z.literal(3), z.literal(4), z.literal(5), z.literal('last')]) }).strict().optional(),
@@ -570,34 +571,34 @@ export const repeatSchema = /* @__PURE__ */ (() => z.object({
   for(const field of ['weekdays','monthDays','months','exceptions'] as const)if(value[field]&&new Set<string|number>(value[field]).size!==value[field]!.length)invalid(field);
 }))();
 
-/** Regel R1: Eine Aufgabe braucht nur einen Titel; alles andere ist optional */
+/** Rule R1: A task needs only one title; everything else is optional */
 export const createTaskInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
   title: titleSchema,
   listId: uuidSchema.optional(),
-  /** Einfügen nach dieser Aufgabe (sonst ans Ende der Liste) */
+  /** Insert after this task (otherwise at the end of the list) */
   afterId: uuidSchema.optional(),
-  /** z. B. beim Anlegen in einer Board-Spalte; sonst erster offener Status */
+  /** e.g. when creating in a board column; otherwise first open status */
   statusId: uuidSchema.optional(),
-  /** Abschnitt in der Liste (P8) */
+  /** List section (P8) */
   sectionId: uuidSchema.optional(),
-  /** Unteraufgabe von … (P8, eine Ebene) */
+  /** Sub-task of... (P8, one level) */
   parentId: uuidSchema.optional(),
   dueDate: daySchema.optional(),
-  /** ADR 0370: Uhrzeit zur Fälligkeit, nur zusammen mit `dueDate` */
+  /** ADR 0370: Time at maturity, only together with `dueDate` */
   dueTime: timeSchema.optional(),
   assigneeIds: z.array(z.string().min(1).max(100)).max(20).optional(),
-  /** W05: Erfassung in der Tabelle – aus dem Filter eindeutig ableitbare Werte gleich mit anlegen */
+  /** W05: Capture in the table – create values that can be clearly derived from the filter */
   priority: prioritySchema.optional(),
   labelIds: z.array(uuidSchema).max(20).optional(),
-  /** Aus Mein Tag angelegt: für die anlegende Person vormerken (Paket P7) */
+  /** Created from My Day: Make a note for the person creating it (package P7) */
   myDay: z.boolean().optional(),
 })
-  // Etappe D: unbekannte Felder (z. B. `repeat`) ablehnen statt still ignorieren – sie werden per PATCH gesetzt
+  // Stage D: reject unkncustom fields (e.g. `repeat`) instead of silently ignoring them – they are set by PATCH
   .strict())();
 export type CreateTaskInput = z.infer<typeof createTaskInput>;
 
-/** Mehrzeilen-Einfügen: mehrere Titel in einer Operation, in Reihenfolge ans Ende */
+/** Multi-line insert: multiple titles in one operation, in order to the end */
 export const createTasksBulkInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
   titles: z.array(titleSchema).min(1).max(BULK_MAX),
@@ -605,18 +606,18 @@ export const createTasksBulkInput = /* @__PURE__ */ (() => z.object({
 }))();
 
 /**
- * 0.63 „Mehrere Aufgaben auf einmal“: Plan aus dem Browser (Leser in @werft/domain) für EIN Projekt. Spalten = Status
- * (per Namen zugeordnet, fehlende neu, wenn `useSourceColumns`); Labels per Namen, fehlende neu. Personen nur
- * Projektmitglieder (`memberMap`).
+ * 0.63 “Several tasks at once”: plan from the browser (reader in @werft/domain) for ONE project. Columns =
+ * status (assigned by name, missing new if `useSourceColumns`); labels by name, missing new. People only
+ * project members (`memberMap`).
  */
-// Nur Server und Tests brauchen das Schema: als „pure“ markiert, damit es nicht im Startpaket des Browsers landet
+// Only servers and tests need the scheme: marked as "pure" so that it does not land in the browser's starter package
 const importKey = /* @__PURE__ */ z.string().min(1).max(64);
 export const importTasksInput = /* @__PURE__ */ (() =>
   z
   .object({
     opId: opIdSchema,
     listId: uuidSchema.optional(),
-    /** Zielstatus (Board-Spalte); ohne Angabe der erste offene */
+    /** Target status (board column); without specifying the first open */
     statusId: uuidSchema.optional(),
     sectionId: uuidSchema.optional(),
     useSourceColumns: z.boolean().default(false),
@@ -697,22 +698,22 @@ export interface ImportTasksResult {
   items: TaskDto[];
   statuses: number;
   labels: number;
-  /** Gäste legen keine Status/Labels an – so viele Angaben blieben weg */
+  /** Guests do not create status / labels – so many details remained away */
   skipped: number;
-  /** ADR 0170: Aufgaben, deren Zielstatus gesperrt war – im ersten offenen Status angelegt */
+  /** ADR 0170: Tasks whose target status was blocked – created in the first open status */
   held?: number;
 }
 
 /**
- * ADR 0170 (W3): Voraussetzungen für den Eintritt in einen Status. `ref` bei `field`: `dueDate`, `description`,
- * `priority` oder die ID eines eigenen Felds. Nur die Projektleitung verwaltet sie.
+ * ADR 0170 (W3): Requirements for entering a status. `ref` for `field`: `dueDate`, `description`, `priority` or
+ * the ID of a separate field.
  */
 export const STATUS_RULE_KINDS = ['assignee', 'predecessors', 'approval', 'field'] as const;
 export type StatusRuleKind = (typeof STATUS_RULE_KINDS)[number];
 export const BUILTIN_RULE_FIELDS = ['dueDate', 'description', 'priority'] as const;
 /**
- * Nachprüfung W-R04 (ADR 0173): Bezug der Regel „Abnahme erteilt“ – die Aufgabe selbst (Vorgabe), eine mit ihr
- * verknüpfte Datei oder eine verknüpfte Seite. Gültig ist nur eine Abnahme, deren geprüfter Stand noch der aktuelle ist.
+ * W-R04 (ADR 0173): Request for the rule “Approval granted” – the task itself (determination), a file linked to
+ * it or a linked page. Valid is only an approval whose checked status is still the current one.
  */
 export const APPROVAL_RULE_REFS = ['task', 'file', 'page'] as const;
 export type ApprovalRuleRef = (typeof APPROVAL_RULE_REFS)[number];
@@ -738,19 +739,19 @@ export interface StatusRuleDto {
   mode: 'hint' | 'block';
   exception: boolean;
   version: number;
-  /** Bezug fehlt (Feld gelöscht) – eine Sperrregel sperrt dann, bis sie repariert ist */
+  /** Cover missing (field deleted) – a lock rule then locks until it is repaired */
   broken: boolean;
 }
-/** Eine nicht erfüllte Voraussetzung – ohne Titel oder Zahlen verborgener Inhalte (`hidden`) */
+/** An unfulfilled requirement – without titles or numbers of hidden content ()`hidden` */
 export interface TransitionProblemDto {
   ruleId: string;
   kind: StatusRuleKind | 'broken';
   ref: string | null;
   mode: 'hint' | 'block';
   exception: boolean;
-  /** Vorgänger, die die Person nicht sieht, sind offen – nur als allgemeines Hindernis */
+  /** Predecessors that the person does not see are open – only as a general obstacle */
   hidden?: boolean;
-  /** W-R04: Es gibt eine erteilte Abnahme, aber der Inhalt hat sich seitdem geändert – erneut abnehmen lassen */
+  /** W-R04: There is a given approval, but the content has changed since then – let it be removed again */
   stale?: boolean;
 }
 export interface TaskTransitionsDto {
@@ -760,30 +761,30 @@ export interface TaskTransitionsDto {
 export const updateTaskInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
   expectedVersion: z.number().int().nonnegative(),
-  /** ADR 0170: Sperre mit Begründung übergehen – nur Leitung, nur Regeln mit erlaubter Ausnahme */
+  /** ADR 0170: Transfer with justification – only line, only rules with permitted exception */
   override: z.object({ reason: z.string().trim().min(3).max(500) }).optional(),
   patch: patchOf({
     title: titleSchema,
     description: z.string().max(100_000).nullable(),
     descriptionDoc: z.custom<DescriptionNode>(validDescription, 'Ungültiges Beschreibungsdokument').nullable(),
     statusId: uuidSchema,
-    /** Abhaken: setzt den ersten Erledigt-Status bzw. zurück auf den ersten offenen */
+    /** Check off: sets the first completed status or back to the first open */
     completed: z.boolean(),
     startDate: daySchema.nullable(),
     dueDate: daySchema.nullable(),
-    /** ADR 0370: null = ganztägig; ohne Fälligkeit nicht erlaubt; Fälligkeit löschen löscht auch die Uhrzeit */
+    /** ADR 0370: zero = full day; not allowed without due date; delete due date also deletes the time */
     dueTime: timeSchema.nullable(),
     priority: prioritySchema.nullable(),
     milestone: z.boolean(),
     repeat: repeatSchema.nullable(),
-    /** W03: Akzentfarbe aus der geprüften Palette (null = keine) */
+    /** W03: Accent color from the tested palette (zero = none) */
     accent: colorValueSchema.nullable(),
   }),
 }))();
 export type UpdateTaskInput = z.infer<typeof updateTaskInput>;
 
-/** Zuständige als Delta (wie KaBa): parallele Änderungen verschiedener Personen überschreiben sich nicht */
-/** P26: Abhängigkeiten als Delta („wartet auf“) – höchstens DEPENDENCIES_MAX je Aufgabe */
+/** Competent persons as Delta (such as KaBa): parallel changes of different persons do not overwrite each other */
+/** P26: dependencies as delta (“waits”) – maximum DEPENDENCIES_MAX per task */
 export const DEPENDENCIES_MAX = 20;
 export const changeDependenciesInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
@@ -791,7 +792,7 @@ export const changeDependenciesInput = /* @__PURE__ */ (() => z.object({
   remove: z.array(uuidSchema).max(DEPENDENCIES_MAX).default([]),
 }))();
 
-/** P26: Aufgabe in einer Abhängigkeit (für die Details; nur Sichtbares) */
+/** P26: Task in a dependency (for the details; only visible) */
 export interface DependencyTaskDto {
   id: string;
   number: number;
@@ -801,13 +802,13 @@ export interface DependencyTaskDto {
   dueDate: string | null;
 }
 export interface DependenciesDto {
-  /** worauf diese Aufgabe wartet */
+  /** What this task is waiting for */
   waitsFor: DependencyTaskDto[];
-  /** wer auf diese Aufgabe wartet */
+  /** Who is waiting for this task */
   blocks: DependencyTaskDto[];
 }
 
-/** Neue Vor-/Folgeaufgabe samt Abhängigkeit in einer Operation. */
+/** New pre- and follow-up task including dependency in an operation. */
 export const relatedTaskInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
   expectedVersion: z.number().int().nonnegative(),
@@ -826,10 +827,11 @@ export const changeAssigneesInput = /* @__PURE__ */ (() => z.object({
   remove: z.array(z.string().min(1).max(100)).max(20).default([]),
 }))();
 
-/** Verschieben: Ziel-Liste und Nachbarn; die endgültige Position rechnet der Server */
+/** Move: Target list and neighbors; the final position counts the server */
 /**
- * 0.166 (Nachprüfung W-R01/W-R03): Karte im Board ablegen – Zielstatus und Stelle in EINEM Vorgang. `afterId` = Karte
- * direkt darüber, `beforeId` = direkt darunter (beide im Zielstatus, ohne die bewegte Karte). Abgelehnt = nichts geändert.
+ * 0.166 (check W-R01/W-R03): Place card in the board – target status and position in one Process. `afterId` =
+ * card directly above it, `beforeId` = directly underneath (both in the target status, without the moving
+ * card).
  */
 export const boardMoveInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
@@ -837,7 +839,7 @@ export const boardMoveInput = /* @__PURE__ */ (() => z.object({
   statusId: uuidSchema,
   afterId: uuidSchema.nullable().optional(),
   beforeId: uuidSchema.nullable().optional(),
-  /** ADR 0170: Ausnahme wie beim PATCH – nur Leitung */
+  /** ADR 0170: Exception as with the PATCH – only line */
   override: z.object({ reason: z.string().trim().min(3).max(500) }).optional(),
 }))();
 export type BoardMoveInput = z.infer<typeof boardMoveInput>;
@@ -849,38 +851,38 @@ export const moveTaskInput = /* @__PURE__ */ (() => z.object({
   listId: uuidSchema,
   /** Create a target list and move the task in the same operation. */
   createListInArea: z.object({ areaId: uuidSchema.nullable(), name: nameSchema }).strict().optional(),
-  /** Abschnitt im Ziel (null = ohne); weggelassen = beibehalten, beim Listenwechsel ohne */
+  /** Section in the destination (zero = without); omitted = retained when changing the list without */
   sectionId: uuidSchema.nullable().optional(),
   afterId: uuidSchema.nullable().optional(),
   beforeId: uuidSchema.nullable().optional(),
 }))();
 export type MoveTaskInput = z.infer<typeof moveTaskInput>;
 
-/** Stand eines Projekts zum Erstladen: Struktur + Cursor (Aufgaben kommen seitenweise über /tasks) */
+/** Status of a project for initial loading: Structure + Cursor (tasks come page by page via /tasks) */
 export interface ProjectSnapshotDto {
   project: ProjectDto;
-  /** Bereiche (P14) mit ihren Teams; leer = keine Bereichsleiste */
+  /** Areas (P14) with their teams; blank = no area bar */
   areas: AreaDto[];
   lists: TaskListDto[];
   sections: SectionDto[];
   labels: LabelDto[];
-  /** Eigene Felder (P18); leer = nirgends sichtbar */
+  /** Custom fields (P18); empty = nowhere visible */
   fields: CustomFieldDto[];
   statuses: TaskStatusDto[];
   members: ProjectMemberDto[];
-  /** P21: frühere Mitglieder und Gäste (nur Namen) */
+  /** P21: former members and guests (names only) */
   formerMembers: FormerMemberDto[];
   cursor: number;
 }
 
 export interface TaskPageDto {
   items: TaskDto[];
-  /** opaker Cursor für die nächste Seite; null = Ende */
+  /** opaque cursor for the next page; zero = end */
   next: string | null;
   cursor: number;
 }
 
-/* ---------- P8: Abschnitte, Labels, Checklisten ---------- */
+/* ---------- P8: sections, labels, checklists ---------- */
 
 export interface SectionDto {
   id: string;
@@ -936,89 +938,88 @@ export const updateChecklistInput = /* @__PURE__ */ (() => z.object({
 }))();
 export const moveChecklistInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, afterId: uuidSchema.nullable().optional(), beforeId: uuidSchema.nullable().optional() }))();
 
-/* ---------- P9: Projektübersicht ---------- */
+/* ---------- P9: Project overview ---------- */
 
 export interface ProjectOverviewDto {
-  /** Offene Aufgaben mit Termin heute bis in 14 Tagen, nach Termin, höchstens 5 */
+  /** Open tasks with event today up to 14 days, by event, maximum 5 */
   upcoming: TaskDto[];
-  /** Überfällige offene Aufgaben, zuletzt fällig gewordene zuerst, höchstens 3 (Anzahl in `overdue`) */
+  /** Overdue open tasks, last due first, maximum 3 (number in `overdue`) */
   overdueTasks: TaskDto[];
   overdue: number;
-  /** Angeheftete Aufgaben, zuletzt angeheftet zuerst */
+  /** Fixed tasks, last attached first */
   pinned: TaskDto[];
-  /** Audit F07: angeheftete Seiten, Dateien und Themen (nur sichtbare, nicht im Papierkorb) */
+  /** Audit F07: pages, files and topics attached (only visible, not in the trash) */
   items: PinnedItemDto[];
   open: number;
   done: number;
-  /** Audit 0.36 F08: nächster offener Meilenstein (auch nach dem 14-Tage-Fenster; mehrere am selben Tag), sonst leer */
+  /** Audit 0.36 F08: next open milestone (even after the 14-day window; several on the same day), otherwise empty */
   milestones: TaskDto[];
-  /** Audit 0.36 F07: „Braucht Aufmerksamkeit“ – nur, was stockt; leere Gruppen zeigt die Oberfläche nicht */
+  /** Audit 0.36 F07: “Needs attention” – only what falters; empty groups do not show the surface */
   attention: OverviewAttentionDto;
 }
 
 export interface OverviewAttentionDto {
-  /** offene Aufgaben mit offenem Vorgänger (höchstens 3, Anzahl in `blocked`) */
+  /** Open tasks with open predecessor (maximum 3, number in `blocked`) */
   blocked: number;
   blockedTasks: TaskDto[];
-  /** Briefing AF15: worauf eine blockierte Aufgabe wartet (erster offener, sichtbarer Vorgänger) */
+  /** Briefing AF15: what a blocked task is waiting for (first open, visible predecessor) */
   waitingOn: { taskId: string; id: string; title: string }[];
-  /** dringend (Priorität dringend/hoch oder in ≤ 3 Tagen fällig/überfällig) und ohne Zuständige */
+  /** urgent (priority urgent/high or in ≤ 3 days due/past due) and without a competent authority */
   unassigned: number;
   unassignedTasks: TaskDto[];
-  /** Themen mit ausstehender Entscheidung (nur mit Gesprächen) */
+  /** Issues with pending decision (only with discussions) */
   decisions: number;
   decisionTopics: { id: string; title: string }[];
-  /** Etappe C: offene Abnahmen (nur sichtbare Inhalte) */
+  /** Stage C: open approvals (only visible content) */
   approvals: number;
   approvalItems: { id: string; kind: 'task' | 'page' | 'file'; targetId: string; title: string; approverId: string | null; folderId: string | null }[];
-  /** Abnahme 0.58 F03: offene Datei-Rückmeldungen (Anzahl) und die Dateien mit der jüngsten offenen Rückmeldung */
+  /** Approval 0.58 F03: open file feedbacks (number) and the files with the most recent open feedback */
   feedback: number;
   feedbackFiles: { id: string; title: string; folderId: string | null; n: number }[];
-  /** ADR 0064: neue Vorgänge im Eingang (nur wer ihn bearbeiten darf) */
+  /** ADR 0064: new tasks in the input (only who is allowed to edit it) */
   intake?: number;
 }
 
 export const pinTaskInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, on: z.boolean() }))();
 
 /**
- * Audit F10: Rückverweise einer Aufgabe – woher sie kommt (Thema, Antwort, Chat) und welche Seiten auf sie verlinken.
- * Nur Sichtbares aus zugeschalteten Werkzeugen.
+ * Audit F10: Referring back to a task – where it comes from (topic, response, chat) and which pages link to it.
  */
 export interface TaskLinkDto {
   kind: 'topic' | 'post' | 'message' | 'page' | 'task' | 'file';
   id: string;
-  /** Thema (bei Antworten: das Thema der Antwort) */
+  /** Subject (for answers: the subject of the answer) */
   topicId: string | null;
   title: string;
 }
 
 /**
- * Audit F10: Verknüpfungen zwischen Inhalten verschiedener Werkzeuge – eine gemeinsame Aktion „Verknüpfen“.
- * Datei ↔ Aufgabe bleibt `file_link` (Ablage, ADR 0014); alle anderen Paare stehen in `content_link`.
+ * Audit F10: Linking between contents of different tools – a common action “Link”. File ↔ Task remains
+ * `file_link` (file, ADR 0014); all other pairs are in `content_link`.
  */
 export const LINK_KINDS = ['task', 'page', 'file', 'topic', 'intake', 'event', 'decision', 'goal', 'risk', 'budget', 'contact', 'shift', 'folder', 'journal', 'comment', 'approval'] as const;
 export type LinkKind = (typeof LINK_KINDS)[number];
 export const linkRefSchema = /* @__PURE__ */ (() => z.object({ kind: z.enum(LINK_KINDS), id: uuidSchema }))();
-/** ADR 0122: persönlicher Favorit in der Lobby */
+/** ADR 0122: personal favorite in the lobby */
 export const favoriteInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, on: z.boolean() }))();
-/** ADR 0124: persönliche Lobby-Ordner */
+/** ADR 0124: Personal lobby folder */
 export const LOBBY_FOLDER_DEPTH = 3;
 export const createLobbyFolderInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, id: uuidSchema, name: z.string().trim().min(1).max(80), parentId: uuidSchema.nullable() }))();
 export const updateLobbyFolderInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, name: z.string().trim().min(1).max(80).optional(), parentId: uuidSchema.nullable().optional() }))();
 export const placeProjectInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, folderId: uuidSchema.nullable() }))();
 /**
- * ADR 0129 (Nachprüfung 0.111 U05): lebende Einbettungen in Notizen. Die Seite speichert nur Art und Verweis; jeder
- * Betrachter wird beim Anzeigen erneut berechtigt. Kein Titel, keine Summe im Seiteninhalt selbst.
+ * ADR 0129 (check 0.111 U05): living embedments in notes. The page only stores type and reference; each viewer
+ * is re-authorized when viewed. No title, no sum in the page content itself.
  */
 export const EMBED_KINDS = ['tasks', 'event', 'budget', 'file'] as const;
 export type EmbedKind = (typeof EMBED_KINDS)[number];
 export type EmbedDto =
-  | { kind: 'tasks'; title: string; /** ADR 0229: nur diese Spalte (Name), sonst null */ status: string | null; open: number; done: number; items: { id: string; number: number; title: string; done: boolean; dueDate: string | null }[]; more: number }
+  | { kind: 'tasks'; title: string; /** ADR 0229: only this column (name), otherwise zero */ status: string | null; open: number; done: number; items: { id: string; number: number; title: string; done: boolean; dueDate: string | null }[]; more: number }
   | { kind: 'event'; id: string; title: string; state: string; allDay: boolean; startDay: string | null; endDay: string | null; startTime: string | null; endTime: string | null; location: string | null; onlineUrl: string | null; agenda: number }
   | { kind: 'budget'; currency: string; planCents: number; committedCents: number; actualCents: number; availableCents: number; lines: number }
   | { kind: 'file'; id: string; name: string; version: number; updatedAt: string; approval: 'pending' | 'approved' | 'changes' | null; approvalVersion: number | null };
 
-/** ADR 0125: Papierkorb für Projekte */
+/** ADR 0125: Trash for projects */
 export const trashProjectInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, expectedVersion: z.number().int().nonnegative() }))();
 export const purgeProjectInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, confirmName: z.string().max(200) }))();
 export interface TrashedProjectDto {
@@ -1027,11 +1028,11 @@ export interface TrashedProjectDto {
   color: string | null;
   trashedAt: string;
   trashedBy: string | null;
-  /** Kalendertag, ab dem das Projekt endgültig gelöscht wird */
+  /** Calendar day from which the project is finally deleted */
   purgeOn: string;
   version: number;
 }
-/** Was beim endgültigen Löschen verloren geht und was gerade noch läuft (Vorschau, rein lesend) */
+/** What is lost in the final deletion and what is still running (preview, purely reading) */
 export interface DeletePreviewDto {
   name: string;
   trashed: boolean;
@@ -1049,52 +1050,53 @@ export interface LobbyFolderDto {
 export const setLinkInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, from: linkRefSchema, to: linkRefSchema, on: z.boolean() }))();
 
 export interface LinkedItemDto {
-  /** Kommentar: Aufgabe für den gezielten Einstieg und kurzer Kontext. */
+  /** Comment: Task for the targeted introduction and short context. */
   taskId?: string;
   taskTitle?: string;
   approvalState?: 'pending' | 'approved' | 'changes' | 'withdrawn';
   kind: LinkKind;
   id: string;
   title: string;
-  /** Aufgabe: Schlüsselnummer; Datei: Ordner (für die Adresse) */
+  /** Task: Key number; File: Folder (for address) */
   number: number | null;
   folderId: string | null;
-  /** erledigt (Aufgabe) bzw. gelöst (Thema) */
+  /** done (task) or solved (topic) */
   done: boolean;
-  /** Audit 0.36 F09: Thema mit festgehaltener Entscheidung – deren Text (gekürzt) */
+  /** Audit 0.36 F09: Topic with fixed decision – its text (abbreviated) */
   decision?: string | null;
-  /** ADR 0072: Termin – erster Tag (fehlt bei Entwürfen) */
+  /** ADR 0072: Date – first day (missing for drafts) */
   day?: string | null;
   /**
-   * Projektinsel W11: Beziehung aus Sicht des betrachteten Inhalts – `origin` „Entstanden aus“, `derived` „Daraus
-   * entstanden“, `review` „Zur Prüfung“ (Datei mit offener Abnahme); fehlt = einfach verknüpft
+   * Project Island W11: Relationship from the perspective of the content under consideration – `origin` "made
+   * from", `derived` "made from", `review` "for examination" (file with open approval); missing = simply linked
    */
-  /** Gesamtabnahme 0.58: `feedback` = Rückmeldung einer bestehenden Aufgabe zugeordnet, `handles` = in dieser Aufgabe bearbeitet */
-  /** ADR 0115: `next` „Nächster Schritt“ / `nextOf` „Nächster Schritt zu“, `prep` „Vorbereitung“ / `prepFor` „Vorbereitung für“ */
-  /** ADR 0167 (W1): `needs` „Wartet auf“ / `neededBy` „Wird gebraucht für“ (Abhängigkeit), `bound` „Frist hängt an diesem Termin“ / `boundTo` „Frist hängt an“ */
+  /** Total approval 0.58: `feedback` = feedback assigned to an existing task, `handles` = processed in this task */
+  /** ADR 0115: `next` "Next Step" / `nextOf` "Next Step to", `prep` "Preparation" / `prepFor` "Preparation for" */
+  /** ADR 0167 (W1): `needs` "waits" / `neededBy` "Is needed for" (dependence), `bound` "deadline hangs on this date" / `boundTo` "deadline hangs on" */
   relation?: 'origin' | 'derived' | 'review' | 'feedback' | 'handles' | 'next' | 'nextOf' | 'prep' | 'prepFor' | 'cost' | 'costOf' | 'contact' | 'contactFor' | 'shift' | 'shiftFor' | 'material' | 'materialFor' | 'needs' | 'neededBy' | 'bound' | 'boundTo' | 'field' | 'fieldOf' | null;
-  /** ADR 0241: Terminfeld – Name des Felds (`field` an der Aufgabe, `fieldOf` am Termin) */
+  /** ADR 0241: Schedule field – name of field (`field` at the task, `fieldOf` at the event) */
   fieldName?: string;
-  /** ADR 0243: Terminfeld – ID (zum Leeren beim Lösen); `linked`: zusätzlich ausdrücklich verknüpft */
+  /** ADR 0243: Terminfeld – ID (for emptying when solving); `linked`: additionally explicitly linked */
   fieldId?: string;
   linked?: boolean;
-  /** ADR 0241: am Termin – Personenfelder der Aufgabe („Host: …“) */
+  /** ADR 0241: on event – Person fields of the task (“Host:...”) */
   fieldValues?: { name: string; value: string }[];
-  /** W11: Anlass genauer – Rückmeldung zu Fassung n */
+  /** W11: More Reason – Feedback on version n */
   viaFeedback?: number | null;
-  /** W11: Datei – aktuelle Fassung und Abnahmestand (nur sichtbare Dateien) */
+  /** W11: File – current version and approval status (only visible files) */
   version?: number | null;
   approval?: { state: 'pending' | 'approved' | 'changes'; versionNumber: number | null } | null;
-  /** W11: Verbindung entsteht aus dem Inhalt selbst (Aufgabe aus Gespräch) – lässt sich hier nicht lösen */
+  /** W11: Connection arises from the content itself (task from conversation) – cannot be solved here */
   fixed?: boolean;
-  /** ADR 0135: Kontextrollen dieser Person an diesem Anlass (nur mit Personendaten-Recht und Sicht auf beide Enden) */
+  /** ADR 0135: Context roles of this person at this occasion (only with personal data right and view of both ends) */
   roles?: LinkRoleDto[];
 }
 
 /**
- * ADR 0135 (Briefing Paket D): Rolle und Beitrag einer Person an einem Anlass – gespeichert an der Beziehung, nicht am
- * Kontakt. Vorschläge plus freie Bezeichnung, mehrere Rollen je Paar. Rein beschreibend: keine Rechte, kein Konto,
- * keine Einladung. `contactId` null = offene Rolle (z. B. aus einer Vorlage), die noch einer Person zugeordnet wird.
+ * ADR 0135 (briefing package D): role and contribution of a person on an occasion – saved at the relationship,
+ * not at the contact. Suggestions plus free designation, several roles per couple. Purely descriptive: no
+ * rights, no account, no invitation. `contactId` null = open role (e.g. from a template) still assigned to a
+ * person.
  */
 export const ROLE_SUGGESTIONS = ['Ansprechperson', 'führt aus', 'liefert', 'prüft', 'koordiniert'] as const;
 export const ROLE_TARGET_KINDS = ['task', 'event', 'shift', 'page', 'file', 'topic', 'decision', 'goal', 'risk', 'budget', 'intake', 'folder'] as const;
@@ -1124,7 +1126,7 @@ export const updateLinkRoleInput = /* @__PURE__ */ (() => z.object({
 }))();
 export const deleteLinkRoleInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema }))();
 
-/** Audit F07: angeheftete Inhalte anderer Werkzeuge auf der Übersicht (Aufgaben haben ihr eigenes Merkmal) */
+/** Audit F07: contents attached to other tools on the overview (tasks have their own feature) */
 export const PIN_KINDS = ['page', 'file', 'topic'] as const;
 export type PinKind = (typeof PIN_KINDS)[number];
 export const setPinInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, kind: z.enum(PIN_KINDS), targetId: uuidSchema, on: z.boolean() }))();
@@ -1133,21 +1135,21 @@ export interface PinnedItemDto {
   kind: PinKind;
   id: string;
   title: string;
-  /** Datei: Ordner (für die Vorschau-Adresse) */
+  /** File: Folder (for the preview address) */
   folderId: string | null;
   pinnedAt: string;
 }
 
-/** W13 (Grundlage): „Deine nächsten Schritte“ im Projekt – eigene offene Aufgaben und Abnahmen, die auf dich warten */
+/** W13 (base): “Your next steps” in the project – own open tasks and approvals waiting for you */
 export interface ForMeDto {
   tasks: { id: string; title: string; dueDate: string | null }[];
   approvals: { id: string; kind: 'task' | 'page' | 'file'; targetId: string; title: string; folderId: string | null }[];
 }
 
 /**
- * Projektinsel W12: begründeter nächster Schritt in der Übersicht (und im Gast-Einstieg). Jede Art hat eine eigene
- * Aussage mit Anlass, das Ziel ist ein sichtbarer Inhalt, `key` bleibt gleich, solange die Lage dieselbe ist
- * (persönliches Zurückstellen). `rank`: 0 eigene ausstehende Handlung, 1 Blockade/Startklar, 2 fällig/Hinweis.
+ * Project Island W12: reasoned next step in the overview (and in the guest entry). Each species has its own
+ * statement with occasion, the goal is a visible content, `key` remains the same as long as the situation is
+ * the same (personal deferment). `rank`: 0 own pending action, 1 blockage/starting clear, 2 due/note.
  */
 export const NEXT_STEP_KINDS = ['approval', 'decide', 'feedback', 'reply', 'ready', 'version', 'unassigned', 'decision', 'due'] as const;
 export type NextStepKind = (typeof NEXT_STEP_KINDS)[number];
@@ -1156,18 +1158,18 @@ export interface NextStepDto {
   kind: NextStepKind;
   rank: number;
   target: { kind: 'task' | 'page' | 'file' | 'topic' | 'decision'; id: string; title: string; folderId: string | null };
-  /** Anzahl (offene Rückmeldungen) */
+  /** Number (open feedback) */
   n?: number;
-  /** Fassung, auf die sich eine Abnahme bezog, und aktuelle Fassung */
+  /** Version covered by a approval and current version */
   version?: number | null;
   current?: number | null;
-  /** Termin (fällig) */
+  /** Date (due) */
   due?: string | null;
-  /** darf die Person die passende Handlung direkt ausführen (z. B. Zuständigkeit vergeben) */
+  /** the person may perform the appropriate action directly (e.g. assigning responsibility) */
   canAct: boolean;
   /**
-   * Abnahme 0.58 F03: weitere Anlässe desselben Inhalts, zu einer Zeile zusammengefasst („heute fällig · noch
-   * niemand zuständig“). Die führende Aussage steht in `kind`.
+   * Approval 0.58 F03: further occasions of the same content, summarized into one line ("due today · no one
+   * responsible yet") `kind`.
    */
   also?: NextStepKind[];
 }
@@ -1176,53 +1178,53 @@ export interface NextStepsDto {
 }
 
 /**
- * ADR 0123 (Nachprüfung 0.111 U02): Aufgaben in ein anderes Projekt verschieben – mit Vorschau (`dryRun`). Höchstens 200
- * Aufgaben (mit Unteraufgaben) in einer Operation, ganz oder gar nicht.
+ * ADR 0123 (Review 0.111 U02): Move tasks to another project – with preview (Review)`dryRun`At most 200 tasks
+ * (with subtasks) in one operation, completely or not at all.
  */
 export const transferTasksInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
   taskIds: z.array(uuidSchema).min(1).max(200),
   targetProjectId: uuidSchema,
   targetListId: uuidSchema,
-  /** Ziel ist für mehr Personen sichtbar als die Quelle – nur mit ausdrücklicher Bestätigung */
+  /** Target is visible to more people than the source – only with explicit confirmation */
   allowWider: z.boolean().optional(),
-  /** 0.131 (R06): Werte ohne Gegenstück im Ziel gehen verloren – nur mit ausdrücklicher Bestätigung */
+  /** 0.131 (R06): Values without counterpart in the target are lost – only with explicit confirmation */
   allowLoss: z.boolean().optional(),
-  /** 0.131: Kennung der gelesenen Vorschau – hat sich der Plan seitdem geändert, 409 `plan_changed` mit neuer Vorschau */
+  /** 0.131: Read Preview ID – the plan has since changed, 409 `plan_changed` with new preview */
   expectedPlan: z.string().max(80).optional(),
   dryRun: z.boolean().optional(),
 }))();
 export type TransferTasksInput = z.infer<typeof transferTasksInput>;
 
 export interface TransferPreviewDto {
-  /** Aufgaben, die mitgehen (oberste Ebene), mit Unteraufgaben-Anzahl */
-  /** Status mit Bedeutung (R05): der Erledigt-Zustand bleibt immer erhalten */
+  /** Tasks that go along (top level), with subtasks number */
+  /** Significant status (R05): the completed state is always maintained */
   tasks: { id: string; title: string; subtasks: number; status: { from: string; to: string; fromCategory: 'open' | 'active' | 'done'; toCategory: 'open' | 'active' | 'done' } }[];
-  /** nicht verschiebbar (z. B. offene Abnahme) – nichts wird verschoben, solange es Einträge gibt; unsichtbare Aufgaben → 404 */
+  /** not moveable (e.g. open approval) – nothing is moved as long as there are entries; invisible tasks → 404 */
   blocked: { id: string; title: string; reason: 'approval' | 'subtask' }[];
-  /** Kennung dieses Plans – beim Ausführen als `expectedPlan` mitgeben */
+  /** Identifier of this plan – provide it as an `expectedPlan` when executed */
   planKey: string;
-  /** Ziel ist offener als die Quelle (vertraulicher Bereich → allgemeiner Bereich) */
+  /** Target is more open than the source (confidential area → general area) */
   wider: boolean;
-  /** was mitgeht */
+  /** what goes along */
   carried: { subtasks: number; comments: number; attachments: number; checklist: number };
-  /** was zugeordnet wird bzw. entfällt – nie still */
+  /** What is assigned or omitted – never silent */
   labels: { kept: string[]; dropped: string[] };
   fields: { kept: string[]; dropped: string[] };
-  /** R06: einzelne Werte, die im Ziel nicht übernommen werden (Option fehlt/mehrdeutig, Person ohne Zugang) */
+  /** R06: individual values that are not adopted in the target (option missing/ambiguous, person without access) */
   lostValues: { task: string; field: string; value: string; reason: 'option' | 'ambiguous' | 'person' }[];
   assignees: { kept: number; dropped: string[] };
   dropped: { dependencies: number; links: number; fileLinks: number; guestGrants: number };
-  /** bleibt im bisherigen Projekt (Geschäftsdaten), nur ohne Aufgabenbezug */
+  /** remains in the previous project (business data), only without reference to tasks */
   stays: { timeEntries: number; budget: number };
-  /** R04: laufende Timer an den Aufgaben – werden beim Verschieben beendet, die Zeit bleibt als Entwurf (Namen nur für die Leitung) */
+  /** R04: running timers on the tasks – are finished when moving, time remains as a draft (names only for the line) */
   runningTimers: { count: number; people: string[] | null };
-  /** N01 (0.140): so viele Personen sehen die Aufgaben im Ziel, die sie vorher nicht gesehen haben (Namen nie) */
+  /** N01 (0.140): so many people see the tasks in the target that they have not seen before (never name) */
   newReaders: number;
 }
 
 export interface TransferResultDto {
   moved: number;
-  /** neue Schlüssel im Zielprojekt (alter Schlüssel bleibt auflösbar) */
+  /** new keys in the target project (old key remains resolvable) */
   tasks: { id: string; key: string }[];
 }

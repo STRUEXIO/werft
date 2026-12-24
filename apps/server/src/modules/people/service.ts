@@ -15,15 +15,15 @@ import { workspaceProvider } from '../providers/schema.js';
 import { eventDto, seatsOf } from '../schedule/service.js';
 import type { ProjectCtx } from '../tasks/service.js';
 const cl = schema.contentLink;
-/** ADR 0117: Verknüpfungen eines gelöschten Kontakts/Einsatzes mit entfernen (keine verwaisten Verweise) */
+/** ADR 0117: Linking a deleted contact/use with removal (no orphan references) */
 const dropLinks = (tx: Tx, kind: 'contact' | 'shift', id: string) => tx.delete(cl).where(or(and(eq(cl.aKind, kind), eq(cl.aId, id)), and(eq(cl.bKind, kind), eq(cl.bId, id))));
 
 
 /**
- * Personen & Teilnahme (W6, ADR 0080). Personendaten sehen nur die Projektleitung und ausdrücklich freigeschaltete
- * Mitglieder mit „Bearbeiten“ – nie Gäste, nie Linkgäste, nie über Ereignisse oder den Verlauf (Nutzlast nur
- * Kennungen). Plätze werden unter Sperre des Termins vergeben: keine Überbuchung durch Doppelklick oder gleichzeitige
- * Bestätigung. Nichts erzeugt automatisch ein Konto, eine Mitgliedschaft oder eine Mail.
+ * Persons & Participation (W6, ADR 0080). Personal data can only be viewed by project management and explicitly
+ * enabled members with "edit" - never guests, never link guests, never about events or the course (payload only
+ * identifiers). Places are allocated under blocked event: no overbooking by double click or simultaneous
+ * confirmation. Nothing automatically creates an account, a membership or an email.
  */
 export type PeopleCtx = ProjectCtx & { role: string; access: Access };
 type Q = Tx | typeof db;
@@ -32,7 +32,7 @@ type Contact = typeof projectContact.$inferSelect;
 type Registration = typeof eventRegistration.$inferSelect;
 const scopeOf = (projectId: string) => ({ type: 'project' as const, id: projectId });
 
-/** Gesondertes Recht: Leitung immer; Mitglieder nur mit „Bearbeiten“ UND Freischaltung durch die Leitung */
+/** Separate right: always lead; members only with "edit" AND activation by the lead */
 export async function seesPeople(q: Q, ctx: { projectId: string; actor: { id: string }; role: string; access?: Access }): Promise<boolean> {
   const p = ctx.role === 'member' ? await getProject(q, ctx.projectId) : null;
   return canReadPeople(ctx, p?.settings);
@@ -41,7 +41,7 @@ export async function seesPeople(q: Q, ctx: { projectId: string; actor: { id: st
 /** Shared policy for bulk readers that already loaded project settings. */
 export function canReadPeople(ctx: { actor: { id: string }; role: string; access?: Access }, settings?: { peopleAccess?: string[] } | null): boolean {
   if (ctx.role === 'lead') return true;
-  // ADR 0237: Gäste nur, wenn ausdrücklich freigegeben (nur lesen); Mitglieder nicht, wenn im Zugangsprofil abgewählt
+  // ADR 0237: Guests only if expressly released (read only); members not if voted out in the access profile
   if (ctx.role === 'guest') return !!ctx.access?.tools?.has('people');
   if (ctx.role !== 'member' || stageOf(ctx.access) !== 'edit' || !seesTool(ctx.access, 'people')) return false;
   return !!settings?.peopleAccess?.includes(ctx.actor.id);
@@ -51,7 +51,7 @@ async function requirePeople(q: Q, ctx: PeopleCtx) {
   if (!(await seesPeople(q, ctx))) throw forbidden('Personendaten sieht nur, wen die Projektleitung dafür freigeschaltet hat.');
 }
 
-/** Bewusste Quellenzuordnung: ausschließlich der Name wird Teil des veröffentlichten Zitats. */
+/** Conscious source allocation: only the name becomes part of the published citation. */
 export async function quoteContactName(q: Q, ctx: ProjectCtx & { role: string }, id: string): Promise<string> {
   if (!(await seesPeople(q, ctx))) throw forbidden('Für die Kontaktwahl brauchst du Zugriff auf die Personen des Projekts.');
   const [contact] = await q.select({ name: projectContact.name, areaId: projectContact.areaId }).from(projectContact)
@@ -87,11 +87,11 @@ function contactDto(c: Contact, registrations = 0, provider: ContactDto['provide
 }
 
 async function emitPeople(tx: Tx, ctx: PeopleCtx, opId: string, id: string, areaId: string | null, extra: Record<string, unknown> = {}) {
-  // nur Kennungen – wer Daten sehen darf, lädt sie über die geprüften Lesewege
+  // only identifiers – who is allowed to see data, loads them via the checked reading paths
   await emitEvent(tx, { scope: scopeOf(ctx.projectId), workspaceId: ctx.workspaceId, type: 'people.changed', actorId: ctx.actor.id, opId, entityId: id, payload: { id, ...extra }, area: areaId });
 }
 
-/** Belegung eines Termins an alle, die ihn sehen (nur Zahlen) */
+/** Take an event to all who see it (only numbers) */
 async function emitSeats(tx: Tx, ctx: PeopleCtx, opId: string, eventId: string) {
   const [e] = await tx.select().from(projectEvent).where(eq(projectEvent.id, eventId));
   if (!e) return;
@@ -114,7 +114,7 @@ async function seatsTx(tx: Tx, ids: string[]) {
   return m;
 }
 
-/* ---------- Freischaltung ---------- */
+/* ---------- Activation ---------- */
 
 export async function accessInfo(ctx: PeopleCtx): Promise<PeopleAccessDto> {
   const allowed = await seesPeople(db, ctx);
@@ -122,7 +122,7 @@ export async function accessInfo(ctx: PeopleCtx): Promise<PeopleAccessDto> {
   return { allowed, userIds: ctx.role === 'lead' ? (p?.settings?.peopleAccess ?? []) : [], retentionDays: allowed ? (p?.settings?.peopleRetentionDays ?? null) : null };
 }
 
-/** Nur die Leitung; nur Mitglieder (keine Gäste) – Stufe „Bearbeiten“ prüft das Lesen zusätzlich */
+/** Only the management; only members (no guests) – level “Edit” checks the reading additionally */
 export async function setAccess(ctx: PeopleCtx, input: { opId: string; userIds: string[]; retentionDays?: number | null }) {
   return runOperation<PeopleAccessDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId: input.opId, kind: 'people.access', request: { projectId: ctx.projectId, userIds: input.userIds, retentionDays: input.retentionDays } }, 200, async (tx) => {
     if (ctx.role !== 'lead') throw forbidden('Das darf nur die Projektleitung.');
@@ -142,9 +142,9 @@ export async function setAccess(ctx: PeopleCtx, input: { opId: string; userIds: 
   });
 }
 
-/* ---------- ADR 0227: Beteiligte an Aufgaben ---------- */
+/* ---------- ADR 0227: Participants in tasks ---------- */
 
-/** Kontakte mit ihren Rollen je Aufgabe – nur sichtbare, nicht archivierte Hauptaufgaben und sichtbare Kontakte */
+/** Contacts with their roles per task – only visible, unarchived main tasks and visible contacts */
 export async function taskContacts(ctx: PeopleCtx): Promise<TaskContactDto[]> {
   await requirePeople(db, ctx);
   const { linkRole, task } = schema;
@@ -166,7 +166,7 @@ export async function taskContacts(ctx: PeopleCtx): Promise<TaskContactDto[]> {
   return [...out.values()];
 }
 
-/* ---------- Kontakte ---------- */
+/* ---------- Contact details ---------- */
 
 export async function listContacts(ctx: PeopleCtx, query?: string): Promise<ContactDto[]> {
   await requirePeople(db, ctx);
@@ -298,7 +298,7 @@ export async function updateContact(ctx: PeopleCtx, id: string, input: { opId: s
   });
 }
 
-/** Löschen (Datenschutz): Kontakt samt Anmeldungen – Belegung der Termine wird neu gezählt */
+/** Deletion (data protection): Contact including registrations – events are recounted */
 export async function removeContact(ctx: PeopleCtx, id: string, opId: string) {
   return runOperation<{ id: string }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'people.remove', request: { id } }, 200, async (tx) => {
     await requirePeople(tx, ctx);
@@ -306,7 +306,7 @@ export async function removeContact(ctx: PeopleCtx, id: string, opId: string) {
     const events = (await tx.select({ eventId: eventRegistration.eventId }).from(eventRegistration).where(eq(eventRegistration.contactId, id))).map((r) => r.eventId);
     await dropLinks(tx, 'contact', id);
     await tx.delete(projectContact).where(eq(projectContact.id, id));
-    // ADR 0238: Kontaktfelder, in denen die Person stand, werden leer
+    // ADR 0238: Contact fields in which the person stood become empty
     if ((await clearOrphanContactValues(tx, ctx.projectId)).length) await emitAccessChanged(tx, ctx, opId);
     await emitPeople(tx, ctx, opId, id, c.areaId, { removed: true });
     for (const e of new Set(events)) await emitSeats(tx, ctx, opId, e);
@@ -314,7 +314,7 @@ export async function removeContact(ctx: PeopleCtx, id: string, opId: string) {
   });
 }
 
-/* ---------- Anmeldungen ---------- */
+/* ---------- Notifications ---------- */
 
 function registrationDto(r: Registration, c: Pick<Contact, 'name' | 'email'>, waitlistPosition: number | null): RegistrationDto {
   return {
@@ -361,7 +361,7 @@ export async function listRegistrations(ctx: PeopleCtx, eventId: string): Promis
   return { items: visible.map((x) => registrationDto(x.r, x.c, pos.get(x.r.id) ?? null)), capacity: e.capacity, seats };
 }
 
-/** Platz bestätigen nur, wenn frei – unter Sperre des Termins (zählt in derselben Transaktion) */
+/** Confirm space only if free – with blocking of the date (counts in the same transaction) */
 async function confirmable(tx: Tx, e: { id: string; capacity: number | null }) {
   if (e.capacity === null) return true;
   const [r] = await tx.select({ n: sql<number>`count(*)::int` }).from(eventRegistration).where(and(eq(eventRegistration.eventId, e.id), eq(eventRegistration.state, 'confirmed')));
@@ -398,8 +398,8 @@ export async function createRegistration(ctx: PeopleCtx, eventId: string, input:
 }
 
 /**
- * Zustand ändern (bestätigen prüft den Platz unter Sperre; Warteliste merkt die Reihenfolge) oder Anwesenheit
- * festhalten (nur bei bestätigten). Ein freiwerdender Platz rückt nicht still nach – „Nachrücken“ ist ein Schritt.
+ * Change status (confirm checks the place under lock; wait list notes the order) or hold presence (only if
+ * confirmed).
  */
 export async function updateRegistration(ctx: PeopleCtx, id: string, input: { opId: string; expectedVersion: number; patch: { state?: RegistrationState; attended?: boolean | null; menu?: string; diet?: string; group?: string; extra?: Record<string, string | boolean>; companions?: Companion[] } }) {
   const { opId, ...request } = input;
@@ -407,7 +407,7 @@ export async function updateRegistration(ctx: PeopleCtx, id: string, input: { op
     await requirePeople(tx, ctx);
     const [pre] = await tx.select().from(eventRegistration).where(and(eq(eventRegistration.id, id), eq(eventRegistration.projectId, ctx.projectId)));
     if (!pre) throw notFound('Diese Anmeldung gibt es nicht (mehr).');
-    const e = await eventFor(tx, ctx, pre.eventId, true); // Sperrreihenfolge: Termin → Anmeldung
+    const e = await eventFor(tx, ctx, pre.eventId, true); // Blocking order: Date → Registration
     const [r] = await tx.select().from(eventRegistration).where(eq(eventRegistration.id, id)).for('update');
     const [c] = await tx.select().from(projectContact).where(eq(projectContact.id, r!.contactId));
     if (!c || !ctxSees(ctx, c.areaId)) throw notFound('Diese Anmeldung gibt es nicht (mehr).');
@@ -439,7 +439,7 @@ export async function updateRegistration(ctx: PeopleCtx, id: string, input: { op
   });
 }
 
-/** Nachrücken: die erste Anmeldung der Warteliste bestätigen, wenn ein Platz frei ist */
+/** Advance: confirm the first registration of the waiting list when a seat is available */
 export async function promote(ctx: PeopleCtx, eventId: string, opId: string) {
   return runOperation<RegistrationDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'registration.promote', request: { eventId } }, 200, async (tx) => {
     await requirePeople(tx, ctx);
@@ -462,7 +462,7 @@ export async function promote(ctx: PeopleCtx, eventId: string, opId: string) {
   });
 }
 
-/** Anmeldungen eines Kontakts (über sichtbare Termine) */
+/** Registrations of a contact (via visible dates) */
 export async function contactRegistrations(ctx: PeopleCtx, contactId: string) {
   await requirePeople(db, ctx);
   const [c] = await db.select().from(projectContact).where(and(eq(projectContact.id, contactId), eq(projectContact.projectId, ctx.projectId)));
@@ -477,11 +477,11 @@ export async function contactRegistrations(ctx: PeopleCtx, contactId: string) {
   return { contact, items: rows.filter((x) => ctxSees(ctx, x.areaId)).map((x) => ({ ...registrationDto(x.r, c, null), eventTitle: x.title, eventDay: x.day })), uses: await usesOf(ctx, c, contact.provider?.name ?? null) };
 }
 
-/* ---------- Anmeldung aus dem Eingang ---------- */
+/* ---------- Notification from receipt ---------- */
 
 /**
- * „Anmeldung übernehmen“: Kontakt aus Absendername/-adresse anlegen (oder einen gewählten nehmen), Anmeldung
- * „angefragt“ mit Herkunft, Vorgang ↔ Termin verknüpft und „Zugeordnet“. Gleiche Adresse = Prüfhinweis, kein Zusammenführen.
+ * “Accept registration”: Create contact from sender name/address (or take a selected one), register “requested”
+ * with origin, process ↔ event linked and “assigned”. Same address = checkout, no merge.
  */
 export async function takeover(ctx: PeopleCtx, itemId: string, input: { opId: string; eventId: string; contactId?: string; registrationId: string }) {
   const { opId, ...request } = input;
@@ -500,7 +500,7 @@ export async function takeover(ctx: PeopleCtx, itemId: string, input: { opId: st
         contact = c;
       } else {
         const name = sender.senderName?.trim() || sender.senderEmail || sender.subject;
-        // Kontakt liegt im Bereich des Vorgangs – nie offener als die Quelle
+        // Contact is in the area of the process – never more open than the source
         contact = await insertContact(tx, ctx, { id: randomUUID(), name: name.slice(0, 200), email: sender.senderEmail?.toLowerCase() ?? null, areaId: sender.areaId, sourceIntakeId: itemId });
         await emitPeople(tx, ctx, opId, contact.id, contact.areaId);
       }
@@ -518,9 +518,9 @@ export async function takeover(ctx: PeopleCtx, itemId: string, input: { opId: st
 }
 
 
-/* ---------- Export und Aufbewahrung (ADR 0081) ---------- */
+/* ---------- Export and storage ADR 0081 ---------- */
 
-/** CSV ohne Formel-Einschleusung (Tabellenprogramme werten =, +, -, @ aus) */
+/** CSV without formula insertion (evaluate table programs =, +, -, @) */
 const cell = (v: string | null | undefined) => {
   const x = (v ?? '').replace(/\r?\n/g, ' ');
   const safe = /^[=+\-@\t\r]/.test(x) ? `'${x}` : x;
@@ -542,7 +542,7 @@ export async function exportRegistrations(ctx: PeopleCtx, eventId: string) {
 }
 
 export async function exportContacts(ctx: PeopleCtx) {
-  // ADR 0135: Mitwirkung (Rolle und Beitrag) – nur an Anlässen, die die exportierende Person sieht
+  // ADR 0135: Participation (role and contribution) – only on occasions that the exporting person sees
   const { linkedItems } = await import('../links/service.js');
   const rows: (string | null)[][] = [['Name', 'E-Mail', 'Telefon', 'Mobil', 'Website', 'Adresse', 'Weiterer Kontaktweg', 'Organisation', 'Funktion', 'Notiz', 'Anmeldungen', 'Mitwirkung']];
   for (const c of await listContacts(ctx)) {
@@ -564,8 +564,8 @@ export async function contactPhoto(ctx: PeopleCtx, id: string): Promise<{ type: 
 }
 
 /**
- * Aufbewahrung: je Projekt mit Frist Kontakte löschen, deren letzter Termin (bzw. ohne Anmeldung: letzte Änderung)
- * länger als N Tage zurückliegt. Samt Anmeldungen; Belegung neu (Ereignis an alle, die den Termin sehen).
+ * Retention: per project with deadline delete contacts whose last event (or without registration: last change)
+ * was longer than N days ago.
  */
 export async function purgePeople(today: string) {
   const projects = await db.select({ id: schema.project.id, workspaceId: schema.project.workspaceId, settings: schema.project.settings }).from(schema.project);

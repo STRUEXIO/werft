@@ -62,7 +62,7 @@ import { today } from '../i18n/index.js';
 export const queryClient = new QueryClient({
   defaultOptions: {
     queries: {
-      // Daten gelten 30 s als frisch (wie KaBa); Live-Ereignisse aktualisieren gezielt
+      // Data is considered fresh (like KaBa) for 30 s; live events are specifically updated
       staleTime: 30_000,
       retry: (n, e) => !(e instanceof ApiError && e.status > 0 && e.status < 500) && n < 3,
       refetchOnWindowFocus: false,
@@ -71,8 +71,8 @@ export const queryClient = new QueryClient({
 });
 
 /**
- * Query-Keys enthalten den Workspace-Kontext (Leitlinie, Seite 7). Entzug oder Abmeldung räumt alles unter
- * ['ws', id] bzw. den gesamten Cache.
+ * Query keys contain the workspace context (guideline, page 7). revocation or log-out removes everything under
+ * ['ws', id] or the entire cache.
  */
 export const keys = {
   config: ['config'] as const,
@@ -82,7 +82,7 @@ export const keys = {
   invitations: (id: string) => ['ws', id, 'invitations'] as const,
   adminWorkspaces: ['admin', 'workspaces'] as const,
   projectCards: (wsId: string, archived = false) => ['ws', wsId, 'projects', archived ? 'archived' : 'active'] as const,
-  /** Alles eines Projekts liegt unter ['p', id] – Entzug räumt es in einem Schritt */
+  /** Everything in a project is under ['p', id] – withdrawal clears it in one step */
   project: (id: string) => ['p', id] as const,
   snapshot: (id: string) => ['p', id, 'snapshot'] as const,
   tasks: (id: string, state: 'open' | 'done') => ['p', id, 'tasks', state] as const,
@@ -91,20 +91,20 @@ export const keys = {
   attachments: (projectId: string, taskId: string) => ['p', projectId, 'attachments', taskId] as const,
   overview: (projectId: string) => ['p', projectId, 'overview'] as const,
   pins: (projectId: string) => ['p', projectId, 'pins'] as const,
-  /** Ablage (P11): Inhalt je Ordner ('root' = oberste Ebene), Papierkorb, Anhänge an Aufgaben, Fassungen, Dateien einer Aufgabe */
+  /** File (P11): Content per folder ('root' = top level), Trash, attachments to tasks, versions, files of a task */
   files: (projectId: string, folderId: string | null) => ['p', projectId, 'files', folderId ?? 'root'] as const,
   fileTrash: (projectId: string) => ['p', projectId, 'filetrash'] as const,
   fileAttachments: (projectId: string) => ['p', projectId, 'fileattachments'] as const,
   fileVersions: (projectId: string, fileId: string) => ['p', projectId, 'fileversions', fileId] as const,
   fileComments: (projectId: string, fileId: string) => ['p', projectId, 'filecomments', fileId] as const,
   taskFiles: (projectId: string, taskId: string) => ['p', projectId, 'taskfiles', taskId] as const,
-  /** Notizen (P12): Seiten eines Projekts, Papierkorb, Kopf einer Seite, Versionen, Kommentare */
+  /** Notes (P12): Pages of a project, Trash, Head of a page, versions, comments */
   pages: (projectId: string) => ['p', projectId, 'pages'] as const,
   pageTrash: (projectId: string) => ['p', projectId, 'pagetrash'] as const,
   page: (projectId: string, pageId: string) => ['p', projectId, 'page', pageId] as const,
   pageVersions: (projectId: string, pageId: string) => ['p', projectId, 'pageversions', pageId] as const,
   pageComments: (projectId: string, pageId: string) => ['p', projectId, 'pagecomments', pageId] as const,
-  /** Gespräche (P13): mein Stand, Themen (offen/erledigt), ein Thema, Chat (seitenweise) */
+  /** Conversations (P13): my stand, topics (open/finished), one topic, chat (page by page) */
   talk: (projectId: string) => ['p', projectId, 'talk'] as const,
   topics: (projectId: string, state: 'open' | 'resolved') => ['p', projectId, 'topics', state] as const,
   topic: (projectId: string, topicId: string) => ['p', projectId, 'topic', topicId] as const,
@@ -112,14 +112,14 @@ export const keys = {
   subtasks: (projectId: string, taskId: string) => ['p', projectId, 'subtasks', taskId] as const,
   checklist: (projectId: string, taskId: string) => ['p', projectId, 'checklist', taskId] as const,
   follow: (projectId: string, taskId: string) => ['p', projectId, 'follow', taskId] as const,
-  /** P25: gespeicherte Ansichten der Tabelle */
+  /** P25: saved views of the table */
   views: (projectId: string) => ['p', projectId, 'views'] as const,
-  /** P23: persönliche Erinnerung an einer Aufgabe */
+  /** P23: personal memory of a task */
   reminder: (projectId: string, taskId: string) => ['p', projectId, 'reminder', taskId] as const,
-  /** P23: Benachrichtigungswege (E-Mail-Zusammenfassung, Push, Geräte) */
+  /** P23: Notification channels (email summary, push, devices) */
   notifyPrefs: ['me', 'notify'] as const,
   activity: (projectId: string, taskId?: string) => ['p', projectId, 'activity', taskId ?? 'alle'] as const,
-  /** Persönlich, projektübergreifend */
+  /** Personal, cross-project */
   notifications: ['inbox'] as const,
   myDay: ['inbox', 'day'] as const,
   search: (q: string, projectId?: string) => ['search', q, projectId ?? ''] as const,
@@ -149,7 +149,7 @@ export const useMe = () =>
 export const useWorkspace = (id: string) => useQuery({ queryKey: keys.workspace(id), queryFn: () => api.get<WorkspaceDto>(`/api/workspaces/${id}`) });
 export const useMembers = (id: string, enabled = true) =>
   useQuery({ queryKey: keys.members(id), queryFn: () => api.get<Snapshot<MemberDto>>(`/api/workspaces/${id}/members`), enabled });
-/** Gäste eines Projekts (P15, nur Projektleitung) – unter dem Projekt-Schlüssel, damit Zugriffswechsel neu laden */
+/** Guests of a project (P15, project management only) – under the project key, so that access changes reload */
 export const useGuests = (projectId: string, enabled: boolean) =>
   useQuery({ queryKey: ['p', projectId, 'guests'] as const, queryFn: () => api.get<GuestsDto>(`/api/projects/${projectId}/guests`), enabled });
 export const useInvitations = (id: string, enabled: boolean) =>
@@ -157,14 +157,14 @@ export const useInvitations = (id: string, enabled: boolean) =>
 export const useAdminWorkspaces = (enabled: boolean) =>
   useQuery({ queryKey: keys.adminWorkspaces, queryFn: () => api.get<{ items: WorkspaceDto[] }>('/api/admin/workspaces'), enabled });
 
-/** P24: Zeitachse der Lobby – nicht offline gespeichert, beim Öffnen frisch */
+/** P24: lobby timeline – not stored offline, fresh when opened */
 export const usePortfolio = (wsId: string, enabled: boolean) =>
   useQuery({ queryKey: ['ws', wsId, 'portfolio'] as const, queryFn: () => api.get<PortfolioDto>(`/api/workspaces/${wsId}/portfolio`), enabled, staleTime: 15_000 });
 
 export const useProjectCards = (wsId: string, archived = false) =>
   useQuery({ queryKey: keys.projectCards(wsId, archived), queryFn: () => api.get<{ items: ProjectCardDto[] }>(`/api/workspaces/${wsId}/projects${archived ? '?archived=1' : ''}`) });
 
-/** P17: Vorlagen im Workspace (Schlüssel unter „projects“ → Live-Abgleich lädt mit den Karten neu) */
+/** P17: Templates in the workspace (keys under “projects” → Live comparison reloads with the cards) */
 export const useTemplates = (wsId: string, enabled = true) =>
   useQuery({ queryKey: ['ws', wsId, 'projects', 'templates'] as const, enabled, queryFn: () => api.get<{ items: TemplateDto[] }>(`/api/workspaces/${wsId}/templates`) });
 
@@ -182,7 +182,7 @@ export const useProjectSnapshot = (id: string, enabled = true) =>
     enabled,
   });
 
-/** Aufgaben seitenweise (200 je Seite); weitere Seiten lädt die Liste beim Scrollen nach */
+/** Tasks page by page (200 per page); additional pages loads the list when scrolling */
 export const useTasks = (id: string, state: 'open' | 'done', enabled = true) =>
   useInfiniteQuery({
     queryKey: keys.tasks(id, state),
@@ -192,7 +192,7 @@ export const useTasks = (id: string, state: 'open' | 'done', enabled = true) =>
     enabled,
   });
 
-/** Tabelle (P16): Server sortiert und filtert; Seiten über `offset` */
+/** Table (P16): server sorted and filtered; pages over `offset` */
 export const useTaskTable = (projectId: string, qs: string, enabled = true, keepPrevious = true) =>
   useInfiniteQuery({
     queryKey: ['p', projectId, 'table', qs] as const,
@@ -206,7 +206,7 @@ export const useTaskTable = (projectId: string, qs: string, enabled = true, keep
     placeholderData: keepPrevious ? (prev) => prev : undefined,
   });
 
-/** Kalender (P16): Aufgaben mit Termin im Zeitraum */
+/** Calendar (P16): Tasks with event in the period */
 export const useCalendar = (projectId: string, from: string, to: string, lists: string, enabled = true, span = false) =>
   useQuery({
     queryKey: ['p', projectId, 'calendar', from, to, lists, span ? 'span' : 'due'] as const,
@@ -218,22 +218,22 @@ export const useCalendar = (projectId: string, from: string, to: string, lists: 
 export const useCalendarFeed = (projectId: string, enabled: boolean) =>
   useQuery({ queryKey: ['p', projectId, 'calendar-feed'] as const, queryFn: () => api.get<CalendarFeedDto>(`/api/projects/${projectId}/calendar-feed`), enabled });
 
-/** P20: Freigabelinks – bewusst NICHT unter 'p' (enthalten Adressen; werden nicht offline gespeichert) */
+/** P20: Release links – conscious not under 'p' (contains addresses; is not stored offline) */
 export const useShares = (projectId: string, targetId: string | null, enabled = true) =>
   useQuery({
     queryKey: ['shares', projectId, targetId ?? 'all'] as const,
     enabled,
-    // Aufrufe von außen erzeugen kein Live-Ereignis: beim Öffnen immer frisch
+    // External calls do not create a live event: always fresh when opened
     staleTime: 0,
     refetchOnMount: 'always',
     queryFn: () => api.get<{ items: ShareLinkDto[] }>(`/api/projects/${projectId}/shares${targetId ? `?target=${targetId}` : ''}`),
   });
 
-/** Einzelne Aufgabe (Detailansicht, auch über teilbare URL); Live-Ereignisse halten sie aktuell */
+/** Single task (detailed view, also via shareable URL); live events keep them up-to-date */
 export const useTask = (projectId: string, taskId: string | undefined) =>
   useQuery({ queryKey: keys.task(projectId, taskId ?? ''), queryFn: () => api.get<TaskDto>(`/api/tasks/${taskId}`), enabled: !!taskId });
 
-/** Kommentare einer Aufgabe: neueste Seite zuerst, „ältere laden“ hängt vorne an */
+/** Comments of a task: newest page first, “older load” attaches to the front */
 export const useComments = (projectId: string, taskId: string, filters: import('@werft/contracts').CommentFilter = {}) =>
   useInfiniteQuery({
     queryKey: Object.values(filters).some(Boolean) ? [...keys.comments(projectId, taskId), filters] : keys.comments(projectId, taskId),
@@ -245,36 +245,36 @@ export const useComments = (projectId: string, taskId: string, filters: import('
 export const useAttachments = (projectId: string, taskId: string) =>
   useQuery({ queryKey: keys.attachments(projectId, taskId), queryFn: () => api.get<{ items: AttachmentDto[] }>(`/api/tasks/${taskId}/attachments`) });
 
-/** Projektübersicht (P9): nächste Termine, Angeheftetes, Fortschritt; `today` = Kalendertag der Person */
-/** Audit F10: verknüpfte Inhalte (Aufgabe, Seite, Datei, Thema) */
+/** Project overview (P9): next dates, tacked on, progress; `today` = calendar day of the person */
+/** Audit F10: linked content (task, page, file, topic) */
 export const useLinks = (projectId: string, kind: LinkKind, id: string, enabled = true) =>
   useQuery({ queryKey: ['p', projectId, 'links', kind, id] as const, queryFn: () => api.get<{ items: LinkedItemDto[]; openRoles?: LinkRoleDto[] }>(`/api/projects/${projectId}/links?kind=${kind}&id=${id}`), enabled, staleTime: 5_000 });
 
-/** ADR 0135: darf die Person Personendaten (und damit Beteiligte/Rollen) sehen? */
+/** ADR 0135: is the person allowed to see personal data (and thus participants/roles)? */
 export const usePeopleAllowed = (projectId: string, enabled = true) =>
   !!useQuery({ queryKey: ['p', projectId, 'people', 'access'] as const, queryFn: () => api.get<{ allowed: boolean }>(`/api/projects/${projectId}/people/access`), enabled, staleTime: 60_000 }).data?.allowed;
 
-/** Etappe C: Abnahmen eines Inhalts (neueste zuerst) */
+/** Stage C: Approvals of a content (latest first) */
 export const useApprovals = (projectId: string, kind: ApprovalKind, id: string, enabled = true) =>
   useQuery({ queryKey: ['p', projectId, 'approvals', kind, id] as const, queryFn: () => api.get<{ items: ApprovalDto[] }>(`/api/projects/${projectId}/approvals?kind=${kind}&id=${id}`), enabled, staleTime: 5_000 });
-/** Etappe C: eine Datei direkt (Einstieg aus Benachrichtigung oder Abnahme, wenn der Ordner nicht geladen ist) */
+/** Stage C: a file directly (entry from notification or approval if the folder is not loaded) */
 export const useFile = (projectId: string, fileId: string | undefined, enabled: boolean) =>
   useQuery({ queryKey: ['p', projectId, 'file', fileId] as const, queryFn: () => api.get<FileDto>(`/api/files/${fileId}`), enabled: enabled && !!fileId });
 
-/** Audit F10: Rückverweise einer Aufgabe (Thema, Antwort, Chat, verlinkende Seiten) */
+/** Audit F10: Re-referring a task (topic, response, chat, linking pages) */
 export const useTaskLinks = (projectId: string, taskId: string, enabled = true) =>
   useQuery({ queryKey: ['p', projectId, 'taskLinks', taskId] as const, queryFn: () => api.get<{ items: TaskLinkDto[] }>(`/api/tasks/${taskId}/links`), enabled, staleTime: 5_000 });
 
-/** Audit F07: angeheftete Seiten, Dateien und Themen (nur IDs – für „Anheften“/„Lösen“ in den Werkzeugen) */
+/** Audit F07: pinned pages, files and topics (IDs only – for “pinning”/“solving” in the tools) */
 export const usePins = (projectId: string, enabled = true) =>
   useQuery({ queryKey: keys.pins(projectId), queryFn: () => api.get<{ items: { kind: PinKind; targetId: string }[] }>(`/api/projects/${projectId}/pins`), enabled });
 
-/** Projektinsel W12: begründete nächste Schritte (Übersicht und Gast-Einstieg teilen sich die Abfrage) */
+/** Project Island W12: reasoned next steps (overview and guest entry share the query) */
 export const useNextSteps = (projectId: string, area = 'alle', enabled = true) => useQuery({ ...qdefs.nextSteps(projectId, area), enabled });
 
 /**
- * 0.158 (ADR 0164): gemeinsame Abfragedefinitionen für Abruf, Vorladen und Darstellung – Schlüssel, Parameter und
- * Frische sind so überall gleich. Leseabrufe reichen das `signal` weiter (veraltete Antworten werden verworfen).
+ * 0.158 (ADR 0164): common query definitions for retrieval, preloading and display – so keys, parameters and
+ * freshness are the same everywhere `signal` Then, the answers will be rejected.
  */
 const areaQs = (area: string) => (area !== 'alle' ? `&area=${encodeURIComponent(area)}` : '');
 export const qdefs = {
@@ -289,15 +289,15 @@ export const qdefs = {
   pages: (projectId: string) => queryOptions({ queryKey: keys.pages(projectId), queryFn: ({ signal }) => api.get<{ items: PageDto[]; home?: string | null }>(`/api/projects/${projectId}/pages`, { signal }) }),
 };
 
-/** 0.155 (ADR 0157): Signale der Werkzeuge für die Übersicht (Tageswechsel: `today` im Schlüssel) */
+/** 0.155 (ADR 0157): Signals of the tools for the overview (change of days: `today` in the key) */
 export const useSignals = (projectId: string, day: string, area = 'alle') => useQuery(qdefs.signals(projectId, day, area));
 
-// Audit 0.36 F01: Übersicht für den gewählten Bereich
+// Audit 0.36 F01: Overview for the selected area
 export const useOverview = (projectId: string, day: string, enabled = true, area = 'alle') => useQuery({ ...qdefs.overview(projectId, day, area), enabled });
 
-/** Ablage (P11) */
+/** File (P11) */
 export const useFolderContent = (projectId: string, folderId: string | null) => useQuery(qdefs.folder(projectId, folderId));
-/** 0.149 (ADR 0151): sortieren/suchen/eingrenzen – der Server filtert und sortiert vor dem Seitenschnitt */
+/** 0.149 (ADR 0151): sort/search/limit – the server filters and sorts before the page cut */
 export const useFileQuery = (projectId: string, qs: string, enabled: boolean) =>
   useInfiniteQuery({
     queryKey: ['p', projectId, 'filequery', qs] as const,
@@ -310,7 +310,7 @@ export const useFileQuery = (projectId: string, qs: string, enabled: boolean) =>
     placeholderData: keepPreviousData,
     enabled,
   });
-/** 0.152 (ADR 0154): Tags der Ablage (nur für mich sichtbare Begriffe, Zähler nur Sichtbares) und Datei-Ansichten */
+/** 0.152 (ADR 0154): Tags of the filing (terms visible only to me, counters visible only) and file views */
 export const useFileTags = (projectId: string, enabled = true) =>
   useQuery({ queryKey: ['p', projectId, 'filetags'] as const, queryFn: () => api.get<{ items: FileTagDto[] }>(`/api/projects/${projectId}/file-tags`).then((r) => r.items), enabled, staleTime: 30_000 });
 export interface FileViewDto {
@@ -332,7 +332,7 @@ export const useFileVersions = (projectId: string, fileId: string) =>
 export const useTaskFiles = (projectId: string, taskId: string, enabled: boolean) =>
   useQuery({ queryKey: keys.taskFiles(projectId, taskId), queryFn: () => api.get<{ items: FileDto[] }>(`/api/tasks/${taskId}/files`), enabled });
 
-/** Notizen (P12) */
+/** Notes (P12) */
 export const usePages = (projectId: string) => useQuery(qdefs.pages(projectId));
 export const usePageTrash = (projectId: string, enabled: boolean) =>
   useQuery({ queryKey: keys.pageTrash(projectId), queryFn: () => api.get<{ items: PageDto[] }>(`/api/projects/${projectId}/pages/trash`), enabled });
@@ -343,14 +343,14 @@ export const usePageVersions = (projectId: string, pageId: string, enabled: bool
 export const usePageComments = (projectId: string, pageId: string, enabled = true) =>
   useQuery({ queryKey: keys.pageComments(projectId, pageId), queryFn: () => api.get<{ items: PageCommentDto[] }>(`/api/pages/${pageId}/comments`), enabled });
 
-/** Gespräche (P13) */
+/** Conversations (P13) */
 export const useTalkState = (projectId: string, enabled = true) =>
   useQuery({ queryKey: keys.talk(projectId), queryFn: () => api.get<TalkStateDto>(`/api/projects/${projectId}/talk`), enabled, staleTime: 60_000 });
 export const useTopics = (projectId: string, state: 'open' | 'resolved', enabled = true) =>
   useQuery({ queryKey: keys.topics(projectId, state), queryFn: () => api.get<{ items: TopicListItemDto[] }>(`/api/projects/${projectId}/topics${state === 'resolved' ? '?state=resolved' : ''}`), enabled });
 export const useTopic = (projectId: string, topicId: string | undefined) =>
   useQuery({ queryKey: keys.topic(projectId, topicId ?? ''), queryFn: () => api.get<TopicDetailDto>(`/api/topics/${topicId}`), enabled: !!topicId });
-/** Chat: neueste Seite zuerst, „ältere laden“ hängt hinten an (angezeigt alt → neu) */
+/** Chat: newest page first, “older load” attached at the back (shown old → new) */
 export const useChat = (projectId: string, enabled = true) =>
   useInfiniteQuery({
     queryKey: keys.chat(projectId),
@@ -360,7 +360,7 @@ export const useChat = (projectId: string, enabled = true) =>
     enabled,
   });
 
-/** Unteraufgaben und Checkliste einer Aufgabe (Paket P8); Live-Ereignisse halten sie aktuell */
+/** Subtasks and checklist of a task (package P8); live events keep them up-to-date */
 export const useSubtasks = (projectId: string, taskId: string, enabled = true) =>
   useQuery({ queryKey: keys.subtasks(projectId, taskId), queryFn: () => api.get<{ items: TaskDto[] }>(`/api/tasks/${taskId}/subtasks`), enabled });
 export const useChecklist = (projectId: string, taskId: string, enabled = true) =>
@@ -379,7 +379,7 @@ export const useActivity = (projectId: string, taskId: string | undefined, enabl
     enabled,
   });
 
-/** P26: Abhängigkeiten einer Aufgabe (beide Richtungen) */
+/** P26: Dependencies of a task (both directions) */
 export const useDependencies = (projectId: string, taskId: string, enabled = true) =>
   useQuery({ queryKey: ['p', projectId, 'deps', taskId] as const, queryFn: () => api.get<DependenciesDto>(`/api/tasks/${taskId}/dependencies`), enabled });
 
@@ -403,14 +403,14 @@ export const useNotifications = (enabled: boolean) =>
     enabled,
   });
 
-/** Mein Tag: liegt unter ['inbox'] – jede Eingangs-Nachricht (auch Vormerken in anderen Tabs) lädt neu */
+/** My day: is under ['inbox'] – every input message (also pre-note in other tabs) reloads */
 export const useMyDay = () =>
   useQuery({
     queryKey: keys.myDay,
     queryFn: () => api.get<MyDayDto>(`/api/me/day?tz=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`),
   });
 
-/** Suche der Befehlspalette; mit `projectId` nur in diesem Projekt (Audit F16) */
+/** Search for the command palette; with `projectId` only in this project (Audit F16) */
 export const useSearch = (q: string, projectId?: string) =>
   useQuery({
     queryKey: keys.search(q, projectId),

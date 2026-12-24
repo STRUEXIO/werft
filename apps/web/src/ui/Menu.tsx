@@ -2,11 +2,11 @@ import * as DropdownMenu from '@radix-ui/react-dropdown-menu';
 import { Children, Fragment, isValidElement, useState, type ReactNode } from 'react';
 
 /**
- * Zugängliches Aktionsmenü (Tastatur, Screenreader, Touch) – der Weg ohne Ziehen für jede Ziehaktion.
- * Leistung (P5-Messung): Listen haben hunderte Zeilen mit je einem Menü. Bis zum ersten Öffnen ist das Menü nur ein
- * einfacher Knopf; erst beim ersten Klick (Maus, Touch, Enter/Leertaste) wird das Radix-Menü aufgebaut.
+ * Accessible action menu (keyboard, screen reader, touch) – the way without drag for each drag action.
+ * Performance (P5 measurement): Lists have hundreds of lines with a menu. Until the first opening, the menu is
+ * just a simple button; only the first click (mouse, touch, enter/space) the Radix menu is set up.
  */
-/** `text`: Auslöser mit sichtbarer Beschriftung – Breite nach Inhalt, Mindesthöhe 44 px (Nachprüfung R1) */
+/** `text`: Trigger with visible inscription – width by content, minimum height 44 px (check R1) */
 export function Menu({ label, trigger, children, small, text, compactMobile, onCloseAutoFocus }: { label: string; trigger: ReactNode; children: ReactNode | (() => ReactNode); small?: boolean; text?: boolean; compactMobile?: boolean; onCloseAutoFocus?: () => void }) {
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
@@ -16,7 +16,7 @@ export function Menu({ label, trigger, children, small, text, compactMobile, onC
       aria-label={label}
       aria-haspopup="menu"
       className={`${text ? 'inline-flex min-h-11 items-center whitespace-nowrap border border-zinc-300 px-3 text-zinc-800 dark:border-zinc-700 dark:text-zinc-200' : `grid ${small ? 'size-9' : 'size-11'} place-items-center text-zinc-500`} ${compactMobile ? 'max-sm:size-11 max-sm:justify-center max-sm:p-0' : ''} shrink-0 rounded-lg hover:bg-zinc-100 data-[state=open]:bg-zinc-100 dark:hover:bg-zinc-800 dark:data-[state=open]:bg-zinc-800`}
-      // Ziehen und Zeilen-Tastatur nicht auslösen
+      // Drag and do not trigger line keyboard
       onPointerDown={(e) => e.stopPropagation()}
       onKeyDown={(e) => e.stopPropagation()}
       onClick={
@@ -37,8 +37,8 @@ export function Menu({ label, trigger, children, small, text, compactMobile, onC
       <DropdownMenu.Trigger asChild>{button}</DropdownMenu.Trigger>
       <DropdownMenu.Portal>
         <DropdownMenu.Content
-          // Eine Menüaktion hat schon etwas anderes fokussiert (Eingabefeld, Auswahlfenster)? Dann den Fokus nicht
-          // zurück auf den Auslöser holen – sonst schließt sich das eben geöffnete Feld auf langsamen Geräten wieder.
+          // A menu action has already focused something else (input field, selection window)?
+          // Get back on the shutter – otherwise the field just opened will close again on slow devices.
           onCloseAutoFocus={(e) => {
             if (onCloseAutoFocus) {
               e.preventDefault();
@@ -53,7 +53,7 @@ export function Menu({ label, trigger, children, small, text, compactMobile, onC
           collisionPadding={8}
           className="menu-pop z-50 max-h-[var(--radix-dropdown-menu-content-available-height)] min-w-52 max-w-[calc(100vw-1rem)] overflow-y-auto overscroll-contain rounded-xl border border-zinc-200 bg-white p-1 text-sm shadow-lg dark:border-zinc-800 dark:bg-zinc-900"
         >
-          {/* Als Funktion: Inhalt wird erst beim Öffnen mit aktuellem Stand berechnet */}
+          {/* As a function: Content is only calculated with current status when opened */}
           {open && (typeof children === 'function' ? children() : children)}
         </DropdownMenu.Content>
       </DropdownMenu.Portal>
@@ -62,8 +62,9 @@ export function Menu({ label, trigger, children, small, text, compactMobile, onC
 }
 
 /**
- * `hint`: kurze Erklärung unter dem Eintrag – vor allem, warum er gerade nicht geht (0.150, Entwicklerbericht B:
- * „fachliche Blockaden erklären statt unerklärt deaktivieren“; ein Tooltip allein reicht am Handy nicht).
+ * `hint`: short explanation under the entry – especially why it is not working 0.150, developer report B:
+ * “explain technical blockages instead of unexplained deactivate”; a tool tip alone on the mobile phone is not
+ * enough.
  */
 export function MenuItem({ onSelect, children, danger, disabled, hint, ...data }: { onSelect: () => void; children: ReactNode; danger?: boolean; disabled?: boolean; hint?: string } & { [k: `data-${string}`]: string | undefined }) {
   return (
@@ -87,14 +88,13 @@ export function MenuItem({ onSelect, children, danger, disabled, hint, ...data }
   );
 }
 
-/** Überschrift einer Menügruppe (Projektmenü) – ruhig, nicht anwählbar */
+/** Heading of a menu group (project menu) – quiet, non-selectable */
 export const MenuLabel = ({ children }: { children: ReactNode }) => <DropdownMenu.Label className="px-3 pt-2 pb-1 text-xs font-medium text-zinc-500">{children}</DropdownMenu.Label>;
 
 /**
- * 0.150 (ADR 0152): Menü aus Gruppen. Leere Gruppen verschwinden samt Trennlinie – nie verwaiste Trenner, egal welche
- * Rechte welche Einträge ausblenden. Jede Gruppe ist ein Fragment/Array; `false`/`null` zählen nicht.
- * Kontextmenüs folgen der Reihenfolge 1 Öffnen/Bearbeiten · 2 Organisieren · 3 Zusammenarbeiten ·
- * 4 Weiterverwenden/Nachsehen · 5 Entfernen (abgesetzt am Ende).
+ * 0.150 (ADR 0152): Group menu. Empty groups disappear along with dividing lines - never orphaned separators,
+ * no matter which rights hide which entries `false`/`null` Contextual menus follow in order 1 Open/Edit · 2
+ * Organize · 3 Collaborate · 4 Continue to use/return · 5 Remove (deposited at the end).
  */
 export function MenuGroups({ groups }: { groups: { key: string; label?: string; items: ReactNode }[] }) {
   const filled = groups.filter((g) => flat(g.items).length > 0);
@@ -111,7 +111,7 @@ export function MenuGroups({ groups }: { groups: { key: string; label?: string; 
   );
 }
 
-/** sichtbare Kinder (Fragmente aufgelöst, false/null/'' entfernt) */
+/** visible children (fragments dissolved, false/null/'' removed) */
 function flat(node: ReactNode): ReactNode[] {
   const out: ReactNode[] = [];
   Children.forEach(node, (c) => {

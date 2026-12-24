@@ -7,82 +7,82 @@ import { bytea, positionText, ts } from '../../platform/db/types.js';
 import { workspace, invitation } from '../workspaces/schema.js';
 
 /**
- * Projektkonfiguration: welche Werkzeuge und Strukturen vorhanden sind. Getrennt von persönlichen
- * Ansichtspräferenzen und von Berechtigungen (ADR 0006). Leer = schlichter Start.
+ * Project configuration: which tools and structures are available. Separate from personal view preferences and
+ * permissions (ADR 0006). Empty = simple start.
  */
 export interface ProjectSettings {
   /** F12 (ADR 0288): customer, cost centre and billable flag for the time evaluation across projects */
   billing?: { customer: string | null; costCenter: string | null; billable: boolean; quotaHours?: number | null; quotaAlert?: number; quotaNotified?: { month: string; level: 'alert' | 'over' } | null } | null;
-  /** zugeschaltete Werkzeuge über die Aufgaben hinaus (P9: 'overview'; weitere in Stufe 2) */
+  /** Tools connected beyond tasks (P9: 'overview'; more in Level 2) */
   tools?: string[];
   /** ADR 0326: AI journal – day or week summaries; `by` = lead who switched it on (acts for links) */
   aiJournal?: { mode: 'off' | 'daily' | 'weekly'; by: string } | null;
-  /** Startseite des Projekts; Standard: Aufgabenliste (Regel R3) */
+  /** Home of the project; Standard: Task list (Rule R3) */
   home?: 'tasks' | ProjectTool;
-  /** Auftrag Projektinsel W07: Reihenfolge der Werkzeugleiste inkl. 'tasks'; fehlt = bisher sichtbare Reihenfolge */
+  /** Project Island W07: Order of the toolbar incl. 'tasks'; missing = previously visible order */
   order?: string[];
   generalAreaPosition?: string | null;
   generalAreaHidden?: boolean;
-  /** W10: Notfallsperre externer Zugriffe (Gäste, Freigabelinks, Gast-Einladungen) – wirkt beim Zugriffsentscheid */
+  /** W10: Emergency blocking of external accesses (guests, sharing links, guest invitations) – works when access decisions are made */
   externalLock?: { by: string | null; at: string; reason: string } | null;
-  /** W03/W04: Darstellungsvorgabe für Liste und Board */
+  /** W03/W04: Display specification for list and board */
   display?: { list: { density: 'compact' | 'comfortable'; wrap: boolean; props: string[] }; board: { mode: 'compact' | 'normal' | 'visual'; props: string[] } } | null;
-  /** Audit F07: kurzer Zweck (Übersicht) */
+  /** Audit F07: short purpose (overview) */
   purpose?: string | null;
   /** ADR 0345: data notice shown in the project */
   dataNotice?: string | null;
   /** ADR 0350: place of the project */
   site?: { label: string; address: string; note: string } | null;
-  /** 0.155 (ADR 0157): Karten der Übersicht (fehlt/null = Vorauswahl aus den Werkzeugen) */
+  /** 0.155 (ADR 0157): Cards of the overview (missing/zero = preselection from the tools) */
   overviewCards?: string[] | null;
   overviewBlocks?: string[] | null;
-  /** ADR 0334: Widgets der Übersicht */
+  /** ADR 0334: Widgets of the Overview */
   overviewWidgets?: import('@werft/contracts').OverviewWidget[] | null;
-  /** Projektstatus auf der Übersicht (P9) */
-  /** 0.322: `image` = Foto der Bibliothek (URL) oder `upload:<tag>` (Bytes in project_status_image) */
+  /** Project status on the overview (P9) */
+  /** 0.322: `image` = photo of the library (URL) or `upload:<tag>` (Bytes in project_status_image) */
   health?: { kind: 'on_track' | 'at_risk' | 'critical'; note: string | null; by: string | null; at: string; image?: string | null; imageFocus?: number; imageFocusX?: number } | null;
-  /** P17: im Workspace als Vorlage angeboten */
+  /** P17: offered as a template in the workspace */
   template?: boolean;
-  /** ADR 0104: dieses Projekt ist der Entwurf einer Vorlage – zuletzt veröffentlichte, unveränderliche Fassung */
+  /** ADR 0104: this project is the draft of a template – last published, immutable version */
   templateRelease?: { id: string; version: number; publishedAt: string; publishedBy: string } | null;
-  /** ADR 0104: dieses Projekt IST eine veröffentlichte Fassung (ohne Mitglieder, nicht bearbeitbar) */
+  /** ADR 0104: this project IS a published version (without members, not editable) */
   templateOf?: { draftId: string; version: number; publishedAt: string } | null;
-  /** P20: wer Freigabelinks erzeugen darf (Standard: alle Mitglieder) */
+  /** P20: who is allowed to create release links (standard: all members) */
   sharing?: 'members' | 'leads' | 'off';
-  /** ADR 0215: Vorgabe „Im Verlauf antworten“ (fehlt = Arbeitsgruppe) */
+  /** ADR 0215: Specification “Respond in the course” (missing = workspace) */
   commentTaskReply?: boolean;
-  /** P25: frühere Kürzel – Schlüssel mit ihnen bleiben auffindbar */
+  /** P25: earlier abbreviations – keys with them remain findable */
   formerKeys?: string[];
-  /** Audit 0.36 F02: je Team die Personen, die die Projektleitung schon übernommen oder ausgeblendet hat */
+  /** Audit 0.36 F02: per team, the people who have already taken over or hidden the project management */
   teamSeen?: Record<string, string[]>;
-  /** ADR 0169 (W4): je Team die Personen, die über dieses Team übernommen wurden (Grundlage für „nicht mehr im Team“) */
+  /** ADR 0169 (W4): per team, the persons who have been transferred via this team (base for "no longer in the team") */
   teamTaken?: Record<string, string[]>;
-  /** P24: Phase (Standard „läuft“) und geplanter Zeitraum (YYYY-MM-DD) */
+  /** P24: phase (standard “running”) and planned time period (YYYY-MM-DD) */
   phase?: 'planned' | 'active' | 'done';
   startDate?: string | null;
   endDate?: string | null;
-  /** Vorlagen G01/G05/G13 (ADR 0062): Herkunft, benannte Stichtage, Fachrollen, installierte Bausteine, erster Schritt */
+  /** Templates G01/G05/G13 (ADR 0062): Origin, dates, roles, installed building blocks, first step */
   blueprint?: { key: string; contentVersion: number; modules: string[] } | null;
   anchors?: { key: string; name: string; date: string | null; archived?: boolean }[];
-  /** ADR 0103: Fachrolle → Person ODER Team der Arbeitsgruppe (beides ändert keine Rechte) */
+  /** ADR 0103: Professional role → Person or Team of the workspace (both do not change rights) */
   roles?: { key: string; name: string; userId: string | null; teamId?: string | null; archived?: boolean }[];
   /** Project-owned snapshots; undefined keeps the legacy catalog fallback until the first edit. */
   planSteps?: PlanStep[];
   planModules?: PlanModule[];
   firstStep?: string | null;
-  /** ADR 0093: Projektserie – gemeinsame Kennung (= ID der ersten Ausgabe) und Nummer der Ausgabe */
+  /** ADR 0093: Project series – common identifier (= ID of the first edition) and number of the edition */
   series?: { id: string; edition: number } | null;
-  /** ADR 0080: Mitglieder, die Personendaten (Kontakte, Anmeldungen) sehen dürfen – die Leitung immer */
+  /** ADR 0080: Members who are allowed to see personal data (contacts, registrations) – the line always */
   peopleAccess?: string[];
-  /** ADR 0081: Personendaten N Tage nach dem letzten Termin der Person löschen (fehlt/null = nie automatisch) */
+  /** ADR 0081: Delete personal data N days after the last event of the person (missing/zero = never automatically) */
   peopleRetentionDays?: number | null;
-  /** ADR 0090: abgeschlossene Eingangsvorgänge N Tage nach dem Abschluss kürzen, Spam löschen (null = nie) */
+  /** ADR 0090: Completed inputs truncate N days after completion, delete spam (zero = never) */
   intakeRetentionDays?: number | null;
-  /** ADR 0082: Beträge brutto oder netto (Standard brutto) */
+  /** ADR 0082: Gross or net amounts (standard gross) */
   budgetBasis?: 'gross' | 'net';
-  /** ADR 0087: Vorschlag für Freigabeverfahren aus der Vorlage (Rollen-Schlüssel) */
+  /** ADR 0087: Proposal for approval procedures from the template (role key) */
   approvalPreset?: { name: string; mode: 'all' | 'any'; roles: string[] }[];
-  /** ADR 0125: Papierkorb – wer, und ob das Projekt vorher schon archiviert war (bleibt es beim Wiederherstellen) */
+  /** ADR 0125: Recycle bin – who, and whether the project was previously archived (it remains on restoration) */
   trash?: { by: string; archivedBefore: boolean } | null;
 }
 
@@ -94,7 +94,7 @@ export const project = pgTable(
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
-    /** P25: Kürzel für Aufgaben-Schlüssel (KURS-42), im Workspace eindeutig */
+    /** P25: Abbreviation for task keys (course-42), unique in the workspace */
     key: text('key').notNull(),
     color: text('color'),
     settings: jsonb('settings').$type<ProjectSettings>().notNull().default(sql`'{}'::jsonb`),
@@ -103,11 +103,11 @@ export const project = pgTable(
     createdAt: ts('created_at').notNull().defaultNow(),
     lastActivityAt: ts('last_activity_at').notNull().defaultNow(),
     archivedAt: ts('archived_at'),
-    /** ADR 0125: im Papierkorb (zusätzlich archiviert); endgültig gelöscht nach `WERFT_TRASH_DAYS` */
+    /** ADR 0125: in the Recycle Bin (additionally archived); finally deleted after `WERFT_TRASH_DAYS` */
     trashedAt: ts('trashed_at'),
   },
   (t) => [
-    // Ziel für zusammengesetzte Fremdschlüssel: Kinder können nie in einem anderen Workspace hängen
+    // Aim for composite foreign keys: Kids can never hang in another workspace
     uniqueIndex('project_ws_id_idx').on(t.workspaceId, t.id),
     uniqueIndex('project_ws_key_idx').on(t.workspaceId, t.key),
     index('project_ws_idx').on(t.workspaceId),
@@ -124,22 +124,22 @@ export const projectMember = pgTable(
       .references(() => user.id, { onDelete: 'cascade' }),
     role: text('role').$type<ProjectRole>().notNull(),
     /**
-     * Gäste (P15): Stufe und ob das ganze Projekt freigegeben ist (sonst nur Bereiche aus `project_grant`).
-     * ADR 0063: bei Mitgliedern ist eine gesetzte Stufe ihr Zugangsprofil (null = uneingeschränkt).
+     * Guests (P15): Level and whether the whole project is released (other than areas only) `project_grant`. ADR
+     * 0063: for members, a set level is their access profile (zero = unrestricted).
      */
     guestAccess: text('guest_access').$type<GuestAccess>(),
     guestWhole: boolean('guest_whole').notNull().default(false),
-    /** P21/ADR 0063: nur eigene Aufgaben (zugewiesen, ausdrücklich freigegeben) – Gäste und Mitglieder */
+    /** P21/ADR 0063: only own tasks (assigned, expressly released) – guests and members */
     guestOnlyAssigned: boolean('guest_only_assigned').notNull().default(false),
-    /** ADR 0063: bei „nur eigene Aufgaben“ auch selbst angelegte (Bestand: an) */
+    /** ADR 0063: for "own tasks only" also self-created (stock: on) */
     scopeCreated: boolean('scope_created').notNull().default(false),
-    /** ADR 0063: Material der sichtbaren Bereiche (Dateien, Notizen, Gespräche) – aus = nur Aufgaben */
+    /** ADR 0063: Material of visible areas (files, notes, conversations) – from = only tasks */
     scopeMaterial: boolean('scope_material').notNull().default(true),
-    /** ADR 0113: Vorgänge im Eingang – 'assigned' = nur mir zugewiesene (null = alle sichtbaren) */
+    /** ADR 0113: Tasks in the input – 'assigned' = only assigned to me (zero = all visible) */
     scopeIntake: text('scope_intake').$type<'assigned'>(),
-    /** ADR 0235: nur Gäste – freigegebene Werkzeuge (null = alle, die Gäste sehen dürfen); Aufgaben immer */
+    /** ADR 0235: Guests only – shared tools (zero = all guests are allowed to see); tasks always */
     guestTools: text('guest_tools').array().$type<ScopeTool[]>(),
-    /** Projektinsel W09/W10: Gastzugang gilt bis einschließlich diesem Tag (null = unbefristet) – serverseitig geprüft */
+    /** Project Island W09/W10: Guest access valid until this day (zero = permanent) – checked on the server side */
     guestUntil: date('guest_until', { mode: 'string' }),
     version: integer('version').notNull().default(1),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -151,7 +151,7 @@ export const projectMember = pgTable(
   ],
 );
 
-/** Vorgemerkte Mitgliedschaft; wirksam erst mit Annahme der Arbeitsgruppen-Einladung. */
+/** Membership earmarked; effective only upon acceptance of the Workspace Invitation. */
 export const projectInvitation = pgTable('project_invitation', {
   workspaceId: uuid('workspace_id').notNull(),
   projectId: uuid('project_id').notNull(),
@@ -163,7 +163,7 @@ export const projectInvitation = pgTable('project_invitation', {
   foreignKey({ columns: [t.workspaceId, t.projectId], foreignColumns: [project.workspaceId, project.id] }).onDelete('cascade').onUpdate('cascade'),
 ]);
 
-/** Frühere Mitglieder und Gäste: Beiträge und Verlauf bleiben ohne E-Mail-Adresse lesbar. */
+/** Previous members and guests: Posts and history remain readable without an email address. */
 export const formerMember = pgTable(
   'former_member',
   {
@@ -179,18 +179,18 @@ export const formerMember = pgTable(
 );
 
 /**
- * W10: ruhende Gastzugänge – abgelaufen oder durch die Notfallsperre angehalten. Die Mitgliedschaft ist entfernt
- * (damit jeder Leseweg sie automatisch nicht mehr sieht); der Schnappschuss stellt sie bei Verlängerung bzw. Entsperren
- * unverändert wieder her. Ausdrücklich widerrufene Zugänge werden aus dem Halt gelöscht und kommen nie zurück.
+ * W10: Resting guest accesses – expired or stopped by the emergency block. Membership is removed (so that each
+ * reading path automatically no longer sees it); the snapshot restores it unchanged when extended or unlocked.
+ * Expressly revoked accesses are deleted from the stop and never come back.
  */
 export interface GuestHoldSnapshot {
   access: GuestAccess;
   wholeProject: boolean;
   onlyAssigned: boolean;
-  /** ADR 0063 (fehlt in älteren Schnappschüssen: wie bisher = onlyAssigned bzw. an) */
+  /** ADR 0063 (missing in older snapshots: as before = onlyAssigned or on) */
   ownCreated?: boolean;
   material?: boolean;
-  /** ADR 0235 (fehlt in älteren Schnappschüssen: alle) */
+  /** ADR 0235 (missing in older snapshots: all) */
   tools?: GuestChoice[] | null;
   until: string | null;
   areaIds: string[];
@@ -209,7 +209,7 @@ export const guestHold = pgTable(
     userId: text('user_id')
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
-    /** `links` (Abnahme 0.63): „Teilen per Link“ aus – nur Linkgäste */
+    /** `links` (approval 0.63): "Share by link" - only link guests */
     reason: text('reason').$type<'expired' | 'lock' | 'links'>().notNull(),
     snapshot: jsonb('snapshot').$type<GuestHoldSnapshot>().notNull(),
     heldBy: text('held_by'),
@@ -219,8 +219,8 @@ export const guestHold = pgTable(
 );
 
 /**
- * ADR 0122: persönliche Favoriten in der Lobby – nur für die Person selbst, ändern nichts an Rechten oder an der Lobby
- * anderer.
+ * ADR 0122: personal favorites in the lobby – only for the person himself, do not change rights or the lobby of
+ * others.
  */
 export const projectFavorite = pgTable(
   'project_favorite',
@@ -237,8 +237,8 @@ export const projectFavorite = pgTable(
 );
 
 /**
- * ADR 0124: persönliche Lobby-Ordner (mit Unterordnern). Ordner ordnen nur die eigene Lobby – sie geben keine Rechte
- * und bauen nie die Lobby anderer um. Auflösen statt löschen: Inhalt rückt eine Ebene nach oben.
+ * ADR 0124: personal lobby folders (with subfolders). Folders only arrange their own lobby - they give no
+ * rights and never rebuild the lobby of others.
  */
 export const lobbyFolder = pgTable(
   'lobby_folder',
@@ -261,7 +261,7 @@ export const lobbyFolder = pgTable(
   ],
 );
 
-/** ADR 0124: Platz eines Projekts in der eigenen Lobby (fehlt = oberste Ebene) */
+/** ADR 0124: Place of a project in your own lobby (missing = top level) */
 export const projectPlace = pgTable(
   'project_place',
   {
@@ -278,7 +278,7 @@ export const projectPlace = pgTable(
   (t) => [primaryKey({ columns: [t.userId, t.projectId] }), index('project_place_folder_idx').on(t.folderId)],
 );
 
-/** 0.322 (ADR 0322): eigenes Bild zum Projektstand – ein Bild je Projekt, ausgeliefert über GET /projects/:pid/status-image */
+/** 0.322 (ADR 0322): own image for the project status – one image per project, delivered via GET /projects/:pid/status-image */
 export const projectStatusImage = pgTable('project_status_image', {
   projectId: uuid('project_id')
     .primaryKey()

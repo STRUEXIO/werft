@@ -29,7 +29,7 @@ export async function memberAvatar(workspaceId: string, projectId: string, userI
   return { mime: match[1]!, bytes: Buffer.from(match[2]!, 'base64') };
 }
 
-/** Schlichter Projekteinstieg (Briefing, Ablauf A): nur der Name; Liste und Status entstehen unsichtbar mit. */
+/** Simple project entry (briefing, expiration A): only the name; list and status are invisible. */
 export async function createProject(actor: SessionUser, workspaceId: string, input: CreateProjectInput) {
   const { opId, ...request } = input;
   return runOperation<ProjectDto>({ scope: workspaceId, actorId: actor.id, opId, kind: 'project.create', request }, 201, async (tx) => {
@@ -44,7 +44,7 @@ export async function createProject(actor: SessionUser, workspaceId: string, inp
   });
 }
 
-/** Ereignis-Payload ohne persönliche Rolle */
+/** Event Payload without personal role */
 export function publicProject(row: typeof project.$inferSelect) {
   return { id: row.id, name: row.name, key: row.key, color: row.color, archived: !!row.archivedAt, version: row.version, ...repo.projectSettings(row) };
 }
@@ -63,18 +63,18 @@ export async function updateProject(actor: SessionUser, projectId: string, role:
     if (!row) throw notFound();
     if (row.version !== input.expectedVersion) throw versionConflict(repo.toProjectDto(row, role));
     const p = input.patch;
-    // ADR 0122: archiviert = nur lesen – solange archiviert, ist nur das Wiederherstellen erlaubt
+    // ADR 0122: archived = read only – as long as archived, only the restore is allowed
     if (row.archivedAt && (p.archived !== false || Object.keys(p).some((k) => k !== 'archived'))) throw projectArchived();
-    // P9: Werkzeuge, Startseite, Status – Ausblenden entfernt keine Daten (angeheftete Aufgaben bleiben angeheftet)
+    // P9: Tools, Home Page, Status – Hiding does not remove data (stacked tasks remain tacked)
     const settings = { ...(row.settings ?? {}) };
-    // W07: Bestandsprojekte – vor der ersten Änderung an Werkzeugen/Startseite die bisher sichtbare Reihenfolge festhalten
+    // W07: Existing projects – before the first change to tools/homepage, keep the previously visible order
     if ((p.tools !== undefined || p.home !== undefined || p.order !== undefined) && !settings.order) settings.order = repo.projectSettings(row).order;
     const homeBefore = repo.projectSettings(row).home;
     if (p.tools !== undefined) settings.tools = [...new Set(p.tools)];
     if (p.home !== undefined) settings.home = p.home;
     if (settings.home && settings.home !== 'tasks' && !(settings.tools ?? []).includes(settings.home)) {
       if (p.home === settings.home) throw unprocessable('Dieses Werkzeug ist nicht zugeschaltet.');
-      // W07: die Startseite nicht still ausblenden – erst eine andere zulässige Startseite wählen
+      // W07: do not hide the start page silently – first select another permitted start page
       if (p.tools !== undefined && settings.home === homeBefore) throw unprocessable('Dieses Werkzeug ist die Startseite. Bitte zuerst eine andere Startseite wählen.', { home: ['startseite'] });
       settings.home = 'tasks';
     }
@@ -88,7 +88,7 @@ export async function updateProject(actor: SessionUser, projectId: string, role:
       settings.generalAreaPosition = p.generalAreaPosition;
     }
     if (p.tools !== undefined && settings.order) {
-      // Neu Zugeschaltetes hinten anfügen, Ausgeblendetes aus der Reihenfolge nehmen
+      // Add newly connected back, remove hidden from the order
       settings.order = repo.toolOrder(settings.order, repo.projectSettings({ ...row, settings }).tools, 'tasks');
     }
     if (p.display !== undefined) settings.display = p.display;
@@ -110,7 +110,7 @@ export async function updateProject(actor: SessionUser, projectId: string, role:
       const own = new Set([row.key, ...(settings.formerKeys ?? [])]);
       const taken = await repo.takenKeys(tx, row.workspaceId, row.id);
       if (taken.has(p.key)) throw unprocessable('Dieses Kürzel gibt es im Workspace schon.', { key: ['vergeben'] });
-      // Das alte Kürzel bleibt als Verweis gültig (höchstens zehn frühere)
+      // The old abbreviation remains valid as a reference (maximum ten earlier)
       settings.formerKeys = [...own].filter((k) => k !== p.key).slice(-10);
       key = p.key;
     }
@@ -131,9 +131,9 @@ export async function updateProject(actor: SessionUser, projectId: string, role:
       })
       .where(eq(project.id, projectId))
       .returning();
-    // ADR 0122: beim Archivieren laufende Timer beenden (Zeit bis jetzt bleibt als Entwurf erhalten)
+    // ADR 0122: quit timers running when archiving (time to date remains as draft)
     if (p.archived && !row.archivedAt) await stopProjectTimers(tx, row.workspaceId, projectId, actor.id, opId);
-    // W1 (ADR 0070): Zuschalten/Ausblenden eines Werkzeugs steht im Verlauf (bewusst und nachvollziehbar)
+    // W1 (ADR 0070): Switching on/hiding a tool is in progress (consciously and comprehensibly)
     const toolsBefore = repo.projectSettings(row).tools, toolsAfter = repo.projectSettings(updated!).tools;
     const toolOn = toolsAfter.find((x) => !toolsBefore.includes(x)), toolOff = toolsBefore.find((x) => !toolsAfter.includes(x));
     const meta = p.archived !== undefined && !!p.archived !== !!row.archivedAt
@@ -150,11 +150,11 @@ export async function updateProject(actor: SessionUser, projectId: string, role:
             ? { action: 'tool-off' as const, name: toolOff }
             : null;
     await emitEvent(tx, { scope: scopeOf(projectId), workspaceId: row.workspaceId, type: 'project.updated', actorId: actor.id, opId, entityId: projectId, payload: publicProject(updated!), meta });
-    // Abnahme 0.63: „Teilen per Link → Aus“ lässt auch bestehende Linkgast-Zugänge ruhen; Wiedereinschalten holt nur
-    // Zugänge gültiger Links zurück (gleiche Mechanik wie Ablauf/Notfallsperre: guest_hold)
+    // Assumption 0.63: “Share via link → Off” also lets existing link guest accesses rest; re-engage only gets
+    // Accesses of valid links back (same mechanism as process/emergency blocking: guest_hold)
     const sharingBefore = repo.projectSettings(row).sharing;
     const sharingAfter = repo.projectSettings(updated!).sharing;
-    // B02: auch erneutes Speichern von „Aus“ lässt (Alt-)Linkgäste ruhen – idempotent
+    // B02: also re-saving of “Off” lets (old) link guests rest – idempotent
     if ((sharingBefore !== sharingAfter && (sharingBefore === 'off' || sharingAfter === 'off')) || (p.sharing === 'off' && sharingAfter === 'off')) {
       const n = sharingAfter === 'off' ? await projectLinks.pauseLinkGuests(tx, projectId, actor.id, opId) : await projectLinks.resumeLinkGuests(tx, projectId, actor.id, opId);
       if (sharingBefore !== sharingAfter || n > 0)
@@ -165,12 +165,12 @@ export async function updateProject(actor: SessionUser, projectId: string, role:
   });
 }
 
-/** Stand zum Erstladen: Struktur und Cursor in einer Transaktion (Leitlinie, Seite 8) */
+/** Ready to be loaded: Structure and cursor in a transaction (guideline, page 8) */
 export async function snapshot(projectId: string, role: ProjectRole, access?: Access): Promise<ProjectSnapshotDto> {
   return db.transaction(
     async (tx) => {
       const row = (await repo.getProject(tx, projectId))!;
-      // Zugriffsbereich (P15): nur sichtbare Bereiche, Listen und deren Abschnitte
+      // Access area (P15): only visible areas, lists and their sections
       const lists = await tasks.listsWithCounts(tx, projectId, access);
       const listIds = new Set(lists.map((l) => l.id));
       return {
@@ -181,7 +181,7 @@ export async function snapshot(projectId: string, role: ProjectRole, access?: Ac
         labels: await tasks.labels(tx, projectId),
         fields: await visibleFields(tx, projectId, listIds, access),
         statuses: (await tasks.statuses(tx, projectId)).filter(s => !s.listId || listIds.has(s.listId)),
-        // Gäste sehen Namen, keine Adressen
+        // Guests see names, not addresses
         members: (await repo.listMembers(tx, projectId)).map((m) => (role === 'guest' ? { ...m, email: '' } : m)),
         formerMembers: await repo.formerMembers(tx, projectId),
         cursor: await lastSeq(tx, scopeOf(projectId)),
@@ -191,7 +191,7 @@ export async function snapshot(projectId: string, role: ProjectRole, access?: Ac
   );
 }
 
-/* ---------- Projektmitglieder ---------- */
+/* ---------- Project members ---------- */
 
 async function leadsAfter(tx: Tx, projectId: string, change: { userId: string; role?: ProjectRole; removed?: boolean }) {
   const all = await tx.select({ userId: projectMember.userId, role: projectMember.role }).from(projectMember).where(eq(projectMember.projectId, projectId));
@@ -203,7 +203,7 @@ export async function addMember(actor: SessionUser, workspaceId: string, project
   return runOperation<ProjectMemberDto>({ scope: workspaceId, actorId: actor.id, opId, kind: 'project.member.add', request: { projectId, ...request } }, 201, async (tx) => {
     if (!(await repo.getProject(tx, projectId, true))) throw notFound();
     const wm = await workspaceMembership(tx, workspaceId, input.userId);
-    // Nur aktive Mitglieder desselben Workspaces; Gäste kommen über Freigaben (Stufe 2)
+    // Only active members of the same workspace; guests come via shares (stage 2)
     if (!wm || wm.suspended) throw unprocessable('Diese Person ist nicht Mitglied des Workspaces.', { userId: ['kein Workspace-Mitglied'] });
     if (wm.role === 'guest') throw unprocessable('Gäste lädst du über „Gast einladen …“ ein.', { userId: ['Gast'] });
     if (await repo.membership(tx, projectId, input.userId)) throw unprocessable('Diese Person ist bereits im Projekt.');
@@ -229,13 +229,13 @@ export async function updateMember(
     if (!m) throw notFound('Diese Person ist nicht im Projekt.');
     if (m.version !== input.expectedVersion) throw versionConflict(await repo.getMemberDto(tx, projectId, userId));
     if ((await leadsAfter(tx, projectId, { userId, role: input.patch.role })) === 0) throw unprocessable('Ein Projekt braucht mindestens eine Projektleitung.');
-    // Aus Gast wird Mitglied (P15) nur, wer im Workspace kein Gast mehr ist; Freigaben entfallen dann
+    // Guest becomes a member (P15) only who is no longer a guest in the workspace; releases are then eliminated
     const fromGuest = m.role === 'guest' && input.patch.role && input.patch.role !== 'guest';
     if (fromGuest && (await workspaceMembership(tx, workspaceId, userId))?.role === 'guest') {
       throw unprocessable('Diese Person ist Gast im Workspace – erst dort zum Mitglied machen.', { role: ['Gast'] });
     }
     const role = input.patch.role ?? m.role;
-    // ADR 0063: Zugangsprofil nur für Mitglieder; Leitung und Wechsel der Rolle setzen es zurück
+    // ADR 0063: Members only access profile; leadership and role change reset it
     const profile = input.patch.profile;
     if (profile && role !== 'member') throw unprocessable('Ein Zugangsprofil gibt es nur für Mitglieder.', { profile: ['nur Mitglieder'] });
     const reset = fromGuest || (input.patch.role !== undefined && input.patch.role !== m.role) || profile === null;
@@ -265,7 +265,7 @@ export async function removeMember(actor: SessionUser, workspaceId: string, proj
     if (!(await repo.membership(tx, projectId, userId))) throw notFound('Diese Person ist nicht im Projekt.');
     if ((await leadsAfter(tx, projectId, { userId, removed: true })) === 0) throw unprocessable('Ein Projekt braucht mindestens eine Projektleitung.');
     await unassignFromOpenTasks(tx, { actor, workspaceId, projectId }, userId, opId);
-    // P21: Name bleibt als Schnappschuss (Kommentare, Beiträge, Verlauf) – ohne E-Mail-Adresse
+    // P21: Name remains as a snapshot (comments, contributions, history) – without email address
     const [who] = await tx.select({ name: schema.user.name, role: projectMember.role }).from(projectMember).innerJoin(schema.user, eq(schema.user.id, projectMember.userId)).where(and(eq(projectMember.projectId, projectId), eq(projectMember.userId, userId)));
     if (who) {
       await tx
@@ -280,7 +280,7 @@ export async function removeMember(actor: SessionUser, workspaceId: string, proj
   });
 }
 
-/** ADR 0122: persönlicher Favorit – nur die eigene Lobby, auch in archivierten Projekten und für Gäste */
+/** ADR 0122: personal favorite – only your own lobby, also in archived projects and for guests */
 export async function setFavorite(actor: SessionUser, workspaceId: string, projectId: string, input: { opId: string; on: boolean }) {
   return runOperation<{ on: boolean }>({ scope: workspaceId, actorId: actor.id, opId: input.opId, kind: 'project.favorite', request: { projectId, on: input.on } }, 200, async (tx) => {
     if (input.on) await tx.insert(schema.projectFavorite).values({ userId: actor.id, projectId }).onConflictDoNothing();
@@ -290,8 +290,9 @@ export async function setFavorite(actor: SessionUser, workspaceId: string, proje
 }
 
 /**
- * 0.322 (ADR 0322): Bild zum Projektstand. Foto der Bibliothek als URL; eigenes Bild (geprüftes PNG/JPEG/WebP, höchstens
- * 240 KB) in `project_status_image`, im Status nur `upload:<tag>`. `image` fehlt = bisheriges Bild bleibt.
+ * 0.322 (ADR 0322): Image of the project status. Photo of the library as URL; own image (checked PNG/JPEG/WebP,
+ * maximum 240 KB) in `project_status_image`, in the status only `upload:<tag>`. `image` is missing = previous
+ * image remains.
  */
 async function statusImage(tx: Tx, projectId: string, prev: { image?: string | null; imageFocus?: number; imageFocusX?: number } | null, h: { image?: string | null; imageFocus?: number; imageFocusX?: number }) {
   let image = prev?.image ?? null;

@@ -3,8 +3,8 @@ import { nextOnDate } from '@werft/contracts';
 import { todayIn } from '@werft/domain';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-describe('Kalenderdatum in Vorlagen (ADR 0345)', () => {
-  it('nächster passender Tag, Monatsende, Jahreswechsel', () => {
+describe('Calendar date in templates (ADR 0345)', () => {
+  it('next suitable day, end of month, turn of year', () => {
     expect(nextOnDate('2026-12-12', { months: [3], day: 15 })).toBe('2027-03-15');
     expect(nextOnDate('2026-03-15', { months: [3], day: 15 })).toBe('2026-03-15');
     expect(nextOnDate('2026-03-16', { months: [3, 10], day: 15 })).toBe('2026-10-15');
@@ -13,7 +13,7 @@ describe('Kalenderdatum in Vorlagen (ADR 0345)', () => {
   });
 });
 
-dbDescribe('Vorlagen mit festen Monaten', () => {
+dbDescribe('Templates with fixed months', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, ws: string;
   let ana: { cookie: string; id: string };
   const c = () => client(app, ana.cookie);
@@ -25,7 +25,7 @@ dbDescribe('Vorlagen mit festen Monaten', () => {
     ana = await inviteNewUser(app, setup.cookie, ws, 'pflege@werft.test');
   });
 
-  it('Pflegevertrag: erste Termine im Jahr gesetzt, jährlich wiederkehrend', async () => {
+  it('Care contract: first events set in the year, recurring annually', async () => {
     const pid = (await c().post(`/api/workspaces/${ws}/blueprints/T96/install`, { opId: op(), name: 'Wohnanlage Lindenhof', anchors: {}, roles: {}, modules: [] })).data.id;
     const tasks = (await c().get(`/api/projects/${pid}/tasks?state=open`)).data.items as { title: string; dueDate: string | null; repeat: { unit: string } | null }[];
     const today = todayIn('Europe/Berlin');
@@ -36,7 +36,7 @@ dbDescribe('Vorlagen mit festen Monaten', () => {
   });
 });
 
-dbDescribe('Branche der Arbeitsgruppe und Datenhinweis (ADR 0345)', () => {
+dbDescribe('Workspace industry and data reference (ADR 0345)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, ws: string;
   let ana: { cookie: string; id: string };
   const c = () => client(app, ana.cookie);
@@ -54,7 +54,7 @@ dbDescribe('Branche der Arbeitsgruppe und Datenhinweis (ADR 0345)', () => {
     ana = await inviteNewUser(app, setup.cookie, ws, 'praxis@werft.test');
   });
 
-  it('Praxis-Vorlage setzt den Datenhinweis; Leitung ändert ihn', async () => {
+  it('Practice template sets the data hint; lead changes it', async () => {
     const pid = (await c().post(`/api/workspaces/${ws}/blueprints/T116/install`, { opId: op(), name: 'QM Praxis Dr. Muster', anchors: {}, roles: {}, modules: [] })).data.id;
     const p = (await c().get(`/api/projects/${pid}`)).data;
     const project = p.project ?? p;

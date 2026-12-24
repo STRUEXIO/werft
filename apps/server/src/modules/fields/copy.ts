@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto';
 import { schema } from '../../platform/db/index.js';
 import type { CopyRun } from '../templates/types.js';
 
-/** Eigene Felder (P18) gehören zur Struktur und kommen immer mit; Auswahlwerte behalten ihre IDs */
+/** Custom fields (P18) belong to the structure and always come with them; selection values keep their IDs */
 export async function copyFields(run: CopyRun) {
   const visible = new Set((await visibleFields(run.tx, run.from, new Set(run.maps.list.keys()), run.access)).map(f => f.id));
   const rows = (await run.tx.select().from(schema.customField).where(eq(schema.customField.projectId, run.from))).filter(f => visible.has(f.id));
@@ -16,20 +16,20 @@ export async function copyFields(run: CopyRun) {
   );
 }
 
-/** Werte einer Aufgabe auf die neuen Felder umschreiben; Personen nur, wenn sie mitkommen */
+/** Rewrite values of a task to the new fields; people only if they come along */
 export function mapFieldValues(run: CopyRun, values: Record<string, FV> | null): Record<string, FV> {
   const out: Record<string, FV> = {};
   for (const [id, v] of Object.entries(values ?? {})) {
     const f = run.maps.field.get(id);
     if (!f) continue;
-    // ADR 0238/0239: nur Mitglieder, die mitkommen – Personen ohne Konto (Personendaten) nie
+    // ADR 0238/0239: only members who come along – people without an account (personal data) never
     if (f.kind === 'person') {
       const keep = idsOf(v).filter((x) => run.members.has(x));
       if (!keep.length) continue;
       out[f.id] = Array.isArray(v) ? keep : keep[0]!;
       continue;
     }
-    // ADR 0239: Termine werden erst nach den Aufgaben kopiert – vorläufig die alte ID, `remapEventFields` hängt um
+    // ADR 0239: Dates are copied only after the tasks – for the time being the old ID, `remapEventFields` depends on
     if (f.kind === 'event') {
       if (typeof v === 'string') out[f.id] = v;
       continue;
@@ -39,7 +39,7 @@ export function mapFieldValues(run: CopyRun, values: Record<string, FV> | null):
   return out;
 }
 
-/** ADR 0239: Terminfelder der kopierten Aufgaben auf die kopierten Termine umhängen; was nicht mitkam, wird geleert */
+/** ADR 0239: Transfer event fields of the copied tasks to the copied events; what did not come along is emptied */
 export async function remapEventFields(run: CopyRun) {
   const ids = [...run.maps.field.values()].filter((f) => f.kind === 'event').map((f) => f.id);
   if (!ids.length) return;

@@ -43,7 +43,7 @@ function fresh(kind: OverviewWidget['kind']): OverviewWidget {
   }
 }
 
-/** ADR 0334: bisheriger Aufbau als Ausgangspunkt – „Projektstand“ wird zu Projektstand (Notiz, Bild) und Kennzahlen */
+/** ADR 0334: previous setup as starting point – “Project status” becomes project status (note, picture) and key figures */
 export function legacyWidgets(project: ProjectDto): OverviewWidget[] {
   const order = project.overviewBlocks ?? [...OVERVIEW_BLOCKS];
   return order.flatMap((k): OverviewWidget[] => (k === 'state' ? [fresh('status'), fresh('state')] : BLOCKS.includes(k as OverviewWidget['kind']) ? [fresh(k as OverviewWidget['kind'])] : []));
@@ -276,7 +276,7 @@ function Settings({ project, w, onChange }: { project: ProjectDto; w: OverviewWi
   );
 }
 
-/* ---------- ADR 0335: Auswahl für Werkzeug-Widgets ---------- */
+/* ---------- ADR 0335: Selection for tool widgets ---------- */
 
 function FolderPick({ project, value, onChange }: { project: ProjectDto; value: string | null; onChange: (v: string | null) => void }) {
   const q = useQuery({ queryKey: ['p', project.id, 'ow', 'folders'], queryFn: () => api.get<{ folders: FolderDto[] }>(`/api/projects/${project.id}/files`) });

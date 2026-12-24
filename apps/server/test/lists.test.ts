@@ -7,10 +7,10 @@ type List = { id: string; name: string | null; version: number };
 type Status = { id: string; name: string; category: string; version: number };
 
 /**
- * Paket P4 „Erster Ausbau“ (Briefing, Seite 6): weitere Listen, Board-Spalten, bestehende Aufgaben verschieben.
- * Abnahme: keine Datenkopie, Links bleiben gültig, nach Zusammenführen stimmen Anzahl, Reihenfolge und IDs.
+ * Package P4 "First extension" (briefing, page 6): additional lists, board columns, postpone existing tasks.
+ * approval: no data copy, links remain valid, after merging agree number, order and IDs.
  */
-dbDescribe('Listen und Board-Spalten', () => {
+dbDescribe('Lists and Board Columns', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: { cookie: string; id: string };
@@ -33,7 +33,7 @@ dbDescribe('Listen und Board-Spalten', () => {
     await c().post(`/api/projects/${pid}/tasks/bulk`, { opId: op(), titles: ['Anmeldung', 'Busse', 'Material', 'Betreuer'] });
   });
 
-  it('zweite Liste: anlegen, vorhandene Aufgaben zuordnen – IDs bleiben', async () => {
+  it('second list: Create, assign existing tasks – remain IDs', async () => {
     const r = await c().post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Vor Ort' });
     expect(r.status).toBe(201);
     const before = await tasksOf();
@@ -43,7 +43,7 @@ dbDescribe('Listen und Board-Spalten', () => {
     expect((await c().get(`/api/tasks/${busse.id}`)).data.title).toBe('Busse');
   });
 
-  it('Listen umsortieren über Nachbarn', async () => {
+  it('Re-sorting lists about neighbors', async () => {
     const { lists } = await snapshot();
     expect(lists.map((l) => l.name)).toEqual([null, 'Vor Ort']);
     const vorOrt = lists[1]!;
@@ -54,10 +54,10 @@ dbDescribe('Listen und Board-Spalten', () => {
     expect(stale.status).toBe(409);
   });
 
-  it('Zusammenführen: Anzahl, Reihenfolge und IDs stimmen; erledigte und archivierte wandern mit; Wiederholung ist sicher', async () => {
+  it('Merge: number, order and IDs match; completed and archived migrate; repetition is safe', async () => {
     const { lists } = await snapshot();
     const [vorOrt, first] = lists as [List, List];
-    // In „Vor Ort“: Busse + zwei neue, eine davon erledigt, eine archiviert
+    // In “On-site”: buses + two new ones, one done, one archived
     const a = (await c().post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Zelte', listId: vorOrt.id })).data as Task;
     const b = (await c().post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Grill', listId: vorOrt.id })).data as Task;
     const gone = (await c().post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Weg', listId: vorOrt.id })).data as Task;
@@ -75,23 +75,23 @@ dbDescribe('Listen und Board-Spalten', () => {
     expect(again.data).toEqual(r.data);
 
     const after = (await tasksOf()).filter((t) => t.listId === first.id).map((t) => t.id);
-    expect(after).toEqual([...firstBefore, ...sourceOpen]); // Reihenfolge: Ziel zuerst, dann die Quelle in ihrer Ordnung
+    expect(after).toEqual([...firstBefore, ...sourceOpen]); // Order: goal first, then the source in its order
     expect((await tasksOf('done')).find((t) => t.id === b.id)?.listId).toBe(first.id);
-    expect((await c().get(`/api/tasks/${a.id}`)).data.id).toBe(a.id); // Link gültig
+    expect((await c().get(`/api/tasks/${a.id}`)).data.id).toBe(a.id); // Link valid
     const restored = await c().post(`/api/tasks/${gone.id}/restore`, { opId: op() });
-    expect(restored.data.listId).toBe(first.id); // auch Archiviertes kam mit
+    expect(restored.data.listId).toBe(first.id); // Also archived came with
     expect((await snapshot()).lists.map((l) => l.id)).toEqual([first.id]);
     expect((await c().patch(`/api/lists/${vorOrt.id}`, { opId: op(), expectedVersion: 9, patch: { name: 'x' } })).status).toBe(404);
   });
 
-  it('Zusammenführen ist geschützt: nicht mit sich selbst, nicht über Projektgrenzen, nicht für Fremde', async () => {
+  it('Bringing together is protected: not with yourself, not across project boundaries, not for strangers', async () => {
     const { lists } = await snapshot();
     const self = await c().post(`/api/lists/${lists[0]!.id}/merge`, { opId: op(), targetListId: lists[0]!.id });
     expect(self.status).toBe(422);
     const foreignList = (await client(app, ben.cookie).get(`/api/projects/${otherPid}/snapshot`)).data.lists[0].id;
     expect((await c().post(`/api/lists/${lists[0]!.id}/merge`, { opId: op(), targetListId: foreignList })).status).toBe(404);
     expect((await client(app, ben.cookie).post(`/api/lists/${lists[0]!.id}/merge`, { opId: op(), targetListId: foreignList })).status).toBe(404);
-    // Unabhängig von der Sortierung der IDs (Sperr-Reihenfolge): fremdes Ziel nie als „sich selbst“ behandeln
+    // Regardless of the sorting of IDs (lock order): never treat the foreign target as “itself”
     for (let i = 0; i < 6; i++) {
       const other = (await client(app, ben.cookie).post(`/api/projects/${otherPid}/lists`, { opId: op(), name: `Fremd ${i}` })).data.id;
       expect((await c().post(`/api/lists/${lists[0]!.id}/merge`, { opId: op(), targetListId: other })).status).toBe(404);
@@ -99,7 +99,7 @@ dbDescribe('Listen und Board-Spalten', () => {
     expect((await snapshot()).lists.map((l) => l.id)).toEqual(lists.map((l) => l.id));
   });
 
-  it('Board-Spalten: anlegen (vor „Erledigt“), umbenennen, Aufgabe direkt in einer Spalte anlegen', async () => {
+  it('Board columns: Create (before “Done”), rename, create task directly in a column', async () => {
     const r = await c().post(`/api/projects/${pid}/statuses`, { opId: op(), name: 'Wartet' });
     expect(r.status).toBe(201);
     expect(r.data.category).toBe('active');
@@ -116,7 +116,7 @@ dbDescribe('Listen und Board-Spalten', () => {
     expect((await client(app, ben.cookie).patch(`/api/statuses/${r.data.id}`, { opId: op(), expectedVersion: 2, patch: { name: 'x' } })).status).toBe(404);
   });
 
-  it('Spalte entfernen: Aufgaben wechseln mit, Erledigt ist optional, Selbstzuordnung ungültig', async () => {
+  it('Remove column: Switch tasks, Complete is optional, self-task is invalid', async () => {
     const { statuses } = await snapshot();
     const wait = statuses.find((s) => s.name.startsWith('Wartet'))!;
     const done = statuses.find((s) => s.category === 'done')!;
@@ -132,7 +132,7 @@ dbDescribe('Listen und Board-Spalten', () => {
     expect((await c().post(`/api/statuses/${open.id}/remove`, { opId: op(), targetStatusId: open.id })).status).toBe(422);
   });
 
-  it('Audit F04: Liste mit ID vom Browser, direkt danach die erste Aufgabe darin; ID nicht doppelt', async () => {
+  it('Audit F04: List with ID from the browser, immediately after the first task in it; ID not double', async () => {
     const id = randomUUID();
     const r = await c().post(`/api/projects/${pid}/lists`, { opId: op(), id, name: 'Programm' });
     expect(r.status).toBe(201);

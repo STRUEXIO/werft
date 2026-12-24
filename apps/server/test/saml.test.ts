@@ -37,7 +37,7 @@ function respond(o: { requestId: string | null; acs: string; audience: string; n
  * ADR 0279: SAML sign-in. Only answers to our own requests, signed by the configured certificate, once; never creates
  * accounts; links via profile or for SCIM-created accounts of the provider's workspace.
  */
-dbDescribe('SAML-Anmeldung (ADR 0279)', () => {
+dbDescribe('SAML application (ADR 0279)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let admin: string;
@@ -70,7 +70,7 @@ dbDescribe('SAML-Anmeldung (ADR 0279)', () => {
     ana = await inviteNewUser(app, admin, ws, 'ana@werft.test');
   });
 
-  it('Instanz-Admin legt einen SAML-Anbieter an; Zertifikat wird geprüft', async () => {
+  it('Instance admin creates a SAML provider; certificate is checked', async () => {
     const base = { opId: op(), id: pid, expectedVersion: 0, label: 'Firmen-Login', protocol: 'saml', issuer: IDP, ssoUrl: 'https://idp.example.test/sso', workspaceId: ws, enabled: true };
     expect((await client(app, ana.cookie).put('/api/admin/identity-providers', { ...base, certificate: fixture('idp-cert.pem') })).status).toBe(403);
     expect((await client(app, admin).put('/api/admin/identity-providers', { ...base, certificate: 'kein Zertifikat' })).status).toBe(422);
@@ -89,7 +89,7 @@ dbDescribe('SAML-Anmeldung (ADR 0279)', () => {
     expect(cfg.data.loginProviders).toContainEqual({ id: `saml-${pid}`, label: 'Firmen-Login', protocol: 'saml' });
   });
 
-  it('ohne Verknüpfung keine Anmeldung; Verknüpfung nur mit Sitzung', async () => {
+  it('without link no registration; link only with session', async () => {
     const s = await begin(`/saml/${pid}/login?callbackURL=/projekte`);
     expect(s.loc).toMatch(/^https:\/\/idp\.example\.test\/sso\?SAMLRequest=/);
     expect(await post(respond({ requestId: s.requestId, acs, audience: entityId, nameId: 'ana-1', email: 'ana@werft.test' }), s.relay)).toBe('/anmelden?providerError=1');
@@ -100,7 +100,7 @@ dbDescribe('SAML-Anmeldung (ADR 0279)', () => {
     expect(await post(respond({ requestId: l.requestId, acs, audience: entityId, nameId: 'ana-1', email: 'ana@werft.test' }), l.relay)).toBe('/?loginMethods=linked');
   });
 
-  it('meldet verknüpfte Konten an – über einen einmaligen Code', async () => {
+  it('logs in linked accounts – via a unique code', async () => {
     const s = await begin(`/saml/${pid}/login?callbackURL=/projekte`);
     const loc = await post(respond({ requestId: s.requestId, acs, audience: entityId, nameId: 'ana-1' }), s.relay);
     expect(loc).toMatch(/^\/api\/auth\/sign-in-code\?code=/);
@@ -112,7 +112,7 @@ dbDescribe('SAML-Anmeldung (ADR 0279)', () => {
     expect((await finish(loc)).loc).toBe('/anmelden?providerError=1');
   });
 
-  it('lehnt fremde Signatur, falsches Publikum, unaufgeforderte und wiederholte Antworten ab', async () => {
+  it('rejects foreign signature, false audience, unsolicited and repeated answers', async () => {
     const fail = '/anmelden?providerError=1';
     let s = await begin(`/saml/${pid}/login`);
     expect(await post(respond({ requestId: s.requestId, acs, audience: entityId, nameId: 'ana-1', key: fixture('other-key.pem') }), s.relay)).toBe(fail);
@@ -133,7 +133,7 @@ dbDescribe('SAML-Anmeldung (ADR 0279)', () => {
     expect(await post(ok, s.relay)).toBe(fail);
   });
 
-  it('SCIM-angelegte Konten des Workspaces werden beim ersten Mal per E-Mail verknüpft', async () => {
+  it('SCIM created accounts of the workspace are linked by email the first time', async () => {
     const t = (await client(app, admin).post(`/api/workspaces/${ws}/scim-tokens`, { opId: op(), id: randomUUID(), name: 'IdP' })).data.secret;
     const created = await app.request('/scim/v2/Users', { method: 'POST', headers: { authorization: `Bearer ${t}`, 'content-type': 'application/scim+json' }, body: JSON.stringify({ userName: 'neu@firma.test', displayName: 'Neu' }) });
     const uid = (await created.json()).id;
@@ -146,7 +146,7 @@ dbDescribe('SAML-Anmeldung (ADR 0279)', () => {
     expect(await post(respond({ requestId: s2.requestId, acs, audience: entityId, nameId: 'neu-7' }), s2.relay)).toBe('/anmelden?providerError=1');
   });
 
-  it('deaktivierter Anbieter startet keine Anmeldung', async () => {
+  it('Deactivated provider does not start a registration', async () => {
     const cur = (await client(app, admin).get('/api/admin/identity-providers')).data.items[0];
     await client(app, admin).put('/api/admin/identity-providers', { opId: op(), id: pid, expectedVersion: cur.version, label: cur.label, protocol: 'saml', issuer: IDP, ssoUrl: cur.ssoUrl, certificate: cur.certificate, workspaceId: ws, enabled: false });
     expect((await begin(`/saml/${pid}/login`)).loc).toBe('/anmelden?providerError=1');

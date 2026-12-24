@@ -2,14 +2,14 @@ import { useSyncExternalStore } from 'react';
 import type { PresenceDto } from '@werft/contracts';
 
 /**
- * Präsenz (Paket P9): wer gerade in einem Projekt ist und welche Aufgabe offen hat. Flüchtig – kommt nur über den
- * WebSocket, steht nicht im Query-Cache und überlebt kein Neuladen. Zeilen fragen gezielt „wer hat MICH offen?“ ab
- * und zeichnen nur bei Änderung genau dieser Antwort neu.
+ * Presence (package P9): who is currently in a project and which task is open. Fleeting – comes only via the
+ * WebSocket, is not in the query cache and does not survive reloading me open? and redraw only when changing
+ * that exact answer.
  */
 class PresenceStore {
   private byProject = new Map<string, PresenceDto[]>();
   private listeners = new Set<() => void>();
-  /** Eigene Meldung – wird nach jedem Neuverbinden erneut gesendet */
+  /** Own message – is sent again after each reconnection */
   mine: { projectId: string | null; taskId: string | null } = { projectId: null, taskId: null };
   meId: string | null = null;
 
@@ -35,13 +35,13 @@ class PresenceStore {
 const NONE: PresenceDto[] = [];
 export const presence = new PresenceStore();
 
-/** Andere Personen im Projekt (ohne mich) */
+/** Other people in the project (without me) */
 export function useOthersInProject(projectId: string): PresenceDto[] {
   const all = useSyncExternalStore(presence.subscribe, () => presence.people(projectId));
   return all.filter((p) => p.userId !== presence.meId);
 }
 
-/** Namen der anderen, die diese Aufgabe gerade offen haben – als Zeichenkette, damit nur Änderungen neu zeichnen */
+/** Names of others who have this task open right now – as a string so that only changes are redrawn */
 export function useViewers(projectId: string, taskId: string): string {
   return useSyncExternalStore(presence.subscribe, () =>
     presence

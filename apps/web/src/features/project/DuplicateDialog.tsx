@@ -13,8 +13,8 @@ import { Button, Field, Input, Notice } from '../../ui/ui.js';
 const DEFAULTS: DuplicateInclude = { tasks: true, done: 'reopen', checklists: true, assignees: false, members: false, areas: true, files: true, pages: true, structure: true };
 
 /**
- * Projekt duplizieren bzw. aus einer Vorlage anlegen (P17, ADR 0020): Auswahl, was mitkommt, und ein neuer Starttermin,
- * um den alle Termine gleichmäßig verschoben werden. Kommentare, Anhänge und Verlauf kommen nie mit.
+ * Duplicate project or create it from a template (P17, ADR 0020): Select what comes along and a new start date
+ * by which all dates are moved evenly.
  */
 export function DuplicateDialog({
   open,
@@ -29,7 +29,7 @@ export function DuplicateDialog({
   projectId: string;
   workspaceId: string;
   name: string;
-  /** aus der Lobby „Verwenden“: Name ohne „(Kopie)“ vorschlagen */
+  /** from the lobby "Use": propose name without "(copy)" */
   template?: boolean;
 }) {
   const info = useDuplicateInfo(projectId, open);
@@ -57,7 +57,7 @@ export function DuplicateDialog({
   }, [open, name, template]);
 
   const d = info.data;
-  // ADR 0093: Quelle schon in einer Serie → „nächste Ausgabe“ vorausgewählt, Name zählt hoch
+  // ADR 0093: Source already preselected in a series → “next issue”, name counts high
   const [seriesSeen, setSeriesSeen] = useState(false);
   useEffect(() => {
     if (!open || !d || seriesSeen || template) return;

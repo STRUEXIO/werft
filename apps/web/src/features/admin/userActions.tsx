@@ -5,7 +5,7 @@ import { useOutboxEntries } from '../../platform/outbox.js';
 import { queryClient, keys } from '../../platform/queries.js';
 import { Notice } from '../../ui/ui.js';
 import { t } from '../../i18n/index.js';
-/** Gemeinsam für Personenaktionen; Fehler behalten die Eingaben, Nachladen aktualisiert die Konfliktbasis. */
+/** Common for person actions; errors keep the inputs, reload updates the conflict base. */
 export function useUserAction(userId: string) {
  const [busy, setBusy] = useState(false), [message, setMessage] = useState(''), [error, setError] = useState(false);
  const base = '/api/admin/users/' + encodeURIComponent(userId);

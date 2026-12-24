@@ -54,7 +54,7 @@ notifications.put('/tasks/:tid/follow', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/* ---------- P23: Einstellungen, Push-Geräte, Erinnerungen ---------- */
+/* ---------- P23: Settings, Push Devices, Reminders ---------- */
 
 notifications.get('/me/notify', async (c) => c.json(await personal.prefs(db, requireUser(c).id)));
 
@@ -68,7 +68,7 @@ notifications.patch('/admin/notify', async c => {
   return c.json(r.body, r.status);
 });
 
-/** ADR 0219: Instanz-Admins stellen die Benachrichtigungen einer Person ein (ohne Geräte); die Person sieht einen Hinweis */
+/** ADR 0219: instance admins set a person’s notifications (without devices); the person sees a notice */
 notifications.get('/admin/users/:uid/notify', async (c) => {
   requireAdminScope(requireUser(c), 'users');
   const [u] = await db.select({ id: schema.user.id }).from(schema.user).where(eq(schema.user.id, c.req.param('uid')));
@@ -108,7 +108,7 @@ notifications.put('/tasks/:tid/reminder', async (c) => {
   return c.json({ reminder: r.body }, r.status);
 });
 
-/** Abbestellen aus der Mail: GET zeigt eine Bestätigung (Mail-Scanner öffnen Links), POST bestellt ab (auch Ein-Klick) */
+/** Unsubscribe from the mail: GET shows a confirmation (open mail scanner links), POST orders from (also one-click) */
 function page(title: string, body: string) {
   const esc = (s: string) => s.replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[ch]!);
   return `<!doctype html><html lang="de"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(title)}</title>

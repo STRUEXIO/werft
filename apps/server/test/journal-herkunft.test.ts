@@ -2,8 +2,8 @@ import { randomUUID } from 'node:crypto';
 import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-/** ADR 0216: Herkunft von Journaleinträgen – Anzeige, Filter, Gastlink ohne Kommentartext */
-dbDescribe('Herkunft im Projektjournal', () => {
+/** ADR 0216: Origin of journal entries – display, filter, guest link without comment text */
+dbDescribe('Origin in the project journal', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, pid: string, key: string, task: { id: string; number: number }, cid: string;
   let lea: { cookie: string; id: string };
   const as = () => client(app, lea.cookie);
@@ -26,18 +26,18 @@ dbDescribe('Herkunft im Projektjournal', () => {
     await entry('Aus Kommentar', { kind: 'comment', id: cid });
     await entry('Aus Thema', { kind: 'topic', id: topic });
     const plain = await entry('Ohne Herkunft');
-    // nachträglich verknüpft ist keine Herkunft
+    // Subsequently linked is not origin
     expect((await as().put(`/api/projects/${pid}/links`, { opId: op(), from: { kind: 'journal', id: plain.id }, to: { kind: 'task', id: task.id }, on: true })).status).toBeLessThan(300);
   });
 
-  it('Liste liefert die Herkunft als Beziehung „origin“, getrennt von einfachen Verknüpfungen', async () => {
+  it('List provides the origin as a relationship “origin”, separated from simple shortcuts', async () => {
     const items = (await as().get(`/api/projects/${pid}/journal`)).data.items as { title: string; links: { kind: string; relation?: string | null }[] }[];
     expect(items.find((x) => x.title === 'Aus Aufgabe')!.links).toEqual([expect.objectContaining({ kind: 'task', relation: 'origin' })]);
     expect(items.find((x) => x.title === 'Aus Kommentar')!.links).toEqual([expect.objectContaining({ kind: 'comment', relation: 'origin', taskTitle: 'Impressum anpassen' })]);
     expect(items.find((x) => x.title === 'Ohne Herkunft')!.links.every((l) => l.relation !== 'origin')).toBe(true);
   });
 
-  it('Filter „Herkunft“: Art oder ohne', async () => {
+  it('Filter “Origin”: type or without', async () => {
     const f = async (origin: string) => titles((await as().get(`/api/projects/${pid}/journal?origin=${origin}`)).data.items);
     expect(await f('task')).toEqual(['Aus Aufgabe']);
     expect(await f('comment')).toEqual(['Aus Kommentar']);
@@ -49,7 +49,7 @@ dbDescribe('Herkunft im Projektjournal', () => {
     expect(html).toContain('Aus Kommentar zu „Impressum anpassen“');
   });
 
-  it('Gastlink: Herkunft mit Art und Schlüssel, Kommentar nur über die Aufgabe; Filter nur mit Verknüpfungen', async () => {
+  it('Guest link: origin with type and key, comment only about the task; filter only with links', async () => {
     const l = (await as().post(`/api/projects/${pid}/shares`, { opId: op(), kind: 'journal', targetId: pid, journalScope: { links: true } })).data;
     const path = `/api${new URL(l.url).pathname}`;
     const page = (await client(app).get(`${path}/journal`)).data;

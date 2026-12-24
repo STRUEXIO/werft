@@ -284,7 +284,7 @@ export function renderPdf(r: Pick<Row, 'title' | 'day' | 'start' | 'timeZone' | 
   return Buffer.from(doc.bytes({ title: r.title }));
 }
 
-/** ADR 0352: one line for catering and service – „Gäste: 84 (davon 6 Kinder) · Menü: Fleisch 40, Fisch 20 · …“ */
+/** ADR 0352: one line for catering and service – “Guests: 84 (including 6 children) · Menu: Meat 40, Fish 20 ·...” */
 export function guestLine(g: GuestNumbersDto): string {
   const parts = [`Gäste: ${g.persons}${g.children ? ` (davon ${g.children} ${g.children === 1 ? 'Kind' : 'Kinder'})` : ''}`];
   if (g.choices.length) parts.push(`${g.choiceLabel}: ${g.choices.map((c) => `${c.label} ${c.n}`).join(', ')}`);

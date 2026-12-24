@@ -7,8 +7,9 @@ import { schema, type Tx } from '../../platform/db/index.js';
 import { enqueueJob, kickJobWorker } from '../../platform/jobs.js';
 
 /**
- * Anlass für Automationen (ADR 0066) – von Fachdiensten in IHRER Transaktion gemeldet (kein Import der Engine, damit
- * keine Kreisabhängigkeiten entstehen). Nur wenn es passende aktive Regeln gibt, entsteht ein dauerhafter Auftrag.
+ * Reason for automation ADR 0066 – from specialized services in their Transaction reported (no import of the
+ * engine, so that no circle dependencies arise).Only if there are suitable active rules, a permanent order
+ * arises.
  */
 const { automationRule } = schema;
 
@@ -17,18 +18,18 @@ export interface Signal {
   projectId: string;
   trigger: TriggerKind;
   target: { kind: 'task' | 'intake' | 'file' | 'approval' | 'project' | 'commitment'; id: string };
-  /** stabiler Anlass (z. B. Fassung, opId) – zusammen mit Regel und Fassung der Laufschlüssel */
+  /** stable start (e.g., version, opId) – together with rule and version of the run key */
   key: string;
   actorId: string | null;
-  /** ADR 0127: Einzelheit des Anlasses (z. B. die Person, die zuständig wurde) */
+  /** ADR 0127: Details of the occasion (e.g. the person who became responsible) */
   detail?: string;
-  /** Tag des Anlasses (Fristen werden ab diesem Tag gerechnet – auch bei späterer Wiederholung gleich) */
+  /** Day of the event (deadlines are counted from this day – even with later repetition) */
   day: string;
 }
 
-/** Anlass melden (in der fachlichen Transaktion): nur wenn es passende aktive Regeln gibt */
+/** Report the reason (in the professional transaction): only if there are suitable active rules */
 export async function signal(tx: Tx, s: Omit<Signal, 'day'> & { day?: string }) {
-  // ADR 0122: archivierte Projekte lösen keine Regeln aus
+  // ADR 0122: Archived projects do not trigger rules
   const [p] = await tx.select({ archivedAt: schema.project.archivedAt }).from(schema.project).where(eq(schema.project.id, s.projectId));
   if (!p || p.archivedAt) return;
   const [r] = await tx

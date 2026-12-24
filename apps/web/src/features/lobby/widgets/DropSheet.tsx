@@ -15,7 +15,7 @@ type Then = 'store' | 'tasks' | 'ai';
 const size = (n: number) => (n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))} KB` : `${(n / 1024 / 1024).toLocaleString(locale, { maximumFractionDigits: 1 })} MB`);
 const stem = (name: string) => name.replace(/\.[^.]{1,6}$/, '').replace(/[_-]+/g, ' ').trim() || name;
 
-/** Gleicher Weg wie in der Ablage; gibt es den Namen schon, bleiben beide Dateien erhalten */
+/** Same way as in the storage; if there is the name already, both files are preserved */
 async function upload(projectId: string, folderId: string | null, file: File, same?: 'new'): Promise<FileUploadResultDto> {
   const res = await fetch(`/api/projects/${projectId}/files?opId=${newOpId()}${folderId ? `&folder=${folderId}` : ''}${same ? `&same=${same}` : ''}`, {
     method: 'POST',
@@ -29,10 +29,10 @@ async function upload(projectId: string, folderId: string | null, file: File, sa
 }
 
 /**
- * ADR 0332: Dateien aus der Lobby ablegen – erst fragen, wohin (Projekt, Ordner) und ob daraus etwas entstehen soll
- * (je Datei eine Aufgabe, mit KI verstehen). Die Dateien bleiben bis dahin nur im Browser.
+ * ADR 0332: Put files from the lobby – ask where (project, folder) and if something should come out of it (one
+ * task per file, understand with AI).
  */
-export function DropSheet({ workspaceId, files, onClose, projectId: fixed }: { workspaceId: string; files: File[]; onClose: () => void; /** ADR 0334: in der Projektübersicht fest */ projectId?: string }) {
+export function DropSheet({ workspaceId, files, onClose, projectId: fixed }: { workspaceId: string; files: File[]; onClose: () => void; /** ADR 0334: fixed in the project overview */ projectId?: string }) {
   const navigate = useNavigate();
   const cards = useProjectCards(workspaceId);
   const targets = (cards.data?.items ?? []).filter((p: ProjectCardDto) => !p.template && !p.archived && p.role !== 'guest' && (!p.tools || p.tools.includes('files')));
@@ -45,7 +45,7 @@ export function DropSheet({ workspaceId, files, onClose, projectId: fixed }: { w
   const folders = useFolderContent(projectId, null);
   const ai = useAiStatus(projectId, !!projectId);
 
-  // Vorschlag: Projekt nach Dateinamen (mit KI, sonst nach gleichen Wörtern)
+  // Suggestion: Project by file name (with AI, otherwise by same words)
   useEffect(() => {
     if (fixed) return;
     let off = false;

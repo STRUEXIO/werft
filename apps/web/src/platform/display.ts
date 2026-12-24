@@ -8,10 +8,9 @@ import { storage } from './storage.js';
 import { applyLanguage, storedLanguage, type Language } from '../i18n/index.js';
 
 /**
- * 0.151 (ADR 0153): persönliche Darstellung – System/Hell/Dunkel, Dichte, Bewegung.
- * `public/theme-boot.js` wendet den lokalen Startwert schon vor dem ersten Zeichnen an; hier wird er geändert,
- * mit dem Konto abgeglichen (Konto gewinnt, sobald es einen Wert hat) und an <html> gespiegelt.
- * Ohne Anmeldung bleibt die Wahl gerätebezogen.
+ * 0.151 (ADR 0153): personal representation – system/bright/dark, density, movement. `public/theme-boot.js`
+ * applies the local starting value before the first drawing; here it is changed, matched with the account
+ * (account wins as soon as it has a value) and mirrored to <html>.
  */
 const KEY = 'werft.display';
 type Boot = { apply: (d: Partial<DisplayPrefs>) => void; current: Partial<DisplayPrefs> };
@@ -34,7 +33,7 @@ function valid(d: unknown): DisplayPrefs {
   };
 }
 /** ADR 0359/0360: `all` for every kind, single kinds as exceptions (side panel or full screen) */
-/** Wie DETAIL_KINDS in den Verträgen – hier eigens, damit der Startcode keine Schemas (zod) mitlädt (Startbudget) */
+/** As DETAIL_KINDS in the contracts – here especially, so that the start code does not load any schemas (zod) (starting budget) */
 export const DETAIL_KIND_LIST: readonly DetailKind[] = ['task', 'file', 'event', 'contact', 'intake', 'decision', 'poll', 'budget', 'goal', 'shift', 'journal'];
 const DETAIL_KEYS: (DetailKind | 'all')[] = ['all', ...DETAIL_KIND_LIST];
 function detailsOf(d: unknown): Pick<DisplayPrefs, 'details'> {
@@ -51,7 +50,7 @@ export function currentDisplay(): DisplayPrefs {
   return valid(boot()?.current ?? storage.get(KEY));
 }
 
-/** Auflösen und an <html> setzen (gleiche Regeln wie theme-boot.js) */
+/** Resolution and set to <html> (same rules as theme-boot.js) */
 function paint(d: DisplayPrefs) {
   const b = boot();
   if (b) {
@@ -69,7 +68,7 @@ function paint(d: DisplayPrefs) {
   root.style.colorScheme = dark ? 'dark' : 'light';
 }
 
-/** Lokal anwenden (Vorschau oder gespeicherte Wahl) – ohne Konto */
+/** Apply locally (preview or saved choice) – without an account */
 export function applyDisplay(d: DisplayPrefs, persist = true) {
   if (persist) storage.set(KEY, d);
   paint(d);
@@ -77,13 +76,13 @@ export function applyDisplay(d: DisplayPrefs, persist = true) {
   listeners.forEach((l) => l());
 }
 
-/** Wählen: sofort sichtbar, dann im Konto (andere Geräte übernehmen es) */
+/** Select: immediately visible, then in the account (other devices take it over) */
 export async function saveDisplay(d: DisplayPrefs, signedIn: boolean) {
   applyDisplay(d);
   if (signedIn) await api.put('/api/me/display', d);
 }
 
-/** Konto ↔ Gerät: hat das Konto einen Wert, gilt er; sonst wird eine schon getroffene Gerätewahl übernommen */
+/** Account ↔ Device: if the account has a value, it applies; otherwise, a device selection already made will be taken over */
 export function syncDisplay(me: MeDto | null | undefined) {
   if (!me) return;
   const local = storage.get<DisplayPrefs>(KEY);
@@ -123,7 +122,7 @@ export function useDisplayPrefs(): DisplayPrefs {
   return currentDisplay();
 }
 
-/** Tatsächlich aufgelöster Modus (folgt auch dem System im Modus „System“) */
+/** Actually resolved mode (also follows the system in “System” mode) */
 export function useResolvedTheme(): 'light' | 'dark' {
   return useSyncExternalStore(
     (l) => {

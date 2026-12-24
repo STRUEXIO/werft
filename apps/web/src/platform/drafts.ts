@@ -2,8 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { storage } from './storage.js';
 
 /**
- * Entwürfe (Paket P3): halb Getipptes überlebt Neuladen, Absturz und Tab-Schließen. Je Person getrennt, damit auf
- * einem geteilten Gerät niemand die Entwürfe anderer sieht. Entwürfe älter als 30 Tage werden aufgeräumt.
+ * Drafts (package P3): half-typed survives reloading, crashing and tab closing, separated by person so that on
+ * a shared device no one sees the drafts of others. Drafts older than 30 days are cleaned up.
  */
 let user: string | null = null;
 const PREFIX = 'werft.draft.';
@@ -29,8 +29,8 @@ export const drafts = {
     return storage.get<Draft<T>>(keyOf(k))?.value;
   },
   /**
-   * Nachprüfung 0.167.1 R04: liefert, ob DIESER Schreibversuch dauerhaft gelang (Speicher voll/gesperrt → `false`).
-   * Ein erfolgreicher Test beim Start sagt nichts über spätere Schreibversuche.
+   * Check 0.167.1 R04: provides whether this Write attempt permanently successful (storage full/locked) `false`A
+   * successful test at the start says nothing about later writing attempts.
    */
   set<T>(k: string, value: T): boolean {
     if (!user) return false;
@@ -39,12 +39,12 @@ export const drafts = {
   clear(k: string) {
     if (user) storage.remove(keyOf(k));
   },
-  /** Strukturierten Textentwurf ersetzen und offene Eingaben benachrichtigen. */
+  /** Replace structured text draft and notify open input. */
   replaceText(k: string, text: string) {
     drafts.set(k, text);
     listeners.get(k)?.forEach(l => l(text));
   },
-  /** Text an einen Entwurf anhängen (z. B. abgelehnte Eingabe zurückgeben) und offene Felder benachrichtigen */
+  /** Attach text to a draft (for example, return rejected input) and notify open fields */
   append(k: string, text: string) {
     const cur = drafts.get<string>(k);
     const next = cur ? `${cur} · ${text}` : text;
@@ -65,11 +65,11 @@ function prune() {
       if (!d || now - d.at > MAX_AGE) storage.remove(k);
     }
   } catch {
-    /* egal */
+    /* Any */
   }
 }
 
-/** Eingabefeld mit Entwurf: startet mit dem gespeicherten Text, schreibt jede Änderung mit */
+/** Entry field with draft: starts with the saved text, writes each change with */
 export function useDraftText(key: string, initial = ''): [string, (v: string) => void] {
   const [value, setValue] = useState(() => drafts.get<string>(key) ?? initial);
   const k = useRef(key);

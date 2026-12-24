@@ -16,9 +16,10 @@ import type { ProjectCtx } from '../tasks/service.js';
 import type { BaselineSnapshot } from './schema.js';
 
 /**
- * Basisplan und Statusbericht (G11, ADR 0091). Ein Basisplan friert Fristen, Meilensteine und Termine ein; der Vergleich
- * und der Bericht lesen dieselben Objekte wie überall und filtern nach der Sicht der Person. Gäste sehen nur
- * freigegebene Ziele/Risiken und nie Budget; Basispläne anlegen dürfen Leitung und Mitglieder mit „Bearbeiten“.
+ * Basic plan and status report (G11, ADR 0091). Basic plan freezes deadlines, milestones and deadlines;
+ * comparison and report read the same objects as everywhere and filter by the person's point of view. Guests
+ * see only shared goals/risks and never budget; Basic plans can be created by management and members with
+ * "edit".
  */
 export type ReportCtx = ProjectCtx & { role: string; access: Access };
 type Q = Tx | typeof db;
@@ -34,7 +35,7 @@ export async function listBaselines(ctx: ReportCtx): Promise<BaselineDto[]> {
   return rows.map(baselineDto);
 }
 
-/** Basisplan festhalten: alle Fristen/Meilensteine/Termine des Projekts (nicht nur die sichtbaren) – der Vergleich filtert */
+/** Stick to the basic plan: all deadlines/milestones/dates of the project (not only the visible ones) – the comparison filters */
 export async function createBaseline(ctx: ReportCtx, input: { opId: string; id: string; name: string }) {
   const { opId, ...request } = input;
   return runOperation<BaselineDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'baseline.create', request: { projectId: ctx.projectId, ...request } }, 201, async (tx) => {
@@ -56,7 +57,7 @@ export async function createBaseline(ctx: ReportCtx, input: { opId: string; id: 
   });
 }
 
-/** Vergleich Basisplan ↔ heute, nur mit dem, was die Person heute sieht (gelöschte Aufgaben nur für Mitglieder) */
+/** Compare Basic Plan ↔ today, only with what the person sees today (deleted tasks only for members) */
 async function changesOf(q: Q, ctx: ReportCtx, snap: BaselineSnapshot): Promise<{ changes: BaselineChangeDto[]; planned: Map<string, string | null> }> {
   const guest = guestOf(ctx);
   const ids = snap.tasks.map((t) => t.id);
@@ -76,7 +77,7 @@ async function changesOf(q: Q, ctx: ReportCtx, snap: BaselineSnapshot): Promise<
       changes.push({ kind: 'task', id: p.id, title: p.title, milestone: p.milestone, planned: p.due, current: null, deltaDays: null, state: 'removed', done: p.done });
     }
   }
-  // neu hinzugekommene Meilensteine seit dem Basisplan
+  // Newly added milestones since the base plan
   const known = new Set(ids);
   const newMs = await q.select({ id: task.id, title: task.title, due: task.dueDate, done: task.completedAt }).from(task).where(and(eq(task.projectId, ctx.projectId), isNull(task.archivedAt), eq(task.milestone, true), ctx.access ? taskCondition(ctx.access) : undefined));
   for (const m of newMs) if (!known.has(m.id)) changes.push({ kind: 'task', id: m.id, title: m.title, milestone: true, planned: null, current: m.due, deltaDays: null, state: 'new', done: !!m.done });
@@ -104,7 +105,7 @@ export async function report(ctx: ReportCtx, baselineId?: string): Promise<Repor
   const [p] = await db.select().from(schema.project).where(eq(schema.project.id, ctx.projectId));
   if (!p) throw notFound();
   const s = projectSettings(p);
-  // ADR 0235: nur Werkzeuge, die die Person sieht
+  // ADR 0235: only tools that the person sees
   const tools = (s.tools as string[]).filter((x) => seesTool(ctx.access, x));
   const live = and(eq(task.projectId, ctx.projectId), isNull(task.archivedAt), ctx.access ? taskCondition(ctx.access) : undefined);
   const [c] = await db
@@ -115,7 +116,7 @@ export async function report(ctx: ReportCtx, baselineId?: string): Promise<Repor
     })
     .from(task)
     .where(live);
-  // Basisplan: gewählter oder jüngster (Gäste: keiner – Basispläne sind Planungswerkzeug)
+  // Basic plan: selected or youngest (guests: none – Basic plans are planning tools)
   let base: typeof projectBaseline.$inferSelect | undefined;
   if (!guest) {
     [base] = baselineId
@@ -129,7 +130,7 @@ export async function report(ctx: ReportCtx, baselineId?: string): Promise<Repor
     const planned = cmp.planned.has(m.id) ? cmp.planned.get(m.id)! : null;
     return { id: m.id, title: m.title, due: m.due, done: !!m.done, planned, deltaDays: planned && m.due ? dayDelta(planned, m.due) : null };
   });
-  // Entscheidungen (Entwürfe nie, außer eigene)
+  // Decisions (never drafts, except own)
   const dreq = (await db.select().from(decisionRequest).where(eq(decisionRequest.projectId, ctx.projectId)).orderBy(desc(decisionRequest.updatedAt)).limit(200)).filter((r) => visibleTo(r, ctx.access, ctx.actor.id) && r.state !== 'draft');
   const since = new Date(Date.now() - 30 * 86_400_000);
   const recs = dreq.length ? await db.select({ requestId: decisionRecord.requestId, at: decisionRecord.decidedAt }).from(decisionRecord).where(and(inArray(decisionRecord.requestId, dreq.map((r) => r.id)), gte(decisionRecord.decidedAt, since))) : [];
@@ -138,7 +139,7 @@ export async function report(ctx: ReportCtx, baselineId?: string): Promise<Repor
     return r.state === 'decided' && last ? [{ id: r.id, title: r.question, at: last.at.toISOString() }] : [];
   });
   const approvals = await pendingApprovals(db, ctx.projectId, ctx.access);
-  // Ziele & Risiken: Mitglieder alles im Bereich, Gäste nur Freigegebenes
+  // Goals & Risks: Members everything in the area, guests only Shared
   const goalsOn = tools.includes('goals');
   const goalRows = goalsOn ? (await db.select().from(projectGoal).where(and(eq(projectGoal.projectId, ctx.projectId), guest ? eq(projectGoal.shared, true) : undefined)).orderBy(asc(projectGoal.dueDate))).filter((g) => ctxSees(ctx, g.areaId)) : [];
   const ms2 = goalRows.length ? await db.select().from(goalMeasurement).where(inArray(goalMeasurement.goalId, goalRows.map((g) => g.id))).orderBy(desc(goalMeasurement.date), desc(goalMeasurement.createdAt)) : [];

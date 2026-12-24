@@ -6,9 +6,8 @@ import { createList, listName } from './structureActions.js';
 import { AddTaskInput } from './TaskList.js';
 
 /**
- * Leerer Bereich ohne Liste (Audit F04): In jeder Aufgabenansicht gibt es einen direkten nächsten Schritt. Die erste
- * Aufgabe legt im Hintergrund eine Liste im gewählten Bereich an (Name = Bereich) – niemand muss das Datenmodell
- * erraten. Eine Liste mit eigenem Namen bleibt über „Liste hinzufügen“ möglich.
+ * Empty area without list (Audit F04): Every task view has a direct next step, the first task creates a list in
+ * the selected area (name = area) – no one has to guess the data model.
  */
 type Props = { projectId: string; areaId: string | null; areas: AreaDto[]; allLists: TaskListDto[]; canCreate: boolean };
 
@@ -18,7 +17,7 @@ export function FirstTask(props: Props) {
 }
 
 function FirstTaskInArea(props: Props) {
-  // Eine feste ID je Anzeige: Liste und Aufgaben landen zusammen, auch wenn mehrere Zeilen eingefügt werden
+  // One fixed ID per display: List and tasks end up together even if several lines are inserted
   const [listId] = useState(newUuid);
   const created = useRef(false);
   const area = props.areas.find((a) => a.id === props.areaId);

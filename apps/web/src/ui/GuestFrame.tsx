@@ -5,9 +5,9 @@ import { useResolvedTheme } from '../platform/display.js';
 import { useConfig } from '../platform/queries.js';
 
 /**
- * Rahmen für Gastseiten ohne Konto (Freigabelink, Projektlink, Formular, Statusseite): dieselbe Optik wie die App –
- * Akzentfarbe und Logo des Projekts (mit der Vererbung aus der Gestaltung), Logo je Hell/Dunkel wie in der Kopfzeile
- * (fehlt die passende Fassung, steht die andere auf einer kontrastierenden Plakette), Favicon der Instanz.
+ * Frame for guest pages without an account (release link, project link, form, status page): same look as the
+ * app – accent color and logo of the project (with inheritance from the design), logo per light/dark as in the
+ * header (if the matching version is missing, the other is on a contrasting plaque), favicon of the instance.
  */
 /** `bare` (ADR 0304): embedded in another site – no header, no page background, little padding */
 export function GuestFrame({ brand, title, children, width = 'max-w-3xl', bare = false }: { brand?: PublicBrandDto | null; title?: string | null; children: ReactNode; width?: string; bare?: boolean }) {

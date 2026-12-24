@@ -3,14 +3,15 @@ import type { PortfolioRowDto, ProjectCardDto } from '@werft/contracts';
 import { locale } from '../../i18n/index.js';
 
 /**
- * Portfolio (P24): reine Rechenwege für Lobby-Karten und Zeitachse – ohne React, damit sie testbar sind.
+ * Portfolio (P24): pure computational paths for lobby cards and timelines – without React, so that they are
+ * testable.
  */
 
 export type LateReason = 'overdue' | 'milestone' | 'end' | 'health';
 
 /**
- * Im Verzug? Überfällige Aufgaben, überfälliger offener Meilenstein, Ende überschritten (und nicht abgeschlossen)
- * oder Status „kritisch“. „Gefährdet“ zählt nicht – das ist eine Warnung, kein Verzug.
+ * Overdue tasks, overdue open milestone, overdue end (and not completed) or status “critical”. “at risk” does
+ * not count – this is a warning, not a delay.
  */
 export function lateReasons(p: Pick<ProjectCardDto, 'overdueTasks' | 'nextMilestone' | 'endDate' | 'phase' | 'health'>, today: string): LateReason[] {
   if (p.phase === 'done') return [];
@@ -31,7 +32,7 @@ export function byPhase<T extends { phase: ProjectPhase }>(items: T[]): { phase:
 export interface LobbyFilter {
   lead: string | null;
   late: boolean;
-  /** ADR 0122: Suche nach Name oder Kürzel, eigenes Team, nur Favoriten */
+  /** ADR 0122: Search by name or abbreviation, own team, only favorites */
   q?: string;
   team?: string | null;
   fav?: boolean;
@@ -51,21 +52,21 @@ export function applyFilter<T extends ProjectCardDto>(items: T[], f: LobbyFilter
     .sort((a, b) => Number(!!b.favorite) - Number(!!a.favorite));
 }
 
-/** ADR 0122: eigene Teams, die in den sichtbaren Projekten arbeiten (für den Filter), nach Name */
+/** ADR 0122: own teams working in the visible projects (for the filter), by name */
 export function teamsOf(items: ProjectCardDto[]): { id: string; name: string }[] {
   const m = new Map<string, string>();
   for (const p of items) for (const x of p.teams ?? []) m.set(x.id, x.name);
   return [...m].map(([id, name]) => ({ id, name })).sort((a, b) => a.name.localeCompare(b.name, locale));
 }
 
-/** Alle Leitungen der sichtbaren Projekte (für den Filter), nach Name */
+/** All lines of visible projects (for the filter), by name */
 export function leadsOf(items: ProjectCardDto[]): { userId: string; name: string }[] {
   const m = new Map<string, string>();
   for (const p of items) for (const l of p.leads) m.set(l.userId, l.name);
   return [...m].map(([userId, name]) => ({ userId, name })).sort((a, b) => a.name.localeCompare(b.name, locale));
 }
 
-/* ---------- Zeitachse ---------- */
+/* ---------- Timeline ---------- */
 
 export interface Window {
   from: string;
@@ -76,7 +77,7 @@ export interface Window {
 
 const monthStart = (day: string) => `${day.slice(0, 7)}-01`;
 
-/** Sichtfenster: ab dem Vormonat von `anchor` (+ Verschiebung) über `months` Monate */
+/** Viewing window: from the previous month from `anchor` (+ shift) over `months` months */
 export function windowFor(anchor: string, months: number, offset = 0): Window {
   const from = addMonths(monthStart(anchor), offset - 1);
   const to = addDays(addMonths(from, months), -1);
@@ -89,7 +90,7 @@ export function windowFor(anchor: string, months: number, offset = 0): Window {
   return { from, to, days, months: ms };
 }
 
-/** Lage eines Tages im Fenster in Prozent (null = außerhalb) */
+/** Position of a day in the window in percent (zero = outside) */
 export function pos(w: Window, day: string): number | null {
   const d = daysBetween(w.from, day);
   if (d < 0 || d >= w.days) return null;
@@ -99,17 +100,17 @@ export function pos(w: Window, day: string): number | null {
 export interface Bar {
   start: string;
   end: string;
-  /** Lage im Fenster in Prozent; null = Projekt liegt ganz außerhalb */
+  /** Position in the window in percent; zero = project is completely outside */
   left: number;
   width: number;
-  /** abgeschnitten am Rand des Fensters */
+  /** Cut off at the edge of the window */
   clipStart: boolean;
   clipEnd: boolean;
-  /** aus Aufgabenterminen abgeleitet statt geplantem Zeitraum */
+  /** derived from task dates instead of planned period */
   derived: boolean;
 }
 
-/** Balken: geplanter Zeitraum, sonst Spanne der Termine; offenes Ende = Anfang (ein Tag) */
+/** Bars: planned period, otherwise span of dates; open end = beginning (one day) */
 export function barFor(p: Pick<ProjectCardDto, 'startDate' | 'endDate'>, row: PortfolioRowDto | undefined, w: Window): Bar | null {
   const start = p.startDate ?? row?.first ?? p.endDate ?? null;
   const end = p.endDate ?? row?.last ?? start;
@@ -124,7 +125,7 @@ export function barFor(p: Pick<ProjectCardDto, 'startDate' | 'endDate'>, row: Po
   return { start: s, end: e, left: (a / w.days) * 100, width: Math.max(((b - a) / w.days) * 100, 0.8), clipStart: cs, clipEnd: ce, derived: !p.startDate && !p.endDate };
 }
 
-/** TT.MM.(JJJJ) – kurz für Karten und Zeitachse */
+/** dd/mm/()YYYY – short for cards and timeline */
 export const shortDay = (d: string, withYear = false) => `${d.slice(8, 10)}.${d.slice(5, 7)}.${withYear ? d.slice(0, 4) : ''}`;
 
 /** ADR 0248: share of the project period that has passed (0…1), null without start and end */

@@ -35,8 +35,8 @@ attachments.get('/tasks/:tid/attachments', async (c) => {
 });
 
 /**
- * Hochladen als roher Body (kein Multipart): Name im Kopf `x-file-name` (URI-kodiert), opId im Query.
- * Der eigene Kopf `x-werft-upload` erzwingt einen CORS-Preflight – fremde Seiten können so nichts hochladen.
+ * Uploading as a raw body (not a multipart): name in the head `x-file-name` (URI coded), opId In the Query,
+ * your own head `x-werft-upload` enforces one CORS-Preflight - foreign sites can not upload anything like this.
  */
 attachments.post('/tasks/:tid/attachments', async (c) => {
   const { ctx, taskId } = await taskCtx(c);
@@ -47,14 +47,14 @@ attachments.post('/tasks/:tid/attachments', async (c) => {
   try {
     name = decodeURIComponent(c.req.header('x-file-name') ?? 'Datei');
   } catch {
-    /* Standardname */
+    /* Default name */
   }
   const upload = await files.receive(c.req.raw.body);
   const r = await service.create(ctx, taskId, { opId: opId.data, name, mime: c.req.header('content-type') ?? '', upload });
   return c.json(r.body, r.status);
 });
 
-/** Herunterladen; eingebettet nur für sichere Bildformate, alles andere als Download mit `nosniff` und Sandbox */
+/** Download; embedded only for secure image formats, anything but download with `nosniff` and sandbox */
 attachments.get('/attachments/:aid', async (c) => {
   const { ctx, id } = await attachmentCtx(c);
   const row = await service.getForDownload(ctx.projectId, id);

@@ -32,7 +32,7 @@ const scopeOf = (workspaceId: string) => ({ type: 'workspace' as const, id: work
 export const hashToken = (token: string) => createHash('sha256').update(token).digest('hex');
 const acceptUrlOf = (token: string) => `${config.publicUrl}/einladung/${token}`;
 
-/* ---------- Lesen (Snapshot + Cursor in einer Transaktion, Leitlinie Seite 8) ---------- */
+/* ---------- Reading (Snapshot + Cursor in a Transaction, Guideline page 8) ---------- */
 
 export async function membersSnapshot(workspaceId: string): Promise<{ items: MemberDto[]; cursor: number }> {
   return db.transaction(
@@ -77,7 +77,7 @@ async function createInvitation(
   projectName?: string,
   sendEmail = true,
 ) {
-  // Eine offene Einladung je Adresse: eine ältere wird ersetzt (neuer Link, neue Frist)
+  // One open invitation per address: an older one is replaced (new link, new deadline)
   const replaced = await tx
     .update(invitation)
     .set({ revokedAt: new Date() })
@@ -117,7 +117,7 @@ async function createInvitation(
 
 export interface CreatedWorkspace {
   workspace: WorkspaceDto;
-  /** Nur bei der ersten Antwort, nie aus einer Wiederholung (Token wird nicht gespeichert) */
+  /** Only at the first response, never from a repetition (token is not saved) */
   acceptUrl?: string;
 }
 
@@ -158,7 +158,7 @@ export async function updateWorkspace(actor: SessionUser, workspaceId: string, r
       .update(workspace)
       .set({
         name: input.patch.name ?? ws.name,
-        // ADR 0102: Zeitzone und Feiertagskalender
+        // ADR 0102: Time Zone and Holiday Calendar
         settings: withReply({ ...(ws.settings ?? {}), ...(input.patch.timeZone !== undefined ? { timeZone: input.patch.timeZone } : {}), ...(input.patch.holidays !== undefined ? { holidays: input.patch.holidays } : {}), ...(input.patch.industry !== undefined ? { industry: input.patch.industry ?? undefined } : {}) }, input.patch.commentTaskReply),
         version: ws.version + 1,
       })
@@ -170,7 +170,7 @@ export async function updateWorkspace(actor: SessionUser, workspaceId: string, r
   });
 }
 
-/* ---------- Mitglieder ---------- */
+/* ---------- Members ---------- */
 
 const ADMIN_ONLY = 'Administrationsrechte in Workspaces vergibt nur die Instanz-Administration.';
 /**
@@ -190,7 +190,7 @@ export async function updateMember(actor: SessionUser, workspaceId: string, user
   const { opId, ...request } = input;
   return runOperation<MemberDto>({ scope: workspaceId, actorId: actor.id, opId, kind: 'member.update', request: { userId, ...request } }, 200, async (tx) => {
     const delegated = instanceAdmin ? !(await freshUserAdmin(tx, actor.id)) : false;
-    // Workspace sperren: Änderungen an Rollen laufen je Workspace nacheinander (Prüfung „letzte Administration“)
+    // Lock Workspace: Changes to roles run consecutively per Workspace (last administration check)
     if (!(await repo.getWorkspace(tx, workspaceId, true))) throw notFound();
     const m = await repo.membership(tx, workspaceId, userId);
     if (!m) throw notFound('Diese Person ist nicht Mitglied des Workspaces.');
@@ -236,7 +236,7 @@ export async function removeMember(actor: SessionUser, workspaceId: string, user
   });
 }
 
-/* ---------- Einladungen ---------- */
+/* ---------- Invitations ---------- */
 
 export async function invite(actor: SessionUser, workspaceId: string, input: CreateInvitationInput) {
   const { opId, ...request } = input;
@@ -257,7 +257,7 @@ export async function invite(actor: SessionUser, workspaceId: string, input: Cre
   );
 }
 
-/** Erneut verwendeter Link bleibt gültig; das einmalige Geheimnis wird nie in der Operation gespeichert. */
+/** Reused link remains valid; the unique secret is never stored in the operation. */
 export async function sendInvitation(actor: SessionUser, workspaceId: string, invitationId: string, input: { opId: string; token: string }) {
   await requireWorkspace(actor, workspaceId, 'admin');
   const current = await openInvitationByToken(db, input.token);
@@ -330,7 +330,7 @@ export async function previewInvitation(token: string): Promise<InvitationPrevie
   };
 }
 
-/** Einladung für ein bestehendes, angemeldetes Konto annehmen. Der Token selbst macht den Vorgang idempotent. */
+/** Accept an invitation for an existing, logged-in account.The token itself makes the process idempotent. */
 export async function acceptInvitation(token: string, userId: string, email: string, registered = false): Promise<{ workspaceId: string }> {
   return db.transaction(async (tx) => {
     const row = await openInvitationByToken(tx, token, true);
@@ -342,7 +342,7 @@ export async function acceptInvitation(token: string, userId: string, email: str
     const m = await repo.membership(tx, workspaceId, userId);
     if (!m) await addMember(tx, workspaceId, userId, row.inv.role, userId, null);
     else if (m.role === 'member' && row.inv.role === 'admin') {
-      // Nie herabstufen; eine Admin-Einladung hebt eine bestehende Mitgliedschaft an
+      // Never downgrade; an admin invitation raises an existing membership
       await tx.update(workspaceMember).set({ role: 'admin', version: m.version + 1 }).where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, userId)));
       const dto = await repo.getMemberDto(tx, workspaceId, userId);
       await emitEvent(tx, { scope: scopeOf(workspaceId), workspaceId, type: 'member.changed', actorId: userId, entityId: userId, payload: dto });
@@ -350,7 +350,7 @@ export async function acceptInvitation(token: string, userId: string, email: str
     }
     await tx.update(invitation).set({ acceptedAt: new Date(), acceptedBy: userId }).where(eq(invitation.id, row.inv.id));
     await emitEvent(tx, { scope: scopeOf(workspaceId), workspaceId, type: 'invitation.changed', actorId: userId, entityId: row.inv.id });
-    // Gast-Einladung (P15): in die Projekte mit Stufe und Freigabe
+    // Guest invitation (P15): into the projects with stage and release
     for (const entry of row.inv.guest?.projects ?? []) await guestJoins(tx, workspaceId, userId, entry);
     if (row.inv.guest?.projects.length) await notifyMeChanged(tx, userId);
     if (row.inv.role !== 'guest') await memberJoinsImpl?.(tx, workspaceId, row.inv.id, userId);
@@ -366,10 +366,10 @@ export function onMemberJoins(fn: NonNullable<typeof memberJoinsImpl>) { memberJ
 let invitationReplacedImpl: ((tx: Tx, workspaceId: string, previousIds: string[], invitationId: string, actorId: string) => Promise<void>) | null = null;
 export function onInvitationReplaced(fn: NonNullable<typeof invitationReplacedImpl>) { invitationReplacedImpl = fn; }
 
-/* ---------- Gäste (P15) ---------- */
+/* ---------- Guests (P15) ---------- */
 
 let guestJoinsImpl: ((tx: Tx, workspaceId: string, userId: string, entry: GuestInvitation['projects'][number]) => Promise<void>) | null = null;
-/** Das Projektmodul meldet an, wie ein Gast einem Projekt beitritt (Module sprechen nur über Exporte) */
+/** The project module registers how a guest joins a project (modules only talk about exports) */
 export function onGuestJoins(fn: typeof guestJoinsImpl) {
   guestJoinsImpl = fn;
 }
@@ -381,8 +381,8 @@ async function guestJoins(tx: Tx, workspaceId: string, userId: string, entry: Gu
 type GuestEntry = GuestInvitation['projects'][number];
 
 /**
- * Gast-Einladung (aus dem Projekt, Projektleitung): eine offene Gast-Einladung derselben Adresse wird um dieses
- * Projekt ergänzt (neuer Link). Eine offene Einladung als Mitglied bleibt unangetastet – dann geht es nicht.
+ * Guest invitation (from the project, project management): an open guest invitation of the same address is
+ * supplemented by this project (new link).
  */
 export async function inviteGuest(tx: Tx, workspaceId: string, email: string, entry: GuestEntry, inviter: SessionUser, opId: string, projectName: string) {
   const ws = await repo.getWorkspace(tx, workspaceId, true);
@@ -396,7 +396,7 @@ export async function inviteGuest(tx: Tx, workspaceId: string, email: string, en
   return createInvitation(tx, workspaceId, ws.name, email, 'guest', inviter, opId, { projects }, projectName);
 }
 
-/** Offene Gast-Einladungen, die ein Projekt betreffen */
+/** Open invitations to guests that affect a project */
 export async function openGuestInvitations(q: Tx | typeof db, workspaceId: string, projectId: string) {
   const rows = await q
     .select()
@@ -405,7 +405,7 @@ export async function openGuestInvitations(q: Tx | typeof db, workspaceId: strin
   return rows.flatMap((r) => (r.guest?.projects ?? []).filter((p) => p.projectId === projectId).map((p) => ({ row: r, entry: p })));
 }
 
-/** Projekt aus einer offenen Gast-Einladung nehmen (bleibt keins übrig, ist die Einladung widerrufen) */
+/** Take project from an open guest invitation (no one left, the invitation is revoked) */
 export async function withdrawGuestInvitation(tx: Tx, workspaceId: string, invitationId: string, projectId: string, actorId: string, opId: string) {
   const [row] = await tx
     .select()
@@ -421,7 +421,7 @@ export async function withdrawGuestInvitation(tx: Tx, workspaceId: string, invit
   await emitEvent(tx, { scope: scopeOf(workspaceId), workspaceId, type: 'invitation.changed', actorId, opId, entityId: invitationId });
 }
 
-/** Zuweisung vorhandener Konten: nur Instanzverwaltung, ohne Einladungs-Mail oder neuen Link. */
+/** Allocation of existing accounts: only instance management, without invitation mail or new link. */
 export async function adminUserWorkspaces(actor: SessionUser, userId: string): Promise<AdminUserWorkspacesDto> {
   requireAdminScope(actor, 'users');
   const user = await repo.adminUser(db, userId);
@@ -433,7 +433,7 @@ export async function assignUserWorkspace(actor: SessionUser, userId: string, in
   requireAdminScope(actor, 'users');
   const { workspaceId, role, opId } = input;
   return runOperation({ scope: workspaceId, actorId: actor.id, opId, kind: 'member.assign', request: { userId, role } }, 201, async tx => {
-    // Gleiche Sperre wie Rollenänderungen der Instanzverwaltung; keine veralteten Adminrechte aus der Sitzung.
+    // Same block as role changes of instance management; no outdated admin rights from the session.
     await tx.execute(dsql`select pg_advisory_xact_lock(hashtext('werft.admins'))`);
     // fresh rights, not those of the session; delegated user administration assigns members only
     const full = await freshUserAdmin(tx, actor.id);
@@ -443,8 +443,8 @@ export async function assignUserWorkspace(actor: SessionUser, userId: string, in
     const target = await repo.adminUser(tx, userId);
     if (!target) throw notFound();
     if (isLinkGuestEmail(target.email) || !target.emailVerified) throw unprocessable('Nur registrierte Konten mit bestätigter E-Mail-Adresse können direkt zugeordnet werden.');
-    // Ein schon versendeter Link darf nach direkter Zuordnung keine spätere Rollenänderung auslösen.
-    // Die Sperre wird auch beim Annehmen der Einladung verwendet.
+    // A link that has already been sent must not trigger a subsequent role change after direct assignment.
+    // The lock is also used when accepting the invitation.
     const open = await tx.select().from(invitation).where(and(eq(invitation.workspaceId, workspaceId), eq(invitation.email, target.email.toLowerCase()), isNull(invitation.acceptedAt), isNull(invitation.revokedAt))).for('update');
     const existing = await repo.membership(tx, workspaceId, userId);
     if (existing) throw unprocessable('Diese Person hat bereits einen Zugang zu dieser Arbeitsgruppe. Bestehende Rollen und Sperren bleiben erhalten.');
@@ -462,7 +462,7 @@ export async function assignUserWorkspace(actor: SessionUser, userId: string, in
   });
 }
 
-/** ADR 0215: Vorgabe setzen (true/false) oder entfernen (null = von der Instanz übernehmen) */
+/** ADR 0215: Setting default (true/false) or removing default (zero = accept from the instance) */
 function withReply<T extends { commentTaskReply?: boolean }>(settings: T, value: boolean | null | undefined): T {
   if (value === undefined) return settings;
   const next = { ...settings };

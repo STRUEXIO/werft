@@ -5,10 +5,10 @@ type User = { cookie: string; id: string };
 type Task = { id: string; version: number; dependsOn: string[]; blockers: number };
 
 /**
- * Paket P26: Abhängigkeiten („wartet auf“) – nur im Projekt, ohne Kreise, Zähler offener Vorgänger, Hinweis „kann jetzt
- * beginnen“, Gäste sehen nur Sichtbares, Duplizieren nimmt sie mit.
+ * Package P26: dependencies (“wait”) – only in the project, without circles, counters of open predecessors,
+ * note “can start now”, guests see only visible things, duplication takes them with them.
  */
-dbDescribe('Abhängigkeiten', () => {
+dbDescribe('Dependencies', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -37,7 +37,7 @@ dbDescribe('Abhängigkeiten', () => {
     await as(ana).patch(`/api/tasks/${T['Aufbau']!.id}/assignees`, { opId: op(), add: [ben.id], remove: [] });
   });
 
-  it('wartet auf: Zähler offener Vorgänger; nicht auf sich selbst, nicht über Projektgrenzen', async () => {
+  it('waiting for: Counter of open predecessors; not on itself, not beyond project boundaries', async () => {
     const r = await deps('Aufbau', ['Zelte', 'Strom']);
     expect(r.status).toBe(200);
     expect(r.data).toMatchObject({ blockers: 2 });
@@ -48,7 +48,7 @@ dbDescribe('Abhängigkeiten', () => {
     expect((await as(ana).patch(`/api/tasks/${T['Aufbau']!.id}/dependencies`, { opId: op(), add: [x.id], remove: [] })).status).toBe(422);
   });
 
-  it('keine Kreise – auch nicht über Umwege', async () => {
+  it('No circles – not even by detours', async () => {
     expect((await deps('Zelte', ['Aufbau'])).status).toBe(422);
     expect((await deps('Strom', ['Genehmigung'])).status).toBe(200);
     const r = await deps('Genehmigung', ['Aufbau']);
@@ -56,7 +56,7 @@ dbDescribe('Abhängigkeiten', () => {
     expect(r.data.message).toMatch(/Kreis/);
   });
 
-  it('Erledigen gibt frei: Zähler sinkt, bei null erfahren die Zuständigen „kann jetzt beginnen“', async () => {
+  it('Getting done releases: counter drops, from zero the responsible persons “can start now”', async () => {
     await done('Zelte');
     expect((await get('Aufbau')).blockers).toBe(1);
     let inbox = (await as(ben).get('/api/notifications')).data.items as { kind: string }[];
@@ -66,17 +66,17 @@ dbDescribe('Abhängigkeiten', () => {
     inbox = (await as(ben).get('/api/notifications')).data.items;
     expect(inbox.filter((n) => n.kind === 'unblocked')).toHaveLength(1);
     expect(inbox[0]).toMatchObject({ kind: 'unblocked', title: 'Aufbau' });
-    // wieder öffnen: blockiert wieder
+    // Open again: blocked again
     await done('Strom', false);
     expect((await get('Aufbau')).blockers).toBe(1);
-    // gelöschte Vorgängerin blockiert nicht mehr; Wiederherstellen blockiert wieder
+    // Deleted predecessor no longer blocks; restore blocks again
     await as(ana).del(`/api/tasks/${T['Strom']!.id}`, { opId: op() });
     expect((await get('Aufbau')).blockers).toBe(0);
     await as(ana).post(`/api/tasks/${T['Strom']!.id}/restore`, { opId: op() });
     expect((await get('Aufbau')).blockers).toBe(1);
   });
 
-  it('Details: beide Richtungen; entfernen', async () => {
+  it('Details: both directions; remove', async () => {
     const d = (await as(ana).get(`/api/tasks/${T['Aufbau']!.id}/dependencies`)).data;
     expect(d.waitsFor.map((x: { title: string; completed: boolean }) => [x.title, x.completed])).toEqual([
       ['Zelte', true],
@@ -87,13 +87,13 @@ dbDescribe('Abhängigkeiten', () => {
     expect(r.data.dependsOn).toEqual([T['Strom']!.id]);
   });
 
-  it('Gast auf einer Aufgabe sieht keine verborgenen Vorgänger; Duplizieren nimmt Abhängigkeiten mit', async () => {
+  it('Guest on a task sees no hidden predecessors; duplicating takes dependencies with', async () => {
     const r = await as(ana).post(`/api/projects/${pid}/guests`, { opId: op(), email: 'tara@extern.test', access: 'edit', wholeProject: false, taskIds: [T['Aufbau']!.id] });
     const acc = await client(app).post(`/api/invitations/${r.data.acceptUrl.split('/').pop()}/accept`, { name: 'Tara', password: 'geheim-1234' });
     const tara = { cookie: cookieFrom(acc.res), id: '' };
     const d = (await as(tara).get(`/api/tasks/${T['Aufbau']!.id}/dependencies`)).data;
     expect(d).toEqual({ waitsFor: [], blocks: [] });
-    // Gast darf nichts Verborgenes als Vorgänger eintragen
+    // Guest must not enter anything hidden as a predecessor
     expect((await as(tara).patch(`/api/tasks/${T['Aufbau']!.id}/dependencies`, { opId: op(), add: [T['Fremd']!.id], remove: [] })).status).toBe(422);
     const copy = (await as(ana).post(`/api/projects/${pid}/duplicate`, { opId: op(), name: 'Camp 2027' })).data;
     const rows = (await as(ana).get(`/api/projects/${copy.id}/table?state=all`)).data.items as { title: string; dependsOn: string[]; id: string }[];

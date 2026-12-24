@@ -1,4 +1,4 @@
-/** Kleines, transportables Dokumentformat für Aufgaben. Kein beliebiges HTML und keine externen Bilder. */
+/** Small, portable document format for tasks. No HTML and no external images. */
 export interface DescriptionNode {
   type: string;
   text?: string;
@@ -6,7 +6,7 @@ export interface DescriptionNode {
   marks?: { type: string; attrs?: Record<string, string | null> }[];
   content?: DescriptionNode[];
 }
-/** Einheitliche Linkattribute und Schlüsselreihenfolge: Entwürfe und jsonb vergleichen denselben Inhalt. */
+/** Unified link attributes and key order: Drafts and jsonb compare the same content. */
 export function serializeDescription(doc: DescriptionNode): string {
   return JSON.stringify(normalizeDescriptionLinks(doc), (_key, value) => value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.keys(value).sort().map(key => [key, value[key]])) : value);
 }
@@ -14,9 +14,11 @@ export const descriptionImageId = (src: unknown): string | null => typeof src ==
 export function descriptionLink(href: unknown): boolean {
   return typeof href === 'string' && href.length <= 2048 && !/[\u0000-\u0020\u007f]/.test(href) && (/^https?:\/\//i.test(href) || /^mailto:[^@]+@[^@]+$/i.test(href) || /^\/a\/[A-Z0-9]+-\d+$/.test(href));
 }
-/** E-Mail-/Office-Links tragen fremde Klassen, Ziele und rel-Werte. Nur die Adresse und ein
- * begrenzter Titel gehören zum Dokument; Darstellung und Öffnungsverhalten bestimmt Werft.
- * Unzulässige Adressen verlieren nur die Linkmarkierung, niemals ihren sichtbaren Text. */
+/**
+ * Email/office links carry foreign classes, destinations and rel values, only the address and a limited title
+ * belong to the document; display and opening behavior determines Werft, and unauthorized addresses lose only
+ * the link marking, never their visible text.
+ */
 export function normalizeDescriptionLinks(doc: DescriptionNode): DescriptionNode {
   return {
     ...doc,
@@ -44,7 +46,7 @@ export function validDescription(value: unknown): value is DescriptionNode {
     if (n.type === 'heading' && (typeof a.level !== 'number' || ![2, 3].includes(a.level))) return false;
     if (n.type === 'orderedList' && (a.start != null && (!Number.isInteger(a.start) || Number(a.start) < 1 || Number(a.start) > 100000))) return false;
     if (n.type === 'taskItem' && typeof a.checked !== 'boolean') return false;
-    // Codeblock: nur reiner Text ohne Markierungen; Sprache optional und kurz
+    // Codeblock: only plain text without markings; language optional and short
     if (n.type === 'codeBlock' && ((a.language != null && (typeof a.language !== 'string' || !/^[A-Za-z0-9+#._-]{1,40}$/.test(a.language))) || n.content?.some(c => c?.marks !== undefined))) return false;
     if (n.type === 'mention' && (typeof a.id !== 'string' || !/^[A-Za-z0-9_-]{1,100}$/.test(a.id))) return false;
     if (n.type === 'image' && (!descriptionImageId(a.src) || ['alt', 'title'].some(k => a[k] != null && (typeof a[k] !== 'string' || String(a[k]).length > 500)) || ['width', 'height'].some(k => a[k] != null))) return false;
@@ -68,7 +70,7 @@ export function descriptionText(doc: DescriptionNode): string {
   if (doc.type === 'hardBreak') return '\n';
   return (doc.content ?? []).map(descriptionText).join(['paragraph', 'heading', 'codeBlock'].includes(doc.type) ? '' : '\n');
 }
-/** Kopien enthalten keine Anhänge oder Mitgliedschaften: Formatierung bleibt, interne Bilder/Erwähnungen entfallen. */
+/** Copies do not contain attachments or memberships: formatting remains, internal images/mentions are omitted. */
 export function copyDescription(doc: DescriptionNode | null): DescriptionNode | null {
   if (!doc) return null;
   const copy = (n: DescriptionNode): DescriptionNode => ({ ...n, ...(n.content ? { content: n.content.filter(c => c.type !== 'image' && c.type !== 'mention').map(copy) } : {}) });

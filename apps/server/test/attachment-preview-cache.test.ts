@@ -14,7 +14,7 @@ beforeEach(async () => {
   vi.mocked(toPdf).mockReset().mockResolvedValue({ ok: true, pdf: Buffer.from('%PDF-test'), pages: 1 });
 });
 
-it('gleichzeitige Abrufe wandeln nur einmal um; Cache gibt fremde Anhänge nicht frei', async () => {
+it('simultaneous retrievals convert only once; cache does not release foreign attachments', async () => {
   const p = await import('../src/modules/attachments/preview.js');
   await Promise.all([p.previewOf('allowed', 'one'), p.previewOf('allowed', 'one')]);
   await p.idle();
@@ -23,7 +23,7 @@ it('gleichzeitige Abrufe wandeln nur einmal um; Cache gibt fremde Anhänge nicht
   await expect(p.pdfOf('foreign', 'one')).rejects.toMatchObject({ status: 404 });
 });
 
-it('begrenzt wartende Aufträge und verarbeitet sie nacheinander', async () => {
+it('limits waiting orders and processes them one after the other', async () => {
   const { toPdf } = await import('../src/platform/office.js');
   let finish!: () => void;
   vi.mocked(toPdf).mockImplementationOnce(() => new Promise(resolve => { finish = () => resolve({ ok: true, pdf: Buffer.from('%PDF-test'), pages: 1 }); }));
@@ -38,7 +38,7 @@ it('begrenzt wartende Aufträge und verarbeitet sie nacheinander', async () => {
   await p.idle();
 });
 
-it('zu große Originale werden nicht gelesen; defekte Dateien haben einen Fehlergrund', async () => {
+it('Originals that are too large are not read; defective files have an error reason', async () => {
   const { getForDownload } = await import('../src/modules/attachments/service.js');
   vi.mocked(getForDownload).mockResolvedValueOnce({ name: 'Gross.docx', storageKey: 'big', size: 101 } as never);
   const p = await import('../src/modules/attachments/preview.js');

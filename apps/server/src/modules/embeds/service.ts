@@ -10,8 +10,8 @@ import type { ProjectCtx } from '../tasks/service.js';
 import { statusesForList } from '../tasks/repository.js';
 
 /**
- * ADR 0129 (Nachprüfung 0.111 U05): Daten einer lebenden Einbettung – immer mit den Rechten der betrachtenden Person
- * und nur, wenn sie das Werkzeug sieht. Unsichtbares sieht aus wie Gelöschtes (404).
+ * ADR 0129 (check 0.111 U05): data of a living embedding – always with the rights of the viewing person and
+ * only when he sees the tool.
  */
 type Ctx = ProjectCtx & { role: string; access: Access };
 const { task, taskList, file, fileVersion, approval } = schema;
@@ -24,7 +24,7 @@ async function tools(ctx: Ctx) {
 export async function tasksEmbed(ctx: Ctx, listId: string, filter: 'open' | 'all', statusId: string | null = null): Promise<EmbedDto> {
   const [l] = await db.select().from(taskList).where(and(eq(taskList.id, listId), eq(taskList.projectId, ctx.projectId), isNull(taskList.archivedAt)));
   if (!l || !seesStructure(ctx.access, l.areaId)) throw notFound();
-  // ADR 0229: nur eine Spalte – sie muss zum Ablauf der Liste gehören; eine entfernte Spalte zeigt wieder die ganze Liste
+  // ADR 0229: only one column – it must belong to the list’s expiry; a removed column again shows the entire list
   const column = statusId ? (await statusesForList(db, ctx.projectId, l.id)).find((s) => s.id === statusId) ?? null : null;
   const base = and(eq(task.listId, l.id), isNull(task.parentId), isNull(task.archivedAt), taskCondition(ctx.access), column ? eq(task.statusId, column.id) : undefined);
   const [c] = await db.select({ open: sql<number>`count(*) filter (where ${task.completedAt} is null)::int`, done: sql<number>`count(*) filter (where ${task.completedAt} is not null)::int` }).from(task).where(base);
@@ -45,19 +45,19 @@ export async function eventEmbed(ctx: Ctx, id: string): Promise<EmbedDto> {
   return { kind: 'event', id: e.id, title: e.title, state: e.state, allDay: e.allDay, startDay: e.startDay, endDay: e.endDay, startTime: e.startTime, endTime: e.endTime, location: e.location, onlineUrl: e.onlineUrl, agenda: e.agenda.length };
 }
 
-/** Budget: nur, wer Budget sieht (Leitung, „Bearbeiten“) – Summen nur über sichtbare Positionen */
+/** Budget: only who sees budget (direction, “edit”) – sums only via visible positions */
 export async function budgetEmbed(ctx: Ctx): Promise<EmbedDto> {
   if (!(await tools(ctx)).includes('budget') || !seesData(ctx.access, 'budget')) throw notFound();
   const b = await budget.overview(ctx as budget.BudgetCtx);
   return { kind: 'budget', currency: b.currency, planCents: b.totals.planCents, committedCents: b.totals.committedCents, actualCents: b.totals.actualCents, availableCents: b.totals.availableCents, lines: b.lines.length };
 }
 
-/** Datei: aktuelle Fassung und Stand der jüngsten Abnahme (Fassung) – Sichtprüfung über `requireEntity` in der Route */
+/** File: current version and status of the most recent approval (version) – visual inspection via `requireEntity` in the route */
 export async function fileEmbed(ctx: Ctx, id: string): Promise<EmbedDto> {
   if (!(await tools(ctx)).includes('files')) throw notFound();
   const [f] = await db.select().from(file).where(and(eq(file.id, id), eq(file.projectId, ctx.projectId), isNull(file.deletedAt)));
   if (!f) throw notFound();
-  // 0.131 (Nachprüfung 0.130.2 R01): Sicht auf den Bereich der Datei HIER prüfen – für jeden Aufrufer (Route und Export)
+  // 0.131 (check 0.130.2 R01): View of the file area here Check – for each caller (route and export)
   const e = await areaOf(db, 'file', f.id);
   if (!e || !ctx.access.sees(e.areaId)) throw notFound();
   const [v] = await db.select({ number: fileVersion.number }).from(fileVersion).where(eq(fileVersion.id, f.currentVersionId!));
@@ -70,7 +70,7 @@ export async function fileEmbed(ctx: Ctx, id: string): Promise<EmbedDto> {
   return { kind: 'file', id: f.id, name: f.name, version: v?.number ?? 1, updatedAt: f.updatedAt.toISOString(), approval: (a?.state as 'pending' | 'approved' | 'changes' | undefined) ?? null, approvalVersion: a?.number ?? null };
 }
 
-/* ---------- Export: eingefrorener Stand mit Datum und Quelle (Rechte der exportierenden Person) ---------- */
+/* ---------- Export: frozen status with date and source (rights of the exporting person) ---------- */
 
 const euro = (cents: number) => new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(cents / 100);
 const day = (d: string | null) => (d ? new Date(`${d}T12:00:00Z`).toLocaleDateString('de-DE', { day: 'numeric', month: 'long', year: 'numeric' }) : '');

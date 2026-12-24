@@ -1,9 +1,9 @@
 import { api, newOpId } from './api.js';
 
 /**
- * Briefing „Arbeitsfreude“ AF14: ausdrückliches Öffnen eines Inhalts merken („Weiterarbeiten“ in der Lobby). Sparsam:
- * höchstens einmal je Inhalt und halber Minute, nur Art, ID und ggf. der geöffnete Bereich (z. B. Kommentare) – nie
- * Text oder Entwürfe. Fehler sind egal (bestmöglich).
+ * Briefing “Joy of Work” AF14: remember explicitly opening a content (“Continue working” in the lobby).
+ * Sparing: once per content and half a minute at most, only type, ID and if applicable the open area (e.g.
+ * comments) – never text or drafts.
  */
 const last = new Map<string, number>();
 export function touchRecent(kind: 'task' | 'page' | 'file' | 'topic', id: string, context?: string | null) {

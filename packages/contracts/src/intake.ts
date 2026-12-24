@@ -4,16 +4,16 @@ import type { TaskDto } from './projects.js';
 import { conditionProblem, DAY_PATTERN, isPlausibleDay } from '@werft/domain';
 
 /**
- * Projekteingang (Entwicklerbericht G03/G04 + Ergänzungsbericht „Eingang“, ADR 0064): EIN Ort für neue Anliegen aus
- * manueller Erfassung, Formular und Mail. Ein Vorgang ist keine Aufgabe; Arbeit entsteht ausdrücklich daraus
- * („Entstanden aus“) oder wird zugeordnet. Einreichende erhalten nie Projektzugang.
+ * Project input (Developer report G03/G04 + Supplementary report “Input”, ADR 0064): A place for new requests
+ * from manual entry, form and mail. A task is not a task; work is expressly created from it (“Originated from”)
+ * or assigned. Submitters never receive project access.
  */
 export const INTAKE_SOURCES = ['manual', 'form', 'mail'] as const;
 export type IntakeSource = (typeof INTAKE_SOURCES)[number];
-/** Neu → In Klärung oder Zugeordnet → Abgeschlossen; Spam/abgewiesen getrennt. Wiederöffnen bleibt möglich. */
+/** New → In clarification or assigned → Completed; spam/rejected separated. reopening remains possible. */
 export const INTAKE_STATES = ['new', 'clarify', 'assigned', 'closed', 'spam'] as const;
 export type IntakeState = (typeof INTAKE_STATES)[number];
-/** eingehend (Original), interne Notiz, ausgehende Antwort */
+/** incoming (original), internal note, outgoing response */
 export const INTAKE_DIRECTIONS = ['in', 'internal', 'out'] as const;
 export type IntakeDirection = (typeof INTAKE_DIRECTIONS)[number];
 
@@ -25,33 +25,33 @@ export interface IntakeItemDto {
   subject: string;
   state: IntakeState;
   assigneeId: string | null;
-  /** Rückfragebedarf: neue Nachricht nach Abschluss oder ausdrücklich markiert */
+  /** Requirement: new message after completion or explicitly marked */
   needsReply: boolean;
   senderName: string | null;
   senderEmail: string | null;
   formId: string | null;
   formTitle: string | null;
-  /** Ergebnis/Begründung beim Abschließen */
+  /** Result/justification on completion */
   result: string | null;
-  /** kurze, nicht erratbare Quittungsnummer (für Rückfragen) */
+  /** short, non-taxable receipt number (for queries) */
   receipt: string;
   receivedAt: string;
   updatedAt: string;
   version: number;
-  /** Anzahl zugeordneter/abgeleiteter, für die Person sichtbarer Inhalte */
+  /** Number of assigned/derived content visible to the person */
   relations: number;
   messages: number;
-  /** ADR 0090: nach Aufbewahrungsfrist gekürzt (Nachrichten, Anhänge, Absender entfernt) */
+  /** ADR 0090: shortened after retention period (messages, attachments, sender removed) */
   redactedAt?: string | null;
-  /** 0.311: eingegangen, als das Kontingent schon voll war – zählt nicht als Platz, bis jemand nachrücken lässt */
+  /** 0.311: received when the contingent was already full – does not count as a place until someone makes advance */
   waitlisted?: boolean;
 }
 
-/** ADR 0090: Aufbewahrung abgeschlossener Vorgänge – null = nie automatisch */
+/** ADR 0090: Retention of completed tasks – zero = never automatically */
 export const intakeRetentionInput = z.object({ opId: opIdSchema, days: z.number().int().min(30).max(3650).nullable() });
 export interface IntakeRetentionDto {
   days: number | null;
-  /** darf die Frist ändern (Projektleitung) */
+  /** may change the deadline (project management) */
   canEdit: boolean;
 }
 
@@ -64,23 +64,23 @@ export interface IntakeMessageDto {
   fromName: string | null;
   fromEmail: string | null;
   toEmail: string | null;
-  /** Ausgehend: wartet / versendet / fehlgeschlagen */
+  /** Starting: waited / sent / failed */
   delivery: 'queued' | 'sent' | 'failed' | null;
-  /** automatische Antwort (Abwesenheit) – öffnet nichts wieder */
+  /** automatic response (absence) – does not open anything again */
   auto: boolean;
   createdAt: string;
-  /** ADR 0065: Anhänge eingehender Mails (Download nur über die geschützte Route) */
+  /** ADR 0065: attachments of incoming mail (download only via the protected route) */
   attachments?: { id: string; name: string; size: number; mime: string }[];
 }
 
 export interface IntakeDetailDto {
   item: IntakeItemDto;
   messages: IntakeMessageDto[];
-  /** ausgehende Antworten möglich (Absenderadresse vorhanden, Versand eingerichtet) */
+  /** Outgoing replies possible (consignor address available, shipment set up) */
   canReply: boolean;
-  /** 0.99 (ADR 0099): Formular-Vorgang mit Statusseite – Antworten erscheinen dort (auch ohne Mailadresse) */
+  /** 0.99 (ADR 0099): Form process with status page – replies appear there (even without mail address) */
   statusPage: boolean;
-  /** W2: Verlauf (Eingang, Zustand, Zuständigkeit, Zuordnung, Antwort) – älteste zuerst */
+  /** W2: History (input, state, jurisdiction, assignment, response) – oldest first */
   history: IntakeHistoryDto[];
 }
 export interface IntakeHistoryDto {
@@ -97,7 +97,7 @@ export interface IntakeHistoryDto {
 
 export interface IntakePageDto {
   items: IntakeItemDto[];
-  /** Zähler je Zustand (nur Sichtbares) */
+  /** Counter per condition (visible only) */
   counts: Record<IntakeState, number>;
   next: string | null;
 }
@@ -137,23 +137,23 @@ export const intakeMessageInput = z.object({
   body,
 });
 
-/** Aufgabe aus dem Vorgang ableiten – Aufgabe und Herkunft in EINER Operation; der Vorgang bleibt bestehen */
+/** Deduce task from the process – task and origin in one Operation; the operation remains */
 export const intakeToTaskInput = z.object({
   opId: opIdSchema,
   title: z.string().trim().min(1).max(500),
   description: z.string().max(100_000).nullable().optional(),
   listId: uuidSchema.optional(),
-  /** ADR 0112: fehlt im Bereich des Vorgangs eine Liste, sie im selben Schritt anlegen */
+  /** ADR 0112: missing a list in the area of the operation, create it in the same step */
   safeList: z.boolean().optional(),
-  /** trotz bereits abgeleiteter Arbeit eine weitere Aufgabe anlegen (nach Rückfrage, 409 `already_derived`) */
+  /** Create another task despite already derived work (after request, 409 `already_derived`) */
   again: z.boolean().optional(),
-  /** 0.131 (R03): die Aufgabe ausdrücklich auch Personen zeigen, die den Fall nicht sehen (nach Vorschau, 409 `wider_audience`) */
+  /** 0.131 (R03): the task explicitly also show people who do not see the case (after preview, 409 `wider_audience`) */
   allowWider: z.boolean().optional(),
   /** ADR 0305: carry mapped form answers into the task (default on) */
   carry: z.boolean().optional(),
 });
 
-/** Bestehender Arbeit zuordnen (oder lösen) – kein Duplikat; mehrere Vorgänge dürfen dieselbe Aufgabe betreffen */
+/** Assign (or solve) existing work – no duplicate; several tasks may concern the same task */
 /** ADR 0315: several tasks from one intake item at once (AI suggestions) – same rules as `intakeToTaskInput` */
 export const intakeToTasksInput = z.object({
   opId: opIdSchema,
@@ -183,10 +183,10 @@ export const intakeRelationInput = z.object({
   on: z.boolean(),
 });
 
-/* ---------- Formulare (G03) ---------- */
+/* ---------- Forms (G03) ---------- */
 
-/** ADR 0073: `file` = Datei-Upload (bis zu drei Dateien je Feld, geprüfte Arten) */
-/** 0.99 (ADR 0099): `multi` = Mehrfachauswahl (Liste von Optionen), `number` = Zahl (optional mit Grenzen) */
+/** ADR 0073: `file` = file upload (up to three files per field, types tested) */
+/** 0.99 (ADR 0099): `multi` = multiple selection (list of options), `number` = number (optional with limits) */
 /** 0.296 (ADR 0303): `section` = heading with optional text and page break (no answer), `consent` = required consent checkbox */
 export const FORM_FIELD_KINDS = ['text', 'long', 'email', 'phone', 'date', 'choice', 'multi', 'number', 'check', 'file', 'section', 'consent'] as const;
 /** Kinds without an answer (layout only) */
@@ -201,7 +201,7 @@ export function taskTargetFits(kind: FormFieldKind, target: string): boolean {
 /** Kinds whose value may be prefilled from the form address (`?key=value`) */
 export const FORM_PREFILL_KINDS: readonly FormFieldKind[] = ['text', 'email', 'phone', 'date', 'choice', 'number'];
 export type FormFieldKind = (typeof FORM_FIELD_KINDS)[number];
-/** Bedeutung eines Feldes für den Vorgang: Betreff, Name, Mail des Absenders */
+/** Meaning of a field for the operation: Subject, Name, Mail of the sender */
 export const FORM_FIELD_ROLES = ['subject', 'name', 'email'] as const;
 
 export const formFieldSchema = z.object({
@@ -212,9 +212,9 @@ export const formFieldSchema = z.object({
   help: z.string().trim().max(500).optional(),
   options: z.array(z.string().trim().min(1).max(200)).max(30).optional(),
   role: z.enum(FORM_FIELD_ROLES).optional(),
-  /** ADR 0092: nur zeigen, wenn ein früheres Auswahl-/Ankreuzfeld einen dieser Werte hat */
+  /** ADR 0092: only show if an earlier selection/tick box has one of these values */
   showIf: z.object({ key: z.string().regex(/^[a-z][a-z0-9_]{0,39}$/), values: z.array(z.string().trim().min(1).max(200)).min(1).max(30) }).optional(),
-  /** Zahl: Grenzen (einschließlich) */
+  /** Number: Limits (including) */
   min: z.number().finite().optional(),
   max: z.number().finite().optional(),
   /** 0.296 (ADR 0303): section starts a new page of the form (multi-step form with progress) */
@@ -247,9 +247,9 @@ export interface IntakeFormDto {
   fields: FormField[];
   confirm: string;
   state: FormState;
-  /** öffentliche Adresse (nur Leitung) */
+  /** Public address (only line) */
   token: string;
-  /** 0.99: E-Mail-Adresse bestätigen lassen, bevor die Einreichung in den Eingang kommt */
+  /** 0.99: Have your email address confirmed before the submission comes in */
   verifyEmail: boolean;
   /** 0.296 (ADR 0303): quota – at most this many submissions, then the form closes itself (null = no limit) */
   limit: number | null;
@@ -302,7 +302,7 @@ export const createFormInput = z.object({
   embedOrigins: embedOriginsSchema.default([]),
 });
 
-/** ADR 0252: Formular löschen – Vorgänge bleiben */
+/** ADR 0252: Delete form – Remain operations */
 export const deleteFormInput = z.object({ opId: opIdSchema, expectedVersion: z.number().int().nonnegative() });
 export const updateFormInput = z.object({
   opId: opIdSchema,
@@ -323,7 +323,7 @@ export const updateFormInput = z.object({
   }),
 });
 
-/** Öffentliche Sicht eines Formulars – nichts über das Projekt außer dem Formular selbst */
+/** Public view of a form – nothing about the project except the form itself */
 export interface PublicFormDto {
   title: string;
   intro: string;
@@ -348,16 +348,16 @@ export interface FormChallengeDto {
 }
 
 export const submitFormInput = z.object({
-  /** vom Browser erzeugt: doppeltes Absenden ergibt dieselbe Quittung */
+  /** generated by the browser: double sending results in the same receipt */
   submissionId: uuidSchema,
   answers: z.record(z.string().max(40), z.union([z.string().max(10_000), z.boolean(), z.array(z.string().max(200)).max(30)])),
-  /** Honigtopf: Menschen lassen es leer */
+  /** Honeypot: People Leave It Empty */
   website: z.string().max(200).optional(),
   /** ADR 0317: solved computing task (base64 JSON as in the ALTCHA protocol) */
   altcha: z.string().max(2000).optional(),
 });
 
-/** ADR 0073: hochgeladene Datei eines öffentlichen Formulars (vor dem Absenden) */
+/** ADR 0073: Uploaded file of a public form (before sending) */
 export interface FormUploadDto {
   id: string;
   name: string;
@@ -365,16 +365,16 @@ export interface FormUploadDto {
 }
 export const FORM_UPLOAD_MAX_BYTES = 10 * 1024 * 1024;
 export const FORM_UPLOAD_PER_FIELD = 3;
-/** Erlaubte Arten (Dateiendung) – Inhalt wird zusätzlich am Dateianfang geprüft */
+/** Allowed types (file extension) – content is additionally checked at the beginning of the file */
 export const FORM_UPLOAD_TYPES = ['pdf', 'png', 'jpg', 'jpeg', 'gif', 'webp', 'txt', 'csv', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp'] as const;
 
 export interface FormReceiptDto {
-  /** null, solange die E-Mail-Adresse noch nicht bestätigt ist (`pending`) */
+  /** zero, as long as the email address is not yet confirmed (`pending`) */
   receipt: string | null;
   confirm: string;
-  /** 0.99: eigener enger Zugang zur Statusseite (`/stand/<token>`) – nie der Projektlink */
+  /** 0.99: own close access to the status page (`/stand/<token>`) – never the project link */
   status: string | null;
-  /** Bestätigungsmail verschickt; die Einreichung kommt erst nach dem Klick in den Eingang */
+  /** Confirmation email sent; the submission comes only after clicking on the receipt */
   pending?: boolean;
   /** 0.311: on the waiting list at this position (1 = next) */
   waitlist?: number;
@@ -383,7 +383,7 @@ export interface FormReceiptDto {
 
 export type FormAnswer = string | boolean | string[];
 
-/** 0.99 (ADR 0099): Statusseite einer Einreichung – nur eigene Angaben, Antworten des Teams und der Stand */
+/** 0.99 (ADR 0099): Status page of a submission – only your own details, team answers and status */
 export const PUBLIC_STATES = ['received', 'clarify', 'working', 'closed'] as const;
 export interface PublicStatusDto {
   title: string;
@@ -391,7 +391,7 @@ export interface PublicStatusDto {
   receipt: string;
   receivedAt: string;
   state: (typeof PUBLIC_STATES)[number];
-  /** Ergänzen möglich (nicht abgeschlossen) */
+  /** Complete possible (not completed) */
   canAdd: boolean;
   /** 0.311: still on the waiting list */
   waitlisted?: boolean;
@@ -401,12 +401,12 @@ export interface PublicStatusDto {
 }
 export const addStatusMessageInput = z.object({ id: uuidSchema, body: z.string().trim().min(1).max(10_000) });
 
-/* ---------- Mail-Eingang (G04, ADR 0065) ---------- */
+/* ---------- mail input (G04), ADR 0065 ---------- */
 
 export interface IntakeChannelDto {
-  /** auf dieser Installation eingerichtet (IMAP und Eingangsadresse) */
+  /** set up on this installation (IMAP and input address) */
   configured: boolean;
-  /** Plus-Adresse des Projekts (null = noch keine) */
+  /** Plus address of the project (zero = none yet) */
   address: string | null;
   state: 'open' | 'paused' | null;
   areaId: string | null;

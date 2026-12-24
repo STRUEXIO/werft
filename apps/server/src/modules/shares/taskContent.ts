@@ -8,7 +8,7 @@ export const emptyTaskScope: TaskShareScope = { files: false, properties: false,
 export type FileKind = 'attachment' | 'file';
 export type SharedFileUrl = (kind: FileKind, id: string) => Pick<SharedTaskFile, 'downloadUrl' | 'previewUrl' | 'officeUrl' | 'officePdfUrl'>;
 
-/** Auch verknüpfte Dateien werden bei jedem Abruf auf ihren aktuellen Bereich geprüft. */
+/** Linked files are also checked for their current area every time they are retrieved. */
 export async function taskFiles(projectId: string, taskId: string) {
   const attachments = await db.select().from(s.attachment).where(and(eq(s.attachment.projectId, projectId), eq(s.attachment.taskId, taskId), isNull(s.attachment.deletedAt))).orderBy(s.attachment.createdAt);
   const areas = await db.select().from(s.area).where(eq(s.area.projectId, projectId));
@@ -23,7 +23,7 @@ export async function taskFiles(projectId: string, taskId: string) {
   ];
 }
 
-/** Identische Darstellung für Entwurfsvorschau und öffentlichen Link; ausschließlich explizite DTO-Felder. */
+/** Identical representation for design preview and public link; only explicit DTO fields. */
 export async function taskContent(projectId: string, taskId: string, scope: TaskShareScope, urls: SharedFileUrl): Promise<NonNullable<PublicShareDto['task']>> {
   const [task] = await db.select().from(s.task).where(and(eq(s.task.projectId, projectId), eq(s.task.id, taskId), isNull(s.task.archivedAt)));
   if (!task) throw notFound();
@@ -45,8 +45,8 @@ export async function taskContent(projectId: string, taskId: string, scope: Task
       if (f.listIds && !f.listIds.includes(task.listId)) continue;
       const v = task.fields?.[f.id];
       if (v === undefined || v === null || (f.kind === 'person' && !scope.people)) continue;
-      // ADR 0238: Person ohne Konto – nur der Name, nur mit „Zuständige und Personennamen“
-      // ADR 0239: mehrere Personen; Termin mit Datum und Titel
+      // ADR 0238: Person without account – only the name, only with “Responsible and personal names”
+      // ADR 0239: several people; date and title
       const personNames = async () => {
         const out: string[] = [];
         for (const id of Array.isArray(v) ? v : [String(v)]) {

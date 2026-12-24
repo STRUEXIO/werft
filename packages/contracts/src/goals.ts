@@ -2,18 +2,18 @@ import { z } from 'zod';
 import { opIdSchema, patchOf, uuidSchema } from './common.js';
 import { daySchema } from './projects.js';
 
-/* ---------- Ziele & Risiken (W6/G11 Register, ADR 0084) ---------- */
+/* ---------- Objectives & Risks (W6/G11 Register), ADR 0084 ---------- */
 
 /**
- * Ziel = Ergebnis mit Messkriterium, Ausgangs- und Zielwert, Zeitpunkt. Aufgaben sind Maßnahmen (verknüpft) – erledigte
- * Maßnahmen bedeuten NICHT, dass das Ziel erreicht ist; den Stand setzt eine Person ausdrücklich. Risiko = Ursache,
- * mögliches Ereignis, Auswirkung, Einschätzung (drei Stufen, kein errechneter Wert), Verantwortliche, nächste Prüfung.
+ * Goals track a metric, baseline, target and date. Completing linked tasks does not mark a goal as achieved. A
+ * person explicitly sets progress. Risks record a cause, potential event, impact, three-level assessment, owner
+ * and next review.
  */
 export const GOAL_STATES = ['open', 'achieved', 'missed', 'dropped'] as const;
 export type GoalState = (typeof GOAL_STATES)[number];
 export const RISK_STATES = ['open', 'watching', 'closed'] as const;
 export type RiskState = (typeof RISK_STATES)[number];
-/** 1 niedrig · 2 mittel · 3 hoch – projektweit dieselbe verständliche Skala */
+/** 1 low · 2 medium · 3 high – the same understandable scale throughout the project */
 export const riskLevel = z.number().int().min(1).max(3);
 
 const num = z.number().finite().min(-1e12).max(1e12);
@@ -26,7 +26,7 @@ const goalFields = {
   dueDate: daySchema.nullable(),
   ownerId: z.string().min(1).max(100).nullable(),
   note: z.string().trim().max(5000).nullable(),
-  /** ADR 0091: für Gäste im Statusbericht sichtbar */
+  /** ADR 0091: visible to guests in the status report */
   shared: z.boolean(),
 };
 export const createGoalInput = z.object({
@@ -46,7 +46,7 @@ export const updateGoalInput = z.object({
   opId: opIdSchema,
   expectedVersion: z.number().int().nonnegative(),
   patch: patchOf({ ...goalFields, state: z.enum(GOAL_STATES) }),
-  /** Begründung beim Setzen des Stands (erreicht/verfehlt/verworfen) */
+  /** Justification for setting the stand (reached/missed/rejected) */
   reason: z.string().trim().max(1000).optional(),
 });
 export const addMeasurementInput = z.object({ opId: opIdSchema, id: uuidSchema, value: num, date: daySchema, note: z.string().trim().max(1000).nullable().optional() });
@@ -74,7 +74,7 @@ export const createRiskInput = z.object({
   areaId: uuidSchema.nullable().optional(),
 });
 export const updateRiskInput = z.object({ opId: opIdSchema, expectedVersion: z.number().int().nonnegative(), patch: patchOf(riskFields) });
-/** Prüfung: neue Einschätzung und/oder Stand – immer ein Eintrag in der Historie */
+/** Examination: new assessment and/or status – always an entry in the history */
 export const reviewRiskInput = z.object({
   opId: opIdSchema,
   expectedVersion: z.number().int().nonnegative(),
@@ -84,7 +84,7 @@ export const reviewRiskInput = z.object({
   nextReview: daySchema.nullable().optional(),
   note: z.string().trim().max(1000).nullable().optional(),
 });
-/** Maßnahme: Aufgabe mit Herkunft (verknüpft) */
+/** Measure: task with origin (linked) */
 export const measureInput = z.object({ opId: opIdSchema, title: z.string().trim().min(1).max(500), listId: uuidSchema.optional(), safeList: z.boolean().optional() });
 
 export interface MeasurementDto {
@@ -111,10 +111,10 @@ export interface GoalDto {
   state: GoalState;
   stateReason: string | null;
   shared: boolean;
-  /** letzter Messwert (nach Datum) */
+  /** Last measured value (by date) */
   current: MeasurementDto | null;
   measurements: MeasurementDto[];
-  /** verknüpfte Maßnahmen (Aufgaben): erledigt / gesamt – sagt nichts über die Zielerreichung */
+  /** linked measures (tasks): completed / total – says nothing about achieving the goals */
   measures: { done: number; total: number };
   version: number;
 }
@@ -144,7 +144,7 @@ export interface RiskDto {
   ownerId: string | null;
   nextReview: string | null;
   shared: boolean;
-  /** nächste Prüfung liegt in der Vergangenheit (und nicht geschlossen) */
+  /** Next Exam is in the past (and not closed) */
   reviewDue: boolean;
   reviews: RiskReviewDto[];
   measures: { done: number; total: number };

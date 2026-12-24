@@ -16,9 +16,9 @@ import { KIND_ICONS, PALETTE } from './planKinds.js';
 import { GuestListSection, TableGuests, UnseatedBar, usePlanGuests } from './PlanSeating.js';
 
 /**
- * ADR 0357: Plan zeichnen. Elemente aus der Leiste setzen, ziehen, an der Ecke vergrößern, am Griff drehen; rechts
- * die Angaben zum gewählten Element (oder zum Plan). Gespeichert wird automatisch kurz nach jeder Änderung; ändert
- * jemand anderes gleichzeitig, übernimmt der Editor dessen Stand und sagt es.
+ * ADR 0357: Draw plan. Put items out of the bar, drag them, enlarge them at the corner, rotate them on the
+ * handle; on the right, the information about the selected item (or plan) is automatically saved shortly after
+ * each change; someone else changes at the same time, the editor takes its stand and says it.
  */
 type Meta = Pick<PlanDto, 'title' | 'grid' | 'notes' | 'eventId' | 'width' | 'height'>;
 type Drag =
@@ -31,7 +31,7 @@ const metaOf = (p: PlanDto): Meta => ({ title: p.title, grid: p.grid, notes: p.n
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t('error.generic'), { kind: 'error' });
 const SQUARE: readonly PlanKind[] = ['round', 'marker'];
 
-/** neue Elemente: sinnvolle Größe und ein fortlaufender Name */
+/** new elements: meaningful size and a consecutive name */
 export function newElement(kind: PlanKind, at: { x: number; y: number }, existing: readonly PlanElement[]): PlanElement {
   const n = (k: PlanKind[]) => existing.filter((e) => k.includes(e.kind)).length + 1;
   const base = { id: localId(), kind, x: at.x, y: at.y, rot: 0, seats: 0, color: 'neutral' as PlanColor, who: '', note: '', label: '' };
@@ -86,13 +86,13 @@ export function PlanEditor({ project, plan, canDraw, events, onBack }: { project
   const whoOptions = useMemo(() => [...new Set([...els.map((e) => e.who.trim()), ...parties].filter(Boolean))].sort(), [els, parties]);
   const numbers = markerNumbers(els);
   const one = sel.size === 1 ? els.find((e) => sel.has(e.id)) : undefined;
-  // ADR 0357 Teil 2: Tische der Gästeliste – mit Personendaten sofort aktuell, sonst die Zahlen des Plans
+  // ADR 0357 Part 2: Tables of the guest list – with personal data immediately up-to-date, otherwise the figures of the plan
   const guests = usePlanGuests(pid, meta.eventId, true);
   const seating: PlanSeatingDto | null = meta.eventId ? (guests.local ?? (plan.eventId === meta.eventId ? plan.seating : null)) : null;
   const linkedIds = new Set(els.map((e) => e.tableId).filter((x): x is string => !!x));
   const totals = planTotals(els.map((e) => effectiveElement(e, seating?.tables)));
 
-  // fremde Änderungen übernehmen, solange hier nichts offen ist
+  // accept foreign changes, as long as nothing is open here
   useEffect(() => {
     if (plan.version > version.current && !dirty.current && !drag.current) {
       version.current = plan.version;
@@ -129,7 +129,7 @@ export function PlanEditor({ project, plan, canDraw, events, onBack }: { project
     }
   }, [pid, plan.id]);
 
-  // kurz nach der letzten Änderung speichern; beim Verlassen sofort
+  // save shortly after the last change; leave immediately
   useEffect(() => {
     if (status !== 'pending') return;
     const id = window.setTimeout(() => void save(), 700);
@@ -165,7 +165,7 @@ export function PlanEditor({ project, plan, canDraw, events, onBack }: { project
     return { x: p.x, y: p.y };
   };
 
-  // Ziehen, Größe, Drehen – über das ganze Fenster, damit schnelle Bewegungen nicht abreißen
+  // Drag, size, turn – all over the window so that fast movements do not break off
   useEffect(() => {
     const move = (ev: PointerEvent) => {
       const d = drag.current;
@@ -183,7 +183,7 @@ export function PlanEditor({ project, plan, canDraw, events, onBack }: { project
         const a = (e.rot * Math.PI) / 180;
         const vx = p.x - e.x, vy = p.y - e.y;
         if (d.mode === 'resize') {
-          // in Elementkoordinaten; die Mitte bleibt stehen
+          // in element coordinates; the centre remains
           const lx = vx * Math.cos(a) + vy * Math.sin(a), ly = -vx * Math.sin(a) + vy * Math.cos(a);
           let w = Math.max(10, snap(Math.abs(lx) * 2)), h = Math.max(e.kind === 'wall' ? 4 : 10, snap(Math.abs(ly) * 2));
           if (SQUARE.includes(e.kind)) w = h = Math.max(w, h);
@@ -230,7 +230,7 @@ export function PlanEditor({ project, plan, canDraw, events, onBack }: { project
   const add = (kind: PlanKind) => {
     const box = svgRef.current?.closest('[data-plan-viewport]')?.getBoundingClientRect();
     const svgBox = svgRef.current?.getBoundingClientRect();
-    // in die Mitte des sichtbaren Ausschnitts
+    // in the middle of the visible section
     let at = { x: meta.width / 2, y: meta.height / 2 };
     if (box && svgBox) at = toPlan({ clientX: Math.max(box.left, svgBox.left) + Math.min(box.width, svgBox.width) / 2, clientY: Math.max(box.top, svgBox.top) + Math.min(box.height, svgBox.height) / 2 });
     const off = (els.length % 5) * 20;
@@ -250,7 +250,7 @@ export function PlanEditor({ project, plan, canDraw, events, onBack }: { project
     setSel(new Set(copies.map((c) => c.id)));
   };
 
-  // Tastatur: Entf, Pfeile, Strg+D, Strg+Z, Esc
+  // Keyboard: Remove, Arrows, Ctrl+D, Ctrl+Z, Esc
   useEffect(() => {
     const onKey = (ev: KeyboardEvent) => {
       const tag = (ev.target as HTMLElement | null)?.tagName;
@@ -350,7 +350,7 @@ export function PlanEditor({ project, plan, canDraw, events, onBack }: { project
   }
 
   const view = { width: meta.width, height: meta.height, grid: meta.grid, elements: els, backgroundUrl: bg, seating };
-  /** Tische der Gästeliste einzeichnen – nebeneinander unter dem, was schon da ist */
+  /** Drawing tables of the guest list – next to each other under what is already there */
   const addTables = (tables: PlanSeatingDto['tables']) => {
     const bottom = els.length ? Math.min(meta.height - 120, Math.max(...els.map((e) => e.y + e.h / 2)) + 110) : 200;
     const perRow = Math.max(1, Math.floor((meta.width - 80) / 250));
@@ -370,7 +370,7 @@ export function PlanEditor({ project, plan, canDraw, events, onBack }: { project
     if (tableId && seating?.tables.some((tb) => tb.id === tableId)) void guests.assign(key, tableId);
     else if (id || document.elementFromPoint(x, y)?.closest('[data-plan-canvas]')) toast(t('plans.dropOnTable'));
   };
-  // Griffe am gewählten Element: Ecke = Größe, Kreis oben = Drehen
+  // Handles on the selected element: corner = size, circle above = rotation
   const overlay =
     canDraw && one ? (
       <g transform={`translate(${one.x} ${one.y}) rotate(${one.rot})`}>
@@ -600,7 +600,7 @@ export function PlanEditor({ project, plan, canDraw, events, onBack }: { project
 }
 
 function ElementPanel({ e, linked, number, ro, whoOptions, onChange, onDuplicate, onRemove }: { e: PlanElement; linked: boolean; number?: number; ro: boolean; whoOptions: string[]; onChange: (p: Partial<PlanElement>) => void; onDuplicate: () => void; onRemove: () => void }) {
-  // Name und Plätze eines Tisches der Gästeliste kommen aus der Gästeliste
+  // Name and seats of a table of the guest list come from the guest list
   const seated = (e.kind === 'round' || e.kind === 'rect' || e.kind === 'row') && !linked;
   if (ro)
     return (

@@ -41,9 +41,9 @@ import { useContext } from 'react';
 import type { TaskTablePageDto } from '@werft/contracts';
 
 /**
- * Tabelle (P16): dritte Ansicht derselben Aufgaben. Sortieren und Filtern macht der Server (richtig auch bei 10 000
- * Aufgaben); Spaltenwahl, Sortierung und Filter merkt sich der Browser je Projekt (persönliche Ansicht). Ändern
- * direkt in der Zelle (Status, Termin, Priorität) oder für viele Zeilen über die Auswahl.
+ * Table (P16): third view of the same tasks. Sort and filter the server (correctly also for 10,000 tasks);
+ * column selection, sorting and filtering the browser remembers per project (personal view); change directly in
+ * the cell (status, event, priority) or for many lines about the selection.
  */
 export const TABLE_COLUMNS = ['key', 'status', 'list', 'assignees', 'due', 'start', 'priority', 'labels', 'progress', 'created', 'updated'] as const;
 type Column = (typeof TABLE_COLUMNS)[number];
@@ -52,11 +52,11 @@ const SORT_OF: Partial<Record<Column | 'title', TableSort>> = { key: 'number', t
 
 interface Prefs extends Filters {
   columns: Column[];
-  /** P18: eigene Felder erscheinen als Spalten, bis man sie ausblendet */
+  /** P18: your custom fields appear as columns until you hide them */
   hiddenFields: string[];
-  /** P25: gewählte Ansicht („alle“, „meine“ oder ID einer gespeicherten) */
+  /** P25: selected view (“all”, “my” or ID of a saved) */
   view: string;
-  /** W05: persönliche Spaltenreihenfolge (`status`, `f:<Feld>`), Breiten in px, Titelspalte fixiert */
+  /** W05: personal column order ()`status`, `f:<Feld>`, widths in px, title column fixed */
   order?: string[];
   widths?: Record<string, number>;
   pinTitle?: boolean;
@@ -79,7 +79,7 @@ export function TableView({
   full = true,
   preferenceKey = projectId,
 }: {
-  /** Etappe E: gestaffelt aufbauen – erst die sichtbaren Zeilen, den Rest im nächsten Durchlauf (wie die Liste) */
+  /** Stage E: build staggered – first the visible lines, the rest in the next run (like the list) */
   full?: boolean;
   preferenceKey?: string;
   projectId: string;
@@ -89,20 +89,20 @@ export function TableView({
   members: ProjectMemberDto[];
   labels: LabelDto[];
   fields: CustomFieldDto[];
-  /** Bereichswahl (P14): nur diese Listen; null = alle */
+  /** Range selection (P14): only these lists; zero = all */
   listFilter: string[] | null;
   onOpen: (id: string) => void;
   meId: string;
-  /** P25: Kürzel für die Spalte „Nr.“ */
+  /** P25: Abbreviation for the column ‘No’ */
   projectKey: string;
 }) {
   const rights = useRights();
   const [prefs, setPrefs] = useState<Prefs>(() => {
     const saved = storage.get<Partial<Prefs>>(prefsKey(preferenceKey));
-    // P25: wer die Tabelle hier zum ersten Mal öffnet, startet mit „Meine Aufgaben“ (wenn mehrere im Projekt sind)
+    // P25: who opens the table here for the first time starts with “My tasks” (if there are several in the project)
     const start = !saved && members.length > 1 ? { ...toPrefs({ assignee: 'me' }, meId), view: BUILTIN.mine } : { view: BUILTIN.all };
     const base = { columns: allLists.length > 1 ? [...DEFAULT_COLUMNS, 'list'] : DEFAULT_COLUMNS, hiddenFields: [], ...BLANK, ...start, ...(saved ?? {}) } as Prefs;
-    // Ältere gespeicherte Spaltenwahl: „Nr.“ einmalig dazunehmen
+    // Older saved column selection: “No.”
     if (saved?.columns && !saved.view && !saved.columns.includes('key')) base.columns = ['key', ...saved.columns];
     return base;
   });
@@ -119,7 +119,7 @@ export function TableView({
     return () => clearTimeout(id);
   }, [text]);
 
-  // ADR 0227: Beteiligte für Filter (nur die, die an Aufgaben beteiligt sind) und Rollen in der vorkommenden Schreibweise
+  // ADR 0227: Participants for filters (only those involved in tasks) and roles in the applicable spelling
   const involved = useTaskContacts(projectId);
   const involvedContacts = useMemo(() => [...new Map(involved.items.map((c) => [c.contactId, { id: c.contactId, name: c.name }])).values()].sort((a, b) => a.name.localeCompare(b.name, locale)), [involved.items]);
   const involvedRoles = useMemo(() => [...new Map(involved.items.flatMap((c) => c.roles).map((r) => [r.toLocaleLowerCase(locale), r])).values()].sort((a, b) => a.localeCompare(b, locale)), [involved.items]);
@@ -134,7 +134,7 @@ export function TableView({
     if (prefs.milestones) p.set('milestone', '1');
     if (prefs.blocked) p.set('blocked', '1');
     if (prefs.urgent) p.set('urgent', '1');
-    // ADR 0227: Beteiligte – nur mit Personendaten-Recht (sonst ignoriert der Server den Filter ohnehin)
+    // ADR 0227: Participants – only with personal data rights (otherwise the server ignores the filter anyway)
     if (involved.allowed && prefs.contact && (prefs.contact === 'none' || involvedContacts.some((c) => c.id === prefs.contact))) p.set('contact', prefs.contact);
     if (involved.allowed && prefs.role && involvedRoles.includes(prefs.role)) p.set('role', prefs.role);
     if (prefs.field && fields.some((f) => prefs.field.startsWith(`${f.id}:`))) p.set('field', prefs.field);
@@ -144,20 +144,20 @@ export function TableView({
   const table = useTaskTable(projectId, qs);
   const pending = useOutboxEntries(outbox, projectId);
   const server = useMemo(() => table.data?.pages.flatMap((p) => p.items) ?? [], [table.data]);
-  // Nur Änderungen und Entfernen überlagern – Neues erscheint nach dem Neuladen an der richtigen Stelle
+  // Overlay only changes and removal – new appears in the right place after reloading
   const rows = useMemo(() => applyOverlays(server, pending.filter((e) => e.overlay?.type === 'patch' || e.overlay?.type === 'remove')), [server, pending]);
   const total = table.data?.pages[0]?.total ?? 0;
 
-  // AF18: Während man in der Tabelle bearbeitet (Fokus in einer Zelle oder ihrem Auswahlfenster), bleiben Reihenfolge
-  // und Zeilen stehen – eine Zeile verschwindet nicht mitten in der Eingabe, nur weil Sortierung oder Filter sie jetzt
-  // anders einordnen. Danach übernimmt die Tabelle den Serverstand und sagt, welche Zeilen den Filter verlassen haben.
+  // AF18: While editing in the table (focus on a cell or its selection window), order remains
+  // and lines are standing – a line does not disappear in the middle of the input just because sorting or filtering it now
+  // Then the table takes over the server status and says which rows left the filter.
   const bodyRef = useRef<HTMLTableSectionElement>(null);
   const editing = useEditingWithin(bodyRef);
   const stable = useRef<{ ids: string[]; byId: Map<string, TaskDto>; qs: string }>({ ids: [], byId: new Map(), qs: '' });
   const { shown, left } = useMemo(() => {
     const byId = new Map(rows.map((r) => [r.id, r]));
     const prev = stable.current;
-    // Neue Sortierung oder neuer Filter gilt sofort – stehen bleibt nur, was durch das eigene Bearbeiten wandert
+    // New sorting or new filter applies immediately – only what wanders through your own processing remains
     if (!editing || !prev.ids.length || prev.qs !== qs) return { shown: rows, left: NO_LEFT };
     const out: TaskDto[] = [];
     const gone = new Set<string>();
@@ -165,7 +165,7 @@ export function TableView({
       const now = byId.get(id);
       if (now) out.push(now);
       else if (prev.byId.has(id)) {
-        // neuester bekannter Stand (eigene Änderung ist bestätigt, der Zwischenspeicher hat sie)
+        // latest known state (own change is confirmed, the buffer has it)
         out.push(queryClient.getQueryData<TaskDto>(keys.task(projectId, id)) ?? prev.byId.get(id)!);
         gone.add(id);
       }
@@ -175,10 +175,10 @@ export function TableView({
     return { shown: out, left: gone };
   }, [rows, editing, qs]);
   useEffect(() => {
-    // Platzhalter (noch die Zeilen des vorigen Filters) zählen nicht als Stand dieses Filters
+    // Placeholders (nor the lines of the previous filter) do not count as the status of this filter
     stable.current = { ids: shown.map((r) => r.id), byId: new Map(shown.map((r) => [r.id, r])), qs: table.isPlaceholderData ? '' : qs };
   }, [shown, qs, table.isPlaceholderData]);
-  // Bearbeiten beendet: erklären, was den Filter verlassen hat
+  // Finished editing: explain what left the filter
   const lastLeft = useRef<Map<string, string>>(new Map());
   useEffect(() => {
     if (editing) {
@@ -191,7 +191,7 @@ export function TableView({
     if (gone.length === 1) toast(t('table.leftOne', { title: titles.get(gone[0]!) ?? '' }));
     else if (gone.length > 1) toast(t('table.leftMany', { n: gone.length }));
   }, [editing, left, rows, shown]);
-  // AF18: gespeicherte Werte kurz hervorheben (nur eigene, bestätigte Änderungen)
+  // AF18: briefly highlight stored values (only own, confirmed changes)
   const [saved, setSaved] = useState<(SavedDetail & { at: number }) | null>(null);
   useEffect(() => {
     const on = (e: Event) => setSaved({ ...(e as CustomEvent<SavedDetail>).detail, at: Date.now() });
@@ -211,19 +211,19 @@ export function TableView({
   const shownFields = useMemo(() => fields.filter((f) => !prefs.hiddenFields.includes(f.id)), [fields, prefs.hiddenFields]);
   const ctx = useRef<RowCtx>({ statuses, byStatus, byList, byMember, byLabel, onOpen, edit: rights.edit, fields: shownFields, members, projectKey, labels });
   ctx.current = { statuses, byStatus, byList, byMember, byLabel, onOpen, edit: rights.edit, fields: shownFields, members, projectKey, labels };
-  // Zeilen neu zeichnen, wenn sich Felder oder Mitglieder ändern (Zeilen sind memo)
+  // Redraw lines when fields or members change (lines are memo)
   const fieldsKey = shownFields.map((f) => `${f.id}.${f.version}`).join() + JSON.stringify(members.map(m => [m.userId, m.name, m.image])) + projectKey;
   const filterable = fields.filter((f) => f.kind === 'select' || f.kind === 'person' || f.kind === 'checkbox' || f.kind === 'event');
-  // ADR 0238: Personen ohne Konto in Personenfeldern
+  // ADR 0238: People without an account in person fields
   const contactNames = useContactNames(projectId, fields.some((f) => f.kind === 'person' && !!f.source));
-  // ADR 0239: Termine für Terminfelder
+  // ADR 0239: Dates for event fields
   const projectEvents = useProjectEvents(projectId, fields.some((f) => f.kind === 'event'));
-  // Auswahl gilt nur für sichtbare Zeilen
+  // Selection applies only to visible lines
   useEffect(() => () => selection.clear(), [qs]);
 
-  // Leere Spalten nicht zeigen (Regel R2): Labels nur, wenn es welche gibt
+  // Do not show empty columns (Rule R2): labels only if there are any
   const shownColumns = useMemo(() => prefs.columns.filter((c) => c !== 'labels' || labels.length > 0), [prefs.columns, labels.length]);
-  // W05: was der Filter eindeutig vorgibt (nur gültige Werte; „niemand“/„ohne“ und Terminfilter geben nichts vor)
+  // W05: what the filter clearly specifies (only valid values; “nobody”/“without” and term filters specifies nothing)
   const preset = useMemo<TablePreset>(() => ({
     assigneeId: prefs.assignee && prefs.assignee !== 'none' && members.some((m) => m.userId === prefs.assignee) ? prefs.assignee : null,
     statusId: prefs.status && statuses.some((s) => s.id === prefs.status) ? prefs.status : null,
@@ -231,7 +231,7 @@ export function TableView({
     labelId: prefs.label && labels.some((l) => l.id === prefs.label) ? prefs.label : null,
   }), [prefs.assignee, prefs.status, prefs.priority, prefs.label, members, statuses, labels]);
   const addRef = useRef<HTMLInputElement>(null);
-  // W05: sichtbare Spalten (ohne „Nr.“) in persönlicher Reihenfolge – eingebaute und eigene Felder gemeinsam
+  // W05: visible columns (without “No”) in personal order – built-in and custom fields in common
   const colKeys = useMemo(() => {
     const natural = [...TABLE_COLUMNS.filter((c) => c !== 'key' && shownColumns.includes(c)), ...shownFields.map((f) => `f:${f.id}`)];
     const order = prefs.order ?? [];
@@ -253,8 +253,8 @@ export function TableView({
     update({ widths: next });
   };
   const colName = (k: string) => (k.startsWith('f:') ? (fields.find((f) => `f:${f.id}` === k)?.name ?? '') : t(`table.col.${k}` as MessageKey));
-  // 0.201.0: „Ansicht exportieren“ – sichtbare Spalten in eigener Reihenfolge, gleiche Filter/Suche/Sortierung; alle
-  // passenden Zeilen (nicht nur die schon geladenen Seiten)
+  // 0.201.0: “Export view” – visible columns in their own order, same filter/search/sorting; all
+  // Corresponding lines (not just the already loaded pages)
   const areaCtx = useContext(AreaOriginContext);
   useExportSource(async () => {
     const m = await import('../export/taskExport.js');
@@ -316,7 +316,7 @@ export function TableView({
     );
   };
 
-  // P25: gewählte Ansicht anwenden (eingebaut oder gespeichert); Spalten bleiben persönlich
+  // P25: Apply selected view (built in or saved); columns remain personal
   const applyView = (id: string, filters: ViewFilters) => {
     setText(filters.q ?? '');
     update({ ...toPrefs(filters, meId), view: id });
@@ -349,7 +349,7 @@ export function TableView({
     <div className="space-y-3">
       <ViewsBar projectId={projectId} meId={meId} prefs={prefs} q={q} guest={rights.guest} solo={members.length < 2} onApply={applyView} />
       <div role="search" aria-label={t('table.filters')} className="section-toolbar flex-col items-stretch gap-3" data-table-toolbar="">
-        {/* ADR 0132: oben Suche, Spalten und die Hauptaktion; darunter die Filter als eigene Gruppe */}
+        {/* ADR 0132: Search above, columns and the main action; including the filters as a separate group */}
         <div className="flex flex-wrap items-center gap-2">
         <div className="relative min-w-40 flex-1">
           <Search className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400" aria-hidden />
@@ -400,7 +400,7 @@ export function TableView({
             ))}
           </Select>
         )}
-        {/* ADR 0227: Beteiligte ohne Konto – nur mit Personendaten-Recht und sobald es welche gibt (R2) */}
+        {/* ADR 0227: Participants without an account – only with personal data rights and as soon as there are any (R2) */}
         {involved.allowed && involvedContacts.length > 0 && (
           <Select aria-label={t('contacts.filter')} value={prefs.contact} onChange={(e) => update({ contact: e.target.value })} data-filter-contact="">
             <option value="">{t('contacts.all')}</option>
@@ -464,13 +464,13 @@ export function TableView({
             ))}
           </Select>
         )}
-        {/* nur, wenn es Meilensteine gibt (Regel R2) */}
+        {/* only if there are milestones (Rule R2) */}
         {(prefs.milestones || rows.some((r) => r.milestone)) && (
         <label className="flex min-h-11 items-center gap-2 px-1 text-sm">
           <input type="checkbox" checked={prefs.milestones} onChange={(e) => update({ milestones: e.target.checked })} /> {t('milestone.only')}
         </label>
         )}
-        {/* Audit 0.36 F07: Einstiege aus „Braucht Aufmerksamkeit“ – nur sichtbar, solange gesetzt */}
+        {/* Audit 0.36 F07: Entries from “Needs attention” – only visible, as long as set */}
         {prefs.blocked && (
           <label className="flex min-h-11 items-center gap-2 px-1 text-sm">
             <input type="checkbox" checked onChange={() => update({ blocked: false })} /> {t('table.blocked')}
@@ -530,7 +530,7 @@ export function TableView({
           {t('table.more', { n: total - rows.length })}
         </Button>
       )}
-      {/* W05: Anlegen ohne die Tabelle zu verlassen – nur mit Recht dazu */}
+      {/* W05: Create without leaving the table – only with right to do so */}
       {rights.edit && (
         <TableAdd
           projectId={projectId}
@@ -644,7 +644,7 @@ function ColumnPicker({
   );
 }
 
-/** W05: Spaltenbreite – ziehen (Zeiger) oder Pfeil links/rechts (Tastatur); Doppelklick setzt zurück */
+/** W05: Column width – drag (pointer) or arrow left/right (keyboard); double click resets */
 function ResizeHandle({ label, width, onWidth }: { label: string; width?: number; onWidth: (w: number | null) => void }) {
   const ref = useRef<HTMLDivElement>(null);
   // F9: a separator that can be focused needs its current value – without a stored width the drawn one
@@ -652,7 +652,7 @@ function ResizeHandle({ label, width, onWidth }: { label: string; width?: number
   useEffect(() => {
     if (!width && ref.current?.parentElement) setDrawn(Math.round(ref.current.parentElement.getBoundingClientRect().width));
   }, [width]);
-  // Fensterteiler-Muster (role=separator, fokussierbar): kein zusätzlicher Knopf im Spaltenkopf
+  // Window splitter pattern (role=separator, focusable): no additional button in the column head
   return (
     <div
       ref={ref}
@@ -695,7 +695,7 @@ function ResizeHandle({ label, width, onWidth }: { label: string; width?: number
   );
 }
 
-/** W05: fixierte Titelspalte – am schmalen Bildschirm höchstens 45 % breit, damit Platz für bearbeitbare Zellen bleibt */
+/** W05: Fixed title column – maximum 45 % wide on the narrow screen to allow for space for editable cells */
 const PIN_CLS = 'sticky left-0 z-[1] max-sm:max-w-[45vw] shadow-[1px_0_0_var(--color-zinc-200)] dark:shadow-[1px_0_0_var(--color-zinc-800)]';
 
 interface RowCtx {
@@ -714,7 +714,7 @@ interface RowCtx {
 
 const NO_LEFT = new Set<string>();
 
-/** Fokus in einem Element oder in einem seiner Auswahlfenster (`data-table-editor`, liegen außerhalb im Portal) */
+/** Focus in an element or in one of its selection windows (`data-table-editor`, located outside the portal) */
 function useEditingWithin(ref: { current: HTMLElement | null }): boolean {
   const [on, setOn] = useState(false);
   useEffect(() => {
@@ -737,7 +737,7 @@ function useEditingWithin(ref: { current: HTMLElement | null }): boolean {
   return on;
 }
 
-/** Zelle mit demselben Auswahlfenster wie in Liste und Board; nach dem Wählen steht der Fokus wieder auf der Zelle */
+/** Cell with the same selection window as in List and Board; after the selection, the focus is back on the cell */
 function CellPicker({ task, kind, label, ctx, children }: { task: TaskDto; kind: PickerKind; label: string; ctx: RowCtx; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLButtonElement>(null);
@@ -767,7 +767,7 @@ function CellPicker({ task, kind, label, ctx, children }: { task: TaskDto; kind:
   );
 }
 
-/** Eine Zeile – memo; Zustand der Tabelle kommt über EIN stabiles Ref-Objekt (Messbericht P5) */
+/** A row – memo; status of the table comes via ONE stable Ref object (measurement report P5) */
 const TableRow = memo(function TableRow({
   task,
   columns,
@@ -782,18 +782,18 @@ const TableRow = memo(function TableRow({
 }: {
   task: TaskDto;
   columns: Column[];
-  /** W05: Reihenfolge der sichtbaren Spalten (`|`-getrennt) und Breiten (JSON) – Zeichenketten halten memo stabil */
+  /** W05: Sequence of visible columns (`|`-separated) and widths (JSON) – strings keep memo stable */
   colKeys: string;
   widths: string;
   pinTitle: boolean;
   ctx: { current: RowCtx };
   selectable: boolean;
   labelsKnown: boolean;
-  /** nur zum Neuzeichnen bei geänderten Feldern */
+  /** For redrawing only for changed fields */
   fieldsKey: string;
-  /** passt nicht mehr zum Filter – bleibt stehen, bis das Bearbeiten endet */
+  /** no longer fits the filter – stops until the edit ends */
   left: boolean;
-  /** eben bestätigt gespeicherte Felder (`dueDate,…@Zeit`) */
+  /** just confirmed stored fields ()`dueDate,…@Zeit` */
   saved: string | null;
 }) {
   const c = ctx.current;
@@ -911,7 +911,7 @@ const TableRow = memo(function TableRow({
     <tr
       aria-selected={selected || undefined}
       data-left-filter={left || undefined}
-      // AF18: aktive Zeile (Fokus darin) deutlich, aber anders als Auswahl und Fehler
+      // AF18: active line (focus on it) clearly, but different from selection and error
       className={`border-t border-zinc-100 focus-within:bg-zinc-50 dark:border-zinc-800 dark:focus-within:bg-zinc-900/60 ${selected ? 'bg-[var(--color-accent)]/10' : ''} ${left ? 'opacity-60' : ''}`}
     >
       {selectable && (
@@ -924,7 +924,7 @@ const TableRow = memo(function TableRow({
       </td>
       {columns.includes('key') && <td className="px-2 py-1 font-mono text-xs whitespace-nowrap text-zinc-500">{task.number ? taskKey(c.projectKey, task.number) : ''}</td>}
       <td className={`relative px-2 py-1 ${pinTitle ? PIN_CLS + ' bg-white dark:bg-zinc-950' : ''}`} style={wOf('title')}>
-        {/* W03: dieselbe Identität wie in Liste und Board – Akzentstreifen, kleines Titelbild */}
+        {/* W03: same identity as in list and board – accent stripe, small cover picture */}
         <AccentBar accent={task.accent} className="inset-y-1.5 left-0 w-[3px] rounded-full" />
         {task.cover && <TaskCover task={task} decorative className="mr-2 inline-block size-6 rounded align-middle" />}
         <button type="button" onClick={() => c.onOpen(task.id)} data-task-title="" className={`min-h-9 max-w-full truncate text-left hover:underline sm:max-w-md ${done ? 'text-zinc-500 line-through dark:text-zinc-400' : ''}`}>
@@ -940,7 +940,7 @@ const TableRow = memo(function TableRow({
           if (f.listIds && !f.listIds.includes(task.listId) && task.fields[f.id] === undefined) return <td key={k} style={wOf(k)} />;
           return (
         <td key={k} style={wOf(k)} className={`max-w-64 truncate px-2 py-1 whitespace-nowrap text-zinc-700 dark:text-zinc-300 ${f.kind === 'number' ? 'text-right' : ''}`}>
-          {/* Auswahl und Ja/Nein direkt in der Zelle; alles andere in den Details */}
+          {/* Selection and Yes/No directly in the cell; everything else in the details */}
           {c.edit && f.kind === 'checkbox' ? (
             <input type="checkbox" checked={task.fields[f.id] === true} onChange={(e) => void setFieldValues(task, { [f.id]: e.target.checked })} aria-label={`${f.name}: ${task.title}`} className="size-4" />
           ) : c.edit && f.kind === 'select' ? (
@@ -964,7 +964,7 @@ const TableRow = memo(function TableRow({
         return (
           <td key={col} style={wOf(col)} data-saved={isSaved || undefined} className={`relative px-2 py-1 whitespace-nowrap text-zinc-700 [&:has(:focus-visible)]:outline-2 [&:has(:focus-visible)]:-outline-offset-2 [&:has(:focus-visible)]:outline-[var(--color-accent)] dark:text-zinc-300 ${isSaved ? 'cell-saved' : ''}`}>
             {cell(col)}
-            {/* gespeichert – auch ohne Farbe und Bewegung erkennbar */}
+            {/* stored – even without color and movement recognizable */}
             {isSaved && (
               <span className="absolute top-0.5 right-0.5 text-emerald-600" title={t('common.saved')}>
                 <Check className="size-3" aria-hidden />

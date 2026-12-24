@@ -4,7 +4,7 @@ import { setSettingsPolicy } from '../src/platform/clientip.js';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /** ADR 0285: shared rate limits in PostgreSQL, trusted proxies configurable in the administration */
-dbDescribe('Netzwerk und gemeinsame Begrenzung (ADR 0285)', () => {
+dbDescribe('Network and common boundary (ADR 0285)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let admin: string;
   let ben: { cookie: string };
@@ -25,18 +25,18 @@ dbDescribe('Netzwerk und gemeinsame Begrenzung (ADR 0285)', () => {
     setSettingsPolicy(null);
   });
 
-  it('Zähler liegt in der Datenbank – ein zweiter Prozess sieht denselben Stand', async () => {
+  it('Counter is in the database – a second process sees the same status', async () => {
     await resetRateLimits();
     for (let i = 1; i <= 3; i++) expect((await consume('probe', 60_000)).count).toBe(i);
-    // Speicher eines Prozesses spielt keine Rolle: direkt in der Tabelle nachsehen
+    // Memory of a process does not matter: look directly in the table
     const { sql } = await import('../src/platform/db/index.js');
     expect((await sql`select count from rate_limit where key = 'probe'`)[0]!.count).toBe(3);
-    // abgelaufenes Fenster beginnt neu
+    // expired window starts again
     await sql`update rate_limit set reset_at = now() - interval '1 second' where key = 'probe'`;
     expect((await consume('probe', 60_000)).count).toBe(1);
   });
 
-  it('Standard: Header nur von internen Proxys; die Verwaltung zeigt die erkannte Adresse', async () => {
+  it('Standard: Header only from internal proxies; the management shows the recognized address', async () => {
     const direct = await (await from('198.51.100.7', '/api/admin/network', { 'x-forwarded-for': '1.1.1.1' })).json();
     expect(direct).toMatchObject({ trusted: 'private', trustedOrigin: 'default', header: 'x-forwarded-for', yourAddress: '198.51.100.7', peerTrusted: false });
     const viaProxy = await (await from('172.18.0.2', '/api/admin/network', { 'x-forwarded-for': '1.1.1.1, 198.51.100.7' })).json();
@@ -44,13 +44,13 @@ dbDescribe('Netzwerk und gemeinsame Begrenzung (ADR 0285)', () => {
     expect((await client(app, ben.cookie).get('/api/admin/network')).status).toBe(403);
   });
 
-  it('Einstellung prüfen, speichern, sofort wirksam; Umgebung gewinnt', async () => {
+  it('Check setting, save, immediately effective; environment gains', async () => {
     expect((await client(app, admin).put('/api/admin/network', { opId: op(), trusted: 'private, quatsch', header: null })).status).toBe(400);
     expect((await client(app, ben.cookie).put('/api/admin/network', { opId: op(), trusted: 'all', header: null })).status).toBe(403);
     const r = await client(app, admin).put('/api/admin/network', { opId: op(), trusted: '203.0.113.0/24', header: 'x-real-ip' });
     expect(r.status).toBe(200);
     expect(r.data).toMatchObject({ trusted: '203.0.113.0/24', trustedOrigin: 'instance', header: 'x-real-ip', headerOrigin: 'instance' });
-    // internes Netz ist jetzt nicht mehr vertrauenswürdig, der Cloud-Lastverteiler schon
+    // internal network is no longer trustworthy, the cloud load distributor already
     expect((await (await from('172.18.0.2', '/api/admin/network', { 'x-real-ip': '1.1.1.1' })).json()).yourAddress).toBe('172.18.0.2');
     expect((await (await from('203.0.113.4', '/api/admin/network', { 'x-real-ip': '198.51.100.9' })).json()).yourAddress).toBe('198.51.100.9');
     process.env.WERFT_TRUSTED_PROXIES = 'none';
@@ -62,7 +62,7 @@ dbDescribe('Netzwerk und gemeinsame Begrenzung (ADR 0285)', () => {
     expect((await sql`select count(*)::int as n from audit_log where action = 'instance.network'`)[0]!.n).toBe(2);
   });
 
-  it('gefälschter X-Forwarded-For hebelt die Begrenzung nicht aus', async () => {
+  it('Counterfeit X-Forwarded-For does not break the limitation', async () => {
     await resetRateLimits();
     let last = 0;
     for (let i = 0; i < 12; i++) {
@@ -74,7 +74,7 @@ dbDescribe('Netzwerk und gemeinsame Begrenzung (ADR 0285)', () => {
     expect(last).toBe(429);
   });
 
-  it('Sicherheitskopfzeilen: CSP ohne Lücken bei base-uri/form-action/object-src, Browserfunktionen aus (F9)', async () => {
+  it('Security headers: CSP without gaps in base-uri/form-action/object-src, browser functions from (F9)', async () => {
     const r = await app.request('/api/health/live');
     const csp = r.headers.get('content-security-policy') ?? '';
     for (const d of ["base-uri 'self'", "form-action 'self'", "object-src 'none'", "frame-ancestors 'none'", "script-src 'self'"]) expect(csp).toContain(d);

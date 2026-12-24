@@ -25,8 +25,8 @@ import { TeamHints, TeamImport } from './TeamImport.js';
 import { PendingMembers } from './PendingMembers.js';
 
 /**
- * Personen im Projekt: Projektleitung holt Workspace-Mitglieder dazu, ändert Rollen, entfernt; Mitglieder können gehen.
- * Gäste (P15): die Projektleitung lädt per E-Mail ein – aufs ganze Projekt oder einzelne Bereiche, mit Stufe.
+ * Project management brings in workspace members, changes roles, removes members; guests (P15): the project
+ * management invites by email – to the entire project or individual areas, with stage.
  */
 export function MembersDialog({ open, onClose, snapshot, request }: { open: boolean; onClose: () => void; snapshot: ProjectSnapshotDto; request?: PeopleRequest }) {
   const me = useMe();
@@ -37,15 +37,15 @@ export function MembersDialog({ open, onClose, snapshot, request }: { open: bool
   const wsMembers = useMembers(project.workspaceId, open && !isGuest);
   const candidates = (wsMembers.data?.items ?? []).filter((m) => !m.suspended && m.role !== 'guest' && !members.some((x) => x.userId === m.userId));
   const [pick, setPick] = useState('');
-  // Audit 0.36 F02: Team übernehmen (false = zu, '' = ohne Vorauswahl, sonst Team-ID)
+  // Audit 0.36 F02: Take over team (false = to, '' = without preselection, otherwise team ID)
   const [importing, setImporting] = useState<string | false>(false);
-  // ADR 0063: Zugangsprofil eines Mitglieds bearbeiten
+  // ADR 0063: Editing a Member's Access Profile
   const [profiling, setProfiling] = useState<string | null>(null);
-  // ADR 0103: Erklärung „Warum Zugriff?“ bzw. Bereich koordinieren
+  // ADR 0103: Statement “Why Access?” or Coordinate Area
   const [why, setWhy] = useState<string | null>(null);
   const [coordinating, setCoordinating] = useState<string | null>(null);
   const people = members.filter((m) => m.role !== 'guest');
-  // ADR 0250: zuletzt aktiv (Kalendertag) für die Mitgliederkarten
+  // ADR 0250: last active (calendar day) for the membership cards
   const activity = useQuery({ queryKey: ['p', project.id, 'members', 'activity'], queryFn: () => api.get<{ items: { userId: string; lastActiveDay: string }[] }>(`/api/projects/${project.id}/members/activity`), staleTime: 60_000, enabled: open && !isGuest });
   const lastDay = new Map((activity.data?.items ?? []).map((x) => [x.userId, x.lastActiveDay]));
   const guests = members.filter((m) => m.role === 'guest');
@@ -107,7 +107,7 @@ export function MembersDialog({ open, onClose, snapshot, request }: { open: bool
               {candidates.length > 0 && <Button variant="primary" className="justify-self-start" onClick={() => void add()} disabled={!pick}>
                 {t('project.addPerson')}
               </Button>}
-              {/* Audit 0.36 F10: vor dem Hinzufügen sagen, was die Person danach sieht */}
+              {/* Audit 0.36 F10: before adding say what the person sees afterwards */}
               {pick && (
                 <div className="basis-full">
                   <ShareSummary
@@ -159,7 +159,7 @@ export function MembersDialog({ open, onClose, snapshot, request }: { open: bool
                       </div>
                     )}
                     {m.profile && isLead && <div className="text-xs text-zinc-600 dark:text-zinc-400">{profileSentence(m.profile, memberToolChoices(project.tools))}</div>}
-                    {/* ADR 0103: Bereich koordinieren (Bereichsleitung) sichtbar am Namen */}
+                    {/* ADR 0103: Coordinate area (area management) visible by name */}
                     {snapshot.areas.some((a) => a.members.some((x) => x.userId === m.userId && x.role === 'lead')) && m.role !== 'lead' && (
                       <div className="text-xs text-zinc-600 dark:text-zinc-400" data-coordinates="">
                         {t('coord.badge', { areas: snapshot.areas.filter((a) => a.members.some((x) => x.userId === m.userId && x.role === 'lead')).map((a) => a.name).join(', ') })}
@@ -193,7 +193,7 @@ export function MembersDialog({ open, onClose, snapshot, request }: { open: bool
                       {self ? t('project.leave') : t('project.remove')}
                     </Button>
                   )}
-                  {/* ADR 0169 (W4): bewusste Rechteänderung mit Vorschau der Zuständigkeiten und Beiträge */}
+                  {/* ADR 0169 (W4): deliberate rights change with preview of responsibilities and contributions */}
                   {removing === m.userId && <RemovalPreview projectId={project.id} member={m} self={self} onConfirm={() => (setRemoving(null), void remove(m))} onCancel={() => setRemoving(null)} />}
                   {profiling === m.userId && <ProfileEditor projectId={project.id} member={m} onDone={() => (setProfiling(null), void refresh())} projectTools={project.tools} />}
                   {coordinating === m.userId && <Coordinate areas={snapshot.areas} member={m} />}
@@ -206,7 +206,7 @@ export function MembersDialog({ open, onClose, snapshot, request }: { open: bool
         {isLead ? (
           <>
             <GuestAdmin snapshot={snapshot} open={open} onRemove={(m) => void remove(m)} request={request} />
-            {/* N01: über Projektlinks Beigetretene – verwaltet werden sie am Link (Teilen › Projekt per Link) */}
+            {/* N01: via project links Joined – managed by the link (Share › project by link) */}
             {guests.some((g) => g.viaLink) && (
               <section className="sheet-surface space-y-2" aria-label={t('members.viaLink')} data-link-members="">
                 <h3 className="font-medium">{t('members.viaLink')}</h3>
@@ -271,8 +271,8 @@ export function MembersDialog({ open, onClose, snapshot, request }: { open: bool
   );
 }
 
-/** Freigabe wählen: ganzes Projekt oder Bereiche (samt Unterbereichen) */
-/** P21: Freigabe eines Gastes – ganzes Projekt, Bereiche oder einzelne Aufgaben; dazu „nur zugewiesene“ */
+/** Select approval: whole project or areas (including sub-areas) */
+/** P21: Release of a guest – entire project, areas or individual tasks; for this purpose “only assigned” */
 type ScopeMode = 'whole' | 'areas' | 'tasks';
 interface Scope {
   mode: ScopeMode;
@@ -281,18 +281,18 @@ interface Scope {
   onlyAssigned: boolean;
   /** ADR 0063 */
   ownCreated: boolean;
-  /** ADR 0235: freigegebene Werkzeuge (null = alle); ersetzt „Material des Bereichs“ */
+  /** ADR 0235: released tools (zero = all); replaces "field material" */
   tools: ToolChoice;
 }
 const scopeOfGuest = (g: GuestDto): Scope => ({ mode: g.wholeProject ? 'whole' : g.areaIds.length ? 'areas' : 'tasks', areaIds: g.areaIds, tasks: g.tasks, onlyAssigned: g.onlyAssigned, ownCreated: g.ownCreated, tools: toolChoiceOf(g.tools, g.material) });
 const scopeValid = (s: Scope) => s.mode === 'whole' || (s.mode === 'areas' ? s.areaIds.length > 0 : s.tasks.length > 0);
-/** Für den Server: im Aufgaben-Modus die Aufgaben, sonst bleiben einzeln freigegebene Aufgaben unberührt */
+/** For the server: in task mode, the tasks, otherwise individually shared tasks remain unaffected */
 const scopeBody = (s: Scope) => ({
   wholeProject: s.mode === 'whole',
   areaIds: s.mode === 'areas' ? s.areaIds : [],
   onlyAssigned: s.mode === 'tasks' ? false : s.onlyAssigned,
   ownCreated: s.mode !== 'tasks' && s.onlyAssigned && s.ownCreated,
-  // ADR 0235: die Werkzeugauswahl trägt jetzt auch „Material aus“ (keine Material-Werkzeuge)
+  // ADR 0235: the tool selection now also carries out “material” (no material tools)
   material: true,
   tools: s.mode === 'tasks' ? null : s.tools,
   ...(s.mode === 'tasks' ? { taskIds: s.tasks.map((x) => x.id) } : {}),
@@ -369,11 +369,11 @@ function AccessSelect({ value, onChange, label }: { value: GuestAccess; onChange
   );
 }
 
-/** ADR 0063: Zugang in einem Satz – „Darf …; sieht …. Material …“ */
+/** ADR 0063: Access in one sentence – “May...; sees.... Material...” */
 type Profile = { access: GuestAccess; onlyAssigned: boolean; ownCreated: boolean; material: boolean; intake?: 'all' | 'assigned'; tools?: ScopeTool[] | null };
-/** ADR 0236: Material sichtbar, wenn nicht abgeschaltet und mindestens ein Material-Werkzeug gewählt ist */
+/** ADR 0236: Material visible when not switched off and at least one material tool selected */
 const materialOf = (p: Profile) => p.material && (!p.tools || MATERIAL_TOOLS.some((x) => p.tools!.includes(x)));
-/** `choices`: im Projekt zugeschaltete, wählbare Werkzeuge – nur diese nennt der Satz (ADR 0236) */
+/** `choices`: Selectable tools connected in the project – only these are mentioned in the sentence (ADR 0236) */
 export function profileSentence(p: Profile, choices: readonly ScopeTool[] = []) {
   const hidden = p.tools ? choices.filter((x) => !p.tools!.includes(x)) : [];
   const s = t('profile.sentence', {
@@ -383,14 +383,14 @@ export function profileSentence(p: Profile, choices: readonly ScopeTool[] = []) 
       ? t('profile.toolsHidden', { list: [t('tools.tasks'), ...choices.filter((x) => p.tools!.includes(x)).map((x) => t(`tools.${x}`))].join(', '), hidden: hidden.map((x) => t(`tools.${x}`)).join(', ') })
       : materialOf(p) ? t('profile.materialOn') : t('profile.materialOff'),
   });
-  // ADR 0113: Eingang nur mit „Bearbeiten“ – dann alle sichtbaren oder nur zugewiesene Vorgänge
+  // ADR 0113: Entry only with “Edit” – then all visible or only assigned tasks
   if (p.access !== 'edit') return `${s} ${t('profile.intakeNone')}`;
   return `${s} ${p.intake === 'assigned' ? t('profile.intakeAssigned') : t('profile.intakeAll')}`;
 }
 
-/** ADR 0063 (G17): Zugangsprofil eines Mitglieds – Stufe, nur eigene Aufgaben, Material; Satz zeigt die Wirkung */
+/** ADR 0063 (G17): Member’s access profile – level, only own tasks, material; sentence shows the effect */
 function ProfileEditor({ projectId, member, onDone, projectTools }: { projectId: string; member: ProjectMemberDto; onDone: () => void; projectTools: readonly string[] }) {
-  // ADR 0236: „Material aus“ geht in der Werkzeugauswahl auf (Material-Werkzeuge abgewählt)
+  // ADR 0236: "Material from" goes to the tool selection (material tools selected out)
   const [p, setP] = useState<Profile>(() => {
     const base: Profile = member.profile ?? { access: 'edit' as GuestAccess, onlyAssigned: false, ownCreated: false, material: true, intake: 'all' };
     return { ...base, material: true, tools: toolChoiceOf(base.tools ?? null, base.material, 'member') };
@@ -453,7 +453,7 @@ function GuestAdmin({ snapshot, open, onRemove, request }: { snapshot: ProjectSn
   const q = useGuests(project.id, open);
   const [email, setEmail] = useState('');
   const [access, setAccess] = useState<GuestAccess>('comment');
-  // W09: Zugang mit Ende – der Server beendet ihn danach (keine reine Anzeige)
+  // W09: Access with end – the server ends it afterwards (no pure display)
   const [until, setUntil] = useState('');
   const [extendTo, setExtendTo] = useState<Record<string, string>>({});
   const [scope, setScope] = useState<Scope>(() =>
@@ -461,7 +461,7 @@ function GuestAdmin({ snapshot, open, onRemove, request }: { snapshot: ProjectSn
       ? { mode: 'tasks', areaIds: [], tasks: [request.guestTask], onlyAssigned: false, ownCreated: false, tools: null }
       : { mode: areas.length === 0 ? 'whole' : 'areas', areaIds: [], tasks: [], onlyAssigned: false, ownCreated: false, tools: null },
   );
-  // Audit 0.36 F10: aus „Teilen → Gast einladen“ direkt hierher
+  // Audit 0.36 F10: from “Share → Invite Guest” directly here
   const emailRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (request?.focus !== 'guests') return;
@@ -555,7 +555,7 @@ function GuestAdmin({ snapshot, open, onRemove, request }: { snapshot: ProjectSn
             rows={[
               [t('share.sum.who'), t('share.sum.whoGuest', { email: email.trim() })],
               [t('share.sum.what'), scopeText({ wholeProject: scope.mode === 'whole', areaIds: scope.mode === 'areas' ? scope.areaIds : [], onlyAssigned: scope.mode !== 'tasks' && scope.onlyAssigned, ownCreated: scope.ownCreated, ...(scope.mode === 'tasks' ? { tasks: scope.tasks } : {}) })],
-              // W09/ADR 0235: tatsächlich zugängliche Werkzeuge und Ausnahmen (Bereiche „nur fürs Team“ bleiben immer verborgen)
+              // W09/ADR 0235: actually accessible tools and exceptions (areas “only for the team” always remain hidden)
               [t('share.sum.tools'), scope.mode === 'tasks' ? t('tools.tasks') : toolsText(scope.tools, toolChoices, project.order)],
               [t('share.sum.except'), teamOnly.length ? t('share.sum.exceptTeam', { areas: teamOnly.join(', ') }) : t('share.sum.exceptNone')],
               [t('share.sum.can'), `${t(`guests.access.${access}`)}: ${t(`guests.accessHint.${access}`)} – ${t('share.sum.noAdmin')}`],
@@ -601,7 +601,7 @@ function GuestAdmin({ snapshot, open, onRemove, request }: { snapshot: ProjectSn
                 <Button variant="ghost" onClick={() => setEditing(editing === g.userId ? null : g.userId)} aria-expanded={editing === g.userId}>
                   {t('guests.editScope')}
                 </Button>
-                {/* P21: so sieht der Gast das Projekt (eigener Tab, nur lesen) */}
+                {/* P21: this is how the guest sees the project (own tab, just read) */}
                 <Button variant="ghost" onClick={() => openPreview(project.id, g.userId)} aria-label={t('preview.openFor', { name: g.name })}>
                   <Eye className="size-4" aria-hidden /> <span className="hidden sm:inline">{t('preview.open')}</span>
                 </Button>
@@ -629,7 +629,7 @@ function GuestAdmin({ snapshot, open, onRemove, request }: { snapshot: ProjectSn
             </Button>
           </li>
         ))}
-        {/* W10: abgelaufene bzw. gesperrte Zugänge – verlängern statt neu einladen */}
+        {/* W10: Expired or blocked accesses – extend instead of re-invite */}
         {(q.data?.held ?? []).map((h) => (
           <li key={h.userId} className="flex flex-wrap items-center gap-2 py-2" data-held-guest={h.reason}>
             <div className="min-w-0 flex-1">
@@ -654,7 +654,7 @@ function GuestAdmin({ snapshot, open, onRemove, request }: { snapshot: ProjectSn
   );
 }
 
-/** N01: Kennzeichen für Linkgäste – Name selbst angegeben, keine geprüfte Identität */
+/** N01: Signs for link guests – name self-specified, no verified identity */
 export function LinkBadge() {
   return (
     <span title={t('linkGuest.title')} className="ml-2 inline-block rounded-full border border-zinc-300 px-2 text-xs text-zinc-500 dark:border-zinc-700">
@@ -663,7 +663,7 @@ export function LinkBadge() {
   );
 }
 
-/** ADR 0103: alle Zugriffsquellen und Grenzen einer Person – vom Server erklärt (dieselben Regeln wie die Prüfung) */
+/** ADR 0103: all access sources and limits of a person – explained by the server (same rules as the check) */
 function WhyAccess({ projectId, userId }: { projectId: string; userId: string }) {
   const q = useQuery({ queryKey: ['p', projectId, 'why', userId], queryFn: () => api.get<AccessExplanationDto>(`/api/projects/${projectId}/members/${userId}/access`) });
   return (
@@ -687,8 +687,8 @@ function WhyAccess({ projectId, userId }: { projectId: string; userId: string })
 }
 
 /**
- * ADR 0103: „Bereich koordinieren“ = Bereichsleitung – verwaltet Team und Unterbereiche des Bereichs. Ändert die
- * Projektrolle nicht; zurücknehmen über denselben Schalter.
+ * ADR 0103: “Coordination area” = Area management – manages team and sub-areas of the area. Does not change the
+ * project role; take back via the same switch.
  */
 function Coordinate({ areas, member }: { areas: AreaDto[]; member: ProjectMemberDto }) {
   return (
@@ -718,7 +718,7 @@ function Coordinate({ areas, member }: { areas: AreaDto[]; member: ProjectMember
   );
 }
 
-/** ADR 0169 (W4): was beim Entfernen passiert – Zahlen aus denselben Tabellen wie das Entfernen selbst */
+/** ADR 0169 (W4): what happens when you remove – numbers from the same tables as the removal itself */
 function RemovalPreview({ projectId, member, self, onConfirm, onCancel }: { projectId: string; member: ProjectMemberDto; self: boolean; onConfirm: () => void; onCancel: () => void }) {
   const q = useQuery({ queryKey: ['p', projectId, 'removal', member.userId], queryFn: () => api.get<MemberRemovalDto>(`/api/projects/${projectId}/members/${member.userId}/removal`), staleTime: 0 });
   const d = q.data;

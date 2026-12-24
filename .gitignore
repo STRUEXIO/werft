@@ -6,7 +6,7 @@ data/
 coverage/
 .DS_Store
 
-# E2E-Bildschirmfotos (WERFT_E2E_SHOTS, Standard: Arbeitsverzeichnis)
+# End-to-end screenshots (WERFT_E2E_SHOTS defaults to the working directory)
 /*.png
 
 apps/web/public/werft-source.tar.gz

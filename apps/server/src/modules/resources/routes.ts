@@ -7,7 +7,7 @@ import { parseJson } from '../../app/errors.js';
 import { projectCtx } from '../tasks/routes.js';
 import * as service from './service.js';
 
-/** Ressourcen & Einsätze (ADR 0083) – Planungsrecht und Bereich prüft der Dienst */
+/** Resources & Assignments (ADR 0083) – Planning law and area is checked by the service */
 export const resourceRoutes = new Hono<AppEnv>();
 const rctx = async (c: Parameters<typeof projectCtx>[0]) => (await projectCtx(c, c.req.param('pid') ?? '')) as service.ResourcesCtx;
 const json = <T extends { body: unknown; status: 200 | 201 }>(c: { json: (b: unknown, s: 200 | 201) => Response }, r: T) => c.json(r.body, r.status);
@@ -22,7 +22,7 @@ resourceRoutes.patch('/projects/:pid/shifts/:id', async (c) => json(c, await ser
 resourceRoutes.post('/projects/:pid/shifts/:id/respond', async (c) => json(c, await service.respondShift(await rctx(c), c.req.param('id'), await parseJson(c, respondShiftInput))));
 resourceRoutes.delete('/projects/:pid/shifts/:id', async (c) => json(c, await service.removeShift(await rctx(c), c.req.param('id'), (await parseJson(c, z.object({ opId: opIdSchema }))).opId)));
 
-/** ADR 0096: Ressourcen der Arbeitsgruppe – nur Administration */
+/** ADR 0096: Resources of the workspace – administration only */
 const admin = async (c: Parameters<typeof projectCtx>[0]) => {
   const user = requireUser(c);
   const wid = c.req.param('wid') ?? '';

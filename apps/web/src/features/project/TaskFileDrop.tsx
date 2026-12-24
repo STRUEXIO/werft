@@ -11,10 +11,10 @@ import { isKabaPackage, openTaskImport } from '../import/store.js';
 const TaskFromFiles = lazy(() => import('./TaskFromFiles.js').then(m => ({ default: m.TaskFromFiles })));
 export interface FileTaskTarget { listId: string; sectionId: string | null; statusId?: string }
 
-/** Nur native Dateien: dnd-kit und Text ziehen bleiben unberührt. Eigener Zustand zeichnet keine Zeilen neu. */
+/** Only native files: dnd-kit and drag text remain unaffected. Own state does not rewrite lines. */
 export function TaskFileDrop({ projectId, lists, sections, statuses, members, onOpen, children }: {
   projectId: string; lists: TaskListDto[]; sections: SectionDto[]; members: ProjectMemberDto[];
-  /** Im Board gibt die Zielspalte den Status vor. Ohne Statusliste gilt die Listenansicht. */
+  /** In the board, the destination column specifies the status, and without the status list, the list view applies. */
   statuses?: TaskStatusDto[];
   onOpen: DetailOpen; children: ReactNode;
 }) {
@@ -29,7 +29,7 @@ export function TaskFileDrop({ projectId, lists, sections, statuses, members, on
   const enabled = rights.edit && available.length > 0 && (!columns || !!defaultStatus);
 
   function target(e: DragEvent<HTMLDivElement>): FileTaskTarget | null {
-    // React-Portale bubbeln durch den Komponentenbaum: Fenster gehören nie zur Ablagefläche der Liste.
+    // React portals bubbling through the component tree: windows are never part of the list’s shelf.
     if (!(e.target instanceof Element) || !e.currentTarget.contains(e.target) || e.target.closest('[role="dialog"]')) return null;
     const listId = e.target.closest<HTMLElement>('[data-file-task-list]')?.dataset.fileTaskList;
     const list = available.find(l => l.id === listId) ?? available[0];
@@ -41,7 +41,7 @@ export function TaskFileDrop({ projectId, lists, sections, statuses, members, on
     if (columns && !status) return null;
     return { listId: list.id, sectionId: sections.some(s => s.id === sectionId && s.listId === list.id) ? sectionId! : null, ...(status ? { statusId: status.id } : {}) };
   }
-  /** ADR 0273: ein KaBa-Projektpaket wird nicht zur Aufgabe, sondern öffnet den Board-Import */
+  /** ADR 0273: a KaBa project package does not become a task, but opens the board import */
   async function take(files: File[], to: FileTaskTarget) {
     if (files.length === 1 && !rights.guest && (await isKabaPackage(files[0]!))) openTaskImport({ projectId, listId: to.listId, kabaFile: files[0] });
     else setDraft({ files, target: to });

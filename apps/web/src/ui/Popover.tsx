@@ -2,8 +2,8 @@ import * as P from '@radix-ui/react-popover';
 import type { ReactNode } from 'react';
 
 /**
- * Kleines Auswahlfenster an einem Element (Termin, Zuständige). Gesteuert über `open`, damit es auch per Tastenkürzel
- * oder Menü geöffnet werden kann; `anchor` ist das Element, an dem es erscheint.
+ * Small selection window on an element (date, responsible). Controlled via `open` so that it can also be opened
+ * by keyboard shortcut or menu; `anchor` is the element on which it appears.
  */
 export function Popover({ open, onOpenChange, anchor, label, children }: { open: boolean; onOpenChange: (o: boolean) => void; anchor: ReactNode; label: string; children: ReactNode }) {
   return (

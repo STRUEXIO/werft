@@ -8,7 +8,7 @@ type User = { cookie: string; id: string };
  * F7, ADR 0282: policies (instance and workspace, workspace only stricter), delegated administration (users, audit,
  * workspaces) without takeover of admin accounts, console with metadata only.
  */
-dbDescribe('Richtlinien und delegierte Verwaltung (ADR 0282)', () => {
+dbDescribe('Guidelines and Delegated Management (ADR 0282)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let admin: string;
@@ -30,7 +30,7 @@ dbDescribe('Richtlinien und delegierte Verwaltung (ADR 0282)', () => {
     pid = (await as(ana.cookie).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Messe' })).data.id;
   });
 
-  it('Workspace-Richtlinie: Kalender-Abos aus – neue nicht möglich, bestehende ruhen', async () => {
+  it('Workspace policy: Calendar subscriptions from – new not possible, existing rest', async () => {
     const feed = await as(ana.cookie).post(`/api/projects/${pid}/calendar-feed`, { opId: op() });
     const path = new URL(feed.data.url).pathname;
     expect((await app.request(path)).status).toBe(200);
@@ -50,7 +50,7 @@ dbDescribe('Richtlinien und delegierte Verwaltung (ADR 0282)', () => {
     expect((await app.request(path)).status).toBe(200);
   });
 
-  it('Instanz-Richtlinie: API-Zugänge aus – kein Anlegen, kein Zugriff; Workspace kann nur strenger sein', async () => {
+  it('Instance Policy: API access from – no creation, no access; Workspace can only be more stringent', async () => {
     const secret = (await as(ana.cookie).post('/api/me/tokens', { opId: op(), id: randomUUID(), name: 'Skript', scope: 'read', expiresInDays: 30 })).data.secret as string;
     const viaToken = () => app.request(`/api/projects/${pid}`, { headers: { authorization: `Bearer ${secret}` } });
     expect((await viaToken()).status).toBe(200);
@@ -71,7 +71,7 @@ dbDescribe('Richtlinien und delegierte Verwaltung (ADR 0282)', () => {
     expect((await viaToken()).status).toBe(200);
   });
 
-  it('ADR 0375: API aus in der Arbeitsgruppe – auch Querschnittswege zeigen nichts daraus', async () => {
+  it('ADR 0375: API from within the workspace – even cross-sectional paths show nothing of it', async () => {
     await as(ana.cookie).post(`/api/projects/${pid}/members`, { opId: op(), userId: ben.id });
     await as(ben.cookie).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Querschnittsgeheimnis', assigneeIds: [ana.id], dueDate: '2026-12-22' });
     const secret = (await as(ana.cookie).post('/api/me/tokens', { opId: op(), id: randomUUID(), name: 'Quer', scope: 'read', expiresInDays: 30 })).data.secret as string;
@@ -86,13 +86,13 @@ dbDescribe('Richtlinien und delegierte Verwaltung (ADR 0282)', () => {
     expect(await get('/api/notifications/unread')).toBe('{"unread":0}');
     expect((await app.request('/api/assistant', { headers: { authorization: `Bearer ${secret}` } })).status).toBe(403);
     expect(await get('/api/me/day/blocks?today=2026-12-22')).not.toContain('Messe');
-    // im Browser bleibt alles sichtbar
+    // Everything in the browser remains visible
     expect(JSON.stringify((await as(ana.cookie).get('/api/search?q=Querschnittsgeheimnis')).data)).toContain('Querschnittsgeheimnis');
     expect(JSON.stringify((await as(ana.cookie).get('/api/notifications')).data)).toContain('Querschnittsgeheimnis');
     await as(ana.cookie).put(`/api/workspaces/${ws}/policies`, { opId: op(), expectedVersion: (await wsPolicies()).version, policies: {} });
   });
 
-  it('delegierte Benutzerverwaltung: normale Konten ja, Verwaltungskonten und Admin-Rechte nein', async () => {
+  it('Delegated User Management: normal accounts yes, management accounts and admin rights no', async () => {
     expect((await as(ben.cookie).get('/api/admin/users')).status).toBe(403);
     const users = (await as(admin).get('/api/admin/users')).data.items as { id: string; updatedAt: string }[];
     const benRow = users.find((u) => u.id === ben.id)!;
@@ -118,7 +118,7 @@ dbDescribe('Richtlinien und delegierte Verwaltung (ADR 0282)', () => {
     expect(assigned.status, JSON.stringify(assigned.data)).toBe(201);
   });
 
-  it('Konsole: Workspaces mit Kennzahlen, ohne Inhalte; delegierte Richtlinien je Workspace', async () => {
+  it('Console: Workspaces with metrics, without content; delegated policies per workspace', async () => {
     const benRow = ((await as(admin).get('/api/admin/users')).data.items as { id: string; updatedAt: string }[]).find((u) => u.id === ben.id)!;
     await as(admin).put(`/api/admin/users/${ben.id}`, { opId: op(), expectedVersion: benRow.updatedAt, isInstanceAdmin: false, adminScopes: ['workspaces'] });
     const o = await as(ben.cookie).get('/api/admin/workspace-overview');

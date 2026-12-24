@@ -1,4 +1,4 @@
-// Erzeugt mit tools/generate-symbols.mjs aus lucide-react 0.545.0.
+// Created with tools/generate-symbols.mjs from lucide-react 0.545.0.
 import { OctagonAlert, OctagonMinus, OctagonPause, OctagonX, Octagon, Omega, Option, Orbit, Origami } from 'lucide-react';
 const symbols = {
   'octagon-alert': OctagonAlert,

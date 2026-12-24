@@ -4,19 +4,17 @@ import type { MeDto } from '@werft/contracts';
 import { keys, queryClient } from './queries.js';
 
 /**
- * Zuletzt Gesehenes ohne Netz (Paket P10): der Query-Stand der angemeldeten Person liegt in IndexedDB und wird beim
- * Start eingelesen, bevor die Oberfläche zeichnet. Danach lädt TanStack Query wie gewohnt frisch nach; ohne Netz
- * bleibt der gespeicherte Stand sichtbar. Änderungen ohne Netz übernimmt der Ausgangskorb (ADR 0007).
- *
- * Schutz: gespeichert wird nur für EINE Person (Konto-ID im Datensatz). Abmelden, eine andere Anmeldung oder
- * „nicht angemeldet“ löschen den Stand. Entzogene Projekte verschwinden mit dem nächsten Speichern (removeQueries).
+ * Last seen without network (packet P10): the query status of the registered person is in IndexedDB and is read
+ * in at start before the surface draws. TanStack Query then reloads as usual; without network, the stored
+ * status remains visibleADR 0007* Protection: stored only for one Person (account ID in the record). Logging
+ * out, another login or “not logged in” delete the statusremoveQueries.
  */
 const DB = 'werft';
 const STORE = 'cache';
 const KEY = 'queries';
 const MAX_AGE = 7 * 24 * 3_600_000;
-/** Neuer Wert, wenn sich das Format der Daten so ändert, dass alte Stände nicht mehr passen */
-const BUSTER = 'status-area-symbols-v1'; // 0.183: Snapshot mit gemeinsamem Platz für Allgemein (ADR 0185).
+/** New value if the format of the data changes so that old stands no longer fit */
+const BUSTER = 'status-area-symbols-v1'; // 0.183: Snapshot with common place for General (ADR 0185).
 
 interface Saved {
   userId: string;
@@ -50,21 +48,21 @@ async function run<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRe
   });
 }
 
-/** Welche Daten offline lesbar sein sollen: Konto, Workspaces, Projekte, Mein Tag – keine Suche, keine Einladungen */
+/** Which data should be readable offline: Account, Workspaces, Projects, My Day – no search, no invitations */
 function wanted(q: Query): boolean {
   if (q.state.status !== 'success' || q.state.data === undefined) return false;
   const [a, , c] = q.queryKey as unknown[];
   if (a === 'me' || a === 'config') return true;
-  // Sehr große Projekte nicht vollständig: höchstens die ersten Seiten (je 200 Aufgaben) – Speichern bleibt billig
-  // ADR 0080: Personendaten Dritter nie auf dem Gerät ablegen
+  // Very large projects not completely: at most the first pages (each 200 tasks) – Saving remains cheap
+  // ADR 0080: Never store third party personal data on the device
   if (a === 'p' && c === 'people') return false;
-  // ADR 0082: Kosten bleiben ebenfalls nicht auf dem Gerät
+  // ADR 0082: Costs also do not remain on the device
   if (a === 'p' && c === 'budget') return false;
-  // ADR 0085: Zeiten sind persönlich – nicht auf dem Gerät
+  // ADR 0085: Times are personal – not on the device
   if (a === 'p' && c === 'time') return false;
-  // ADR 0091: Statusbericht enthält Budgetsummen – nicht auf dem Gerät
+  // ADR 0091: Status report contains budget sums – not on the device
   if (a === 'p' && c === 'report') return false;
-  // ADR 0116/0117: Verweise mit Kontakten, Budgetpositionen oder Einsätzen bleiben nicht auf dem Gerät
+  // ADR 0116/0117: References with contacts, budget positions or assignments do not remain on the device
   if (a === 'p' && c === 'links' && ((q.state.data as { items?: { kind: string }[] }).items ?? []).some((x) => x.kind === 'contact' || x.kind === 'budget' || x.kind === 'shift')) return false;
   if (a === 'p') return !(c === 'tasks' && ((q.state.data as { pages?: unknown[] }).pages?.length ?? 0) > 2);
   if (a === 'ws') return c === undefined || c === 'projects' || c === 'members';
@@ -73,9 +71,8 @@ function wanted(q: Query): boolean {
 }
 
 /**
- * Abgemeldet oder andere Person angemeldet? Nur die Anfrage `['me']` selbst trägt das Konto – `['me', 'notify']`
- * u. a. beginnen auch mit 'me', haben aber kein `user` (sonst „undefined is not an object (a.user.id)“ beim
- * Einschalten von Push, 0.203.3).
+ * Logged out or other person logged in? `['me']` The account itself – `['me', 'notify']` They also start with
+ * 'me' but don't have any `user` (otherwise “undefined is not an object (a.user.id)” when pushing on, 0.203.3).
  */
 export function accountChanged(queryKey: readonly unknown[], data: unknown, current: string | null): boolean {
   if (queryKey.length !== 1 || queryKey[0] !== 'me') return false;
@@ -91,14 +88,14 @@ function scheduleSave() {
   if (saving) return;
   saving = setTimeout(() => {
     saving = undefined;
-    // Im Leerlauf speichern, damit Tippen und Ziehen nicht ruckeln
+    // Save in idle so that typing and pulling do not jerk
     if ('requestIdleCallback' in window) requestIdleCallback(() => void save(), { timeout: 5000 });
     else void save();
   }, 2000);
 }
 
 async function save() {
-  if (preview()) return; // P21: Gast-Sicht nie in den Speicher der Leitung
+  if (preview()) return; // P21: Guest view never in the memory of the line
   const me = queryClient.getQueryData<MeDto | null>(keys.me);
   if (!me?.user) return;
   currentUser = me.user.id;
@@ -118,15 +115,16 @@ function applySaved() {
   const saved = pending;
   pending = null;
   hydrate(queryClient, saved.state);
-  // Gespeichertes ist nur ein Ersatzbild: alles gilt als veraltet und wird geladen, sobald das Netz zurück ist
+  // Saved is only a replacement image: everything is considered obsolete and loaded once the network is back
   void queryClient.invalidateQueries({ refetchType: 'none' });
   currentUser = saved.userId;
 }
 
 /**
- * Beim Start: gespeicherten Stand bereithalten. Mit Netz wird wie gewohnt frisch geladen (kein veralteter Zwischenstand,
- * z. B. eine eben gezogene Aufgabe an alter Stelle). Erst wenn ein Laden am Netz scheitert – oder das Gerät schon beim
- * Start offline ist –, springt der gespeicherte Stand ein. Ab dann werden Änderungen gebündelt gespeichert.
+ * When starting: keep the stored status ready. With the network, the load is fresh as usual (no outdated
+ * intermediate status, e.g. a task that has just been pulled into the old position). Only when a load on the
+ * network fails - or the device is already offline at the start - does the stored status jump in. From then on,
+ * changes are stored in bundles.
  */
 export async function restorePersisted(): Promise<void> {
   const saved = await run<Saved | undefined>('readonly', (s) => s.get(KEY) as IDBRequest<Saved | undefined>);
@@ -134,10 +132,10 @@ export async function restorePersisted(): Promise<void> {
   else if (saved) await clearPersisted();
   if (pending && !navigator.onLine) applySaved();
   queryClient.getQueryCache().subscribe((e) => {
-    // Netzfehler (Status 0) beim Laden: gespeicherten Stand einsetzen
+    // Network error (status 0) during charging: use stored status
     if (pending && e.type === 'updated' && e.action.type === 'failed' && (e.action.error as { status?: number } | null)?.status === 0) applySaved();
     if (e.type === 'removed' || e.type === 'updated' || e.type === 'added') {
-      // Andere Person oder abgemeldet: nichts von der vorherigen behalten
+      // Other person or logged out: retain nothing from the previous
       if (e.type === 'updated' && e.query.state.status === 'success' && accountChanged(e.query.queryKey, e.query.state.data, currentUser)) {
         pending = null;
         void clearPersisted();

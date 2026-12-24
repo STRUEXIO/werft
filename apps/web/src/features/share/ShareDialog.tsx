@@ -19,8 +19,8 @@ import { DetailSection } from '../../ui/DetailSection.js';
 import { Button, Input, Notice, Select } from '../../ui/ui.js';
 
 /**
- * Teilen per Link (P20, ADR 0023). Online-Aktion ohne Ausgangskorb: Wer einen Link verschickt, braucht die Adresse
- * sofort. Ein aktiver Link je Inhalt; neu erzeugen macht den alten ungültig.
+ * Share by link (P20, ADR 0023). Online action without source basket: If you send a link, you need the address
+ * immediately. One active link per content; newly create makes the old one invalid.
  */
 export function mayShare(project: ProjectDto): boolean {
   if (project.role === 'guest' || project.sharing === 'off') return false;
@@ -43,7 +43,7 @@ export type Expiry = 'never' | '1' | '7' | '30' | 'date';
 export function ShareDialog({ open, onClose, project, kind, targetId, title }: { open: boolean; onClose: () => void; project: ProjectDto; kind: ShareKind; targetId: string; title: string }) {
   const shares = useShares(project.id, targetId, open);
   const link = shares.data?.items[0];
-  // Audit 0.36 F10: wer Personen einladen darf (Leitung), wählt zuerst, was er vorhat; sonst gibt es nur den Link
+  // Audit 0.36 F10: who is allowed to invite people (direction), chooses first what he plans; otherwise there is only the link
   const [intent, setIntent] = useState<'link' | null>(project.role === 'lead' ? null : 'link');
   const [created, setCreated] = useState(false);
   return (
@@ -82,8 +82,8 @@ export function ShareDialog({ open, onClose, project, kind, targetId, title }: {
 }
 
 /**
- * Audit 0.36 F10: drei Absichten mit je einem Satz, was sie bedeuten – Person ins Projekt (alles, mit Konto), Gast
- * (Ausschnitt, mit Konto), Link (ein Inhalt, ohne Konto). Die Rechtevorschau steht danach am jeweiligen Ort.
+ * Audit 0.36 F10: three intentions with one sentence each, what they mean – person into the project
+ * (everything, with account), guest (detail, with account), link (one content, without account).
  */
 export function ShareIntents({
   project,
@@ -100,7 +100,7 @@ export function ShareIntents({
   onLink: (() => void) | null;
   onPeople: (focus: 'members' | 'guests') => void;
   guestHint: string;
-  /** N01: ganzes Projekt per Link (nur im Projekt-Teilen, nur Projektleitung) */
+  /** N01: whole project by link (only in project sharing, only project management) */
   onProjectLink?: (() => void) | null;
 }) {
   const lead = project.role === 'lead';
@@ -133,7 +133,7 @@ export function ShareIntents({
   );
 }
 
-/** Audit 0.36 F10: Zusammenfassung vor dem Abschluss – wer, was, welche Möglichkeiten, wie lange */
+/** Audit 0.36 F10: Summary before completion – who, what, what possibilities, how long */
 export function ShareSummary({ rows }: { rows: [string, string][] }) {
   return (
     <dl aria-label={t('share.summary')} className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-xl bg-zinc-100 p-3 text-sm dark:bg-zinc-800">
@@ -202,7 +202,7 @@ function NewLink({ project, kind, targetId, title, onBack, onCreated }: { projec
       </div>
       {(kind==='file'||kind==='folder')&&<Suspense fallback={null}><MaterialScopeControls value={materialScope} folder={kind==='folder'} onChange={setMaterialScope} disabled={busy}/></Suspense>}
       {kind === 'task' && <TaskScopeControls projectId={project.id} taskId={targetId} value={taskScope} onChange={setTaskScope} disabled={busy} />}
-      {/* P22: nur Seiten – Mitschreiben ohne Konto */}
+      {/* P22: Pages only – Co-writing without an account */}
       {kind === 'page' && (
         <label className="flex items-start gap-3 text-sm">
           <input type="checkbox" checked={edit} onChange={(e) => setEdit(e.target.checked)} className="mt-1 size-4 accent-[var(--color-accent)]" />
@@ -378,7 +378,7 @@ function ActiveLink({ project, link, kind, targetId }: { project: ProjectDto; li
   );
 }
 
-/** Projekteinstellung (Projektleitung) und alle aktiven Links des Projekts – für den Überblick und zum Zurückziehen */
+/** Project setting (project management) and all active links of the project – for overview and retraction */
 export function ProjectSharing({ project, onMode }: { project: ProjectDto; onMode: (m: ProjectDto['sharing']) => void }) {
   return (
     <DetailSection id="project-sharing" title={t('share.mode')} icon={Link2}>
@@ -397,7 +397,7 @@ export function ProjectSharing({ project, onMode }: { project: ProjectDto; onMod
   );
 }
 
-/** Alle aktiven Links des Projekts (Projektleitung) – in den Einstellungen und unter „Teilen“ (Audit 0.36 F10) */
+/** All active links of the project (project management) – in the settings and under “Share” (Audit 0.36 F10) */
 function ActiveLinks({ project }: { project: ProjectDto }) {
   const shares = useShares(project.id, null, project.role === 'lead');
   const items = shares.data?.items ?? [];
@@ -438,7 +438,7 @@ function ActiveLinks({ project }: { project: ProjectDto }) {
   );
 }
 
-/** Audit 0.36 F10: „Teilen …“ im Projektmenü – erst die Absicht, dann der passende Ort */
+/** Audit 0.36 F10: “Share...” in the project menu – first the intention, then the right place */
 export function ShareStart({ project, onClose, onPeople }: { project: ProjectDto; onClose: () => void; onPeople: (focus: 'members' | 'guests') => void }) {
   const [mode, setMode] = useState<'start' | 'links' | 'project'>(project.role !== 'lead' ? 'links' : 'start');
   return (
@@ -474,7 +474,7 @@ export function ShareStart({ project, onClose, onPeople }: { project: ProjectDto
 
 const LEVEL: Record<NonNullable<AudiencePersonDto['level']>, string> = { edit: 'share.aud.edit', execute: 'share.aud.execute', comment: 'share.aud.comment', view: 'share.aud.view' };
 
-/** Briefing AF26: „So sieht … diesen Inhalt“ – ein Satz aus der tatsächlichen, vom Server geprüften Sicht */
+/** Briefing AF26: “This is how... this content” – a sentence from the actual, server-checked point of view */
 function howSees(p: AudiencePersonDto): string {
   const can = p.level ? t(LEVEL[p.level] as 'share.aud.view') : '';
   if (p.reason === 'lead') return t('share.how.lead', { name: p.name });
@@ -486,8 +486,8 @@ function howSees(p: AudiencePersonDto): string {
 }
 
 /**
- * Briefing AF26: Empfängervorschau – wer diesen Inhalt tatsächlich sieht (Personen nur für die Projektleitung) und was
- * eine „Person mit diesem Link“ bekommt. Rein lesend: erteilt keine Rechte, verschickt nichts.
+ * Briefing AF26: Recipient Preview – who actually sees this content (people only for project management) and
+ * what a “person with this link” gets.
  */
 function Audience({ project, kind, targetId, link }: { project: ProjectDto; kind: ShareKind; targetId: string; link?: ShareLinkDto }) {
   const q = useQuery({ queryKey: ['shares', project.id, 'audience', targetId], queryFn: () => api.get<AudienceDto>(`/api/projects/${project.id}/audience?kind=${kind}&id=${targetId}`) });

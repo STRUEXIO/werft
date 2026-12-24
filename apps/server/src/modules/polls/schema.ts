@@ -5,7 +5,7 @@ import { user } from '../../platform/db/authSchema.js';
 import { ts } from '../../platform/db/types.js';
 import { project } from '../projects/schema.js';
 
-/** Abstimmungen und Terminfindung (ADR 0307) */
+/** Voting and events (ADR 0307) */
 export const poll = pgTable(
   'poll',
   {
@@ -19,18 +19,18 @@ export const poll = pgTable(
     multiple: boolean('multiple').notNull().default(true),
     allowMaybe: boolean('allow_maybe').notNull().default(true),
     hideVotes: boolean('hide_votes').notNull().default(false),
-    /** letzter Tag zum Abstimmen (einschließlich, Zone der Arbeitsgruppe) */
+    /** Last day to vote (including, workspace zone) */
     deadline: date('deadline', { mode: 'string' }),
     state: text('state').notNull().default('open'),
     resultOptionId: uuid('result_option_id'),
-    /** Termin, der beim Schließen angelegt wurde */
+    /** Date created at closing */
     eventId: uuid('event_id'),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),
     closedAt: ts('closed_at'),
     version: integer('version').notNull().default(1),
-    /** 0.301 (ADR 0308): abstimmen ohne Konto über diesen Link (null = aus) */
+    /** 0.301 (ADR 0308): vote without account via this link (zero = off) */
     linkToken: text('link_token'),
     /** 0.308: reminder before the deadline sent (once per deadline; cleared when the deadline changes) */
     remindedAt: ts('reminded_at'),
@@ -74,7 +74,7 @@ export const pollVote = pgTable(
   (t) => [primaryKey({ columns: [t.pollId, t.userId] })],
 );
 
-/** 0.301 (ADR 0308): Antworten ohne Konto über den Abstimmungslink – Name frei gewählt, Ändern nur mit Geheimnis */
+/** 0.301 (ADR 0308): Answers without account via the voting link – name chosen freely, change only with secret */
 export const pollLinkVote = pgTable(
   'poll_link_vote',
   {
@@ -83,7 +83,7 @@ export const pollLinkVote = pgTable(
       .notNull()
       .references(() => poll.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
-    /** sha256 des Geheimnisses, das nur der Browser der Person kennt */
+    /** sha256 of the secret that only the person’s browser knows */
     secretHash: text('secret_hash').notNull(),
     answers: jsonb('answers').$type<Record<string, PollAnswer>>().notNull(),
     comment: text('comment'),

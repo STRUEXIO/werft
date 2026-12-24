@@ -2,10 +2,10 @@ import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /**
- * ADR 0219: Instanz-Admins stellen unter „Personen und Zugänge“ die Benachrichtigungen einer Person ein. Nur
- * Instanz-Admins; Geräte bleiben privat; die Person sieht den Hinweis und kann selbst wieder ändern (Hinweis verschwindet).
+ * ADR 0219: Instance admins set a person's notifications under "Persons and Accesses." Instance admins only;
+ * devices remain private; the person sees the notice and can change it himself (Note disappears).
  */
-dbDescribe('Benachrichtigungen einer Person verwalten', () => {
+dbDescribe('Managing a person’s notifications', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, admin: ReturnType<typeof client>, franzi: ReturnType<typeof client>, ben: ReturnType<typeof client>, franziId: string;
   beforeAll(async () => {
     await resetDatabase(); app = await makeApp(); const setup = await setupInstance(app); admin = client(app, setup.cookie);
@@ -14,14 +14,14 @@ dbDescribe('Benachrichtigungen einer Person verwalten', () => {
     await franzi.post('/api/me/push', { opId: op(), endpoint: 'https://push.example.test/abc', keys: { p256dh: 'p256dh-schluessel', auth: 'auth-1' }, label: 'Franzis Handy' });
   });
 
-  it('nur Instanz-Admins; unbekannte Person → 404', async () => {
+  it('Only instance admins; unknown person → 404', async () => {
     expect((await ben.get(`/api/admin/users/${franziId}/notify`)).status).toBe(403);
     expect((await ben.patch(`/api/admin/users/${franziId}/notify`, { opId: op(), expectedVersion: 0, patch: { digest: 'off' } })).status).toBe(403);
     expect((await admin.get('/api/admin/users/gibt-es-nicht/notify')).status).toBe(404);
     expect((await admin.patch('/api/admin/users/gibt-es-nicht/notify', { opId: op(), expectedVersion: 0, patch: { digest: 'off' } })).status).toBe(404);
   });
 
-  it('Admin sieht Einstellungen ohne Geräte und ändert Zusammenfassung und Kanäle', async () => {
+  it('Admin sees settings without devices and changes resume and channels', async () => {
     let p = (await admin.get(`/api/admin/users/${franziId}/notify`)).data;
     expect(p.devices).toEqual([]);
     expect(p.vapidKey).toBe('');
@@ -33,11 +33,11 @@ dbDescribe('Benachrichtigungen einer Person verwalten', () => {
     expect(r.status).toBe(200);
     expect(r.data.effective.comment).toMatchObject({ email: 'off', push: false });
     expect(r.data.adminSet).toMatchObject({ by: 'Ada Admin' });
-    // veralteter Stand → Konflikt
+    // Outdated status of conflict
     expect((await admin.patch(`/api/admin/users/${franziId}/notify`, { opId: op(), expectedVersion: p.version, patch: { digest: 'off' } })).status).toBe(409);
   });
 
-  it('Person sieht Hinweis und eigene Geräte; eigenes Speichern entfernt den Hinweis', async () => {
+  it('Person sees notice and own devices; own storage removes the notice', async () => {
     const mine = (await franzi.get('/api/me/notify')).data;
     expect(mine.digest).toBe('weekly');
     expect(mine.overrides.comment).toEqual({ email: 'off', push: false });
@@ -49,7 +49,7 @@ dbDescribe('Benachrichtigungen einer Person verwalten', () => {
     expect(r.data.overrides.comment).toEqual({ email: 'off', push: false });
   });
 
-  it('wirkt: abgeschaltete Sofortmail für Kommentare wird nicht verschickt', async () => {
+  it('works: disabled instant mail for comments is not sent', async () => {
     const { rulesFor } = await import('../src/modules/notifications/preferences.js');
     const { db } = await import('../src/platform/db/index.js');
     expect((await rulesFor(db, franziId)).comment.email).toBe('off');

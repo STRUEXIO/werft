@@ -5,10 +5,10 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * Abnahme 0.58 F02: Rückmeldungen vorhandener Arbeit zuordnen – zwei Rückmeldungen an dieselbe bestehende Aufgabe,
- * keine Kopie, beide Richtungen, Wiederholung/Parallelität/gelöschte und verborgene Aufgaben, Erledigen klärt nichts.
+ * Approval 0.58 F02: Assign feedback to existing work – two feedbacks to the same existing task, no copy, both
+ * directions, repetition/parallelity/deleted and hidden tasks, Done nothing clarifies.
  */
-dbDescribe('Abnahme 0.58 – Rückmeldung bestehender Aufgabe zuordnen (F02)', () => {
+dbDescribe('Approval 0.58 – Assign feedback to existing task (F02)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -39,7 +39,7 @@ dbDescribe('Abnahme 0.58 – Rückmeldung bestehender Aufgabe zuordnen (F02)', (
     gina = { cookie, id: (await client(app, cookie).get('/api/me')).data.user.id };
   });
 
-  it('zwei Rückmeldungen derselben bestehenden Aufgabe zuordnen – keine Kopie, Titel/Beschreibung unberührt, beide Richtungen', async () => {
+  it('Assign two feedbacks to the same existing task – no copy, title/description unaffected, both directions', async () => {
     const before = (await as(ana).get(`/api/projects/${pid}/tasks?state=open`)).data.items.length;
     const c1 = await comment('Beginn ergänzen');
     const c2 = await comment('Ort fehlt');
@@ -47,7 +47,7 @@ dbDescribe('Abnahme 0.58 – Rückmeldung bestehender Aufgabe zuordnen (F02)', (
     const r1 = await as(ana).put(`/api/files/${fid}/comments/${c1.id}/task`, body);
     expect(r1.status).toBe(200);
     expect(r1.data.task).toMatchObject({ id: task.id, title: 'Einladung gestalten' });
-    // Wiederholung mit derselben opId: dasselbe Ergebnis
+    // Repeat with the same opId: same result
     expect((await as(ana).put(`/api/files/${fid}/comments/${c1.id}/task`, body)).data.version).toBe(r1.data.version);
     await as(ana).put(`/api/files/${fid}/comments/${c2.id}/task`, { opId: op(), expectedVersion: c2.version, taskId: task.id });
     expect((await as(ana).get(`/api/projects/${pid}/tasks?state=open`)).data.items.length).toBe(before);
@@ -63,7 +63,7 @@ dbDescribe('Abnahme 0.58 – Rückmeldung bestehender Aufgabe zuordnen (F02)', (
     expect(items.filter((x) => x.task?.id === task.id)).toHaveLength(2);
   });
 
-  it('parallele Änderung (alte Version) = Konflikt; gelöschte und fremde Aufgaben = 404; Gast mit „Bearbeiten“ darf, ohne Sicht nicht', async () => {
+  it('parallel change (old version) = conflict; deleted and external tasks = 404; guest with "edit" may not be without view', async () => {
     const c = await comment('Logo zu klein');
     await as(ana).put(`/api/files/${fid}/comments/${c.id}/task`, { opId: op(), expectedVersion: c.version, taskId: task.id });
     expect((await as(ana).put(`/api/files/${fid}/comments/${c.id}/task`, { opId: op(), expectedVersion: c.version, taskId: null })).status).toBe(409);
@@ -72,20 +72,20 @@ dbDescribe('Abnahme 0.58 – Rückmeldung bestehender Aufgabe zuordnen (F02)', (
     const c3 = await comment('Farbe');
     expect((await as(ana).put(`/api/files/${fid}/comments/${c3.id}/task`, { opId: op(), expectedVersion: c3.version, taskId: gone.id })).status).toBe(404);
     expect((await as(ana).put(`/api/files/${fid}/comments/${c3.id}/task`, { opId: op(), expectedVersion: c3.version, taskId: randomUUID() })).status).toBe(404);
-    // Team-Bereich: die Gästin sieht die Aufgabe nicht → kann nicht zuordnen
+    // Team area: the guest does not see the task → can not assign
     const a = (await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Intern' })).data;
     await as(ana).patch(`/api/areas/${a.id}`, { opId: op(), expectedVersion: a.version, patch: { visibility: 'team' } });
     const lt = (await as(ana).post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Intern', areaId: a.id })).data.id;
     const secret = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Interne Kalkulation', listId: lt })).data;
     expect((await as(gina).put(`/api/files/${fid}/comments/${c3.id}/task`, { opId: op(), expectedVersion: c3.version, taskId: secret.id })).status).toBe(404);
     expect((await as(gina).put(`/api/files/${fid}/comments/${c3.id}/task`, { opId: op(), expectedVersion: c3.version, taskId: task.id })).status).toBe(200);
-    // lösen
+    // Detach
     const cur = (await as(ana).get(`/api/files/${fid}/comments`)).data.items.find((x: { id: string }) => x.id === c3.id);
     const un = await as(ana).put(`/api/files/${fid}/comments/${c3.id}/task`, { opId: op(), expectedVersion: cur.version, taskId: null });
     expect(un.data.task).toBeNull();
   });
 
-  it('Erledigen der Aufgabe klärt keine Rückmeldung; Geklärtes erledigt die Aufgabe nicht', async () => {
+  it('Completing the task does not clarify feedback; clarified does not complete the task', async () => {
     const t = (await as(ana).get(`/api/tasks/${task.id}`)).data;
     await as(ana).patch(`/api/tasks/${task.id}`, { opId: op(), expectedVersion: t.version, patch: { completed: true } });
     const fb = (await as(ana).get(`/api/tasks/${task.id}/feedback`)).data.items as { state: string }[];
@@ -99,11 +99,11 @@ dbDescribe('Abnahme 0.58 – Rückmeldung bestehender Aufgabe zuordnen (F02)', (
 });
 
 /**
- * Abnahme 0.58 F03: eine führende Projektmitte – ein dringender, unzugewiesener, heute fälliger Vorgang, der auf
- * meine Abnahme wartet, ergibt EINE Zeile mit allen Anlässen; Summen im Projektstand bleiben korrekt; offene
- * Datei-Rückmeldungen zählen gleichrangig.
+ * Approval 0.58 F03: a leading project center – an urgent, unguided, today due process waiting for my approval,
+ * results one Line with all events; sums in the project status remain correct; open file feedbacks count in the
+ * same rank.
  */
-dbDescribe('Abnahme 0.58 – eine führende Projektmitte (F03)', () => {
+dbDescribe('Approval 0.58 – a leading project center (F03)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: User;
   let ben: User;
@@ -124,7 +124,7 @@ dbDescribe('Abnahme 0.58 – eine führende Projektmitte (F03)', () => {
     await as(ana).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: cur.version, patch: { tools: ['overview', 'files'] } });
   });
 
-  it('ein Vorgang, alle Gründe in einer Zeile; Summen bleiben korrekt', async () => {
+  it('one operation, all reasons in one line; sums remain correct', async () => {
     const t = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Ablauf freigeben', dueDate: today })).data;
     await as(ben).post(`/api/projects/${pid}/approvals`, { opId: op(), id: randomUUID(), kind: 'task', targetId: t.id, approverId: ana.id });
     const items = (await as(ana).get(`/api/projects/${pid}/next-steps?today=${today}`)).data.items as { kind: string; also?: string[]; due?: string; target: { id: string } }[];
@@ -135,7 +135,7 @@ dbDescribe('Abnahme 0.58 – eine führende Projektmitte (F03)', () => {
     expect(o.attention).toMatchObject({ unassigned: 1, approvals: 1, feedback: 0 });
   });
 
-  it('offene Datei-Rückmeldungen zählen im Projektstand (Antworten und Geklärtes nicht)', async () => {
+  it('Open file feedbacks count in the project status (answers and not clarified)', async () => {
     const up = await app.request(`/api/projects/${pid}/files?opId=${op()}`, { method: 'POST', headers: { cookie: ana.cookie, origin: 'http://localhost:3999', 'x-werft-upload': '1', 'content-type': 'text/plain', 'x-file-name': 'Plakat.txt' }, body: new Uint8Array(Buffer.from('eins')) });
     const fid = (await up.json()).file.id;
     const c1 = (await as(ben).post(`/api/files/${fid}/comments`, { opId: op(), id: randomUUID(), body: 'Logo größer' })).data;

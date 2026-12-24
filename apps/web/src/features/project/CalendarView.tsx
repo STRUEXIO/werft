@@ -31,10 +31,10 @@ import { copyText } from '../../platform/clipboard.js';
 import { CalDavProjectToggle } from '../account/CalDavAccesses.js';
 
 /**
- * Kalender (P16): Aufgaben nach Termin, Monat für Monat. Verschieben per Ziehen (Desktop) oder über das Menü der
- * Aufgabe (überall, auch Tastatur); neue Aufgabe direkt an einem Tag. Am Handy eine Tagesliste statt des Rasters.
- * Kalender-Abo (ICS) für Kalender-Apps. Ist das Werkzeug „Termine“ sichtbar, stehen Termine (ADR 0076) lesend mit im
- * Raster – über alle Tage, die sie belegen; ein Klick führt zum Termin (mit Rückweg).
+ * Calendar (P16): Tasks by event, month by month. Move by drag (desktop) or via the task menu (anywhere,
+ * including keyboard); new task directly on a day. A list of days on the mobile phone instead of the grid.
+ * Calendar subscription (ICS) for calendar apps. If the "Deadlines" tool is visible, events (ADR 0076) are read
+ * in the grid - over all days they occupy; one click leads to the event (with return).
  */
 const monthStart = (day: string) => `${day.slice(0, 7)}-01`;
 const monthAdd = (first: string, n: number) => {
@@ -49,7 +49,7 @@ export function CalendarView({ projectId, lists, listFilter, onOpen, showEvents 
   const rights = useRights();
   const now = today();
   const [month, setMonth] = useState(monthStart(now));
-  // Raster: Montag vor dem Monatsersten bis Sonntag nach dem Monatsletzten
+  // Raster: Monday before the first month until Sunday after the last month
   const from = addDays(month, -((weekday(month) + 6) % 7));
   const last = monthEnd(month);
   const to = addDays(last, (7 - weekday(last)) % 7);
@@ -64,7 +64,7 @@ export function CalendarView({ projectId, lists, listFilter, onOpen, showEvents 
     for (const x of items) (m.get(x.dueDate!) ?? m.set(x.dueDate!, []).get(x.dueDate!)!).push(x);
     return m;
   }, [items]);
-  // Termine: gleiche Abfrage wie im Werkzeug „Termine“ (gemeinsamer Zwischenspeicher, Echtzeit lädt nach)
+  // Events: same query as in the “Termine” tool (common cache, real time loads up)
   const evq = useQuery({ queryKey: ['p', projectId, 'events', 'list'], queryFn: () => api.get<EventListDto>(`/api/projects/${projectId}/events`), enabled: showEvents });
   const eventsByDay = useMemo(() => {
     const m = new Map<string, ProjectEventDto[]>();
@@ -101,7 +101,7 @@ export function CalendarView({ projectId, lists, listFilter, onOpen, showEvents 
     if (task.dueDate === day) return;
     void changeTask(task, { dueDate: day }, { dueDate: day }).catch(() => {});
   }
-  // AF19: Vorschau zeigt den neuen Tag; die Aufgabe bleibt bis zum Ablegen sichtbar an ihrem Ausgangstag
+  // AF19: Preview shows the new day; the task remains visible on its starting day until it is dropped
   const [drag, setDrag] = useState<{ task: TaskDto; day: string | null } | null>(null);
   function onDragEnd(e: DragEndEvent) {
     setDrag(null);
@@ -114,7 +114,7 @@ export function CalendarView({ projectId, lists, listFilter, onOpen, showEvents 
     if (task) setDrag({ task, day: (e.over?.data.current?.day as string | undefined) ?? null });
   }
   const title = dayLabel(month, { month: 'long', year: 'numeric' });
-  // 0.201.0: „Ansicht exportieren“ – Aufgaben (und eingeblendete Termine) des sichtbaren Rasters, je Tag gruppiert
+  // 0.201.0: “Export View” – tasks (and displayed events) of the visible grid, grouped per day
   const snapX = useProjectSnapshot(projectId);
   const areaCtx = useContext(AreaOriginContext);
   useExportSource(async () => {
@@ -165,7 +165,7 @@ export function CalendarView({ projectId, lists, listFilter, onOpen, showEvents 
         }
       />
 
-      {/* Desktop: Monatsraster */}
+      {/* Desktop: Monthly grid */}
       <DndContext
         sensors={sensors}
         onDragStart={(e) => {
@@ -192,8 +192,10 @@ export function CalendarView({ projectId, lists, listFilter, onOpen, showEvents 
           </DragOverlay>,
           document.body,
         )}
-        {/* 0.159 (ADR 0165): beim Monatswechsel stehen Raster und Kopf sofort; bis die Einträge des neuen Zeitraums da sind,
-            ist das Raster gedimmt und „beschäftigt“ – nie alte Einträge als Ergebnis des neuen Monats */}
+        {/*
+         * 0.159 (ADR 0165): at the change of month, grid and head are immediately; until the entries of the new period
+         * are available, the grid is dimmed and "busy" - never old entries as a result of the new month
+         */}
         <p className="sr-only" role="status">{q.isPlaceholderData ? t('load.updating') : ''}</p>
         <div role="grid" aria-label={t('cal.grid', { month: title })} aria-busy={q.isPlaceholderData || undefined} data-cal-updating={q.isPlaceholderData ? '' : undefined} className={`hidden overflow-hidden rounded-xl border border-zinc-200 transition-opacity sm:block dark:border-zinc-800 ${q.isPlaceholderData ? 'opacity-60' : ''}`}>
           <div role="row" className="grid grid-cols-7 bg-zinc-50 text-xs text-zinc-500 dark:bg-zinc-900">
@@ -213,7 +215,7 @@ export function CalendarView({ projectId, lists, listFilter, onOpen, showEvents 
         </div>
       </DndContext>
 
-      {/* Handy: Tage des Monats mit Aufgaben (und heute) */}
+      {/* Mobile: Days of the Month with Tasks (and Today) */}
       <ol className="space-y-3 sm:hidden" aria-label={t('cal.agenda', { month: title })}>
         {monthDays
           .filter((d) => byDay.has(d) || eventsByDay.has(d) || d === now || d === adding)
@@ -265,7 +267,7 @@ export function CalendarView({ projectId, lists, listFilter, onOpen, showEvents 
 const NO_TASKS: TaskDto[] = [];
 const NO_EVENTS: ProjectEventDto[] = [];
 
-/** Termin im Kalender: nur lesen; Uhrzeit am ersten Tag, abgesagte durchgestrichen */
+/** Date in the calendar: only read; time on the first day, cancelled crossed out */
 function EventChip({ event: e, day, onOpen }: { event: ProjectEventDto; day: string; onOpen: (id: string) => void }) {
   const cancelled = e.state === 'cancelled';
   const time = !e.allDay && e.startTime && day === e.startDay ? `${e.startTime} ` : '';
@@ -322,7 +324,7 @@ const DayCell = memo(function DayCell(p: { day: string; now: string; inMonth: bo
   );
 });
 
-/** Aufgabe im Kalender: öffnen per Klick; Menü verschiebt (Weg ohne Ziehen) */
+/** Task in the calendar: open by click; menu moves (away without dragging) */
 const Chip = memo(function Chip({ task, actions, draggable }: { task: TaskDto; actions: Actions; draggable?: boolean }) {
   const a = actions.current;
   const pending = task.id.startsWith('tmp-');
@@ -330,7 +332,7 @@ const Chip = memo(function Chip({ task, actions, draggable }: { task: TaskDto; a
   const [picking, setPicking] = useState(false);
   const done = !!task.completedAt;
   const q = quickDays(today());
-  // AF19: gleiches Ergebnis per Tastatur – Alt+Pfeil links/rechts einen Tag, Alt+Pfeil hoch/runter eine Woche
+  // AF19: same result by keyboard – Alt+arrow left/right one day, Alt+arrow up/down one week
   const onKey = (e: KeyboardEvent<HTMLButtonElement>) => {
     if (!e.altKey || !a.edit || pending || !task.dueDate) return;
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
@@ -384,7 +386,7 @@ const Chip = memo(function Chip({ task, actions, draggable }: { task: TaskDto; a
   );
 });
 
-/** AF19: Anlegen an einem Tag – der Tag steht sichtbar dabei; Esc bricht ab und legt nichts an */
+/** AF19: Create in a day – the day is visible; Esc breaks off and does not put on anything */
 function QuickAdd({ projectId, listId, day, onDone }: { projectId: string; listId: string; day: string; onDone: () => void }) {
   const [v, setV] = useState('');
   const cancelled = useRef(false);
@@ -409,7 +411,7 @@ function QuickAdd({ projectId, listId, day, onDone }: { projectId: string; listI
   );
 }
 
-/** Kalender-Abo: geheime Adresse für Kalender-Apps (nur einmal sichtbar), erneuern, beenden */
+/** Calendar subscription: secret address for calendar apps (only visible once), renew, terminate */
 function FeedSheet({ projectId, open, onClose }: { projectId: string; open: boolean; onClose: () => void }) {
   const feed = useCalendarFeed(projectId, open);
   const [url, setUrl] = useState<string | null>(null);

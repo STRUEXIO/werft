@@ -61,7 +61,7 @@ export async function removeConfig(actor: SessionUser, opId: string) {
   return configDto(actor);
 }
 
-/* ---------- links ---------- */
+/* ---------- left-hand left ---------- */
 
 export interface JiraCtx {
   actor: SessionUser;

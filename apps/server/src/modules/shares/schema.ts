@@ -5,9 +5,8 @@ import { ts } from '../../platform/db/types.js';
 import { project } from '../projects/schema.js';
 
 /**
- * Freigabelinks (P20, ADR 0023). Gesucht wird über den SHA-256-Hash; das Token selbst liegt verschlüsselt
- * (AES-GCM, Schlüssel aus WERFT_SECRET), damit Mitglieder den Link später erneut kopieren können. Ein aktiver Link je
- * Inhalt; zurückgezogene bleiben mit ihrem Protokoll stehen.
+ * Share links (P20, ADR 0023) are searched via the SHA-256 hash; the token itself is encrypted (AES-GCM, key
+ * from WERFT_SECRET) so that members can copy the link again later.
  */
 export const shareLink = pgTable(
   'share_link',
@@ -19,13 +18,13 @@ export const shareLink = pgTable(
     targetId: uuid('target_id').notNull(),
     tokenHash: text('token_hash').notNull(),
     tokenSealed: text('token_sealed').notNull(),
-    /** scrypt (Salz:Hash), null = ohne Passwort */
+    /** scrypt (salt:hash), zero = without password */
     passwordHash: text('password_hash'),
-    /** P22: Seite über den Link mitschreiben */
+    /** P22: Co-write the page via the link */
     edit: boolean('edit').notNull().default(false),
     taskScope: jsonb('task_scope').$type<TaskShareScope>(),
     materialScope: jsonb('material_scope').$type<MaterialShareScope>(),
-    /** ADR 0214: Journal – Umfang; Ziel ist Projekt oder Bereich, mehrere aktive Links je Ziel */
+    /** ADR 0214: Journal – Scope; target is project or area, several active links per target */
     journalScope: jsonb('journal_scope').$type<JournalShareScope>(),
     label: text('label'),
     version: integer('version').notNull().default(1),
@@ -44,7 +43,7 @@ export const shareLink = pgTable(
   ],
 );
 
-/** Protokoll: nur Zeitpunkt und Art – keine Adressen, keine Geräte */
+/** Protocol: time and type only – no addresses, no devices */
 export const shareAccess = pgTable(
   'share_access',
   {
@@ -54,7 +53,7 @@ export const shareAccess = pgTable(
       .references(() => shareLink.id, { onDelete: 'cascade' }),
     at: ts('at').notNull().defaultNow(),
     result: text('result').$type<'view' | 'download' | 'denied' | 'edit' | 'upload'>().notNull(),
-    /** P22: angegebener Name beim Mitschreiben */
+    /** P22: Name given when transcripted */
     name: text('name'),
   },
   (t) => [index('share_access_link_idx').on(t.linkId, t.at)],

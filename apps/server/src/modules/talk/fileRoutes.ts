@@ -37,7 +37,7 @@ talkFiles.post('/projects/:pid/talk-attachments', async c => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   if (c.req.header('x-werft-upload') !== '1') throw badRequest('Ungültiger Upload.');
   const op = opIdSchema.safeParse(c.req.query('opId')); if (!op.success) throw badRequest('opId fehlt.');
-  let name = 'Datei'; try { name = decodeURIComponent(c.req.header('x-file-name') ?? name); } catch { /* Standardname */ }
+  let name = 'Datei'; try { name = decodeURIComponent(c.req.header('x-file-name') ?? name); } catch { /* Default name */ }
   const upload = await files.receive(c.req.raw.body);
   const r = await createAttachment(ctx, { opId: op.data, name, mime: c.req.header('content-type') ?? '', upload });
   return c.json(r.body, r.status);

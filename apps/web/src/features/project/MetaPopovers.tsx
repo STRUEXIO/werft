@@ -19,9 +19,9 @@ import { nextDue,useRepeatCalendar } from './repeatSchedule.js';
 import { createTask, setCompleted } from './taskActions.js';
 
 /**
- * Briefing „Arbeitsfreude“ AF03–AF07: Angaben einer Aufgabenzeile werden kleine Arbeitsräume – Unteraufgaben und
- * Checkliste direkt abhaken und ergänzen, Anhänge ansehen, offene Vorgänger nennen, Wiederholung erklären. Getrennt
- * geladen (erst beim ersten Öffnen). Nie eine zweite vollständige Aufgabenverwaltung: wenige Einträge, dann „Alle …“.
+ * Briefing “Joy of Work” AF03–AF07: Information on a task line is ticked off small workspaces – subtasks and
+ * checklist directly and supplement, view attachments, name open predecessors, explain repetition. loaded
+ * separately (on first opening).
  */
 const MAX = 8;
 
@@ -47,7 +47,7 @@ function More({ label, run }: { label: string; run: () => void }) {
   );
 }
 
-/** Alle Schritte fertig: Abschluss der Hauptaufgabe anbieten – nie automatisch (AF05/AF09) */
+/** All steps completed: offer completion of the main task – never automatically (AF05/AF09) */
 function AllDone({ task, n, onClose }: { task: TaskDto; n: number; onClose: () => void }) {
   const rights = useRights();
   if (task.completedAt || !rights.edit) return null;
@@ -80,11 +80,11 @@ function AddLine({ label, onAdd, autoFocus }: { label: string; onAdd: (text: str
         const text = v.trim();
         if (!text) return;
         onAdd(text);
-        setV(''); // offen lassen – mehrere Einträge nacheinander
+        setV(''); // leave open – several entries one after the other
       }}
       placeholder={label}
       aria-label={label}
-      // Abnahme 0.49 F04: erster Eintrag (noch leer) – gleich tippen können
+      // Assumption 0.49 F04: first entry (still empty) – can tap right away
       autoFocus={autoFocus}
       className="mt-1 min-h-10 w-full rounded-lg border border-zinc-200 bg-transparent px-2 text-sm placeholder:text-zinc-400 focus:border-zinc-400 dark:border-zinc-700"
     />
@@ -204,7 +204,7 @@ function AttachmentsPop({ task, onOpen }: { task: TaskDto; onOpen: DetailOpen })
         {items.slice(0, MAX).map((a) => (
           <li key={a.id}>
             <a href={`/api/attachments/${a.id}`} download={a.name} className="flex min-h-10 items-center gap-2 rounded-lg px-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
-              {/* Vorschau nur für Rasterbilder (wie die Anhang-Route) */}
+              {/* Preview only for raster images (such as the attachment route) */}
               {RASTER.test(a.mime) ? <img src={imagePreviewUrl(`/api/attachments/${a.id}`, 320)} alt="" className="size-8 shrink-0 rounded object-cover" /> : <Paperclip className="size-4 shrink-0 text-zinc-500" aria-hidden />}
               <span className="min-w-0 flex-1 truncate">{a.name}</span>
               <span className="shrink-0 text-xs text-zinc-500">{fileType(a.name, a.mime)}</span>
@@ -219,7 +219,7 @@ function AttachmentsPop({ task, onOpen }: { task: TaskDto; onOpen: DetailOpen })
 
 const fileType = (name: string, mime: string) => (name.includes('.') ? name.split('.').pop()!.toUpperCase().slice(0, 5) : mime.split('/')[1]?.toUpperCase() ?? '');
 
-/** AF06: konkreter Grund – welche Vorgänger offen sind; Blockade wird hier nicht aufgehoben */
+/** AF06: concrete reason – which predecessors are open; blockade is not lifted here */
 function BlockersPop({ task, onOpen }: { task: TaskDto; onOpen: DetailOpen }) {
   const q = useDependencies(task.projectId, task.id);
   const open = (q.data?.waitsFor ?? []).filter((x) => !x.completed);

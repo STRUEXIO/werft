@@ -9,7 +9,7 @@ import { entityCtx, projectCtx } from '../tasks/routes.js';
 import * as service from './service.js';
 import * as seating from './seating.js';
 
-/** Personen & Teilnahme (ADR 0080) – jede Route prüft das gesonderte Recht im Dienst */
+/** Persons & Participation (ADR 0080) – each route checks the separate right in service */
 export const peopleRoutes = new Hono<AppEnv>();
 const pctx = async (c: Parameters<typeof projectCtx>[0]) => (await projectCtx(c, c.req.param('pid') ?? '')) as service.PeopleCtx;
 
@@ -18,7 +18,7 @@ peopleRoutes.put('/projects/:pid/people/access', async (c) => {
   const r = await service.setAccess(await pctx(c), await parseJson(c, peopleAccessInput));
   return c.json(r.body, r.status);
 });
-// ADR 0227: Beteiligte an Aufgaben (Zeilenhinweis, Filter, Verteilung)
+// ADR 0227: Participants in tasks (line note, filter, distribution)
 peopleRoutes.get('/projects/:pid/task-contacts', async (c) => c.json({ items: await service.taskContacts(await pctx(c)) }));
 peopleRoutes.get('/projects/:pid/people', async (c) => c.json({ items: await service.listContacts(await pctx(c), c.req.query('q')) }));
 peopleRoutes.post('/projects/:pid/people', async (c) => {

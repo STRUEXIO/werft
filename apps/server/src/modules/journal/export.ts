@@ -41,7 +41,7 @@ export async function exportData(ctx: JournalCtx, opts: ExportOptions) {
   return { items, project: project?.name ?? 'Projekt', names, areas, plain, stamp, scope, pid: ctx.projectId };
 }
 type Data = Awaited<ReturnType<typeof exportData>>;
-/** ADR 0216: Herkunft eines Eintrags im Export („Aus Aufgabe …“) */
+/** ADR 0216: Origin of an export entry (“On task...”) */
 const ORIGIN_LABEL: Record<string, string> = { task: 'Aus Aufgabe', comment: 'Aus Kommentar zu', page: 'Aus Notiz', topic: 'Aus Gespräch', file: 'Aus Datei', folder: 'Aus Ordner', event: 'Aus Termin', decision: 'Aus Entscheidung', approval: 'Aus Freigabe', intake: 'Aus Eingang', goal: 'Aus Ziel', risk: 'Aus Risiko', budget: 'Aus Budget', contact: 'Aus Kontakt', shift: 'Aus Einsatz' };
 function originLine(x: JournalEntryDto) {
   const o = x.links?.find(l => l.relation === 'origin');
@@ -56,7 +56,7 @@ export function htmlProtocol(d: Data, opts: ExportOptions) {
       const file = entry.attachments.find(a => a.id === id);
       return opts.images === '1' && file ? `<figure><img src="${xml(`${base()}/api/talk-attachments/${id}?inline=1`)}" alt="${xml(file.name)}" /><figcaption>${xml(file.name)}</figcaption></figure>` : '';
     },
-    href: h => { try { return new URL(h, base()).href; } catch { return null; /* Ungültige Altadresse bleibt lesbarer Text. */ } },
+    href: h => { try { return new URL(h, base()).href; } catch { return null; /* Invalid altaddress remains legible text. */ } },
   });
   const entries = d.items.map(x => `<article><div class="meta">${xml(day(x.occurredOn))} · ${xml(kindNames[x.kind])} · ${xml(x.areaId ? d.areas.get(x.areaId) : 'Allgemein')}</div><h2><a href="${xml(href(d.pid, { kind: 'journal', id: x.id }))}">${xml(x.title)}</a></h2><div class="by">${xml((x.aiPeriod ? 'KI-Assistent' : d.names.get(x.authorId ?? '') ?? 'Ehemaliges Mitglied'))} · Erfasst ${xml(when(x.createdAt))}${x.version > 1 ? ` · Fassung ${x.version}, geändert ${xml(when(x.updatedAt))}` : ''}</div>${originLine(x)}<div class="body">${compact ? `<p>${xml(d.plain(x).slice(0, 350))}${d.plain(x).length > 350 ? ' …' : ''}</p>` : x.bodyDoc ? rich(x.bodyDoc, x) : `<p class="plain">${xml(d.plain(x))}</p>`}</div>${x.links?.length ? `<ul class="links">${x.links.map(l => `<li><a href="${xml(href(d.pid, l))}">${xml(l.title)}</a>${l.kind === 'task' ? l.done ? ' · erledigt' : ' · offen' : ''}</li>`).join('')}</ul>` : ''}${!compact && x.attachments.length ? `<div class="attachments">Anhänge: ${x.attachments.map(a => `<a href="${xml(`${base()}/api/talk-attachments/${a.id}`)}">${xml(a.name)}</a>`).join(' · ')}</div>` : ''}</article>`).join('');
   return `<!doctype html><html lang="de"><head><meta charset="utf-8" /><title>${xml(d.project)} – Projektprotokoll</title><style>
@@ -70,7 +70,7 @@ export function csvProtocol(d: Data) {
   const cell = (v: string) => `"${(/^[\s]*[=+@-]/.test(v) ? "'" + v : v).replace(/"/g, '""')}"`;
   return '\ufeff' + [headings, ...rows(d)].map(r => r.map(cell).join(';')).join('\r\n');
 }
-/** Inline-Strings statt Formeln; echte .xlsx mit Filter, Kopfzeile, Textumbruch und klickbaren Journal-Links. */
+/** Inline strings instead of formulas; real.xlsx with filter, header, text wrapping and clickable journal links. */
 export function xlsxProtocol(d: Data) {
   const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
   const data = [headings, ...rows(d)];

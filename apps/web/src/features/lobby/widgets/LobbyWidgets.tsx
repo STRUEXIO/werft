@@ -15,8 +15,8 @@ import { ContrastToggle, FieldScope, useFieldContrast, WidgetTone } from './fiel
 import { AskWidget, HealthWidget, NewsWidget, NoteWidget, QuickWidget, WaitingWidget } from './LobbyWidgets2.js';
 
 /**
- * ADR 0332: Widgets der Lobby in zwei Bereichen (über bzw. unter den Projekten). Im Stil der Projektkarten, optional mit
- * Bild aus der Fotobibliothek als Kopf. Jedes Widget lädt seine Daten selbst und nur, was die Person sieht.
+ * ADR 0332: Lobby widgets in two areas (above and under projects), in the style of project cards, with the
+ * photo library as the head, and each widget loads its data itself and only what the person sees.
  */
 const SPAN: Record<LobbyWidget['width'], string> = { third: 'md:col-span-2', half: 'md:col-span-3', full: 'md:col-span-6' };
 const ICON = { tasks: ListChecks, events: CalendarDays, clock: Clock3, drop: Upload, news: Activity, waiting: BellRing, ask: MessageCircleQuestion, note: StickyNote, health: TrafficCone, quick: ListPlus } as const;
@@ -41,15 +41,15 @@ export function LobbyZone({ workspaceId, widgets, zone, ai = false }: { workspac
   );
 }
 
-/** Auf dunklem Bild: gedämpfte Grautöne, Rahmen und Flächen in Weiß-Abstufungen (Glas), Links weiß – Eingabefelder (.lw-field) haben ihre eigene Optik */
+/** In dark image: muted grays, frames and surfaces in white gradations (glass), left white – input fields (.lw-field) have their own optics */
 const ON_DARK =
   '[&_.text-zinc-400]:text-white/60 [&_.text-zinc-500]:text-white/75 [&_.text-zinc-600]:text-white/80 [&_.text-zinc-800]:text-white/90 [&_.text-red-700]:text-red-300 [&_.border-zinc-200]:border-white/25 [&_.border-zinc-300]:border-white/40 [&_.divide-zinc-100]:divide-white/15 [&_.bg-zinc-50]:bg-white/10 [&_.bg-zinc-100]:bg-white/15 ' +
-  // 0.337.2: Karten in Bereichen (Journal, Statistik …) als Glas statt weißer Fläche
+  // 0.337.2: Cards in areas (journal, statistics...) as glass instead of white area
   '[&_.bg-white:not(.lw-field)]:bg-white/10 [&_.border-zinc-100]:border-white/15 [&_.bg-zinc-200]:bg-white/25 [&_.text-zinc-900:not(.lw-field)]:text-white [&_.text-zinc-700]:text-white/85 [&_.text-teal-700]:text-teal-200 [&_.text-teal-800]:text-teal-100 [&_.bg-teal-100]:bg-teal-300/25 [&_.border-teal-200]:border-teal-200/40 ' +
-  // 0.371.7: warnings (amber/orange, e.g. „wartet auf …“ in the key figures) were dark brown on the dark photo
+  // 0.371.7: warnings (amber/orange, e.g. “waits on...” in the key figures) were dark brown on the dark photo
   '[&_.text-amber-700]:text-amber-300 [&_.text-amber-800]:text-amber-200 [&_.text-amber-900]:text-amber-100 [&_.text-orange-700]:text-orange-300 [&_.text-orange-800]:text-orange-200 [&_.text-red-800]:text-red-200';
 
-/** Widgets mit eigenen Eingabefeldern haben ihren Kontrast-Knopf schon im Inhalt */
+/** Widgets with their own input fields already have their contrast button in the content */
 const OWN_TOGGLE = new Set(['quick', 'note', 'ask']);
 
 type ShellWidget = { id?: string; kind: string; width: LobbyWidget['width']; image?: string | null; style?: LobbyWidget['style'] };
@@ -64,7 +64,7 @@ function Shell({ widget, children, title: givenTitle, icon }: { widget: ShellWid
   const [bright] = useFieldContrast();
   const Icon = icon ?? ICON[widget.kind as keyof typeof ICON] ?? ListChecks;
   const title = givenTitle ?? widgetTitle(widget as LobbyWidget);
-  // ADR 0333: Widget-Optik – Bild vollflächig im Hintergrund, abgedunkelt, Inhalt in Weiß (wie Lobby-Kopf und Kennzahlen)
+  // ADR 0333: Widget optics – image over the entire area in the background, darkened, content in white (such as lobby head and key figures)
   if (widget.style === 'cover')
     return (
       <section aria-label={title} className={`relative isolate min-w-0 overflow-hidden rounded-2xl bg-zinc-800 text-white shadow-sm ${SPAN[widget.width]}`} style={{ '--color-accent-text': '#ffffff' } as React.CSSProperties} data-lobby-widget={widget.kind} data-lobby-widget-style="cover">
@@ -76,7 +76,7 @@ function Shell({ widget, children, title: givenTitle, icon }: { widget: ShellWid
           {!OWN_TOGGLE.has(widget.kind) && <span className="-my-2 -mr-2 font-normal"><ContrastToggle /></span>}
         </h2>
         {bright && !OWN_TOGGLE.has(widget.kind) ? (
-          // 0.337.2: umschaltbar – Inhalt auf heller Fläche mit dunkler Schrift (besser lesbar)
+          // 0.337.2: switchable – Content on a light area with dark font (more readable)
           <div className="p-4">
             <div className="rounded-xl bg-white/95 p-3 text-zinc-900 shadow-sm [--color-accent-text:var(--color-accent-text-light,#a5370a)] dark:bg-zinc-900/95 dark:text-zinc-100 dark:[--color-accent-text:var(--color-accent-text-dark,#da8d6d)]" data-lw-bright="">
               <WidgetTone.Provider value="light">{children}</WidgetTone.Provider>
@@ -111,7 +111,7 @@ function Shell({ widget, children, title: givenTitle, icon }: { widget: ShellWid
   );
 }
 
-/* ---------- Aufgaben ---------- */
+/* ---------- Tasks ---------- */
 
 export function TasksWidget({ workspaceId, w }: { workspaceId: string; w: Pick<Extract<LobbyWidget, { kind: 'tasks' }>, 'who' | 'when' | 'limit' | 'projectId'> }) {
   const key = ['ws', workspaceId, 'lobby', 'tasks', w.who, w.when, w.projectId ?? '', w.limit];
@@ -182,7 +182,7 @@ export function TasksWidget({ workspaceId, w }: { workspaceId: string; w: Pick<E
   );
 }
 
-/* ---------- Termine ---------- */
+/* ---------- Events ---------- */
 
 const dayLabel = (d: string, now: string) =>
   d === now ? t('lw.today') : d === addDays(now, 1) ? t('lw.tomorrow') : new Date(`${d}T12:00:00`).toLocaleDateString(locale, { weekday: 'short', day: 'numeric', month: 'short' });
@@ -256,9 +256,9 @@ function MiniMonth({ today, marked }: { today: string; marked: Set<string> }) {
   );
 }
 
-/* ---------- Uhr ---------- */
+/* ---------- clock ---------- */
 
-/** ISO-Kalenderwoche */
+/** ISO calendar week */
 export function isoWeek(d: Date): number {
   const x = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
   const day = x.getUTCDay() || 7;
@@ -305,7 +305,7 @@ export function ClockWidget({ w }: { w: { zone2?: string | null } }) {
   );
 }
 
-/* ---------- Ablage ---------- */
+/* ---------- Storage ---------- */
 
 export function DropWidget({ workspaceId, projectId }: { workspaceId: string; projectId?: string }) {
   const [files, setFiles] = useState<File[] | null>(null);

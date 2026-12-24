@@ -89,7 +89,7 @@ export function KabaImport({ snapshot, lists, initialListId, initialFile }: { sn
     }
   }
 
-  // abgelegtes oder gewähltes Paket aus der Aufgabenliste gleich prüfen
+  // Check the filed or selected package from the task list immediately
   useEffect(() => {
     if (initialFile) void pick(initialFile);
   }, [initialFile]); // eslint-disable-line react-hooks/exhaustive-deps

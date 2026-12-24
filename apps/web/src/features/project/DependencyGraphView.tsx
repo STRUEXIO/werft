@@ -46,7 +46,7 @@ export function DependencyGraphView({ projectId, projectKey, lists, members = []
   }, [q.data, focus.data, lists, pending]);
   const byId = useMemo(() => new Map(items.map(t => [t.id, t])), [items]);
   const layout = useMemo(() => dependencyLayout(items), [items]);
-  // 0.337.3: schmal – Ketten zusammenhalten: nach einer Aufgabe folgt direkt ihr Folgeschritt, sobald alle seine Voraussetzungen stehen
+  // 0.337.3: narrow – keeping chains together: after a task, its follow-up step follows directly as soon as all its prerequisites are met
   const mobileOrder = useMemo(() => {
     const pos = new Map(layout.sequence.map((id, i) => [id, i]));
     const succ = new Map<string, string[]>();
@@ -135,7 +135,7 @@ export function DependencyGraphView({ projectId, projectKey, lists, members = []
         </svg>
         {layout.nodes.map(n => <div key={n.id} className="motion-safe:transition-[left,top] motion-safe:duration-200" style={{ position: 'absolute', left: positions.get(n.id)!.x, top: positions.get(n.id)!.y, width: cardWidth, height: HEIGHT }}>{renderCard(byId.get(n.id)!, 'desktop')}</div>)}
       </div>
-      {/* 0.337.3: schmal untereinander – Pfeil zwischen direkt aufeinander folgenden Schritten, sonst „Zuerst: …“ zum Antippen */}
+      {/* 0.337.3: narrow under each other – arrow between directly successive steps, otherwise “First:...” to tap */}
       <ol className="md:hidden" data-graph-mobile="">{mobileOrder.map((id, i) => {
         const task = byId.get(id)!, prev = i ? mobileOrder[i - 1] : undefined;
         const chained = !!prev && task.dependsOn.includes(prev);

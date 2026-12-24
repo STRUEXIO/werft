@@ -6,8 +6,8 @@ import { entityCtx, projectCtx } from '../tasks/routes.js';
 import * as service from './service.js';
 
 /**
- * ADR 0129: lebende Einbettungen – je Abruf mit den Rechten der betrachtenden Person und nur aus dem Projekt der Seite
- * (Insel: eine Seite zeigt nie Inhalte eines anderen Projekts, auch wenn die Person beide sieht).
+ * ADR 0129: Living embedments – per call with the rights of the viewing person and only from the project of the
+ * page (island: one page never shows content of another project, even if the person sees both).
  */
 export const embedRoutes = new Hono<AppEnv>();
 

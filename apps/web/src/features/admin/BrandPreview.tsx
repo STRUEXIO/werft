@@ -5,9 +5,8 @@ import { accentStyle } from '../../platform/branding.js';
 import { t } from '../../i18n/index.js';
 
 /**
- * Briefing AF27: realistische Beispieloberfläche – Kopf, Navigation, Projektfläche, Aufgabenzeile und geöffneter
- * Dialog – nur mit generischen Inhalten (keine echten Projekte oder Aufgaben). Die Farbe wirkt nur in diesem Rahmen.
- * Umschalter für Handybreite, dunkle Darstellung und lange Namen. Statusfarben bleiben fest.
+ * Briefing AF27: realistic example interface — header, navigation, project surface, task line and open dialog —
+ * with generic content only (no real projects or tasks), color only works within this framework.
  */
 export function BrandPreview({ color, logo, logoDark = null, level }: { color: string; logo: string | null; logoDark?: string | null; level: BrandLevel }) {
   const [mobile, setMobile] = useState(false);
@@ -37,10 +36,10 @@ export function BrandPreview({ color, logo, logoDark = null, level }: { color: s
           data-preview-color={color}
           className={`${dark ? 'dark bg-zinc-950 text-zinc-100' : 'bg-white text-zinc-900'} mx-auto overflow-hidden rounded-lg shadow-sm ${mobile ? 'w-[390px] max-w-full' : 'w-full'}`}
         >
-          {/* Kopf */}
+          {/* Header */}
           <div className={`flex items-center gap-2 border-b px-3 py-2 ${dark ? 'border-zinc-800' : 'border-zinc-200'}`}>
             {(() => {
-              // 0.151: wie im Kopf – passende Fassung je Modus, sonst die andere auf kontrastierender Plakette
+              // 0.151: as in the head – fitting version per mode, otherwise the other on contrasting plaque
               const src = dark ? (logoDark ?? logo) : (logo ?? logoDark);
               const plate = dark ? !logoDark && !!logo : !logo && !!logoDark;
               return src ? (
@@ -57,13 +56,13 @@ export function BrandPreview({ color, logo, logoDark = null, level }: { color: s
               {!mobile && <span className="rounded-full px-2 py-1">{t('brand.sample.myDay')}</span>}
             </span>
           </div>
-          {/* Werkzeugleiste */}
+          {/* Tool bar */}
           <div className={`flex gap-4 border-b px-3 text-xs ${dark ? 'border-zinc-800' : 'border-zinc-200'}`}>
             <span className="border-b-2 border-[var(--color-accent)] py-2 font-medium">{t('brand.sample.tasks')}</span>
             <span className="py-2 text-zinc-500">{t('brand.sample.overview')}</span>
             {!mobile && <span className="py-2 text-zinc-500">{t('brand.sample.files')}</span>}
           </div>
-          {/* Projektfläche mit Aufgabenzeilen */}
+          {/* Project area with task lines */}
           <div className="space-y-1 p-3 text-sm">
             <div className={`flex items-center gap-2 rounded-lg px-2 py-2 ${dark ? 'bg-zinc-900' : 'bg-zinc-50'}`}>
               <input type="checkbox" readOnly checked className="size-4 accent-[var(--color-accent)]" aria-label={t('brand.sample.task1')} tabIndex={-1} />
@@ -80,7 +79,7 @@ export function BrandPreview({ color, logo, logoDark = null, level }: { color: s
                 {t('brand.sample.link')}
               </span>
             </p>
-            {/* geöffneter Dialog */}
+            {/* Open dialogue */}
             <div className={`mt-2 rounded-xl border p-3 shadow ${dark ? 'border-zinc-700 bg-zinc-900' : 'border-zinc-200 bg-white'}`}>
               <p className="text-sm font-semibold">{t('brand.sample.dialog')}</p>
               <p className="mt-1 text-xs text-zinc-500">{t('brand.sample.dialogText')}</p>

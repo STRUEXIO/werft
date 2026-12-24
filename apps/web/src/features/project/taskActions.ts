@@ -11,20 +11,19 @@ import { outbox } from '../../platform/sync.js';
 import { toast } from '../../platform/toast.js';
 import { offerUndo, type Revert } from '../../platform/undo.js';
 
-/** opId der zuletzt eingereihten Änderung (für „Rückgängig“ vor dem Senden) */
+/** opId of the last recorded change (for "undo" before sending) */
 let lastOpId: string | undefined;
 const newOpId = () => (lastOpId = makeOpId());
 
 /**
- * Schreibwege für Aufgaben (Paket P3). Jede Änderung geht über den Ausgangskorb (`platform/outbox.ts`):
- * sofort sichtbar als Overlay, dauerhaft gespeichert bis der Server bestätigt, Wiederholung mit derselben opId.
- * Serverantworten und Live-Ereignisse laufen durch dieselbe Einsortierung (`upsertTask`). Bei Ablehnung bleibt die
- * Eingabe erhalten: Titel kommen zurück ins Eingabefeld, Konflikte bieten „Meine Fassung übernehmen“ an.
+ * Write paths for tasks (package P3). Each change goes through the initial basket (`platform/outbox.ts`):
+ * immediately visible as an overlay, permanently stored until the server confirms, repetition with the same
+ * opId. server responses and live events run through the same sorting (`upsertTask`).
  */
 
 type Patch = UpdateTaskInput['patch'];
 
-/** Vorläufige Einträge stehen am Ende, untereinander in Eingabe-Reihenfolge – auch über Neuladen hinweg */
+/** Preliminary entries are at the end, among each other in input order – also over reloading */
 let tempSeq = 0;
 const tempPosition = () => `￿${Date.now().toString(36).padStart(9, '0')}${String(++tempSeq).padStart(4, '0')}`;
 
@@ -35,12 +34,12 @@ function tempTask(projectId: string, listId: string, opId: string, title: string
   return {
     id: `tmp-${opId}-${i}`,
     projectId,
-    // Nummer vergibt der Server; 0 = noch keine (Schlüssel erscheint nach dem Speichern)
+    // Number is assigned to the server; 0 = none yet (key appears after saving)
     number: 0,
     listId,
     sectionId: null,
     parentId: null,
-    // ADR 0172: ohne Position ans Ende der Spalte, bis der Server sie vergibt
+    // ADR 0172: no position at the end of the column until the server assigns it
     boardPosition: null,
     title,
     dependsOn: [],
@@ -77,7 +76,7 @@ function tempTask(projectId: string, listId: string, opId: string, title: string
 
 const messageOf = (err: unknown) => (err instanceof ApiError || err instanceof Error ? err.message : t('task.failed'));
 
-/** Abgelehnte Titel zurück ins Eingabefeld ihrer Liste, damit nichts verloren geht */
+/** Rejected titles back to the input field of their list so that nothing is lost */
 function giveBackTitles(e: OutboxEntry, err: unknown) {
   const body = e.body as { listId: string; title?: string; titles?: string[] };
   const titles = body.titles ?? (body.title ? [body.title] : []);
@@ -86,8 +85,8 @@ function giveBackTitles(e: OutboxEntry, err: unknown) {
 }
 
 /**
- * Gleicher React-Schlüssel für vorläufige und gespeicherte Aufgabe: die Zeile wird nicht neu aufgebaut, wenn die
- * Serverfassung kommt (P5-Messung: das zweite Aufbauen kostete am Handy die meiste Zeit; Fokus bleibt erhalten).
+ * Same React key for preliminary and saved task: the line is not rebuilt when the server grab comes (P5
+ * measurement: the second setup cost most of the time on the mobile; focus is retained).
  */
 const stableKeys = new Map<string, string>();
 export const rowKey = (id: string) => stableKeys.get(id) ?? id;
@@ -98,7 +97,7 @@ outbox.register('task.create', {
     if (tempId) stableKeys.set((r as TaskDto).id, tempId);
     upsertTask(e.projectId, r as TaskDto);
     if ((e.body as { myDay?: boolean }).myDay) setMyDayPinned(r as TaskDto, true);
-    // AF09: Liste wächst über die Schwelle → einmalige Strukturhilfe (nachgeladen)
+    // AF09: List grows above threshold → one-time structural aid (reloaded)
     if (!(r as TaskDto).parentId) void import('../hints/triggers.js').then((m) => m.afterCreate(e.projectId, (r as TaskDto).listId));
   },
   fail: giveBackTitles,
@@ -109,7 +108,7 @@ outbox.register('task.myday', {
   done: (e) => {
     const m = e.meta as { task: TaskDto; on: boolean };
     setMyDayPinned(m.task, m.on);
-    // AF16: Tag und Reihenfolge des Fokus kommen vom Server
+    // AF16: Tag and order of focus coming from the server
     void queryClient.invalidateQueries({ queryKey: ['inbox', 'day'] });
   },
   fail: (_e, err) => {
@@ -117,7 +116,7 @@ outbox.register('task.myday', {
   },
 });
 
-/** Für heute (oder ab `forDay`, z. B. morgen – AF16) vormerken bzw. aus Mein Tag entfernen (persönlich) */
+/** For today (or from `forDay`, e.g. tomorrow – AF16) mark up or remove from My day (personally) */
 export function setPinned(task: TaskDto, on: boolean, forDay: string | null = null): { opId: string; done: Promise<unknown> } {
   const opId = newOpId();
   const done = outbox
@@ -132,7 +131,7 @@ export function setPinned(task: TaskDto, on: boolean, forDay: string | null = nu
       meta: { task, on },
     });
   done.catch(() => {});
-  // 0.205.0: Rückgabe für Rückgängig (Mein Tag: verschieben, Tagesabschluss)
+  // 0.205.0: Return for undo (My day: postpone, day end)
   return { opId, done };
 }
 
@@ -146,18 +145,18 @@ outbox.register('task.bulk', {
   expired: (e) => giveBackTitles(e, new Error(t('sync.expired'))),
 });
 
-/* ---------- 0.63: mehrere Aufgaben auf einmal (Einfügen mit Rückfrage, Dialog „Aufgaben importieren …“) ---------- */
+/* ---------- 0.63: several tasks at once (Insert with query, dialogue "Import tasks...") ---------- */
 
 outbox.register('task.import', {
   done: (e, r) => {
     const res = r as ImportTasksResult;
     res.items.forEach((x) => upsertTask(e.projectId, x));
-    // Neue Status/Labels kommen auch als Ereignis; der Snapshot ist so sofort vollständig
+    // New statuses/labels also come as an event; the snapshot is thus immediately complete
     if (res.statuses || res.labels) void queryClient.invalidateQueries({ queryKey: keys.project(e.projectId) });
     if (res.items[0]) void import('../hints/triggers.js').then((m) => m.afterCreate(e.projectId, res.items[0]!.listId));
   },
   fail: (e, err) => {
-    // Nichts geht verloren: der Text lässt sich im Dialog erneut prüfen
+    // Nothing is lost: the text can be re-examined in dialogue
     const m = e.meta as { text?: string; listId?: string; statusId?: string; sectionId?: string } | undefined;
     toast(t('import.failed', { message: messageOf(err) }), {
       kind: 'error',
@@ -169,8 +168,8 @@ outbox.register('task.import', {
 });
 
 /**
- * Aufgaben aus einem geprüften Plan anlegen – über den Ausgangskorb (auch offline), sofort als vorläufige Zeilen
- * sichtbar. Rückmeldung mit „Rückgängig“ (archiviert genau diese Aufgaben; nicht für Gäste).
+ * Create tasks from a tested plan – via the starting basket (also offline), immediately visible as preliminary
+ * lines. Feedback with “Undo” (archives exactly these tasks; not for guests).
  */
 export function importTasks(input: { projectId: string } & Omit<ImportTasksInput, 'opId' | 'useSourceColumns' | 'memberMap'> & Partial<Pick<ImportTasksInput, 'useSourceColumns' | 'memberMap'>>, opts: { listId: string; text?: string; undo: boolean; statusFor?: (key: string) => string | undefined }): Promise<ImportTasksResult> {
   const opId = newOpId();
@@ -197,14 +196,14 @@ export function importTasks(input: { projectId: string } & Omit<ImportTasksInput
   return done;
 }
 
-/** Felder, die eine Änderung berührt (für die Konfliktprüfung) */
+/** Fields touching a change (for conflict review) */
 function touched(patch: Patch): (keyof TaskDto)[] {
   const map: Record<string, keyof TaskDto> = { completed: 'completedAt' };
   return Object.keys(patch).map((k) => map[k] ?? (k as keyof TaskDto));
 }
 
 
-/** ADR 0170: abgewiesene Statuswechsel einer Sammelaktion als EINE Meldung bündeln (keine Meldungsflut) */
+/** ADR 0170: Combine failed status changes in a bulk action into one notification. */
 let blocked: { id: string; title: string; message: string }[] = [];
 let blockedTimer = 0;
 function blockedNote(x: { id: string; title: string; message: string }) {
@@ -224,8 +223,9 @@ function blockedNote(x: { id: string; title: string; message: string }) {
 }
 
 /**
- * W-R06 (ADR 0173): Hinweisregeln des Ziels nach dem Wechsel an der Handlung zeigen – ohne zu sperren. Gilt für
- * Statuswahl, Haken, Ziehen, Tabelle und Sammelaktion (alle über denselben Ausgangskorb); mehrere bündeln.
+ * W-R06 (ADR 0173): Pointing rules of the target after switching to the action show – without locking. Applies
+ * to status selection, hooks, drags, table and collection action (all via the same starting basket); several
+ * bundles.
  */
 let hinted: { title: string; text: string }[] = [];
 let hintTimer = 0;
@@ -240,7 +240,7 @@ function hintNote(x: { title: string; text: string }) {
   }, 300);
 }
 
-/** Antwort eines Statuswechsels übernehmen; der Hinweistext gehört nicht in den Cache */
+/** Response to a status change; the reference text does not belong in the cache */
 function takeTask(projectId: string, r: TaskDto) {
   const { transitionHint, ...dto } = r;
   if (transitionHint) hintNote({ title: dto.title, text: transitionHint });
@@ -254,7 +254,7 @@ outbox.register('task.update', {
     const body = e.body as { expectedVersion: number; patch: Patch };
     const current = err instanceof ApiError && err.code === 'version_conflict' ? (err.body.current as TaskDto | undefined) : undefined;
     if (current) {
-      // Nur andere Felder wurden geändert: auf den neuen Stand setzen und erneut senden (kein Konflikt für die Person)
+      // Only other fields have been changed: put to the new state and resend (no conflict for the person)
       const sameFields = touched(body.patch).every((f) => sameTaskValue(current[f], meta.base[f]));
       if (sameFields && meta.rebases < 5) {
         return { opId: newOpId(), body: { ...body, expectedVersion: current.version }, meta: { base: current, rebases: meta.rebases + 1 } };
@@ -273,8 +273,8 @@ outbox.register('task.update', {
       toast(t('task.notFound'), { kind: 'error' });
       return;
     }
-    // ADR 0170 (W3): Voraussetzung des Zielstatus fehlt – Ausgangszustand bleibt (Overlay fällt weg), Grund nennen
-    // und zur Lösung führen (die Aufgabe öffnen); gilt für Haken, Ziehen, Tabelle, Sammelaktion und Offline-Abgleich
+    // ADR 0170 (W3): Requirement for the target status is missing – initial state remains (overlay is omitted), give reason
+    // and lead to solution (open the task); applies to hooks, drags, table, aggregation action and offline matching
     if (err instanceof ApiError && err.code === 'transition_blocked') {
       blockedNote({ id: meta.base.id, title: meta.base.title, message: err.message });
       return;
@@ -289,7 +289,7 @@ outbox.register('task.move', {
   fail: (e, err) => {
     const meta = e.meta as { rebases: number; sourceListId?: string };
     const current = err instanceof ApiError && err.code === 'version_conflict' ? (err.body.current as TaskDto | undefined) : undefined;
-    // Die Absicht „hierhin“ gilt weiter, auch wenn jemand inzwischen etwas anderes an der Aufgabe geändert hat
+    // The intention “afterwards” continues to apply, even if someone has changed something else in the task in the meantime
     if (current && (!meta.sourceListId || current.listId === meta.sourceListId) && meta.rebases < 5) {
       return { opId: newOpId(), body: { ...(e.body as object), expectedVersion: current.version }, meta: { ...meta, rebases: meta.rebases + 1 } };
     }
@@ -303,7 +303,7 @@ outbox.register('task.board', {
   fail: (e, err) => {
     const meta = e.meta as { base: TaskDto; rebases: number };
     const current = err instanceof ApiError && err.code === 'version_conflict' ? (err.body.current as TaskDto | undefined) : undefined;
-    // Die Absicht „hierhin“ gilt weiter, solange niemand den Status inzwischen anders gesetzt hat
+    // The intention “hereafter” continues to apply as long as no one has set the status differently in the meantime
     if (current && current.statusId === meta.base.statusId && meta.rebases < 5) {
       return { opId: newOpId(), body: { ...(e.body as object), expectedVersion: current.version }, meta: { base: current, rebases: meta.rebases + 1 } };
     }
@@ -329,7 +329,7 @@ outbox.register('task.board', {
 outbox.register('task.archive', {
   done: (e) => removeTask(e.projectId, (e.meta as { taskId: string }).taskId),
   fail: (_e, err) => {
-    if (err instanceof ApiError && err.status === 404) return; // schon weg – Ziel erreicht
+    if (err instanceof ApiError && err.status === 404) return; // Already gone – goal achieved
     toast(t('sync.failed', { message: messageOf(err) }), { kind: 'error' });
   },
 });
@@ -379,8 +379,8 @@ outbox.register('task.assignees', {
 });
 
 /**
- * Anlegen. `listId` leer = Standardliste des Projekts (z. B. aus Mein Tag). `myDay` merkt die Aufgabe für die
- * anlegende Person vor und weist sie ihr zu (Paket P7).
+ * Create. `listId` empty = default list of the project (e.g. from My Day). `myDay` notes the task for the
+ * creator and assigns it to him (package P7).
  */
 export function createTask(
   projectId: string,
@@ -427,7 +427,7 @@ export function createTask(
 }
 
 export function createTasks(projectId: string, listId: string, titles: string[], sectionId?: string | null): Promise<{ items: TaskDto[] }> {
-  // Mehrzeilen-Einfügen in einen Abschnitt: einzeln anlegen (das Sammel-Anlegen kennt keine Abschnitte)
+  // Multi-line insertion into a section: create individually (collective creation knows no sections)
   if (sectionId) return Promise.all(titles.map((x) => createTask(projectId, listId, x, { sectionId }))).then((items) => ({ items }));
   const opId = newOpId();
   return outbox.enqueue({
@@ -442,14 +442,14 @@ export function createTasks(projectId: string, listId: string, titles: string[],
 }
 
 /**
- * Ändern mit Versionsprüfung. `fields` ist die sofort sichtbare Wirkung. Konflikte löst der Handler oben:
- * andere Felder → automatisch neu aufsetzen; dasselbe Feld → Serverstand zeigen, Eingabe per Aktion zurückholbar.
+ * Change with version check. `fields` is the immediately visible effect. The handler solves conflicts above:
+ * other fields → automatically reset; same field → show server status, input retrieved by action.
  */
 /**
- * Abnahme 0.49 F01: Ausgangsstand einer Änderung = neuester bekannter Serverstand (Details-Cache, versionsbewusst)
- * plus noch offene eigene Änderungen derselben Aufgabe („fortgeschrieben“). Sonst prallt eine schnelle Folgeänderung
- * aus einer Ansicht mit älterem Objekt (Kalender, Zeitachse) an der eigenen vorherigen ab. Echte fremde Änderungen
- * bleiben geschützt: deren Felder stehen nicht in den eigenen offenen Änderungen.
+ * Assumption 0.49 F01: Starting status of a change = latest known server status (details cache,
+ * version-conscious) plus still open own changes of the same task ("advanced"). Otherwise, a rapid subsequent
+ * change from a view with an older object (calendar, timeline) bounces off on your own previous object. Real
+ * foreign changes remain protected: their fields are not in your own open changes.
  */
 export function projectedBase(base: TaskDto): TaskDto {
   const cached = queryClient.getQueryData<TaskDto>(keys.task(base.projectId, base.id));
@@ -477,7 +477,7 @@ export function updateTask(given: TaskDto, patch: Patch, fields: Partial<TaskDto
 }
 
 export function setCompleted(task: TaskDto, completed: boolean): Promise<unknown> {
-  // AF12: eine erledigte Wiederholung hat ggf. schon ihre Nachfolgerin – Wiederöffnen berücksichtigt beide
+  // AF12: a completed repetition may already have its successor – reopening takes both into account
   if (!completed && task.completedAt && task.repeatSpawned) {
     return reopenTask(task).then(
       (note) => note && toast(note, { ms: 10_000 }),
@@ -490,18 +490,18 @@ export function setCompleted(task: TaskDto, completed: boolean): Promise<unknown
   if (completed && !task.completedAt && task.repeat && !task.repeatSpawned) {
     offerUndo(t('repeat.completed'), [{ opId, done, revert: () => reopenTask(task) }]);
   }
-  // AF09: Vorschläge nach dem eigenen Erledigen (wartende Aufgabe kann starten, alle Schritte fertig)
+  // AF09: Suggestions after your own completion (waiting task can start, all steps ready)
   if (completed && !task.completedAt) done.then((r) => r && void import('../hints/triggers.js').then((m) => m.afterComplete(task)), () => {});
   if (completed && !task.completedAt && task.milestone && !task.repeat) {
-    // AF13: ein erreichter Meilenstein bekommt einmal eine ruhige besondere Rückmeldung
+    // AF13: a milestone reached once receives a quiet special feedback
     done.then(() => toast(t('feedback.milestone', { title: task.title }), { kind: 'success', ms: 6000 }), () => {});
   }
   return done;
 }
 
 /**
- * Verschieben innerhalb oder zwischen Listen. Die vorläufige Position rechnet der Browser mit demselben Verfahren
- * wie der Server; die endgültige liefert die Antwort.
+ * Move within or between lists.The preliminary position is calculated by the browser using the same procedure
+ * as the server; the final one provides the answer.
  */
 export async function moveTask(task: TaskDto, listId: string, prev: TaskDto | null, next: TaskDto | null, sectionId?: string | null, createListInArea?: { areaId: string | null; name: string }, chosenStatusId?: string): Promise<unknown> {
   let targetStatusId = chosenStatusId;
@@ -517,13 +517,13 @@ export async function moveTask(task: TaskDto, listId: string, prev: TaskDto | nu
       targetStatusId = selected;
     }
   }
-  // Abschnitt: weggelassen = beibehalten (in derselben Liste), beim Listenwechsel ohne Abschnitt
+  // Section: omitted = retained (in the same list), when changing the list without section
   const section = sectionId !== undefined ? sectionId : listId === task.listId ? task.sectionId : null;
   let position = task.position;
   try {
     position = keyBetween(prev?.position ?? null, next?.position ?? null);
   } catch {
-    /* Kollision: der Server rechnet neu */
+    /* Collision: the server recalculates */
   }
   const opId = newOpId();
   return outbox
@@ -541,9 +541,9 @@ export async function moveTask(task: TaskDto, listId: string, prev: TaskDto | nu
 }
 
 /**
- * ADR 0172 (Nachprüfung W-R01–W-R03): Ablegen im Board als EIN Vorgang – Zielstatus und Stelle zwischen `above`
- * (darüber) und `below` (darunter). Vorschau = Ergebnis: Overlay mit derselben Boardposition, die der Server rechnet;
- * wird der Status abgewiesen, fällt das Overlay weg und die Karte steht wieder, wo sie war.
+ * ADR 0172 (check W-R01–W-R03): File on the board as ONE operation – target status and location between `above`
+ * and `below` (below). Preview = Result: Overlay with the same board position as the server calculates; if the
+ * status is rejected, the overlay is omitted and the card is back where it was.
  */
 export function completionAfterStatus(task: TaskDto, status: { id: string; category: string }) {
   if (status.id === task.statusId) return task.completedAt;
@@ -558,7 +558,7 @@ export function boardMove(given: TaskDto, status: { id: string; category: string
   try {
     boardPosition = above || below ? keyBetween(above?.boardPosition ?? null, below?.boardPosition ?? null) : keyBetween(boardPosition, null);
   } catch {
-    /* Kollision oder Altbestand: der Server verteilt neu */
+    /* Collision or old stock: the server redistributes */
   }
   const fields: Partial<TaskDto> = { boardPosition };
   if (status.id !== task.statusId) {
@@ -578,7 +578,7 @@ export function boardMove(given: TaskDto, status: { id: string; category: string
   });
 }
 
-/** Mehrere auf einmal löschen (Sammelaktion, Paket P8): ein Hinweis mit „Rückgängig“ für alle */
+/** Delete several at once (collection, package P8): a message with “Undo” for all */
 export function archiveTasks(tasks: TaskDto[]): void {
   const ops = tasks.map((task) => {
     const opId = newOpId();
@@ -603,7 +603,7 @@ export function archiveTasks(tasks: TaskDto[]): void {
   });
 }
 
-/** Löschen = archivieren. „Rückgängig“ nimmt die Änderung zurück, solange sie noch nicht gesendet ist. */
+/** Delete = archive. “Undo” will take the change back as long as it has not yet been sent. */
 export function archiveTask(task: TaskDto): void {
   const opId = newOpId();
   void outbox
@@ -656,7 +656,7 @@ export function changeAssignees(task: TaskDto, add: string[], remove: string[]):
     .catch(() => {});
 }
 
-/** P26: „wartet auf“ als Delta */
+/** P26: “Waits” as Delta */
 export function changeDependencies(task: TaskDto, add: string[], remove: string[]) {
   const opId = newOpId();
   const dependsOn = [...task.dependsOn.filter((x) => !remove.includes(x)), ...add.filter((x) => !task.dependsOn.includes(x))];
@@ -674,9 +674,9 @@ export function changeDependencies(task: TaskDto, add: string[], remove: string[
 }
 
 /**
- * Netzfehler: Ausgang unbekannt – mit DERSELBEN opId wiederholen (der Server liefert dann das gespeicherte Ergebnis).
- * Die opId steckt im Aufruf `send`, der bei jeder Wiederholung denselben Body schickt. Fachliche Ablehnungen (4xx)
- * werden nicht wiederholt. (Nur noch für die Beschreibung, die seriell speichert.)
+ * Network error: output unknown – with same opId Repeat (the server then delivers the saved result) opId is in
+ * the call `send`, which sends the same body every time it is repeated. Technical rejections (4xx) are not
+ * repeated. (Only for the description, which saves serially.)
  */
 export async function sendWithRetry<T>(send: () => Promise<T>, attempts = 4): Promise<T> {
   for (let i = 1; ; i++) {
@@ -689,17 +689,18 @@ export async function sendWithRetry<T>(send: () => Promise<T>, attempts = 4): Pr
   }
 }
 
-/* ── Briefing „Arbeitsfreude“ Etappe B: Rückmeldung mit Bedeutung und Rückgängig (AF11/AF12) ─────────────────── */
+/* ── Briefing “Jobby at Work” Stage B: Meaningful and Undoing feedback (AF11/AF12) ────────────────────────────────────────────────────────── */
 
-/** Aktueller Serverstand – ein Rückweg prüft gegen ihn, nicht gegen den Stand beim Klick */
+/** Current server status – a return check against it, not against the status at the click */
 export const fresh = (task: TaskDto) => api.get<TaskDto>(`/api/tasks/${task.id}`);
 
-/** opId der zuletzt eingereihten Änderung (für „Rückgängig“ vor dem Senden) */
+/** opId of the last recorded change (for "undo" before sending) */
 export const lastOp = () => lastOpId;
 
 /**
- * Wieder öffnen als geprüfte Gegenoperation (Server `POST /tasks/:id/reopen`): eine durch das Erledigen entstandene,
- * noch unberührte Wiederholung verschwindet mit; eine schon bearbeitete bleibt und wird nie still gelöscht.
+ * Reopen as a checked counter-operation (server `POST /tasks/:id/reopen`): a repetition created by the
+ * completion, still untouched, disappears with; an already processed repetition remains and is never quietly
+ * deleted.
  */
 export async function reopenTask(task: TaskDto): Promise<string | null> {
   const now = await fresh(task);

@@ -4,8 +4,8 @@ import { api } from './api.js';
 import { queryClient } from './queries.js';
 
 /**
- * Aufgaben-Schlüssel (P25, ADR 0028): „KURS-42“ = Projektkürzel + Nummer. Verlinkt werden im Text nur Kürzel, die
- * die Person kennt (aus Lobby, geöffneten Projekten, Mein Tag) – „ISO-9001“ bleibt Text.
+ * Task key (P25, ADR 0028): “course-42” = project abbreviation + number. Linked in the text are only
+ * abbreviations that the person knows (from lobby, open projects, My day) – “ISO-9001” remains text.
  */
 export const taskKey = (projectKey: string | undefined, number: number) => (projectKey ? `${projectKey}-${number}` : `#${number}`);
 
@@ -31,7 +31,7 @@ export function knownKeys(): Set<string> {
   return keys;
 }
 
-/** Bekannte Kürzel als stabiles Set (neu nur, wenn sich Projekte/Snapshots ändern) */
+/** Known abbreviations as a stable set (new only when projects/snapshots change) */
 export function useKnownKeys(): Set<string> {
   useSyncExternalStore(
     (l) => (listeners.add(l), () => listeners.delete(l)),

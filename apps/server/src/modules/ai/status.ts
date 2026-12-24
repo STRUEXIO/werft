@@ -1,7 +1,7 @@
 /*
- * ADR 0329: „Mit KI einschätzen“ in the status card – the AI suggests on track / at risk / critical with a short note
- * for the team and its reasons, from what the lead sees (tasks, due dates, milestones, open decisions). Nothing is set
- * here; the lead takes it over in the editor. Noted in the AI journal with the status as saved.
+ * ADR 0329: “Assess with AI” in the status card – the AI suggests on track / at risk / critical with a short
+ * note for the team and its reasons, from what the lead sees (tasks, due dates, milestones, open decisions).
+ * Nothing is set here; the lead takes it over in the editor. Noted in the AI journal with the status as saved.
  */
 import { and, eq, isNull, lt, sql } from 'drizzle-orm';
 import type { AiHealthDto } from '@werft/contracts';

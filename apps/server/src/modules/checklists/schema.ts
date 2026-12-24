@@ -3,8 +3,8 @@ import { positionText, ts } from '../../platform/db/types.js';
 import { task } from '../tasks/schema.js';
 
 /**
- * Checkliste an einer Aufgabe (Paket P8): leichte Punkte ohne eigene Zuständige oder Termine. Ein Punkt lässt sich
- * zur Unteraufgabe aufwerten (Text und Erledigt-Zustand bleiben, Bedienregeln „Checklistenpunkt aufwerten“).
+ * Checklist on a task (package P8): easy points without your own responsibility or events. A point can be
+ * upgraded to the subtask (remain text and completed state, upgrade control rules "checklist point").
  */
 export const checklistItem = pgTable(
   'checklist_item',

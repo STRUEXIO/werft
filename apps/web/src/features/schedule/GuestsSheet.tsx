@@ -11,9 +11,9 @@ import { Sheet } from '../../ui/Sheet.js';
 import { Button, Input, Select } from '../../ui/ui.js';
 
 /**
- * ADR 0343: Gästeliste und Sitzplan eines Termins – auf den Anmeldungen (gleiche Rechte wie Personendaten).
- * Gäste: Gruppe, Menü, Hinweise, Begleitpersonen. Sitzplan: Tische, Gäste per Ziehen oder Antippen zuordnen.
- * Zahlen: Menüs, Kinder, Hinweise für die Küche. Alles speichert automatisch.
+ * ADR 0343: Guest list and seating schedule of an event – on the registrations (same rights as personal data).
+ * Guests: group, menu, notes, escorts. Sitting plan: tables, draw guests or taps to assign guests. Numbers:
+ * menus, children, kitchen notes. Everything saves automatically.
  */
 type Tab = 'guests' | 'seating' | 'numbers';
 type Fields = Pick<RegistrationDto, 'menu' | 'diet' | 'group' | 'extra' | 'companions'>;
@@ -28,7 +28,7 @@ interface Person {
   extra: Record<string, string | boolean>;
 }
 
-/** ADR 0349: Vorlagen für die Auswahl und Angaben – Essen, Tagung, Sitzung, ohne */
+/** ADR 0349: Templates for selection and particulars – food, meeting, meeting, without */
 const PRESETS = {
   food: { choiceLabel: 'gl.p.food.label', menus: ['gl.p.food.o1', 'gl.p.food.o2', 'gl.p.food.o3', 'gl.p.food.o4'], fields: [] as { k: string; kind: GuestField['kind'] }[] },
   conference: { choiceLabel: 'gl.p.conf.label', menus: [], fields: [{ k: 'gl.p.conf.f1', kind: 'check' as const }, { k: 'gl.p.conf.f2', kind: 'text' as const }, { k: 'gl.p.conf.f3', kind: 'check' as const }] },
@@ -157,7 +157,7 @@ function Guests({ pid, eventId, items, seating, canWrite, onSeating }: { pid: st
   };
   return (
     <div className="space-y-4">
-      {/* klein starten: eine Liste genügt – Auswahl und eigene Angaben erst, wenn sie gebraucht werden */}
+      {/* start small: a list is enough – selection and own information only when they are needed */}
       {!configured && !setupOpen ? (
         canWrite && (
           <div className="flex flex-wrap items-center gap-2 rounded-xl border border-dashed border-zinc-300 p-3 text-sm dark:border-zinc-700" data-guests-setup-start="">

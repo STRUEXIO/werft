@@ -4,11 +4,11 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * Nachprüfung 0.111 F03: Bausteine bringen ihre Werkzeuge mit (T13 „Anmeldung per Formular“ → Eingang, „Raum und
- * Technik“ → Ressourcen). Ältere Installationen ohne diese Werkzeuge: Reparatur nur auf Wunsch, ohne Inhalte erneut
- * anzulegen.
+ * Check 0.111 F03: Building blocks bring their tools (T13 “registration by form” → entrance, “space and
+ * technology” → resources). Older installations without these tools: repair only on request, without
+ * re-creating content.
  */
-dbDescribe('Vorlagen: Werkzeuge der Bausteine', () => {
+dbDescribe('Templates: Tools of the building blocks', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -24,7 +24,7 @@ dbDescribe('Vorlagen: Werkzeuge der Bausteine', () => {
     ben = await inviteNewUser(app, admin, ws, 'ben@werft.test');
   });
 
-  it('T13 mit Anmeldung und Raum/Technik: Eingang und Ressourcen sind zugeschaltet; Vorschau nennt sie', async () => {
+  it('T13 with registration and room/technology: input and resources are switched on; preview calls them', async () => {
     const modules = ['anmeldung', 'raum-technik'];
     const plan = (await as(ana).post(`/api/workspaces/${ws}/blueprints/T13/plan`, { modules })).data;
     expect(plan.tools).toEqual(expect.arrayContaining(['intake', 'resources']));
@@ -35,10 +35,10 @@ dbDescribe('Vorlagen: Werkzeuge der Bausteine', () => {
     expect((await as(ana).get(`/api/projects/${pid}/forms`)).status).toBe(200);
   });
 
-  it('Bestandsprojekt ohne Werkzeuge: Plan nennt die fehlenden; Reparatur nur durch die Leitung, Inhalte bleiben einfach', async () => {
+  it('Existing project without tools: plan names the missing; repair only by line, contents remain simple', async () => {
     const pid = (await as(ana).post(`/api/workspaces/${ws}/blueprints/T13/install`, { opId: op(), name: 'Alt', anchors: {}, roles: {}, modules: ['anmeldung', 'raum-technik'] })).data.id;
     await as(ana).post(`/api/projects/${pid}/members`, { opId: op(), userId: ben.id });
-    // Zustand einer Installation vor 0.112 nachstellen: nur die Grundwerkzeuge
+    // Re-engine the state of an installation before 0.112: only the basic tools
     const p = (await as(ana).get(`/api/projects/${pid}`)).data;
     await as(ana).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['docs', 'files', 'events', 'people', 'budget'] } });
     const before = (await as(ana).get(`/api/projects/${pid}/tasks?state=open`)).data.items.length;

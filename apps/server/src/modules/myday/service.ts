@@ -17,7 +17,7 @@ import { apiOpenWorkspace, policyAllows } from '../policies/rules.js';
 
 const { project, projectMember, workspaceMember, task, taskAssignee, taskList, myDay, userDayPrefs } = schema;
 
-/** Gültige IANA-Zeitzone oder die der Instanz */
+/** Valid IANA time zone or that of the entity */
 export function zoneOr(tz: string | undefined, fallback: string): string {
   if (!tz || tz.length > 64) return fallback;
   try {
@@ -29,9 +29,9 @@ export function zoneOr(tz: string | undefined, fallback: string): string {
 }
 
 /**
- * Mein Tag (Paket P7, Konzept „Mein Tag“): offene Aufgaben aus allen sichtbaren Projekten, die mir zugewiesen oder
- * von mir vorgemerkt sind, dazu heute Erledigtes und ungelesene Erwähnungen. Struktur und Cursor werden in EINER
- * Transaktion gelesen, damit das Live-Abo nichts verpasst. Archivierte Projekte bleiben draußen.
+ * My day (package P7, concept “My day”): open tasks from all visible projects assigned to me or marked by me,
+ * as well as today completed and unread mentions one Transaction read so that the live subscription does not
+ * miss anything. Archived projects remain outside.
  */
 /**
  * ADR 0374: a CalDAV password sees only its workspace (and, unless set to „all“, only its chosen projects);
@@ -59,13 +59,13 @@ export async function myDayOf(user: SessionUser, timeZone: string): Promise<MyDa
         .from(project)
         .innerJoin(projectMember, and(eq(projectMember.projectId, project.id), eq(projectMember.userId, user.id)))
         .innerJoin(workspaceMember, and(eq(workspaceMember.workspaceId, project.workspaceId), eq(workspaceMember.userId, user.id), eq(workspaceMember.suspended, false)))
-        // Vorlagen (ADR 0062): Aufgaben eines Vorlagenprojekts sind keine Arbeit für heute
+        // Templates (ADR 0062): Tasks of a template project are not work for today
         .where(and(isNull(project.archivedAt), sql`coalesce((${project.settings}->>'template')::boolean, false) = false`));
       // ADR 0374: CalDAV and API access only see the projects their access and the workspace rules allow
       const projects = (await allowedForAccess(scoped)).map(({ workspaceId: _w, ...p }) => p);
       const ids = projects.map((p) => p.id);
       if (!ids.length) return { projects: [], items: [], doneToday: [] as MyTaskDto[] };
-      // Zugriffsbereich (P15): Vorgemerktes aus inzwischen verborgenen Bereichen bleibt draußen
+      // Access area (P15): Pre-recorded from now hidden areas remains outside
       const visible = crossTaskCondition(await restrictedProjects(tx, user.id), task.projectId, task.id, task.areaId);
       const mine = sql`(exists (select 1 from ${taskAssignee} a where a.task_id = ${task.id} and a.user_id = ${user.id})
         or exists (select 1 from ${myDay} d where d.task_id = ${task.id} and d.user_id = ${user.id}))`;
@@ -97,7 +97,7 @@ export async function myDayOf(user: SessionUser, timeZone: string): Promise<MyDa
       for (const l of lists) perProject.set(l.projectId, (perProject.get(l.projectId) ?? 0) + 1);
       const multi = new Set([...perProject].filter(([, n]) => n > 1).map(([pid]) => pid));
       const listName = new Map(lists.map((l) => [l.id, l.name]));
-      // Unteraufgaben zeigen in Mein Tag, wozu sie gehören (Paket P8)
+      // Subtasks show in My Day what they belong to (Package P8)
       const parentIds = [...new Set([...open, ...done].map((r) => r.parentId).filter((x): x is string => !!x))];
       const parents = parentIds.length ? await tx.select({ id: task.id, title: task.title }).from(task).where(inArray(task.id, parentIds)) : [];
       const parentTitle = new Map(parents.map((p) => [p.id, p.title]));
@@ -105,7 +105,7 @@ export async function myDayOf(user: SessionUser, timeZone: string): Promise<MyDa
         ...t,
         pinned: pins.has(t.id),
         pinnedFor: pins.get(t.id)?.forDay ?? null,
-        // Reihenfolge des Fokus: eigene Rangfolge, sonst Zeitpunkt des Vormerkens
+        // Order of focus: own ranking, otherwise time of earmarking
         pinRank: pins.get(t.id)?.rank ?? null,
         pinnedAt: pins.get(t.id)?.createdAt.toISOString() ?? null,
         listName: multi.has(t.projectId) ? (listName.get(t.listId) ?? null) : null,
@@ -124,17 +124,17 @@ export async function myDayOf(user: SessionUser, timeZone: string): Promise<MyDa
   const via = currentRequest()?.via;
   const limited = via === 'caldav' || via === 'api' || via === 'mcp';
   const reachable = new Set(result.projects.map((p) => p.id));
-  // Nur Projekte, in denen etwas für mich liegt, abonniert der Browser
+  // Only projects in which something is for me, the browser subscribes
   const used = new Set([...result.items, ...result.doneToday].map((t) => t.projectId));
   const mentions = (await notifications(user.id, { limit: 30 })).items.filter((n) => n.kind === 'mention' && !n.readAt && (!limited || reachable.has(n.projectId))).slice(0, 10);
   return { projects: result.projects.filter((p) => used.has(p.id)), items: result.items, doneToday: result.doneToday, mentions };
 }
 
-/** Vormerken / entfernen – persönlich, ohne Projekt-Ereignis; andere Tabs derselben Person erfahren es über den Eingang */
+/** Pre-notification / removal – in person, without project event; other tabs of the same person learn it via the entrance */
 export async function setMyDay(user: SessionUser, ctx: { workspaceId: string; projectId: string }, taskId: string, input: { opId: string; on: boolean; forDay?: string | null }) {
   const { opId, ...request } = input;
   return runOperation<{ pinned: boolean }>({ scope: ctx.workspaceId, actorId: user.id, opId, kind: 'task.myday', request: { taskId, ...request } }, 200, async (tx) => {
-    // AF16: „für morgen“ setzt den Tag; erneutes Vormerken für heute holt die Aufgabe in den Fokus
+    // AF16: “for tomorrow” sets the day; re-marking for today brings the task into focus
     if (input.on)
       await tx
         .insert(myDay)
@@ -147,8 +147,8 @@ export async function setMyDay(user: SessionUser, ctx: { workspaceId: string; pr
 }
 
 /**
- * Briefing AF16: Reihenfolge des Tagesfokus – die Person ordnet frei (Ziehen oder „nach oben/unten“). Persönlich, ohne
- * Projekt-Ereignis; nur eigene Vormerkungen werden angefasst.
+ * Briefing AF16: Order of the day focus – the person assigns freely (draw or “up/down”). Personally, without a
+ * project event; only own prior notes are touched.
  */
 export async function orderMyDay(user: SessionUser, input: { opId: string; taskIds: string[] }) {
   const { opId, ...request } = input;
@@ -159,9 +159,9 @@ export async function orderMyDay(user: SessionUser, input: { opId: string; taskI
   });
 }
 
-/* ---------- 0.156 (ADR 0158): Bausteine von Mein Tag ---------- */
+/* ---------- 0.156 (ADR 0158): Building blocks of My Day ---------- */
 
-/** Projekte, in denen die Person Mitglied ist (nicht archiviert, keine Vorlage, Arbeitsgruppe nicht gesperrt) */
+/** Projects in which the person is a member (not archived, no template, workspace not blocked) */
 async function myProjects(userId: string) {
   return db
     .select({ id: project.id, name: project.name, workspaceId: project.workspaceId, role: projectMember.role, tools: sql<string[]>`coalesce(${project.settings}->'tools', '[]'::jsonb)` })
@@ -177,7 +177,7 @@ export async function dayPrefs(userId: string): Promise<MyDayPrefs> {
   return normalizeMyDayPrefs(r?.prefs);
 }
 
-/** Einstellungen speichern – kontobezogen, nie in Projekten oder Vorlagen; andere Geräte erfahren es über den Eingang */
+/** Save settings – account-related, never in projects or templates; other devices learn it from the input */
 export async function saveDayPrefs(user: SessionUser, input: { opId: string; prefs: MyDayPrefs }) {
   const prefs = normalizeMyDayPrefs(input.prefs);
   return runOperation<MyDayPrefs>({ scope: 'instance', actorId: user.id, opId: input.opId, kind: 'myday.prefs', request: input }, 200, async (tx) => {
@@ -188,9 +188,9 @@ export async function saveDayPrefs(user: SessionUser, input: { opId: string; pre
 }
 
 /**
- * Heute eingeplant, Wartet auf mich, Weiterarbeiten – jeweils über die Lesewege und Rechte der Projekte (Bereiche,
- * Gäste, Entwürfe). Termine nur, wo ich verantwortlich oder beteiligt bin (nicht abgesagt), Einsätze nur meine.
- * `today` und `tz` sind der Kalendertag und die Zeitzone des Geräts.
+ * Scheduled today, Wait for me, Continue working – each about the reading paths and rights of the projects
+ * (areas, guests, drafts). Events only where I am responsible or involved (not cancelled), assignments only
+ * mine. `today` and `tz` are the calendar day and the time zone of the device.
  */
 export async function dayBlocks(user: SessionUser, today: string, tz: string): Promise<MyDayBlocksDto> {
   const projects = await myProjects(user.id);
@@ -213,12 +213,12 @@ export async function dayBlocks(user: SessionUser, today: string, tz: string): P
     return accessCache.get(pid)!;
   };
   const { projectEvent, eventAttendee, projectShift, approval, decisionRequest } = schema;
-  // R156-04: Zeitgebundenes als halboffenes Intervall [Beginn, Ende) mit dem Tag der Person [00:00, nächster Tag 00:00) schneiden
+  // R156-04: Time-bound as a semi-open interval [Start, End] with the person's day [00:00, next day 00:00]
   const midnight = (day: string) => {
     const r = zonedToUtc(day, '00:00', tz);
     if (r.kind === 'ok') return r.at.getTime();
     if (r.kind === 'ambiguous') return r.earlier.getTime();
-    const g = zonedToUtc(day, '01:00', tz); // Zeitumstellung um Mitternacht: der Tag beginnt mit der ersten gültigen Uhrzeit
+    const g = zonedToUtc(day, '01:00', tz); // Time change at midnight: the day starts with the first valid time
     return g.kind === 'ok' ? g.at.getTime() : g.kind === 'ambiguous' ? g.earlier.getTime() : Date.parse(`${day}T00:00:00Z`);
   };
   const dayStart = midnight(today), dayEnd = midnight(addDays(today, 1));
@@ -229,7 +229,7 @@ export async function dayBlocks(user: SessionUser, today: string, tz: string): P
     return { startTime: a < dayStart ? '00:00' : utcToZoned(startAt, tz).time, endTime: b > dayEnd ? null : b === dayEnd ? '24:00' : utcToZoned(endAt, tz).time };
   };
 
-  // Heute eingeplant: Termine, die heute (Ortszeit der Person) stattfinden
+  // Scheduled today: Dates that take place today (local time of the person)
   const evRows = await db
     .select({ id: projectEvent.id, projectId: projectEvent.projectId, areaId: projectEvent.areaId, title: projectEvent.title, allDay: projectEvent.allDay, startDay: projectEvent.startDay, endDay: projectEvent.endDay, startAt: projectEvent.startAt, endAt: projectEvent.endAt, location: projectEvent.location, onlineUrl: projectEvent.onlineUrl, responsibleIds: projectEvent.responsibleIds, role: eventAttendee.role, response: eventAttendee.response })
     .from(projectEvent)
@@ -245,7 +245,7 @@ export async function dayBlocks(user: SessionUser, today: string, tz: string): P
       ),
     );
   const agenda: MyDayAgendaItemDto[] = [];
-  // Werkzeug aus oder für mich nicht sichtbar: keine Termine/Einsätze daraus (wie auf der Übersicht)
+  // Tools from or not visible to me: no dates/assignments from them (as on the overview)
   const toolOn = async (pid: string, tool: 'events' | 'resources') => {
     const p = byId.get(pid)!;
     return p.tools.includes(tool) && toolVisible(tool, toolViewer(p.role, await accessOf(pid)));
@@ -253,7 +253,7 @@ export async function dayBlocks(user: SessionUser, today: string, tz: string): P
   for (const e of evRows) {
     if (!(await toolOn(e.projectId, 'events'))) continue;
     if (e.response === 'no' && !e.responsibleIds.includes(user.id)) continue;
-    // Ganztägiges: Kalendertage einschließlich (eigene Semantik); Zeitgebundenes: halboffen
+    // All-day: calendar days including (own semantics); time-bound: semi-open
     let times: { startTime: string | null; endTime: string | null };
     if (e.allDay) {
       if (e.startDay! > today || (e.endDay ?? e.startDay!) < today) continue;
@@ -279,7 +279,7 @@ export async function dayBlocks(user: SessionUser, today: string, tz: string): P
   }
   agenda.sort((x, y) => Number(!x.allDay) - Number(!y.allDay) || (x.startTime ?? '').localeCompare(y.startTime ?? '') || x.title.localeCompare(y.title, 'de'));
 
-  // Wartet auf mich: eigene Abnahmen und Entscheidungen – nur Projekte mit Treffern, je Projekt mit seinen Rechten
+  // Wait for me: own approvals and decisions – only projects with hits, per project with its rights
   const waiting: MyDayWaitingDto[] = [];
   const apPids = (await db.selectDistinct({ pid: approval.projectId }).from(approval).where(and(inArray(approval.projectId, ids), eq(approval.state, 'pending'), eq(approval.approverId, user.id)))).map((r) => r.pid);
   const decPids = (await db.selectDistinct({ pid: decisionRequest.projectId }).from(decisionRequest).where(and(inArray(decisionRequest.projectId, ids), eq(decisionRequest.state, 'open'), eq(decisionRequest.responsibleId, user.id)))).map((r) => r.pid);
@@ -291,11 +291,11 @@ export async function dayBlocks(user: SessionUser, today: string, tz: string): P
     for (const d of await decisionsForMe(db, pid, user.id, await accessOf(pid))) waiting.push({ kind: 'decision', id: d.id, projectId: pid, projectName: byId.get(pid)!.name, title: d.question, target: null, due: d.dueDate });
   waiting.sort((x, y) => (x.due ?? '9999').localeCompare(y.due ?? '9999') || x.projectName.localeCompare(y.projectName, 'de'));
 
-  // Weiterarbeiten: zuletzt geöffnete Inhalte (Prüfung je Zeile im Dienst), über alle Arbeitsgruppen
+  // Continue working: last opened content (check per line in the service), across all workgroups
   const wss = [...new Set(projects.map((p) => p.workspaceId))];
   const recent = (await Promise.all(wss.map((w) => recentItems(user.id, w)))).flat().sort((a, b) => b.usedAt.localeCompare(a.usedAt)).slice(0, 6);
-  // R156-06: Projekte mit Terminen/Einsätzen/Wartendem abonniert der Browser (auch ohne eigene Aufgaben) – ab dem Cursor,
-  // der VOR dem Lesen festgehalten wurde: nichts zwischen Lesen und Abo geht verloren
+  // R156-06: Projects with events/tasks/waiting subscribe the browser (even without own tasks) – from the cursor,
+  // which was recorded BEFORE reading: nothing between reading and subscription is lost
   const live = [...new Set([...agenda, ...waiting].map((x) => x.projectId))];
   return { prefs, projects: live.map((id) => ({ id, cursor: cursors.get(id) ?? 0 })), agenda, waiting, recent };
 }

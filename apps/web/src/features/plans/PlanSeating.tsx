@@ -13,9 +13,9 @@ import { Button, Select } from '../../ui/ui.js';
 import { personsOf } from '../schedule/GuestsSheet.js';
 
 /**
- * ADR 0357 Teil 2: Plan und Gästeliste. Tische eines Plans können Tische der Gästeliste des Termins sein – Name und
- * Plätze kommen dann aus der Gästeliste, besetzte Plätze sind ausgefüllt. Wer Personendaten sieht, setzt Gäste direkt
- * im Plan (Auswahl oder Ziehen auf einen Tisch); alle anderen sehen nur Zahlen.
+ * ADR 0357 Part 2: Plan and Guest List. Tables on a plan can be tables on the event's guest list - names and
+ * seats are then taken from the guest list, occupied seats are filled. If you see personal data, you place
+ * guests directly in the plan (select or drag on a table); everyone else sees only numbers.
  */
 const regKey = (pid: string, eventId: string) => ['p', pid, 'people', 'event', eventId] as const;
 const seatKey = (pid: string, eventId: string) => ['p', pid, 'people', 'seating', eventId] as const;
@@ -29,7 +29,7 @@ export function usePlanGuests(pid: string, eventId: string | null, enabled: bool
   const regs = useQuery({ queryKey: regKey(pid, eventId ?? ''), queryFn: () => api.get<EventRegistrationsDto>(`/api/events/${eventId}/registrations`), enabled: on && !!seating.data, retry: false });
   const persons = useMemo(() => (regs.data ? personsOf(regs.data.items) : null), [regs.data]);
   const allowed = !!seating.data && !!persons;
-  /** Belegung aus den Personendaten – sofort nach jeder Zuordnung, ohne auf den Plan zu warten */
+  /** Assignment from the personal data – immediately after each assignment without waiting for the plan */
   const local = useMemo<PlanSeatingDto | null>(() => {
     const s = seating.data;
     if (!s || !persons) return null;
@@ -72,7 +72,7 @@ export function usePlanGuests(pid: string, eventId: string | null, enabled: bool
 }
 export type PlanGuests = ReturnType<typeof usePlanGuests>;
 
-/** Einstellungen des Plans: Tische der Gästeliste einzeichnen oder Tische des Plans in die Gästeliste übernehmen */
+/** Plan settings: Draw tables of the guest list or transfer tables of the plan to the guest list */
 export function GuestListSection({ els, seating, guests, onAddTables, onLink, pid, eventId }: { els: PlanElement[]; seating: PlanSeatingDto | null; guests: PlanGuests; onAddTables: (tables: PlanSeatingDto['tables']) => void; onLink: (links: Map<string, string>) => void; pid: string; eventId: string }) {
   const navigate = useNavigate();
   const [busy, setBusy] = useState(false);
@@ -111,7 +111,7 @@ export function GuestListSection({ els, seating, guests, onAddTables, onLink, pi
       )}
       {!guests.allowed && loose.length > 0 && !missing.length && <p className="text-xs text-zinc-500">{t('plans.tablesTakeNeedsPeople')}</p>}
       {guests.persons && !guests.persons.length && <p className="text-xs text-zinc-600 dark:text-zinc-400" data-plan-guests-none="">{t('plans.guestsNone')}</p>}
-      {/* ADR 0361: Gäste hinzufügen und Gästeliste pflegen geschieht am Termin */}
+      {/* ADR 0361: Adding Guests and Maintaining Guest List Happens on Event */}
       <Button variant="ghost" onClick={() => void navigate({ to: '/p/$projectId/termine', params: { projectId: pid }, search: { termin: eventId, terminbereich: 'gaeste' } })} data-plan-guests-manage="">
         <Users className="size-4" aria-hidden /> {t('plans.guestsManage')}
       </Button>
@@ -119,7 +119,7 @@ export function GuestListSection({ els, seating, guests, onAddTables, onLink, pi
   );
 }
 
-/** Am gewählten Tisch: mit einem Tisch der Gästeliste verbinden; Gäste am Tisch sehen, setzen, entfernen */
+/** At the chosen table: connect to a table of the guest list; see guests at the table, sit, remove */
 export function TableGuests({ e, seating, guests, others, canDraw, onLink }: { e: PlanElement; seating: PlanSeatingDto; guests: PlanGuests; others: Set<string>; canDraw: boolean; onLink: (tableId: string | undefined) => void }) {
   const table = e.tableId ? seating.tables.find((tb) => tb.id === e.tableId) : undefined;
   const free = seating.tables.filter((tb) => tb.id === e.tableId || !others.has(tb.id));
@@ -194,7 +194,7 @@ export function TableGuests({ e, seating, guests, others, canDraw, onLink }: { e
   );
 }
 
-/** Gäste ohne Platz – auf einen Tisch im Plan ziehen (oder am Tisch auswählen) */
+/** Guests without space – drag on a table in the plan (or choose at the table) */
 export function UnseatedBar({ guests, onDrop }: { guests: PlanGuests; onDrop: (key: string, clientX: number, clientY: number) => void }) {
   const [drag, setDrag] = useState<{ key: string; name: string; x: number; y: number } | null>(null);
   useEffect(() => {

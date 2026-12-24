@@ -6,10 +6,10 @@ type User = { cookie: string; id: string };
 type Task = { id: string; title: string; number: number; labelIds: string[]; assigneeIds: string[]; fields: Record<string, unknown>; parentId: string | null; completedAt: string | null };
 
 /**
- * ADR 0123 (Nachprüfung 0.111 U02, Abnahme): zehn Aufgaben mit Unteraufgaben, Dateilink und eigenem Feld in ein anderes
- * Projekt; unzulässige Ziele; wiederholter Aufruf. Kein Verlust, kein Duplikat, keine unbeabsichtigte Freigabe.
+ * ADR 0123 (check 0.111 U02, approval): ten tasks with subtasks, file link and own field into another project;
+ * inadmissible targets; repeated call; no loss, no duplicate, no unintentional release.
  */
-dbDescribe('Aufgaben in ein anderes Projekt verschieben', () => {
+dbDescribe('Moving tasks to another project', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -39,7 +39,7 @@ dbDescribe('Aufgaben in ein anderes Projekt verschieben', () => {
       const p = (await as(ana).get(`/api/projects/${pid}`)).data;
       await as(ana).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['files'] } });
     }
-    // Felder und Labels: „Ort“ und „Druck“ gibt es in beiden, „Nur A“ und „Intern“ nur in A
+    // Fields and labels: “Place” and “Print” are available in both, “Only A” and “Internal” only in A
     const ortA = (await as(ana).post(`/api/projects/${a}/fields`, { opId: op(), name: 'Ort', kind: 'text' })).data.id;
     const nurA = (await as(ana).post(`/api/projects/${a}/fields`, { opId: op(), name: 'Nur A', kind: 'number' })).data.id;
     await as(ana).post(`/api/projects/${b}/fields`, { opId: op(), name: 'Ort', kind: 'text' });
@@ -56,16 +56,16 @@ dbDescribe('Aufgaben in ein anderes Projekt verschieben', () => {
     }
     other = (await as(ana).post(`/api/projects/${a}/tasks`, { opId: op(), title: 'Bleibt hier' })).data;
     await as(ana).patch(`/api/tasks/${ten[0]!.id}/dependencies`, { opId: op(), add: [ten[1]!.id, other.id], remove: [] });
-    // Dateilink
+    // File link
     const up = await Promise.resolve(app.request(`/api/projects/${a}/files?opId=${op()}`, { method: 'POST', headers: { cookie: ana.cookie, origin: 'http://localhost:3999', 'content-type': 'text/plain', 'x-file-name': 'Plan.txt', 'x-werft-upload': '1' }, body: 'Plan' })).then((r) => r.json());
     await as(ana).put(`/api/files/${up.file.id}/links`, { opId: op(), taskId: ten[2]!.id, on: true });
-    // vertraulicher Bereich mit eigener Liste
+    // Confidential area with own list
     const ar = (await as(ana).post(`/api/projects/${a}/areas`, { opId: op(), name: 'Intern' })).data;
     await as(ana).patch(`/api/areas/${ar.id}`, { opId: op(), expectedVersion: ar.version, patch: { visibility: 'team' } });
     intern = ar.id;
   });
 
-  it('Vorschau nennt, was mitgeht, was zugeordnet wird und was entfällt – ohne etwas zu ändern', async () => {
+  it('Then, what is revealed, what is revealed, and what is revealed, and what is revealed.', async () => {
     const r = await as(ana).post(`/api/projects/${a}/tasks/transfer`, { opId: op(), taskIds: ten.map((t) => t.id), targetProjectId: b, targetListId: bList, dryRun: true });
     expect(r.status).toBe(200);
     expect(r.data).toMatchObject({
@@ -81,16 +81,16 @@ dbDescribe('Aufgaben in ein anderes Projekt verschieben', () => {
     expect((await all(a)).filter((t) => t.title.startsWith('Aufgabe'))).toHaveLength(10);
   });
 
-  it('unzulässige Ziele: gleiches Projekt, fremde Liste, Ziel ohne Recht – nichts bewegt sich', async () => {
+  it('inadmissible goals: same project, foreign list, goal without rights – nothing moves', async () => {
     const body = { taskIds: ten.map((t) => t.id), targetListId: bList };
     expect((await as(ana).post(`/api/projects/${a}/tasks/transfer`, { opId: op(), ...body, targetProjectId: a })).status).toBe(422);
     expect((await as(ana).post(`/api/projects/${a}/tasks/transfer`, { opId: op(), ...body, targetProjectId: b, targetListId: (await snap(a)).lists[0].id })).status).toBe(422);
-    // Ben ist im Ziel kein Mitglied
+    // Ben is not a member of the target
     expect((await as(ben).post(`/api/projects/${a}/tasks/transfer`, { opId: op(), ...body, targetProjectId: b })).status).toBe(404);
     expect((await all(a)).filter((t) => t.title.startsWith('Aufgabe'))).toHaveLength(10);
   });
 
-  it('verschieben: alles kommt an, nichts doppelt; Wiederholung liefert dasselbe; alter Schlüssel führt hin', async () => {
+  it('move: everything arrives, nothing double; repetition delivers the same; old key leads', async () => {
     const opId = op();
     const body = { opId, taskIds: ten.map((t) => t.id), targetProjectId: b, targetListId: bList };
     const r = await as(ana).post(`/api/projects/${a}/tasks/transfer`, body);
@@ -109,19 +109,19 @@ dbDescribe('Aufgaben in ein anderes Projekt verschieben', () => {
     expect(first.assigneeIds).toEqual([ana.id]);
     expect(Object.values(first.fields)).toEqual(['Halle 7']);
     expect((await as(ana).get(`/api/tasks/${first.id}/comments`)).data.items.map((c: { body: string }) => c.body)).toEqual(['Notiz 1']);
-    // Abhängigkeit innerhalb der verschobenen bleibt, die zur bleibenden entfällt
+    // dependency remains within the shifted that is omitted to the permanent
     expect((await as(ana).get(`/api/tasks/${first.id}/dependencies`)).data.waitsFor.map((x: { title: string }) => x.title)).toEqual(['Aufgabe 2']);
-    // alter Schlüssel
+    // old key
     const keyA = (await as(ana).get(`/api/projects/${a}`)).data.key;
     expect((await as(ana).get(`/api/keys/${keyA}-${ten[0]!.number}`)).data).toMatchObject({ projectId: b, taskId: first.id });
-    // Ben (nur in A) sieht die verschobene Aufgabe nicht mehr
+    // Ben (only in A) no longer sees the postponed task
     expect((await as(ben).get(`/api/tasks/${first.id}`)).status).toBe(404);
     expect((await as(ben).get(`/api/keys/${keyA}-${ten[0]!.number}`)).status).toBe(404);
-    // erneut mit neuer Kennung: nichts mehr da
+    // again with new identifier: nothing more there
     expect((await as(ana).post(`/api/projects/${a}/tasks/transfer`, { ...body, opId: op() })).status).toBe(404);
   });
 
-  it('vertraulicher Bereich → offenes Ziel nur mit ausdrücklicher Bestätigung', async () => {
+  it('confidential area → open target only with explicit confirmation', async () => {
     const list = (await as(ana).post(`/api/projects/${a}/lists`, { opId: op(), id: randomUUID(), name: 'Verträge', areaId: intern })).data;
     const t = (await as(ana).post(`/api/projects/${a}/tasks`, { opId: op(), title: 'Vertrag prüfen', listId: list.id })).data;
     const body = { taskIds: [t.id], targetProjectId: b, targetListId: bList };

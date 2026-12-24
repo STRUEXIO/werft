@@ -11,8 +11,8 @@ import { priorityName } from '../project/Labels.js';
 import { listName } from '../project/structureActions.js';
 
 /**
- * 0.201.0: Aufgaben als Export – gleiche Zellwerte für Liste, Board, Tabelle, Kalender und Zeitachse. Nur Text; Namen
- * früherer Mitglieder über `formerName`.
+ * 0.201.0: Export tasks – same cell values for list, board, table, calendar and timeline. Text only; names of
+ * previous members via `formerName`.
  */
 export interface TaskCtx {
   projectKey: string;
@@ -23,14 +23,14 @@ export interface TaskCtx {
   sections: SectionDto[];
   fields: CustomFieldDto[];
   formerName?: (id: string) => string | undefined;
-  /** ADR 0239: Namen von Personen ohne Konto und Termine für Felder (siehe `fieldNames`) */
+  /** ADR 0239: Names of people without an account and events for fields (see `fieldNames`) */
   contacts?: ReadonlyMap<string, string>;
   events?: ReadonlyMap<string, string>;
 }
 
 /**
- * ADR 0239: Namen für Personen- und Terminfelder vor dem Export laden – im Export stehen Namen statt IDs. Ohne Recht
- * (Werkzeug ausgeblendet) bleibt es beim neutralen Platzhalter.
+ * ADR 0239: Load names for people and event fields before export – in the export, names are instead of IDs.
+ * Without right (tool hidden), it remains with the neutral placeholder.
  */
 export async function fieldNames(projectId: string, fields: CustomFieldDto[]): Promise<Pick<TaskCtx, 'contacts' | 'events'>> {
   const out: Pick<TaskCtx, 'contacts' | 'events'> = {};
@@ -45,7 +45,7 @@ export async function fieldNames(projectId: string, fields: CustomFieldDto[]): P
 
 export const day = (iso: string | null | undefined) => (iso ? new Date(iso.length === 10 ? `${iso}T12:00:00` : iso).toLocaleDateString(locale, { day: '2-digit', month: '2-digit', year: 'numeric' }) : '');
 
-/** Spalten der Tabelle (gleiche Schlüssel wie `TABLE_COLUMNS`) plus eigene Felder `f:<id>` */
+/** Columns of the table (same keys as `TABLE_COLUMNS`) plus custom fields `f:<id>` */
 export function taskColumn(key: string, ctx: TaskCtx): ExportColumn {
   if (key.startsWith('f:')) {
     const f = ctx.fields.find((x) => `f:${x.id}` === key);
@@ -100,7 +100,7 @@ export function taskCell(x: TaskDto, key: string, ctx: TaskCtx): string {
   }
 }
 
-/** „Bereich: …“ für den Kopf – mit Hinweis, ob Unterbereiche einbezogen sind */
+/** ‘Area:...’ for the head – indicating whether sub-areas are included */
 export function areaScopeText(areas: AreaDto[], filter: string): string | null {
   if (!areas.length || filter === 'alle') return areas.length ? t('export.scopeAll') : null;
   if (filter === 'allgemein') return t('export.scopeArea', { name: t('areas.general') });
@@ -112,7 +112,7 @@ export function areaScopeText(areas: AreaDto[], filter: string): string | null {
   return t('export.scopeArea', { name: a.name }) + (sub ? ` · ${t(exact ? 'export.scopeExact' : 'export.scopeWithSub')}` : '');
 }
 
-/** Liste/Board: Spalten wie in der Liste sichtbar; Gruppen je Liste (Liste) bzw. je Status (Board) */
+/** List/Board: Columns as visible in the list; groups per list (list) or per status (board) */
 export function listExport(o: {
   view: 'liste' | 'board';
   ctx: TaskCtx;
@@ -138,5 +138,5 @@ export function listExport(o: {
   return { title: t('tools.tasks'), scope: o.scope, columns: keys.map((k) => taskColumn(k, ctx)), groups, file: t('tools.tasks') };
 }
 
-/** Listenname wie angezeigt (die erste, unbenannte Liste heißt „Aufgaben“) */
+/** List name as shown (the first, unnamed list is called “tasks”) */
 export const listLabel = (l: TaskListDto) => listName(l);

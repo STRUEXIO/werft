@@ -75,7 +75,7 @@ export async function setConfig(actor: SessionUser, input: { opId: string; kind:
   return configDto(actor);
 }
 
-/** ADR 0331: welche Modelle der Dienst anbietet – für die Auswahl in der Verwaltung, ohne etwas zu speichern */
+/** ADR 0331: what models the service offers – for selection in administration without saving anything */
 export async function listConfigModels(actor: SessionUser, input: { kind: AiKind; baseUrl: string; apiKey?: string | null }): Promise<AiModelsListDto> {
   requireInstanceAdmin(actor);
   const baseUrl = normalizeAiBase(input.baseUrl);

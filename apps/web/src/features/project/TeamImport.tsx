@@ -11,9 +11,9 @@ import { ViewSkeleton } from '../../ui/Skeleton.js';
 import { Button, Notice, Select } from '../../ui/ui.js';
 
 /**
- * Audit 0.36 F02 „Personen oder Team ins Projekt holen“. Teams organisieren, Projektmitgliedschaft gibt Zugriff –
- * deshalb zeigt die Vorschau vor dem Bestätigen, wer dazukommt, in welcher Rolle und was diese Personen sehen.
- * Die Übernahme ist einmalig; neue Teammitglieder erscheinen später nur als Hinweis.
+ * Audit 0.36 F02 “Pick people or team into the project”. Organizing teams, project membership gives access –
+ * therefore the preview before confirming who comes in, in what role and what these people see. The acquisition
+ * is unique; new team members appear later only as a hint.
  */
 const teamsKey = (pid: string) => ['p', pid, 'teams'] as const;
 export const useProjectTeams = (pid: string, enabled: boolean) => useQuery({ queryKey: teamsKey(pid), queryFn: () => api.get<{ items: ProjectTeamDto[] }>(`/api/projects/${pid}/teams`), enabled });
@@ -29,10 +29,10 @@ async function addPeople(snapshot: ProjectSnapshotDto, userIds: string[], role: 
   await Promise.all([queryClient.invalidateQueries({ queryKey: keys.project(snapshot.project.id) }), queryClient.invalidateQueries({ queryKey: teamsKey(snapshot.project.id) })]);
 }
 
-/** Hinweis: einem zugeordneten Team sind Personen beigetreten, die noch nicht im Projekt sind */
+/** Note: an assigned team has joined people who are not yet in the project */
 export function TeamHints({ snapshot, open, onImport }: { snapshot: ProjectSnapshotDto; open: boolean; onImport: (teamId: string) => void }) {
   const q = useProjectTeams(snapshot.project.id, open);
-  // Teams ändert die Verwaltung der Arbeitsgruppe (kein Live-Ereignis im Projekt): beim Öffnen frisch laden
+  // Teams changes the management of the workgroup (no live event in the project): when opened, fresh load
   useEffect(() => {
     if (open) void q.refetch();
   }, [open]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -70,7 +70,7 @@ export function TeamHints({ snapshot, open, onImport }: { snapshot: ProjectSnaps
   );
 }
 
-/** Team auswählen, Vorschau prüfen, übernehmen */
+/** Select team, preview, adopt */
 export function TeamImport({ snapshot, initialTeam, onClose }: { snapshot: ProjectSnapshotDto; initialTeam?: string; onClose: () => void }) {
   const q = useProjectTeams(snapshot.project.id, true);
   const all = [...(q.data?.items ?? [])].sort((a, b) => Number(b.assigned) - Number(a.assigned) || a.name.localeCompare(b.name, locale));
@@ -118,7 +118,7 @@ export function TeamImport({ snapshot, initialTeam, onClose }: { snapshot: Proje
                   <option value="lead">{t('project.role.lead')}</option>
                 </Select>
               </label>
-              {/* Was die neuen Personen dürfen – vor dem Bestätigen, nicht danach */}
+              {/* What the new people are allowed to do – before confirming, not after */}
               <Notice>
                 <span className="block">{t(role === 'lead' ? 'teamImport.accessLead' : 'teamImport.accessMember')}</span>
                 {hidden.length > 0 && <span className="block">{t('teamImport.accessHidden', { areas: hidden.map((a) => a.name).join(', ') })}</span>}

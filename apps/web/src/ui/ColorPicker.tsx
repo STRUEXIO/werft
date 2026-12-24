@@ -6,13 +6,11 @@ import { Button } from './ui.js';
 import { Popover } from './Popover.js';
 
 /**
- * ADR 0134 (Briefing Paket C): ein gemeinsamer Farbwähler für jede frei zuweisbare Farbe. Palette als schnelle
- * Auswahl, daneben „Eigene Farbe“ mit nativem Farbwähler und editierbarem HEX – beide synchron. Ungültige Eingaben werden
- * am Feld erklärt und nicht übernommen. Optional „Keine Farbe“ bzw. „Geerbt/Standard“. Alle Knöpfe `type="button"`,
- * damit eine Farbwahl nie ein Formular abschickt.
- *
- * `mode="direct"`: jede gültige Wahl gilt sofort (bestehende direkte Speicherlogik). `mode="apply"`: Entwurf mit
- * „Übernehmen“ und „Abbrechen“.
+ * ADR 0134 (Briefing Package C): a common color selector for each freely assignable color. Palette as a quick
+ * selection, next to it “Own color” with native color selector and editable HEX – both in sync. Invalid inputs
+ * are declared on the field and not accepted. Optional “No color” or “Inherited/Standard” All buttons
+ * `type="button"`so that a color choice never sends a form. * `mode="direct"`: every valid choice applies
+ * immediately (existing direct storage logic). `mode="apply"`: Draft with “Adopt” and “Cancel”.
  */
 export type Swatch = { value: string; name: string; css: string };
 
@@ -31,10 +29,10 @@ export function ColorPicker({
   value: string | null;
   onChange: (v: string | null) => void;
   palette: Swatch[];
-  /** Beschriftung für „ohne eigene Farbe“ (Keine Farbe / Geerbt / Standard); fehlt sie, gibt es diese Wahl nicht */
+  /** Label for “without own color” (No color / inherited / standard); if it is missing, this choice does not exist */
   none?: string;
   mode?: 'direct' | 'apply';
-  /** Vorschau der tatsächlichen Verwendung (Chip, Akzent, Kopfzeile …) */
+  /** Preview of actual use (chip, accent, header...) */
   preview?: (v: string | null) => ReactNode;
   onCancel?: () => void;
 } & { [k: `data-${string}`]: string }) {
@@ -157,8 +155,8 @@ export function ColorPicker({
 }
 
 /**
- * Farbe in Listen (Labels, Auswahloptionen): Knopf mit Farbmarke und Namen öffnet den Wähler mit Vorschau,
- * „Übernehmen“ speichert, „Abbrechen“ verwirft.
+ * Color in lists (labels, choices): button with color brand and name opens the voter with preview, “take over”
+ * saves, “cancel” discards.
  */
 export function ColorButton({ label, value, palette, onSave, mark, preview, none, ...data }: { label: string; value: string | null; palette: Swatch[]; onSave: (v: string | null) => void; mark: ReactNode; preview?: (v: string | null) => ReactNode; none?: string } & { [k: `data-${string}`]: string }) {
   const [open, setOpen] = useState(false);

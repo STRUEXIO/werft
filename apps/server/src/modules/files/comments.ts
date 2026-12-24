@@ -15,16 +15,15 @@ import { insertTask, type ProjectCtx } from '../tasks/service.js';
 import { notify } from '../notifications/service.js';
 
 /**
- * Projektinsel W08: Rückmeldungen an einer Datei. Jede Rückmeldung bindet sich an die betrachtete Fassung; eine neue
- * Fassung ändert daran nichts (frühere Rückmeldungen bleiben bei ihrer Fassung und offen, bis jemand sie klärt).
- * Klären dürfen die Verfasserin, Mitglieder des Projekts und Gäste mit „Bearbeiten“. Text ändern nur die Verfasserin;
- * löschen Verfasserin oder Projektleitung (Antworten bleiben, Inhalt wird entfernt).
+ * Project Island W08: File feedback. Each feedback is linked to the version under consideration; a new version
+ * does not change it (former feedback remains in its version and open until someone clarifies it); the author,
+ * project members and guests are allowed to clarify with “Edit”.
  */
 
 const { fileComment, file, fileVersion, fileLink, folder, task } = schema;
 type Ctx = ProjectCtx & { role: ProjectRole; access: Access };
 
-/** Vergleich einer Markierung mit dem Text (ADR 0215) */
+/** Comparison of a Mark with Text (ADR 0215) */
 const loose = (s: string) => s.toLocaleLowerCase('de').replace(/[^\p{L}\p{N}]+/gu, '');
 
 async function areaOfFile(q: Tx | typeof db, fileId: string): Promise<string | null> {
@@ -60,7 +59,7 @@ function toDto(r: typeof fileComment.$inferSelect, tasks: Map<string, { id: stri
   };
 }
 
-/** Rückmeldungen einer Datei (älteste zuerst); abgeleitete Aufgaben nur, wenn die Person sie sehen darf */
+/** Feedback from a file (oldest first); derived tasks only if the person is allowed to see them */
 export async function list(ctx: Ctx, fileId: string): Promise<FileCommentDto[]> {
   const rows = await db.select().from(fileComment).where(eq(fileComment.fileId, fileId)).orderBy(asc(fileComment.createdAt), asc(fileComment.id));
   const taskIds = [...new Set(rows.flatMap((r) => (r.taskId ? [r.taskId] : [])))];
@@ -69,7 +68,7 @@ export async function list(ctx: Ctx, fileId: string): Promise<FileCommentDto[]> 
     const ts = await db.select({ id: task.id, title: task.title, done: task.completedAt, areaId: task.areaId, archived: task.archivedAt }).from(task).where(inArray(task.id, taskIds));
     for (const x of ts) if (!x.archived && seesTask(ctx.access, { id: x.id, areaId: x.areaId })) tasks.set(x.id, { id: x.id, title: x.title, done: !!x.done });
   }
-  // Gelöschte Wurzeln ohne Antworten verschwinden ganz; mit Antworten bleiben sie als Platzhalter
+  // Erased roots without answers disappear altogether; with answers they remain as placeholders
   const withReplies = new Set(rows.filter((r) => r.parentId && !r.deletedAt).map((r) => r.parentId!));
   return rows.filter((r) => !r.deletedAt || (!r.parentId && withReplies.has(r.id))).map((r) => toDto(r, tasks));
 }
@@ -88,7 +87,7 @@ export async function create(ctx: Ctx, fileId: string, input: { opId: string; id
   return runOperation<FileCommentDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'file.comment.create', request: { fileId, ...request } }, 201, (tx) => insertComment(tx, ctx, opId, fileId, input));
 }
 
-/** Rückmeldung oder Antwort innerhalb einer laufenden Operation (ADR 0215: Hinweis nach „Als Aufgabe“) */
+/** Feedback or response within an ongoing operation (ADR 0215: Note after “As Task”) */
 export async function insertComment(tx: Tx, ctx: Ctx, opId: string, fileId: string, input: { id: string; body: string; parentId?: string | null; versionId?: string | null; anchor?: FileCommentDto['anchor'] }): Promise<FileCommentDto> {
   {
     let parent: typeof fileComment.$inferSelect | undefined;
@@ -96,19 +95,19 @@ export async function insertComment(tx: Tx, ctx: Ctx, opId: string, fileId: stri
       [parent] = await tx.select().from(fileComment).where(and(eq(fileComment.id, input.parentId), eq(fileComment.fileId, fileId)));
       if (!parent || parent.parentId) throw unprocessable('Antworten gehen nur auf eine Rückmeldung, nicht auf eine Antwort.', { parentId: ['ungültig'] });
     }
-    // Antworten gehören zur Fassung ihrer Rückmeldung (und tragen keine eigene Markierung – ADR 0094)
+    // Replies are part of the version of their feedback (and do not carry their own mark – ADR 0094)
     const v = parent ? { id: parent.versionId, number: parent.versionNumber } : await currentVersion(tx, ctx, fileId, input.versionId);
     const [row] = await tx
       .insert(fileComment)
       .values({ id: input.id, workspaceId: ctx.workspaceId, projectId: ctx.projectId, fileId, versionId: v.id, versionNumber: v.number, parentId: parent?.id ?? null, authorId: ctx.actor.id, body: input.body, anchor: parent ? null : (input.anchor ?? null) })
       .returning();
-    // Eine Antwort auf Geklärtes öffnet nicht stillschweigend wieder – das entscheidet, wer klärt
+    // An answer to clarified things does not open tacitly again – that decides who clarifies
     const [f] = await tx.select({ name: file.name }).from(file).where(eq(file.id, fileId));
-    // Hinweis: neue Rückmeldung → wer die Fassung abgelegt hat; Antwort → alle Beteiligten der Rückmeldung
+    // Note: new feedback → who has filed the version; reply → all parties involved in the feedback
     const to = parent
       ? [parent.authorId, ...(await tx.select({ a: fileComment.authorId }).from(fileComment).where(eq(fileComment.parentId, parent.id))).map((x) => x.a)]
       : (await tx.select({ u: fileVersion.uploaderId }).from(fileVersion).where(eq(fileVersion.id, v.id ?? ''))).flatMap((x) => (x.u ? [x.u] : []));
-    // ADR 0217: voller Text, Fassung, Markierung und – bei Antworten – worauf geantwortet wurde
+    // ADR 0217: full text, version, marking and – if answers – what was answered
     const page = !parent ? input.anchor?.page : undefined;
     const at = !parent ? input.anchor?.t : undefined;
     const detail = { text: input.body, facts: [['Fassung', String(v.number)], ...(page ? [['Markierung', `Seite ${page}`]] : []), ...(at !== undefined ? [['Zeitpunkt', clock(at)]] : []), ...(parent ? [['Antwort auf', parent.body.slice(0, 300)]] : [])] as [string, string][] };
@@ -172,8 +171,8 @@ export async function remove(ctx: Ctx, fileId: string, id: string, opId: string)
 }
 
 /**
- * „Als Aufgabe“: Aufgabe mit geprüftem Titel und zulässiger Liste anlegen, mit der Datei verknüpfen und die Rückmeldung
- * auf sie zeigen lassen – eine Operation, der Zusammenhang erscheint an beiden Inhalten.
+ * “As a task”: Create a task with a verified title and a list, link it to the file and show the feedback on it
+ * – an operation, the connection appears on both contents.
  */
 export async function toTask(ctx: Ctx, fileId: string, id: string, input: { opId: string; title: string; listId?: string; safeList?: boolean; quote?: string; reply?: boolean }) {
   const { opId, ...request } = input;
@@ -182,7 +181,7 @@ export async function toTask(ctx: Ctx, fileId: string, id: string, input: { opId
     if (r.deletedAt) throw notFound('Diese Rückmeldung gibt es nicht mehr.');
     if (r.taskId) throw unprocessable('Aus dieser Rückmeldung gibt es schon eine Aufgabe.');
     const [f] = await tx.select({ name: file.name }).from(file).where(eq(file.id, fileId));
-    // ADR 0215: markierte Stelle muss in der Rückmeldung stehen
+    // ADR 0215: marked place must be in the feedback
     if (input.quote && !loose(r.body).includes(loose(input.quote))) throw unprocessable('Die markierte Stelle steht so nicht (mehr) in der Rückmeldung. Bitte neu markieren.', { quote: ['passt nicht'] });
     const description = `Aus der Rückmeldung zu „${f?.name ?? ''}“ (Fassung ${r.versionNumber}):\n\n${input.quote ?? r.body}`;
     const t = await insertTask(tx, ctx, opId, { origin: 'content', title: input.title, ...(input.listId ? { listId: input.listId } : {}), description }, { areaId: await areaOfFile(tx, fileId), createList: !!input.safeList });
@@ -191,19 +190,19 @@ export async function toTask(ctx: Ctx, fileId: string, id: string, input: { opId
     await emitComment(tx, ctx, opId, fileId, id);
     if (input.reply) {
       const [p] = await tx.select({ key: schema.project.key }).from(schema.project).where(eq(schema.project.id, ctx.projectId));
-      // Antwort im Faden – die Person der Rückmeldung wird darüber benachrichtigt (Rückmeldungen kennen keine Erwähnungen)
+      // Answer in the thread – the person of the feedback is notified (returns do not know any mentions)
       await insertComment(tx, ctx, opId, fileId, { id: randomUUID(), body: `Daraus ist eine Aufgabe entstanden: „${t.title}“ (${p?.key ?? ''}-${t.number}).`, parentId: r.parentId ?? r.id });
     }
-    // Verknüpfung auch in der Ablage live zeigen
+    // Show link also in the shelf live
     await emitEvent(tx, { scope: { type: 'project', id: ctx.projectId }, workspaceId: ctx.workspaceId, type: 'link.changed', actorId: ctx.actor.id, opId, entityId: fileId, payload: { fileId, taskId: t.id }, area: await areaOfFile(tx, fileId) });
     return { task: t, comment: toDto(u!, new Map([[t.id, { id: t.id, title: t.title, done: false }]])) };
   });
 }
 
 /**
- * Abnahme 0.58 F02: Rückmeldung einer BESTEHENDEN Aufgabe zuordnen (oder die Zuordnung lösen). Titel und Beschreibung
- * der Aufgabe bleiben unberührt; die Beziehung (Rückmeldung → Aufgabe, mit Fassung) und Datei ↔ Aufgabe entstehen in
- * einer Operation. Mehrere Rückmeldungen dürfen auf dieselbe Aufgabe zeigen; Version schützt vor parallelen Änderungen.
+ * approval 0.58 F02: feedback of a existing Assign task (or solve the task). Title and description of the task
+ * remain unaffected; the relationship (return → task, with version) and file ↔ task arise in one operation.
+ * Multiple feedbacks may point to the same task; version protects against parallel changes.
  */
 export async function assignTask(ctx: Ctx, fileId: string, id: string, input: { opId: string; expectedVersion: number; taskId: string | null }) {
   const { opId, ...request } = input;
@@ -218,7 +217,7 @@ export async function assignTask(ctx: Ctx, fileId: string, id: string, input: { 
         .select({ id: task.id, title: task.title, done: task.completedAt, areaId: task.areaId, archived: task.archivedAt })
         .from(task)
         .where(and(eq(task.id, input.taskId), eq(task.projectId, ctx.projectId)));
-      // fremd, gelöscht oder nicht sichtbar sehen gleich aus
+      // foreign, erased or not visible look the same
       if (!t || t.archived || !seesTask(ctx.access, { id: t.id, areaId: t.areaId })) throw notFound('Diese Aufgabe gibt es nicht (mehr).');
       tasks.set(t.id, { id: t.id, title: t.title, done: !!t.done });
       if (r.taskId === t.id) return toDto(r, tasks);
@@ -231,7 +230,7 @@ export async function assignTask(ctx: Ctx, fileId: string, id: string, input: { 
   });
 }
 
-/** F02: Anlässe einer Aufgabe – Rückmeldungen (Wurzeln), die auf sie zeigen, nur an sichtbaren Dateien */
+/** F02: Occasions of a task – feedback (roots) pointing to them, only on visible files */
 export async function feedbackOfTask(ctx: Pick<Ctx, 'projectId' | 'access'>, taskId: string): Promise<TaskFeedbackDto[]> {
   const rows = await db
     .select({ c: fileComment, name: file.name, folderId: file.folderId, areaId: folder.areaId, mime: fileVersion.mime })
@@ -247,7 +246,7 @@ export async function feedbackOfTask(ctx: Pick<Ctx, 'projectId' | 'access'>, tas
     .map((r) => ({ id: r.c.id, fileId: r.c.fileId, folderId: r.folderId, fileName: r.name, versionNumber: r.c.versionNumber, anchor: r.c.anchor ?? null, versionId: r.c.versionId, mime: r.mime ?? null, excerpt: r.c.body.slice(0, 200), state: r.c.state, authorId: r.c.authorId, createdAt: r.c.createdAt.toISOString() }));
 }
 
-/** Persönlicher Lesestand: Datei geöffnet */
+/** Personal reading status: File open */
 export async function markSeen(ctx: Ctx, fileId: string) {
   await db
     .insert(schema.fileSeen)
@@ -257,9 +256,9 @@ export async function markSeen(ctx: Ctx, fileId: string) {
 
 
 /**
- * Abnahme 0.58 F03: offene Rückmeldungen im Projektstand – gleichrangig mit Aufgaben, Abnahmen und Entscheidungen.
- * Zählt offene Rückmeldungen (ohne Antworten) an sichtbaren, nicht gelöschten Dateien im gewählten Bereich; die drei
- * Dateien mit der jüngsten offenen Rückmeldung stehen als Zeilen da.
+ * Approval 0.58 F03: open feedback in the project status – ranked on a par with tasks, approvals and decisions.
+ * Count open feedback (without answers) on visible, undeleted files in the selected area; the three files with
+ * the most recent open feedback are as lines.
  */
 export async function openFeedback(q: Tx | typeof db, projectId: string, access: Access, scope?: AreaScope): Promise<{ n: number; items: { id: string; title: string; folderId: string | null; n: number }[] }> {
   const area = sql`(select ${folder.areaId} from ${folder} where ${folder.id} = ${file.folderId})`;

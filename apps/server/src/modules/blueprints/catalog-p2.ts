@@ -1,5 +1,5 @@
 /**
- * Vorlagenpaket 2 (0.106.0, ADR 0105): Bildung (T14–T18) sowie Verein und Netzwerk (T20–T24).
+ * Template Package 2 (0.106.0, ADR 0105): Education (T14–T18) and Association and Network (T20–T24).
  */
 const PRIVACY = { key: 'datenschutz', label: 'Ich habe die Datenschutzhinweise gelesen', kind: 'check', required: true };
 const NAME = { key: 'name', label: 'Name', kind: 'text', required: true, role: 'name' };

@@ -27,7 +27,7 @@ calendarRoutes.delete('/projects/:pid/calendar-feed', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** Öffentlich (ohne Anmeldung): die geheime Adresse ist der Zugang */
+/** Public (without registration): the secret address is the access */
 export const calendarPublic = new Hono<AppEnv>();
 
 calendarPublic.get('/ics/:file', async (c) => {

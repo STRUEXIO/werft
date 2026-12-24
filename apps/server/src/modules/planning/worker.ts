@@ -8,7 +8,7 @@ import { calendarKey, calendarRuntime, masked } from './service.js';
 import { openPlan, sealPlan, PlanningError } from './security.js';
 import { exchangeCalendar, fetchCalendar, type CalendarSecret } from './adapters.js';
 
-/** Claim + Generation: verspätete Antworten dürfen Einstellungen/Trennen nicht rückgängig machen. */
+/** Claim + Generation: Delayed responses must not undo settings/districts. */
 export async function syncNextCalendar(): Promise<boolean> {
   const claimed = await db.transaction(async (tx) => {
     const rows = await tx
@@ -44,7 +44,7 @@ export async function syncNextCalendar(): Promise<boolean> {
       (c.provider === 'google' || c.provider === 'microsoft') &&
       (!secret.expiresAt || secret.expiresAt < Date.now() + 60000)
     ) {
-      // Verbindungen desselben Kontos dürfen denselben Refresh-Token nie gleichzeitig verwenden.
+      // Connections from the same account must never use the same refresh token at the same time.
       secret = await db.transaction(async (tx) => {
         await lockPlan(tx, c.userId);
         const [current] = await tx.select().from(planConnection).where(eq(planConnection.id, c.id));

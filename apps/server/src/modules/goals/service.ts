@@ -12,9 +12,9 @@ import { defaultZone } from '../schedule/service.js';
 import { insertTask, type ProjectCtx } from '../tasks/service.js';
 
 /**
- * Ziele & Risiken (W6/G11 Register, ADR 0084). Lesen: Leitung und Mitglieder (jede Stufe) im eigenen Bereich – Gäste
- * nie. Schreiben: Stufe „Bearbeiten“. Erledigte Maßnahmen ändern weder den Stand eines Ziels noch eines Risikos; den
- * setzt eine Person ausdrücklich. Messwerte und Prüfungen werden nur angefügt (Historie).
+ * Objectives & Risks (W6/G11 Register, ADR 0084). Read: Management and members (each level) in their own area –
+ * guests never. Write: Edit stage. Actions taken do not change the status of a goal or a risk; a person sets
+ * this explicitly. Measures and exams are only added (history).
  */
 export type GoalsCtx = ProjectCtx & { role: string; access: Access };
 type Q = Tx | typeof db;
@@ -35,7 +35,7 @@ function requireWrite(ctx: GoalsCtx) {
   if (!seesIntake(ctx.access)) throw forbidden('Ziele und Risiken pflegen Leitung und Mitglieder mit „Bearbeiten“.');
 }
 
-/** Maßnahmen = verknüpfte, nicht archivierte Aufgaben: erledigt / gesamt */
+/** Actions = linked, unarchived tasks: completed / total */
 async function measuresOf(q: Q, kind: Kind, ids: string[]) {
   const m = new Map<string, { done: number; total: number }>();
   if (!ids.length) return m;
@@ -152,7 +152,7 @@ async function lockRisk(tx: Tx, ctx: GoalsCtx, id: string) {
   return r;
 }
 
-/* ---------- Ziele ---------- */
+/* ---------- Objectives ---------- */
 
 type GoalFields = { shared?: boolean; title: string; criterion?: string | null; unit?: string | null; baseline?: number | null; target?: number | null; dueDate?: string | null; ownerId?: string | null; note?: string | null };
 
@@ -211,7 +211,7 @@ export async function addMeasurement(ctx: GoalsCtx, goalId: string, input: { opI
   });
 }
 
-/* ---------- Risiken ---------- */
+/* ---------- Risks ---------- */
 
 type RiskFields = { shared?: boolean; title: string; cause?: string | null; event?: string | null; impact?: string | null; ownerId?: string | null; nextReview?: string | null };
 
@@ -226,7 +226,7 @@ export async function createRisk(ctx: GoalsCtx, input: RiskFields & { opId: stri
       .insert(projectRisk)
       .values({ id: input.id, workspaceId: ctx.workspaceId, projectId: ctx.projectId, areaId, title: input.title, cause: input.cause ?? null, event: input.event ?? null, impact: input.impact ?? null, probability: input.probability, severity: input.severity, ownerId: await checkOwner(tx, ctx, input.ownerId), nextReview: input.nextReview ?? null, createdBy: ctx.actor.id })
       .returning();
-    // erste Einschätzung steht in der Historie
+    // First assessment is in history
     await tx.insert(riskReview).values({ riskId: r!.id, probability: r!.probability, severity: r!.severity, state: r!.state, nextReview: r!.nextReview, note: null, reviewedBy: ctx.actor.id });
     await emit(tx, ctx, opId, 'risk', r!, 'risk-created');
     return (await risksDto(tx, [r!]))[0]!;
@@ -250,7 +250,7 @@ export async function updateRisk(ctx: GoalsCtx, id: string, input: { opId: strin
   });
 }
 
-/** Prüfung: Einschätzung und Stand neu – auch unverändert ein Eintrag („geprüft, bleibt“) */
+/** Test: Assessment and status new – also unchanged an entry (“tested, remains”) */
 export async function reviewRisk(ctx: GoalsCtx, id: string, input: { opId: string; expectedVersion: number; probability: number; severity: number; state: RiskState; nextReview?: string | null; note?: string | null }) {
   const { opId, ...request } = input;
   return runOperation<RiskDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'risk.review', request: { id, ...request } }, 200, async (tx) => {
@@ -270,9 +270,9 @@ export async function reviewRisk(ctx: GoalsCtx, id: string, input: { opId: strin
   });
 }
 
-/* ---------- Maßnahmen ---------- */
+/* ---------- Measures ---------- */
 
-/** Maßnahme als Aufgabe mit Herkunft – ihr Abschluss ändert den Stand von Ziel/Risiko nicht */
+/** Action as a task with origin – its conclusion does not change the status of goal/risk */
 export async function addMeasure(ctx: GoalsCtx, kind: Kind, id: string, input: { opId: string; title: string; listId?: string; safeList?: boolean }) {
   const { opId, ...request } = input;
   return runOperation<TaskDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: `${kind}.measure`, request: { id, ...request } }, 201, async (tx) => {

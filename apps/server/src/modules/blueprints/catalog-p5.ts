@@ -1,5 +1,6 @@
 /**
- * Vorlagenpaket 5 (0.109.0, ADR 0105): Personal und Organisation (T44–T48) sowie Service und Betrieb (T50–T54).
+ * Template package 5 (0.109.0, ADR 0105): Personnel and organisation (T44–T48) and service and operations
+ * (T50–T54).
  */
 const PRIVACY = { key: 'datenschutz', label: 'Ich habe die Datenschutzhinweise gelesen', kind: 'check', required: true };
 const NAME = { key: 'name', label: 'Name', kind: 'text', required: true, role: 'name' };

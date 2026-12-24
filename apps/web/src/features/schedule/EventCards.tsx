@@ -11,8 +11,8 @@ import { AvatarStack } from '../../ui/ViewSwitch.js';
 import { AreaOriginChip } from '../areas/areaOrigin.js';
 
 /**
- * ADR 0250: Termine als Karten. Datumsblock in Projektfarbe, Uhrzeit, Ort oder Online-Beitritt, Belegung als Balken,
- * Beteiligte als Avatarstapel, Abstand zu heute und Zahl der Aufgaben. Vergangenes und Abgesagtes tritt zurück.
+ * ADR 0250: dates as cards, date block in project color, time, location or online joining, occupancy as bars,
+ * participants as avatar stack, distance to today and number of tasks.
  */
 const wd = new Intl.DateTimeFormat(locale, { weekday: 'short', timeZone: 'UTC' });
 const mon = new Intl.DateTimeFormat(locale, { month: 'short', timeZone: 'UTC' });
@@ -37,7 +37,7 @@ export function DateBlock({ day, size = 'md', muted }: { day: string | null; siz
   );
 }
 
-/** „heute“, „morgen“, „in 5 Tagen“, „vor 3 Tagen“ – ganze Kalendertage */
+/** “today”, “tomorrow”, “in 5 days”, “3 days ago” – entire calendar days */
 export function relDay(day: string | null, today: string, end?: string | null): string | null {
   if (!day) return null;
   if (day < today && end && end >= today) return t('events.running');

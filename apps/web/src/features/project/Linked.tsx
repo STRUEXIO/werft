@@ -23,9 +23,8 @@ import { Pencil } from 'lucide-react';
 const RoleSheet = lazy(() => import('../people/Participants.js').then((m) => ({ default: m.RoleSheet })));
 
 /**
- * Audit F10: eine gemeinsame Aktion „Verknüpfen“ für Aufgaben, Seiten, Dateien und Themen – mit sichtbaren
- * Rückverweisen auf beiden Seiten. Ein Inhalt bleibt in seinem Werkzeug; der Verweis öffnet ihn dort.
- * Datei ↔ Aufgabe läuft weiter über die Ablage (`file_link`), erscheint aber in derselben Liste.
+ * Audit F10: a joint action “Link” for tasks, pages, files and topics – with visible backlinks on both pages. A
+ * content remains in its tool; the reference opens it there`file_link`, but appears in the same list.
  */
 type Ref = { kind: LinkKind; id: string };
 export const ICON = { approval: BadgeCheck, comment: MessageCircle, journal: NotebookText, task: CheckSquare, page: NotebookText, file: FileText, topic: MessagesSquare, post: MessagesSquare, message: MessageCircle, intake: Inbox, event: CalendarClock, decision: Gavel, goal: Target, risk: ShieldAlert, budget: Wallet, contact: Contact, shift: HardHat, folder: FolderOpen } as const;
@@ -48,7 +47,7 @@ export function setContentLink(projectId: string, from: Ref, to: Ref, on: boolea
   const opId = newOpId();
   const fileTask = (from.kind === 'file' && to.kind === 'task') || (from.kind === 'task' && to.kind === 'file');
   if (fileTask) {
-    // Ablage: Datei ↔ Aufgabe (der Handler „file.link“ lädt die Ablage nach)
+    // File: File ↔ Task (the handler “file.link” reloads the file)
     const f = from.kind === 'file' ? from : to;
     const tk = from.kind === 'task' ? from : to;
     return outbox
@@ -63,7 +62,8 @@ export function setContentLink(projectId: string, from: Ref, to: Ref, on: boolea
 }
 
 /**
- * ADR 0243: Bezug aus einem Terminfeld lösen = Feld der Aufgabe leeren; war zusätzlich ausdrücklich verknüpft, auch das.
+ * ADR 0243: Resolve reference from a deadline field = empty field of the task; was additionally explicitly
+ * linked, also this.
  */
 async function clearFieldLink(projectId: string, self: Ref, x: LinkedItemDto) {
   const taskId = self.kind === 'task' ? self.id : x.id;
@@ -80,8 +80,8 @@ async function clearFieldLink(projectId: string, self: Ref, x: LinkedItemDto) {
 }
 
 /**
- * Abnahme 0.58 F01: Aufgaben öffnen sich über dem aktuellen Werkzeug (Notiz, Datei, Thema bleiben dahinter – Schließen
- * führt genau dorthin zurück). Andere Inhalte wechseln das Werkzeug; vorher wird die aktuelle Stelle als Rückweg gemerkt.
+ * Assumption 0.58 F01: tasks open over the current tool (note, file, topic stay behind it – close leads back to
+ * exactly where it is).
  */
 export function useOpen(projectId: string, from?: ReturnKind) {
   const navigate = useNavigate();
@@ -94,7 +94,7 @@ export function useOpen(projectId: string, from?: ReturnKind) {
       void navigate({ to: '.', hash: '', search: (prev: Record<string, unknown>) => ({ ...prev, aufgabe: x.id, aufgabenbereich: undefined }) } as never);
       return;
     }
-    // ADR 0226: in einer Notiz öffnen Dateien und Termine daneben – die Notiz bleibt
+    // ADR 0226: Open files and events next to them in a note – the note remains
     if ((x.kind === 'file' || x.kind === 'event') && NOTE_PATH.exec(location.pathname)?.[1] === projectId) {
       void navigate({ to: '.', hash: '', search: (prev: Record<string, unknown>) => ({ ...prev, aufgabe: undefined, aufgabenbereich: undefined, datei: x.kind === 'file' ? x.id : undefined, termin: x.kind === 'event' ? x.id : undefined }) } as never);
       return;
@@ -119,10 +119,10 @@ export function useOpen(projectId: string, from?: ReturnKind) {
 }
 
 /**
- * Verknüpfte Inhalte eines Inhalts. Bei Aufgaben zusätzlich die Herkunft (Thema, Antwort, Chat) und Seiten, die die
- * Aufgabe im Text erwähnen. Ohne Verweise und ohne Recht zu verknüpfen: nichts (Regel R2).
+ * Linked content of a content. For tasks, the origin (topic, response, chat) and pages that mention the task in
+ * the text. Without references and without right to link: nothing (Rule R2).
  */
-/** Verweise eines Inhalts (ohne ausgeblendete Arten, ohne gerade entfernte) – auch für „Verknüpfen“ in Hinzufügen-Zeilen */
+/** References of a content (without hidden types, without just removed) – also for “Link” in add lines */
 export function useLinkedItems(projectId: string, self: Ref, tools: string[], hide: LinkKind[] = []) {
   const live = !self.id.startsWith('tmp-');
   const q = useLinks(projectId, self.kind, self.id, live);
@@ -136,12 +136,12 @@ export function useLinkedItems(projectId: string, self: Ref, tools: string[], hi
   const all = (q.data?.items ?? []).filter((x) => !removed.has([refKey(self), refKey(x)].sort().join('|')));
   const items = all.filter((x) => !hide.includes(x.kind));
   const explicit = new Set(all.map((x) => refKey(x)));
-  // W11: Gesprächs-Anlässe stehen jetzt als „Entstanden aus“ in der Liste – nicht doppelt als Rückverweis
+  // W11: Conversation occasions are now in the list as “Originated” – not double as back-reference
   const mentions = (origins.data?.items ?? []).filter((x) => !(x.kind === 'page' && explicit.has(`page:${x.id}`)) && !((x.kind === 'topic' || x.kind === 'post') && explicit.has(`topic:${x.topicId ?? x.id}`)));
   return { items, mentions, explicit };
 }
 
-/** W11: passender Zustand am Verweis – Datei: Fassung und Abnahme (mit Fassungsbezug), Aufgabe/Thema: erledigt/gelöst */
+/** W11: appropriate state at reference – file: version and approval (with version reference), task/topic: completed/solved */
 export function LinkState({ item: x }: { item: LinkedItemDto }) {
   if (x.kind === 'approval' && x.approvalState) return <span className="block text-xs text-zinc-500">{t(('reference.state.' + x.approvalState) as MessageKey)}{x.version ? ' · ' + t('link.fileVersion', { n: x.version }) : ''}</span>;
   if (x.kind === 'file' && (x.version || x.approval)) {
@@ -180,12 +180,12 @@ export function Linked({
   tools: string[];
   projectKey: string;
   onOpenTask?: (id: string) => void;
-  /** Arten, die schon an anderer Stelle stehen (Aufgabe: Dateien unter „Aus der Ablage“) */
+  /** Types that are already elsewhere (task: files under “Off the shelf”) */
   hide?: LinkKind[];
-  /** Auswahl von außen öffnen (Aufgabe: „Verknüpfen“ in der Hinzufügen-Zeile) */
+  /** Open selection from the outside (task: “Link” in the add line) */
   pick?: boolean;
   onPickClose?: () => void;
-  /** Ohne Verweise nur ein kompaktes „Verknüpfen“ statt leerer Rubrik; `false`: gar nichts (Aktion steht woanders) */
+  /** Without references, only a compact “linking” instead of empty heading; `false`: nothing at all (action stands elsewhere) */
   emptyAction?: boolean;
   separateDependencies?: boolean;
   onDependencies?: () => void;
@@ -198,7 +198,7 @@ export function Linked({
   const open = useOpen(projectId, self.kind === 'comment' ? 'task' : self.kind === 'approval' ? 'approvals' : self.kind);
   const title = t(self.kind === 'comment' ? 'reference.title' : 'link.title');
   const addLabel = t(self.kind === 'comment' ? 'reference.add' : 'link.add');
-  // ADR 0135: an der Person – Mitwirkung nach Rolle filterbar, gegliedert nach Art
+  // ADR 0135: filterable on the person – participation by role, divided by type
   const asContact = self.kind === 'contact';
   const roleNames = asContact ? [...new Set(items.flatMap((x) => (x.roles ?? []).map((r) => r.role)))].sort((a, b) => a.localeCompare(b, locale)) : [];
   const shown = roleFilter ? items.filter((x) => (x.roles ?? []).some((r) => r.role === roleFilter)) : items;
@@ -218,7 +218,7 @@ export function Linked({
     />
   );
   if (!items.length && !mentions.length) {
-    // Nachprüfung R3: keine leere Rubrik „Verknüpft“
+    // Check R3: no empty heading ‘Linked’
     if (!canLink) return null;
     return (
       <>
@@ -247,22 +247,22 @@ export function Linked({
           <Icon className="size-4 shrink-0 text-zinc-500" aria-label={t(`link.kind.${x.kind}` as MessageKey)} role="img" />
           {x.kind === 'task' && !!x.number && <span className="shrink-0 font-mono text-xs text-zinc-500">{taskKey(projectKey, x.number)}</span>}
           <span className="min-w-0 flex-1">
-            {/* W11: Beziehung benennen, wo sie fachlich zählt */}
+            {/* W11: Name a relationship where it counts professionally */}
             {x.relation && !dependency && <span className="block text-xs text-zinc-500">{x.fieldName && (x.relation === 'field' || x.relation === 'fieldOf') ? t(`link.rel.${x.relation}`, { field: x.fieldName }) : t(`link.rel.${x.relation}` as MessageKey)}{x.viaFeedback ? ` · ${t('link.viaFeedback', { n: x.viaFeedback })}` : ''}</span>}
             <span className={`block break-words ${x.done ? 'text-zinc-500 line-through' : ''}`}>{x.title}</span>
             {x.taskTitle && <span className="block text-xs text-zinc-500">{x.taskTitle}</span>}
-            {/* ADR 0241: Personenfelder der Aufgabe am Termin („Host: …“) */}
+            {/* ADR 0241: Person fields of the task on the event (“Host:...”) */}
             {x.fieldValues?.map((v) => (
               <span key={v.name} className="block text-xs text-zinc-600 dark:text-zinc-400" data-linked-field={v.name}>
                 <span className="text-zinc-500">{v.name}:</span> {v.value}
               </span>
             ))}
-            {/* Audit 0.36 F09: von der Lieferung zur Entscheidung – deren Ergebnis gleich sichtbar */}
+            {/* Audit 0.36 F09: from delivery to decision – the result of which is immediately visible */}
             {x.decision && <span className="block truncate text-xs text-green-800 dark:text-green-300">{t('decision.linked', { text: x.decision })}</span>}
             <LinkState item={x} />
-            {/* ADR 0167 (W1): fachlich gültiger Zustand in Worten (nicht nur durchgestrichen) */}
+            {/* ADR 0167 (W1): technically valid state in words (not just crossed out) */}
             {state && <span className="block text-xs text-zinc-600 dark:text-zinc-400" data-link-state="">{state}</span>}
-            {/* ADR 0135: Rolle hier und Beitrag */}
+            {/* ADR 0135: Role here and contribution */}
             {x.roles?.map((r) => (
               <span key={r.id} className="block text-xs text-zinc-600 dark:text-zinc-400" data-linked-role={r.role}>
                 <span className="mr-1 rounded-full border border-zinc-300 px-2 font-medium dark:border-zinc-600">{r.role}</span>
@@ -271,7 +271,7 @@ export function Linked({
             ))}
           </span>
         </button>
-        {/* W1: passende erlaubte Bearbeitung direkt an der Zeile – Rolle und Beitrag der Person an diesem Anlass */}
+        {/* W1: suitable permitted editing directly on the line – role and contribution of the person on this occasion */}
         {canLink && ((asContact && x.kind !== 'contact') || (!asContact && x.kind === 'contact' && (self.kind === 'task' || self.kind === 'event'))) && (
           <button type="button" onClick={() => setEditRoles(x)} aria-label={t('roles.editOf', { name: x.title })} className="grid size-11 shrink-0 place-items-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800" data-linked-roles-edit={x.title}>
             <Pencil className="size-4" aria-hidden />
@@ -282,7 +282,7 @@ export function Linked({
             <Link2Off className="size-4" aria-hidden />
           </button>
         )}
-        {/* ADR 0243: Bezug aus einem Terminfeld – Lösen leert das Feld der Aufgabe */}
+        {/* ADR 0243: Receiving from a Termin field – Solving emptys the field of the task */}
         {canLink && x.fieldId && x.fieldName && (self.kind === 'task' || self.kind === 'event') && (
           <button
             type="button"
@@ -350,9 +350,9 @@ export function Linked({
 }
 
 /**
- * ADR 0167 (Briefing „Zusammenhänge“ W1): dieselben vier Gruppen an jedem Inhalt – abgeleitet aus den vorhandenen
- * Fachbeziehungen, nie gespeichert. Reihenfolge = Lesereihenfolge: warum es das gibt, was es braucht, wer beteiligt ist,
- * wann und was es kostet; Rest unter „Weitere Bezüge“.
+ * ADR 0167 (briefing "Contexts" W1): the same four groups on each content - derived from the existing
+ * professional relationships, never saved. Order = Reading order: why there is what it needs, who is involved,
+ * when and what it costs; rest under "Other Remunerations".
  */
 export const isDependencyLink = (x: Pick<LinkedItemDto, 'kind' | 'relation'>) => x.kind === 'task' && (x.relation === 'needs' || x.relation === 'neededBy');
 export type LinkGroup = 'cause' | 'needs' | 'people' | 'timeCost' | 'other';
@@ -366,7 +366,7 @@ export function linkGroup(x: Pick<LinkedItemDto, 'kind' | 'relation'>): LinkGrou
   return 'other';
 }
 
-/** Fachlich gültiger Zustand in Worten – Dateien zeigen Fassung/Abnahme über `LinkState` */
+/** Technically valid state in words – files show version/approval via `LinkState` */
 function stateText(x: LinkedItemDto): string | null {
   const day = x.day ? new Date(`${x.day}T12:00:00`).toLocaleDateString(locale, { day: 'numeric', month: 'numeric', year: 'numeric' }) : null;
   if (x.kind === 'task' || x.kind === 'intake') return x.done ? t('link.state.done') : null;
@@ -378,7 +378,7 @@ function stateText(x: LinkedItemDto): string | null {
   return null;
 }
 
-/** Wenige Beziehungen: kurze Liste. Mehrere Gruppen: benannte Gruppen; viele: je Gruppe begrenzt mit „n weitere“ */
+/** Few relationships: short list. Several groups: named groups; many: limited by "n more" per group */
 const FEW = 5;
 const PER_GROUP = 3;
 function LinkGroups({ items, row, commentContext = false }: { items: LinkedItemDto[]; row: (x: LinkedItemDto) => ReactNode; commentContext?: boolean }) {
@@ -408,7 +408,7 @@ function LinkGroups({ items, row, commentContext = false }: { items: LinkedItemD
   );
 }
 
-/** Suche im Projekt nach Aufgaben, Seiten, Dateien und Themen (nur zugeschaltete Werkzeuge) */
+/** Search in the project for tasks, pages, files and topics (only connected tools) */
 function LinkPicker({ projectId, self, tools, linked, onClose }: { projectId: string; self: Ref; tools: string[]; linked: Set<string>; onClose: () => void }) {
   const [q, setQ] = useState('');
   const [kind, setKind] = useState('');
@@ -463,7 +463,7 @@ function LinkPicker({ projectId, self, tools, linked, onClose }: { projectId: st
   );
 }
 
-/** Nur die Auswahl „Verknüpfen mit …“ (z. B. aus dem Menü einer Datei) – derselbe Weg wie unter dem Inhalt */
+/** Only the “Link to...” selection (e.g. from the menu of a file) – the same way as under the content */
 export function LinkSheet({ projectId, self, onClose }: { projectId: string; self: Ref; onClose: () => void }) {
   const p = useProjectSnapshot(projectId).data?.project;
   const { explicit } = useLinkedItems(projectId, self, p?.tools ?? []);
@@ -471,7 +471,7 @@ export function LinkSheet({ projectId, self, onClose }: { projectId: string; sel
   return <LinkPicker projectId={projectId} self={self} tools={p.tools} linked={explicit} onClose={onClose} />;
 }
 
-/** Für Werkzeuge ohne Projektstand in den Props (Dateivorschau): Werkzeuge und Kürzel aus dem Snapshot */
+/** For tools without project status in the props (file preview): Tools and abbreviations from the snapshot */
 export function LinkedHere({ projectId, self }: { projectId: string; self: Ref }) {
   const p = useProjectSnapshot(projectId).data?.project;
   if (!p) return null;

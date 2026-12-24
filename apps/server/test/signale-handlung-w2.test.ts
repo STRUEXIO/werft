@@ -6,11 +6,11 @@ type User = { cookie: string; id: string };
 type Item = { kind: string; id: string; reasons: { reason: string }[]; action?: string };
 
 /**
- * ADR 0168 (Briefing „Zusammenhänge“ W2): vom Hinweis zur Handlung. Fehlende Sätze → „Sätze ergänzen“, danach offene
- * Kostenübernahme → „Kosten übernehmen“; die Handlung bucht nichts selbst, wiederholtes Übernehmen bucht einmal, danach
- * verschwindet der Grund. Mitglieder ohne Leitungsrecht bekommen weder Karte noch Handlung.
+ * ADR 0168 (briefing "Contexts" W2): from note to action. Missing sentences → "Supplement sentences", then open
+ * assumption of costs → "Assume costs"; the action booked nothing itself, repeated assumption booked once, then
+ * the reason disappeared. Members without management rights receive neither card nor action.
  */
-dbDescribe('W2: Signale mit Handlung', () => {
+dbDescribe('W2: Signals with action', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: User;
   let ben: User;
@@ -35,13 +35,13 @@ dbDescribe('W2: Signale mit Handlung', () => {
     await as(ana).post(`/api/projects/${pid}/time-reports`, { opId: op(), id: randomUUID(), from: '2026-10-01', to: '2026-10-31' });
   });
 
-  it('fehlende Sätze → „Sätze ergänzen“; nur für die Leitung', async () => {
+  it('missing sentences → “Supplement sentences”; only for the line', async () => {
     const c = (await time(ana))!;
     expect(c.items).toEqual([expect.objectContaining({ kind: 'report', reasons: [{ reason: 'missingRates', n: 1 }], action: 'rates' })]);
     expect(await time(ben)).toBeUndefined();
   });
 
-  it('Satz da → „Kosten übernehmen“; Handlung bucht nichts, Übernahme einmalig, danach kein Grund mehr', async () => {
+  it('Sentence there → “Take over costs”; action booked nothing, takeover one-time, then no more reason', async () => {
     await as(ana).post(`/api/projects/${pid}/time-rates`, { opId: op(), id: randomUUID(), userId: null, cents: 6000, validFrom: '2026-01-01', validTo: null });
     const item = (await time(ana))!.items[0]!;
     expect(item).toMatchObject({ reasons: [{ reason: 'costOpen' }], action: 'costs' });
@@ -49,7 +49,7 @@ dbDescribe('W2: Signale mit Handlung', () => {
     expect(await sums()).toBe(0);
     const plan = (await as(ana).get(`/api/projects/${pid}/time-reports/${item.id}/costs`)).data;
     expect((await as(ana).post(`/api/projects/${pid}/time-reports/${item.id}/costs`, { opId: op(), lineId: line, expectedPlan: plan.planKey })).status).toBe(201);
-    // zweiter Versuch mit dem alten Plan: keine zweite Buchung
+    // Second attempt with the old plan: no second booking
     expect((await as(ana).post(`/api/projects/${pid}/time-reports/${item.id}/costs`, { opId: op(), lineId: line, expectedPlan: plan.planKey })).status).not.toBe(201);
     expect(await sums()).toBe(9_000);
     expect(await time(ana)).toBeUndefined();

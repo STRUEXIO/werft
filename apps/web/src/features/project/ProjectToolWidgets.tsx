@@ -16,8 +16,8 @@ const Preview = lazy(() => import('../files/FilePreview.js').then((m) => ({ defa
 const FilePreview = lazy(() => import('../files/FilePreview.js').then((m) => ({ default: m.FilePreview })));
 
 /**
- * ADR 0335: Widgets aus den Werkzeugen des Projekts (Stufe 2). Jedes Widget lädt über die bestehenden Schnittstellen –
- * mit den Rechten der lesenden Person. Ohne Werkzeug oder ohne Zugriff (403/404) bleibt das Widget unsichtbar.
+ * ADR 0335: Widgets from the tools of the project (level 2). Each widget loads via the existing interfaces with
+ * the rights of the reader. Without tools or without access (403/404), the widget remains invisible.
  */
 export const OverviewCtx = createContext<{ members: ProjectMemberDto[]; meId: string }>({ members: [], meId: '' });
 
@@ -37,7 +37,7 @@ function Shell({ w, title, icon, children }: { w: OverviewWidget; title: string;
   );
 }
 
-/** Laden, Fehler und „kein Zugriff“ einheitlich */
+/** Loading, errors and “no access” uniform */
 function State({ q, children }: { q: { isLoading: boolean; isError: boolean }; children: () => ReactNode }) {
   if (q.isLoading) return <p className="text-sm text-zinc-500">{t('lw.loading')}</p>;
   if (q.isError) return <p className="text-sm text-zinc-500">{t('lw.error')}</p>;
@@ -54,7 +54,7 @@ function More({ to, children }: { to: () => void; children: ReactNode }) {
 
 const Empty = ({ k }: { k: MessageKey }) => <p className="text-sm text-zinc-500">{t(k)}</p>;
 
-/* ---------- Datei (eingebettet) ---------- */
+/* ---------- File (embedded) ---------- */
 
 export function FileWidget({ project, w, title, icon }: Props<'file'>) {
   const rights = useRights();
@@ -108,7 +108,7 @@ export function FileWidget({ project, w, title, icon }: Props<'file'>) {
   );
 }
 
-/* ---------- Dateiliste ---------- */
+/* ---------- File list ---------- */
 
 export function FilesWidget({ project, w, title, icon }: Props<'files'>) {
   const navigate = useNavigate();
@@ -145,7 +145,7 @@ export function FilesWidget({ project, w, title, icon }: Props<'files'>) {
   );
 }
 
-/* ---------- Links (aus der Ablage) ---------- */
+/* ---------- Left (from the left) ---------- */
 
 const host = (u: string) => {
   try {
@@ -217,7 +217,7 @@ export function TeamWidget({ w, title, icon }: Props<'team'>) {
   );
 }
 
-/* ---------- Kontakte ---------- */
+/* ---------- Contact details ---------- */
 
 export function ContactsWidget({ project, w, title, icon }: Props<'contacts'>) {
   const navigate = useNavigate();
@@ -263,7 +263,7 @@ export function ContactsWidget({ project, w, title, icon }: Props<'contacts'>) {
   );
 }
 
-/* ---------- Einsatzplan ---------- */
+/* ---------- Operational plan ---------- */
 
 export function ShiftsWidget({ project, w, title, icon }: Props<'shifts'>) {
   const navigate = useNavigate();
@@ -313,7 +313,7 @@ export function ShiftsWidget({ project, w, title, icon }: Props<'shifts'>) {
   );
 }
 
-/* ---------- Eingang ---------- */
+/* ---------- Entry ---------- */
 
 export function IntakeWidget({ project, w, title, icon }: Props<'intake'>) {
   const navigate = useNavigate();
@@ -410,7 +410,7 @@ export function BudgetWidget({ project, w, title, icon }: Props<'budget'>) {
   );
 }
 
-/* ---------- Ziele und Risiken ---------- */
+/* ---------- Objectives and risks ---------- */
 
 export function GoalsWidget({ project, w, title, icon }: Props<'goals'>) {
   const navigate = useNavigate();
@@ -484,7 +484,7 @@ export function GoalsWidget({ project, w, title, icon }: Props<'goals'>) {
   );
 }
 
-/* ---------- Abstimmungen ---------- */
+/* ---------- Voting ---------- */
 
 export function PollsWidget({ project, w, title, icon }: Props<'polls'>) {
   const navigate = useNavigate();
@@ -526,7 +526,7 @@ export function PollsWidget({ project, w, title, icon }: Props<'polls'>) {
   );
 }
 
-/* ---------- Zeit ---------- */
+/* ---------- Time ---------- */
 
 const hours = (min: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 1 }).format(min / 60);
 

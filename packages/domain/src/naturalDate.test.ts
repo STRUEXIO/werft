@@ -3,14 +3,14 @@ import { parseNaturalDay, splitDueSuffix } from './naturalDate.js';
 import { holidayCheck } from './holidays.js';
 
 const thu = '2026-12-10'; // Thursday
-describe('natürliche Datumseingabe (0.313)', () => {
-  it('Tage', () => {
+describe('natural date input (0.313)', () => {
+  it('Days', () => {
     expect(parseNaturalDay('heute', thu)).toBe('2026-12-10');
     expect(parseNaturalDay('Morgen', thu)).toBe('2026-12-11');
     expect(parseNaturalDay('übermorgen', thu)).toBe('2026-12-12');
     expect(parseNaturalDay('bis morgen', thu)).toBe('2026-12-11');
   });
-  it('Wochentage: nächster nach heute; „nächsten“ = in der nächsten Woche', () => {
+  it('Days of the week: next after today; “next” = next week', () => {
     expect(parseNaturalDay('Fr', thu)).toBe('2026-12-11');
     expect(parseNaturalDay('freitag', thu)).toBe('2026-12-11');
     expect(parseNaturalDay('Do', thu)).toBe('2026-12-17');
@@ -19,7 +19,7 @@ describe('natürliche Datumseingabe (0.313)', () => {
     expect(parseNaturalDay('next monday', thu)).toBe('2026-12-14');
     expect(parseNaturalDay('friday', thu)).toBe('2026-12-11');
   });
-  it('Wochen, Monate, Enden', () => {
+  it('Weeks, months, ends', () => {
     expect(parseNaturalDay('nächste Woche', thu)).toBe('2026-12-14');
     expect(parseNaturalDay('in 3 Tagen', thu)).toBe('2026-12-13');
     expect(parseNaturalDay('in einer Woche', thu)).toBe('2026-12-17');
@@ -30,7 +30,7 @@ describe('natürliche Datumseingabe (0.313)', () => {
     expect(parseNaturalDay('Ende Woche', '2026-12-12')).toBe('2026-12-18');
     expect(parseNaturalDay('nächster Werktag', '2026-12-11')).toBe('2026-12-14');
   });
-  it('Kalenderdaten: ohne Jahr dieses Jahr, mehr als einen Monat zurück → nächstes Jahr', () => {
+  it('Calendar dates: without year this year, more than a month back → next year', () => {
     expect(parseNaturalDay('24.12.', thu)).toBe('2026-12-24');
     expect(parseNaturalDay('5.3.', thu)).toBe('2027-03-05');
     expect(parseNaturalDay('20.11.', thu)).toBe('2026-11-20');
@@ -40,29 +40,29 @@ describe('natürliche Datumseingabe (0.313)', () => {
     expect(parseNaturalDay('2027-01-05', thu)).toBe('2027-01-05');
     expect(parseNaturalDay('31.2.', thu)).toBeNull();
   });
-  it('Unbekanntes → null', () => {
+  it('Unknown → Zero', () => {
     expect(parseNaturalDay('irgendwann', thu)).toBeNull();
     expect(parseNaturalDay('', thu)).toBeNull();
     expect(parseNaturalDay('in vielen Tagen', thu)).toBeNull();
   });
 });
 
-describe('Werktag mit Feiertagen (0.313)', () => {
-  it('überspringt Feiertage der Region', () => {
+describe('Workday with public holidays (0.313)', () => {
+  it('skips holidays of the region', () => {
     const bw = holidayCheck('DE-BW');
-    // Mi 23.12.2026 → Do 24.12. ist Werktag (kein gesetzlicher Feiertag)
+    // Mi 23.12.2026 → Do 24.12. is working day (no public holiday)
     expect(parseNaturalDay('nächster Werktag', '2026-12-23', bw)).toBe('2026-12-24');
-    // Do 24.12. → 25./26. Feiertage, 27. Sonntag → Mo 28.12.
+    // Do 24.12. → 25/26. Holidays, 27th Sunday → Mo 28.12.
     expect(parseNaturalDay('nächster Werktag', '2026-12-24', bw)).toBe('2026-12-28');
     expect(parseNaturalDay('nächster Werktag', '2026-12-24')).toBe('2026-12-25');
-    // Di 5.1.2027 → 6.1. Heilige Drei Könige in BW
+    // Di 5.1.2027 → 6.1. Holy Three Kings in BW
     expect(parseNaturalDay('werktag', '2027-01-05', bw)).toBe('2027-01-07');
   });
 });
 
-describe('Datum am Ende eines Aufgabentitels (0.313)', () => {
+describe('Date at the end of a task title (0.313)', () => {
   const thu = '2026-12-10';
-  it('erkennt Markerwörter, @ und eindeutige Formen', () => {
+  it('recognizes marker words, @ and unique forms', () => {
     expect(splitDueSuffix('Bericht schreiben bis Freitag', thu)).toEqual({ title: 'Bericht schreiben', dueDate: '2026-12-11', phrase: 'bis Freitag' });
     expect(splitDueSuffix('Anruf Bank am 5.3.', thu)).toMatchObject({ title: 'Anruf Bank', dueDate: '2027-03-05' });
     expect(splitDueSuffix('Angebot @nächsten Montag', thu)).toMatchObject({ title: 'Angebot', dueDate: '2026-12-14', phrase: '@nächsten Montag' });
@@ -72,7 +72,7 @@ describe('Datum am Ende eines Aufgabentitels (0.313)', () => {
     expect(splitDueSuffix('Treffen am 5. März 2027', thu)).toMatchObject({ title: 'Treffen', dueDate: '2027-03-05' });
     expect(splitDueSuffix('Review due next friday', thu)).toMatchObject({ title: 'Review', dueDate: '2026-12-18' });
   });
-  it('lässt gewöhnliche Titel in Ruhe', () => {
+  it('Leaves ordinary titles alone', () => {
     for (const s of ['Kapitel 3.4 lesen', 'Freitagsrunde vorbereiten', 'Agenda Freitag', 'morgen', 'bis Freitag', 'Version 2.0 testen', 'Treffen am Ende', 'Termin am Bahnhof', '@morgen']) expect(splitDueSuffix(s, thu)).toBeNull();
   });
 });

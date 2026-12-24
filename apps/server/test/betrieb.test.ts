@@ -4,10 +4,10 @@ import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /**
- * Paket P10 „Betrieb fürs MVP“: protokollierter Notfallzugriff der Workspace-Administration und endgültiges
- * Aufräumen gelöschter Anhänge.
+ * Package P10 “Operation for MVP”: logged emergency access of the workspace administration and final cleaning
+ * up of deleted attachments.
  */
-dbDescribe('Betrieb', () => {
+dbDescribe('Operations', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let admin: string;
@@ -25,21 +25,21 @@ dbDescribe('Betrieb', () => {
     await client(app, ana.cookie).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Interna' });
   });
 
-  it('Admin sieht ohne Mitgliedschaft nur Namen und Leitung, keine Inhalte', async () => {
+  it('Admin sees only name and management without membership, no content', async () => {
     const all = (await client(app, admin).get(`/api/workspaces/${ws}/all-projects`)).data.items;
     expect(all).toEqual([expect.objectContaining({ name: 'Geheimprojekt', members: 1, leads: ['ana'], joined: false })]);
     expect((await client(app, admin).get(`/api/projects/${pid}/tasks`)).status).toBe(404);
     expect((await client(app, ben.cookie).get(`/api/workspaces/${ws}/all-projects`)).status).toBe(403);
   });
 
-  it('Notfallzugriff: nur mit Begründung, nur als Admin; protokolliert, im Verlauf, Leitung benachrichtigt', async () => {
+  it('Emergency access: only with justification, only as admin; logged, in progress, line notified', async () => {
     expect((await client(app, admin).post(`/api/projects/${pid}/emergency-access`, { opId: op(), reason: 'kurz' })).status).toBe(400);
     expect((await client(app, ben.cookie).post(`/api/projects/${pid}/emergency-access`, { opId: op(), reason: 'Ich will da rein, bitte.' })).status).toBe(403);
     const opId = op();
     const r = await client(app, admin).post(`/api/projects/${pid}/emergency-access`, { opId, reason: 'Ana ist krank, Fristen laufen ab' });
     expect(r.status).toBe(201);
     expect(r.data.role).toBe('lead');
-    // Wiederholung (Antwortverlust): kein zweiter Eintrag
+    // Repeat (loss of response): no second entry
     expect((await client(app, admin).post(`/api/projects/${pid}/emergency-access`, { opId, reason: 'Ana ist krank, Fristen laufen ab' })).status).toBe(201);
     expect((await client(app, admin).get(`/api/projects/${pid}/tasks`)).data.items.map((t: { title: string }) => t.title)).toEqual(['Interna']);
     const log = (await client(app, admin).get(`/api/workspaces/${ws}/emergency-log`)).data.items;
@@ -51,7 +51,7 @@ dbDescribe('Betrieb', () => {
     expect((await client(app, admin).post(`/api/projects/${pid}/emergency-access`, { opId: op(), reason: 'Noch einmal hinein bitte' })).status).toBe(422);
   });
 
-  it('gelöschte Anhänge werden nach der Frist endgültig entfernt – Datei und Zeile', async () => {
+  it('Deleted attachments are finally removed after the deadline – file and line', async () => {
     const t = (await client(app, ana.cookie).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Mit Datei' })).data;
     const res = await app.request(`/api/tasks/${t.id}/attachments?opId=${op()}`, {
       method: 'POST',
@@ -68,7 +68,7 @@ dbDescribe('Betrieb', () => {
     expect(fileExists()).toBe(true);
     await client(app, ana.cookie).del(`/api/attachments/${a.id}`, { opId: op() });
     const { purgeDeleted } = await import('../src/modules/attachments/service.js');
-    expect(await purgeDeleted(30)).toBe(0); // gerade gelöscht: noch wiederherstellbar
+    expect(await purgeDeleted(30)).toBe(0); // Just deleted: still recoverable
     await db.update(schema.attachment).set({ deletedAt: sql`now() - interval '31 days'` }).where(eq(schema.attachment.id, a.id));
     expect(await purgeDeleted(30)).toBe(1);
     expect(fileExists()).toBe(false);

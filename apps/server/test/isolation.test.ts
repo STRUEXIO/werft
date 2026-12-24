@@ -2,11 +2,11 @@ import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /**
- * Abnahmekriterium Stufe 0 (Konzept, Roadmap): Zwei Workspaces lassen sich isoliert testen.
- * Szenario aus der Leitlinie (Seite 12): „Workspace A fragt IDs von B ab → keine Inhalte, Zähler oder Ereignisse
- * aus dem fremden Bereich.“
+ * Stage 0 approval criterion (concept, roadmap): Two workspaces can be tested in isolation. Scenario from the
+ * guideline (page 12): “Workspace A requests IDs from B → no content, counters or events from the another
+ * area.”
  */
-dbDescribe('Mandantentrennung', () => {
+dbDescribe('Tenant separation', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let admin: string;
   let wsA: string;
@@ -27,14 +27,14 @@ dbDescribe('Mandantentrennung', () => {
     bobB = await inviteNewUser(app, admin, wsB, 'bob@b.test');
   });
 
-  it('listet nur eigene Workspaces', async () => {
+  it('Lists only own workspaces', async () => {
     const a = await client(app, aliceA.cookie).get('/api/me');
     expect(a.data.workspaces.map((w: { id: string }) => w.id)).toEqual([wsA]);
     const b = await client(app, bobB.cookie).get('/api/workspaces');
     expect(b.data.items.map((w: { id: string }) => w.id)).toEqual([wsB]);
   });
 
-  it('antwortet für fremde Workspaces mit 404 – auf jedem Weg', async () => {
+  it('answers for another workspaces with 404 – on every way', async () => {
     const c = client(app, aliceA.cookie);
     for (const r of [
       await c.get(`/api/workspaces/${wsB}`),
@@ -49,12 +49,12 @@ dbDescribe('Mandantentrennung', () => {
       expect(JSON.stringify(r.data)).not.toContain('Workspace B');
       expect(JSON.stringify(r.data)).not.toContain('bob@');
     }
-    // Und der fremde Workspace ist unverändert
+    // And the another workspace is unchanged
     const b = await client(app, bobB.cookie).get(`/api/workspaces/${wsB}`);
     expect(b.data.name).toBe('Workspace B');
   });
 
-  it('ein nicht existierender und ein fremder Workspace sind nicht unterscheidbar', async () => {
+  it('A non-existent and a another workspace are indistinguishable', async () => {
     const c = client(app, aliceA.cookie);
     const foreign = await c.get(`/api/workspaces/${wsB}/members`);
     const missing = await c.get('/api/workspaces/00000000-0000-4000-8000-000000000000/members');
@@ -62,11 +62,11 @@ dbDescribe('Mandantentrennung', () => {
     expect(foreign.data).toEqual(missing.data);
   });
 
-  it('Instanz-Admins sehen Workspaces in der Verwaltung, aber keine Inhalte ohne Mitgliedschaft', async () => {
+  it('Instance admins see workspaces in administration, but no content without membership', async () => {
     const list = await client(app, admin).get('/api/admin/workspaces');
     expect(list.status).toBe(200);
     expect(list.data.items.map((w: { name: string }) => w.name).sort()).toEqual(['Workspace A', 'Workspace B']);
-    // Workspace B hat die Admin-Person selbst angelegt und ist dort Admin; A ebenso. Ein dritter, für jemand anderen
+    // Workspace B created the admin person himself and is admin there; A as well.
     const other = await client(app, admin).post('/api/workspaces', { opId: op(), name: 'Workspace C', adminEmail: 'carla@c.test' });
     expect(other.status).toBe(201);
     expect(other.data.acceptUrl).toMatch(/\/einladung\//);
@@ -74,15 +74,15 @@ dbDescribe('Mandantentrennung', () => {
     expect((await client(app, admin).get(`/api/workspaces/${wsC}/members`)).status).toBe(404);
   });
 
-  it('nur Instanz-Admins legen Workspaces an', async () => {
+  it('Only instance admins create workspaces', async () => {
     const r = await client(app, aliceA.cookie).post('/api/workspaces', { opId: op(), name: 'Eigenbau' });
     expect(r.status).toBe(403);
   });
 
-  it('Einladungen eines Workspaces sind für andere Workspaces nicht widerrufbar', async () => {
+  it('Invitations from a workspace are not revocable for other workspaces', async () => {
     const inv = await client(app, admin).post(`/api/workspaces/${wsB}/invitations`, { opId: op(), email: 'neu@b.test' });
     const invId = inv.data.invitation.id;
-    // Alice ist Admin in A? Nein – Mitglied. Darum ein zweiter Admin in A:
+    // Alice is an admin in A? No - member. So a second admin in A:
     const adminA2 = await inviteNewUser(app, admin, wsA, 'admin2@a.test', 'admin');
     const r = await client(app, adminA2.cookie).del(`/api/workspaces/${wsA}/invitations/${invId}`, { opId: op() });
     expect(r.status).toBe(404);
@@ -90,7 +90,7 @@ dbDescribe('Mandantentrennung', () => {
     expect(still.data.items.map((i: { id: string }) => i.id)).toContain(invId);
   });
 
-  it('Ereignisse landen nur im Strom des eigenen Workspaces', async () => {
+  it('Events only end up in the stream of their own workspace', async () => {
     const { db, schema } = await import('../src/platform/db/index.js');
     const { eq } = await import('drizzle-orm');
     const rows = await db.select().from(schema.event).where(eq(schema.event.scopeId, wsA));

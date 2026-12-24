@@ -5,10 +5,10 @@ type User = { cookie: string; id: string };
 type Item = { kind: string; id: string; title: string; projectName: string; context: string | null };
 
 /**
- * Briefing „Arbeitsfreude“ Etappe C3: Weiterarbeiten (AF14) – nur zugängliche Inhalte, je Person, löschbar; Mein Tag
- * mit Tagesfokus (AF16) – für morgen vormerken, eigene Reihenfolge; Übersicht nennt, worauf Blockiertes wartet (AF15).
+ * Stage C3: Continue working (AF14) – only accessible content, per person, erasable; My day with daily focus
+ * (AF16) – note for tomorrow, own order; Overview indicates what is blocked waiting for (AF15).
  */
-dbDescribe('Weiterarbeiten, Tagesfokus, Übersicht', () => {
+dbDescribe('Continuing work, daily focus, overview', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -29,7 +29,7 @@ dbDescribe('Weiterarbeiten, Tagesfokus, Übersicht', () => {
     await as(ana).post(`/api/projects/${pid}/members`, { opId: op(), userId: ben.id });
   });
 
-  it('Weiterarbeiten: zuletzt geöffnet zuerst, mit Bereich; nur für mich; Gelöschtes und Unerlaubtes fällt heraus', async () => {
+  it('Continue working: last opened first, with area; only for me; deleted and unauthorized falls out', async () => {
     const a = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Stand planen' })).data;
     const b = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Flyer drucken' })).data;
     const page = (await as(ana).post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Briefing' })).data;
@@ -38,23 +38,23 @@ dbDescribe('Weiterarbeiten, Tagesfokus, Übersicht', () => {
     await touch(ben, 'task', b.id, 'kommentare');
     expect((await recent(ana)).map((x) => x.title)).toEqual(['Briefing', 'Stand planen']);
     expect(await recent(ben)).toMatchObject([{ kind: 'task', title: 'Flyer drucken', context: 'kommentare', projectName: 'Messe' }]);
-    // erneut geöffnet: nach vorn, nicht doppelt
+    // Reopened: forward, not double
     await touch(ana, 'task', a.id);
     expect((await recent(ana)).map((x) => x.title)).toEqual(['Stand planen', 'Briefing']);
-    // gelöscht → fällt heraus
+    // Deleted, falls out
     await as(ana).del(`/api/tasks/${a.id}`, { opId: op() });
     expect((await recent(ana)).map((x) => x.title)).toEqual(['Briefing']);
-    // Zugang verloren → fällt heraus; fremde Inhalte lassen sich gar nicht erst merken
+    // Access lost → falls out; foreign content can not even be remembered
     await as(ana).del(`/api/projects/${pid}/members/${ben.id}`, { opId: op() });
     expect(await recent(ben)).toEqual([]);
     expect((await touch(ben, 'task', b.id)).status).toBe(404);
     expect((await as(ben).post('/api/me/recent', { opId: op(), kind: 'task', id: b.id, context: 'Text mit Leerzeichen' })).status).toBe(400);
-    // auf Wunsch löschen
+    // Delete on request
     await as(ana).del('/api/me/recent', { opId: op() });
     expect(await recent(ana)).toEqual([]);
   });
 
-  it('Tagesfokus: für morgen vormerken, eigene Reihenfolge', async () => {
+  it('Daily focus: marking for tomorrow, own order', async () => {
     const mk = async (title: string) => (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title })).data;
     const [x, y, z] = [await mk('Eins'), await mk('Zwei'), await mk('Drei')];
     for (const t of [x, y]) await as(ana).put(`/api/tasks/${t.id}/my-day`, { opId: op(), on: true });
@@ -65,12 +65,12 @@ dbDescribe('Weiterarbeiten, Tagesfokus, Übersicht', () => {
     expect(by.get(z.id)).toMatchObject({ pinned: true, pinnedFor: '2026-11-03' });
     expect(by.get(y.id)!.pinRank).toBe(0);
     expect(by.get(x.id)!.pinRank).toBe(1);
-    // wieder für heute: Tag fällt weg
+    // Again for today: day falls away
     await as(ana).put(`/api/tasks/${z.id}/my-day`, { opId: op(), on: true });
     expect(((await as(ana).get('/api/me/day?tz=Europe/Berlin')).data.items as { id: string; pinnedFor: string | null }[]).find((i) => i.id === z.id)!.pinnedFor).toBeNull();
   });
 
-  it('Übersicht: Blockiertes nennt den offenen Vorgänger', async () => {
+  it('Overview: Blocked name the open predecessor', async () => {
     const pre = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Genehmigung' })).data;
     const blocked = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Aufbau' })).data;
     await as(ana).patch(`/api/tasks/${blocked.id}/dependencies`, { opId: op(), add: [pre.id], remove: [] });

@@ -2,9 +2,9 @@ import { useSyncExternalStore } from 'react';
 import type { TaskDto } from '@werft/contracts';
 
 /**
- * Briefing „Arbeitsfreude“ AF02: Erledigen bewegt nicht überraschend die nächste Checkbox unter den Mauszeiger. Eine
- * eben abgehakte Aufgabe bleibt durchgestrichen an ihrem Platz, bis der Zeiger die Liste verlässt (oder nach einigen
- * Sekunden) – dann rücken die übrigen nach. Rein lokal, nur für die eigene Aktion; fremde Änderungen wirken sofort.
+ * Briefing “Joy of Work” AF02: Don’t surprisingly move the next checkbox under the mouse cursor. A just
+ * checked-off task remains in place until the pointer leaves the list (or after a few seconds) – then the
+ * others move. purely local, only for your own action; foreign changes take effect immediately.
  */
 const HOLD_MS = 5000;
 let entries = new Map<string, TaskDto>();
@@ -16,13 +16,13 @@ const emit = () => {
 };
 
 /**
- * Etappe D (Szenario „Schnellliste“): Wer eine eben abgehakte, noch stehende Aufgabe wieder anklickt, braucht den
- * Serverstand nach dem Erledigen (Version, Zeitpunkt) – der Schnappschuss in der Zeile ist älter und führte zu einem
- * stillen Versionskonflikt. Darum merken wir uns das Ergebnis des Erledigens.
+ * Stage D (Quick List scenario): If you click on a previously checked-off, still standing task again, you need
+ * the server status after the completion (version, time) – the snapshot in the line is older and led to a
+ * silent version conflict.
  */
 const confirmed = new Map<string, Promise<TaskDto | undefined>>();
 
-/** Erledigen merken; `latestDone()` liefert danach den bestätigten Stand */
+/** Remember to do; `latestDone()` then delivers the confirmed status */
 export function trackDone(id: string, done: Promise<unknown>) {
   confirmed.set(
     id,
@@ -33,7 +33,7 @@ export function trackDone(id: string, done: Promise<unknown>) {
   );
 }
 
-/** Bestätigter Stand nach dem eigenen Erledigen (wartet, falls es noch läuft) */
+/** Confirmed status after your own completion (wait if it is still running) */
 export async function latestDone(task: TaskDto): Promise<TaskDto> {
   const r = await confirmed.get(task.id);
   confirmed.delete(task.id);
@@ -47,7 +47,7 @@ export function linger(task: TaskDto) {
   emit();
 }
 
-/** Freigeben (Zeiger verlässt die Liste, wieder geöffnet, Zeit abgelaufen) */
+/** Share (pointer leaves the list, reopened, time expired) */
 export function release(ids?: string[]) {
   const which = ids ?? [...entries.keys()];
   let changed = false;
@@ -66,7 +66,7 @@ const subscribe = (l: () => void) => {
 const NONE: TaskDto[] = [];
 let cache = { src: entries, byList: new Map<string, TaskDto[]>() };
 
-/** Noch sichtbare, eben erledigte Aufgaben einer Liste */
+/** Still visible, recently completed tasks of a list */
 export function useLingering(listId: string): TaskDto[] {
   const all = useSyncExternalStore(subscribe, () => entries);
   if (cache.src !== all) cache = { src: all, byList: new Map() };
@@ -78,7 +78,7 @@ export function useLingering(listId: string): TaskDto[] {
   return mine.length ? mine : NONE;
 }
 
-/** Offene Aufgaben plus eben erledigte an ihrer alten Stelle (Positionen sind byteweise sortierbar) */
+/** Open tasks plus just completed tasks in their old place (positions can be sorted byte-by-byte) */
 export function withLingering(tasks: TaskDto[], lingering: TaskDto[]): TaskDto[] {
   if (!lingering.length) return tasks;
   const known = new Set(tasks.map((x) => x.id));

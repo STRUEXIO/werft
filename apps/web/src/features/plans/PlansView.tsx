@@ -19,15 +19,15 @@ import { PlanCanvas } from './PlanCanvas.js';
 import { PlanEditor } from './PlanEditor.js';
 
 /**
- * ADR 0357: Pläne – Sitz-, Raum- und Lagepläne. Die Liste zeigt jeden Plan als kleine Vorschau; ein Plan öffnet im
- * Editor (?plan=…). Klein starten: ein neuer Plan beginnt leer oder mit einer einfachen Aufstellung.
+ * ADR 0357: Plans – Seat, Space and Site Plans. The list shows each plan as a small preview; a plan opens in
+ * the editor (?plan=...). Start small: a new plan starts empty or with a simple lineup.
  */
 const key = (pid: string) => ['p', pid, 'plans'] as const;
 type Preset = PlanPreset;
 const PRESETS: readonly Preset[] = PLAN_PRESETS;
 const words = (): PresetWords => ({ table: (n) => t('plans.tableN', { n }), row: (n) => t('plans.rowN', { n }), stand: (n) => t('plans.standN', { n }), stage: t('plans.stageLabel'), headTable: t('plans.headTable'), entrance: t('plans.entrance') });
 const localId = () => Math.random().toString(36).slice(2, 10);
-/** einfache Aufstellungen auf 1200 × 800 – dieselben wie in Vorlagen */
+/** simple listings on 1200 × 800 – the same as in templates */
 function presetOf(p: Preset): PlanElement[] {
   return presetElements(p, words(), localId);
 }

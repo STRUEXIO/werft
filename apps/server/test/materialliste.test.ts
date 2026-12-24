@@ -2,14 +2,14 @@ import { beforeAll, describe, expect, it } from 'vitest';
 import { importMaterial } from '../src/modules/materials/service.js';
 import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-describe('Material aus Tabellen (ADR 0347)', () => {
-  it('Überschriften, Mengen, ohne Namen übersprungen', () => {
+describe('Material from tables (ADR 0347)', () => {
+  it('Headings, quantities, no names skipped', () => {
     const r = importMaterial([['Kategorie', 'Artikel', 'Anzahl', 'Verleih'], ['Mobiliar', 'Stehtisch', '12', 'Party-Rent'], ['', '', '3', ''], ['Technik', 'Funkmikro', '4 Stk', 'Licht & Ton']]);
     expect(r.rows.map((x) => [x.group, x.name, x.qty, x.supplier])).toEqual([['Mobiliar', 'Stehtisch', 12, 'Party-Rent'], ['Technik', 'Funkmikro', 4, 'Licht & Ton']]);
   });
 });
 
-dbDescribe('Material- und Mietliste', () => {
+dbDescribe('List of materials and rental', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, pid: string, lid: string;
   let ana: { cookie: string; id: string }, ben: { cookie: string; id: string }, gast: { cookie: string; id: string };
   const as = (u: { cookie: string }) => client(app, u.cookie);
@@ -28,7 +28,7 @@ dbDescribe('Material- und Mietliste', () => {
     gast = { cookie: cookieFrom(acc.res), id: '' };
   });
 
-  it('anlegen, Plan ändern, zählen (gleichzeitig, nie unter null), Fehlmenge', async () => {
+  it('Create, change plan, count (simultaneously, never below zero), shortfall', async () => {
     const r = await as(ana).post(`/api/projects/${pid}/materials`, { opId: op(), title: 'Messestand Halle 3', outDay: '2027-03-01', backDay: '2027-03-06', rows: [{ id: 'a', name: 'Stehtisch', qty: 12, supplier: 'Party-Rent' }, { id: 'b', name: 'Barhocker', qty: 24, supplier: 'Party-Rent' }] });
     expect(r.status, JSON.stringify(r.data)).toBe(201);
     lid = r.data.id;
@@ -46,7 +46,7 @@ dbDescribe('Material- und Mietliste', () => {
     expect(Object.keys(u.data.counts)).toEqual(['a']);
   });
 
-  it('Rechte: Gast mit „Ansehen“ ohne freigegebene Einsatzplanung sieht nichts', async () => {
+  it('Rights: Guest with "View" without approved assignment planning sees nothing', async () => {
     expect((await as(gast).get(`/api/projects/${pid}/materials`)).status).toBe(403);
   });
 

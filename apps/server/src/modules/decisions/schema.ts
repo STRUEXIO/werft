@@ -5,9 +5,9 @@ import { ts } from '../../platform/db/types.js';
 import { project } from '../projects/schema.js';
 
 /**
- * Entscheidungsanfragen (G11 Stufe 1, ADR 0077). Eine verantwortliche Person dokumentiert die Wahl; Beratung läuft
- * über Verknüpfungen (Material, Gespräch). Entwurf → Offen → Entschieden oder Zurückgezogen. Sichtbarkeit nach
- * Bereich; Entwürfe sieht nur, wer sie angelegt hat.
+ * Decision requests (G11 Level 1, ADR 0077). A responsible person documents the choice; consultation is
+ * conducted via links (material, conversation). Draft → Open → Decide or withdrawn. Visibility by area; Drafts
+ * only see who created it.
  */
 export const decisionRequest = pgTable(
   'decision_request',
@@ -22,7 +22,7 @@ export const decisionRequest = pgTable(
     responsibleId: text('responsible_id').references(() => user.id, { onDelete: 'set null' }),
     dueDate: date('due_date', { mode: 'string' }),
     state: text('state').$type<DecisionState>().notNull().default('open'),
-    /** Ursprung: Gesprächsthema (kein Fremdschlüssel – das Thema kann gelöscht werden, die Anfrage bleibt) */
+    /** Origin: conversation topic (no foreign key – the topic can be deleted, the request remains) */
     topicId: uuid('topic_id'),
     withdrawnAt: ts('withdrawn_at'),
     withdrawReason: text('withdraw_reason'),
@@ -37,7 +37,7 @@ export const decisionRequest = pgTable(
   ],
 );
 
-/** Festgehaltene Entscheidung – nur anfügen, nie ändern; eine neue ersetzt die vorige (`supersedes_id`) */
+/** Detained decision – just attach, never change; a new one replaces the previous one (`supersedes_id`) */
 export const decisionRecord = pgTable(
   'decision_record',
   {

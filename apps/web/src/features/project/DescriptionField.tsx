@@ -21,17 +21,17 @@ export default function DescriptionField({ task, members }: { task: TaskDto; mem
   const [restored, setRestored] = useState(false);
   const [fromDraft, setFromDraft] = useState(false);
   const draftKey = `desc.${task.id}`;
-  /** Zustand an die Anzeige melden; sobald alles gespeichert ist, ist der Entwurf erledigt */
+  /** Report state to the display; once everything is saved, the draft is done */
   const statusKey = `task:${task.id}`;
-  // eigene, schon gesendete Fassungen (das eigene Live-Echo ist kein fremder Konflikt) und der aktuelle Text
+  // own, already sent versions (the own live echo is not a foreign conflict) and the current text
   const sent = useRef(new Set<string>());
   const current = useRef(value);
   current.current = value;
-  // R04: Gelang der LETZTE Entwurfs-Schreibversuch dauerhaft? Sonst nie „lokal gesichert“ zusagen.
+  // R04: Getting the last Design writing attempt permanently? Otherwise, never agree to "locally secured".
   const durable = useRef(true);
-  /** letzter Fehler: solange der Saver gesperrt ist, bleibt er stehen (weiteres Tippen macht daraus kein „Wird gespeichert“) */
+  /** Last error: as long as the saver is locked, it stops (further typing does not make it “stored”) */
   const lastFail = useRef<SerialState | null>(null);
-  /** Nachprüfung 0.167.2: Verwerfen ist eine eigene, bewusste Aktion – zurück auf den bestätigten Stand */
+  /** Check 0.167.2: Rejection is a conscious action of its own – back to the confirmed status */
   const mounted = useRef(true);
   useEffect(() => {
     mounted.current = true;
@@ -44,9 +44,9 @@ export default function DescriptionField({ task, members }: { task: TaskDto; mem
     if (mounted.current) setValue(base.current);
   };
   const unsafeExtra = () => ({ durable: false as const, copy: () => descriptionText(JSON.parse(current.current)), discard });
-  // ADR 0175: Stand an den Kopf melden – auch nach dem Schließen (Hintergrundspeicherung), deshalb nicht über React
+  // ADR 0175: Report to the head even after closing (background storage), therefore not via React
   const report = (s: SerialState) => {
-    // R03/R04: der Entwurf verschwindet erst, wenn die passende (neueste) Fassung bestätigt ist – `saved` kommt nur ohne Offenes
+    // R03/R04: the draft only disappears when the appropriate (latest) version is confirmed – `saved` comes only without open
     if (s.kind === 'saved') drafts.clear(draftKey);
     lastFail.current = s.kind === 'failed' && s.reason !== 'offline' ? s : null;
     const label = t('task.description');
@@ -56,7 +56,7 @@ export default function DescriptionField({ task, members }: { task: TaskDto; mem
     else if (s.kind === 'saved' || s.kind === 'idle') setOp(statusKey, { id: 'description', label, state: 'saved' }, task.projectId);
     else if (s.reason === 'offline') setOp(statusKey, { id: 'description', label, state: 'waiting', reason: t(safe ? 'save.draftLocal' : 'save.notDurable'), ...keep }, task.projectId);
     else {
-      // R02: nur vorübergehende Fehler bekommen „Erneut versuchen“ (über `retry`, das die Sperre wirklich löst)
+      // R02: only get temporary error “try again” about `retry`That really unlocks the lock
       const reason =
         s.reason === 'conflict' ? t('task.descConflict') : s.reason === 'forbidden' ? t('save.forbidden') : s.reason === 'gone' ? t('save.gone') : s.reason === 'invalid' ? [s.message, t('save.invalid')].filter(Boolean).join(' ') : s.message;
       setOp(
@@ -67,7 +67,7 @@ export default function DescriptionField({ task, members }: { task: TaskDto; mem
           state: s.reason === 'error' || s.reason === 'invalid' ? 'failed' : 'conflict',
           reason: safe ? reason : [reason, t('save.notDurable')].filter(Boolean).join(' '),
           retry: s.reason === 'error' ? () => void saver.current?.retry() : undefined,
-          // Rechteentzug/Gelöscht/abgelehnt: der Text bleibt wenigstens kopierbar
+          // Withdrawal of rights/Deleted/Rejected: the text remains at least copyable
           ...(safe && s.reason !== 'forbidden' && s.reason !== 'gone' ? {} : { copy: () => descriptionText(JSON.parse(current.current)) }),
           ...(safe ? {} : unsafeExtra()),
         },
@@ -91,7 +91,7 @@ export default function DescriptionField({ task, members }: { task: TaskDto; mem
           } catch (err) {
             const current = err instanceof ApiError && err.code === 'version_conflict' ? (err.body.current as TaskDto) : null;
             if (current && (documentValue(current)) === base.current) {
-              expectedVersion = current.version; // nur andere Felder geändert: weiterspeichern
+              expectedVersion = current.version; // only other fields changed: resave
               continue;
             }
             if (current) setConflict(current);
@@ -106,7 +106,7 @@ export default function DescriptionField({ task, members }: { task: TaskDto; mem
     saver.current.reset(documentValue(task), task.version);
   }
 
-  // Entwurf aus einer früheren Sitzung (Neuladen, Absturz, Offline): wiederherstellen statt verlieren
+  // Draft from a previous session (reload, crash, offline): restore instead of lose
   useEffect(() => {
     const raw = drafts.get<{ text: string; base: string; format?: number }>(draftKey);
     const d = raw && (raw.format === 1 ? { text: serializeDescription(JSON.parse(raw.text)), base: serializeDescription(JSON.parse(raw.base)) } : { text: serializeDescription(descriptionFromText(raw.text)), base: serializeDescription(descriptionFromText(raw.base)) });
@@ -114,11 +114,11 @@ export default function DescriptionField({ task, members }: { task: TaskDto; mem
     if (!d || d.text === server) return drafts.clear(draftKey);
     setValue(d.text);
     if (d.base === server) {
-      // Seitdem hat niemand die Beschreibung geändert: einfach weiterspeichern
+      // Since then, no one has changed the description: just keep saving
       saver.current!.change(d.text);
       setRestored(true);
     } else {
-      // Inzwischen geändert: die Person entscheidet (gleiche Auswahl wie bei einem Live-Konflikt)
+      // Changed now: the person decides (same choice as in a live conflict)
       base.current = d.base;
       saver.current!.hold(d.text);
       setFromDraft(true);
@@ -126,8 +126,8 @@ export default function DescriptionField({ task, members }: { task: TaskDto; mem
     }
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Fremde Änderungen übernehmen, wenn hier nichts offen ist. Tippt man gerade (noch nicht gesendet) und jemand anderes
-  // ändert die Beschreibung, nie still überschreiben (A08): anhalten und die Person entscheiden lassen.
+  // If you're not going to be able to type (not yet sent) and someone else, you're going to be able to change it.
+  // Changes the description, never silently overwrite (A08): stop and let the person decide.
   useEffect(() => {
     const s = saver.current!;
     const server = documentValue(task);
@@ -142,7 +142,7 @@ export default function DescriptionField({ task, members }: { task: TaskDto; mem
     } else s.advance(task.version);
   }, [task.description, task.descriptionDoc, task.version]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Beim Schließen Offenes noch speichern
+  // When closed, still store open
   useEffect(() => () => void saver.current?.flush(), []);
 
   return (

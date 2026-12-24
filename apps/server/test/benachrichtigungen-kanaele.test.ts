@@ -2,7 +2,7 @@ import { beforeAll, expect, it } from 'vitest';
 import { and, eq } from 'drizzle-orm';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-dbDescribe('Benachrichtigungskanäle und globale Vorgaben', () => {
+dbDescribe('Notification channels and global requirements', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, admin: ReturnType<typeof client>, member: ReturnType<typeof client>, ws: string, pid: string, taskId: string, memberId: string;
   const drain = async () => { const { runOneJob } = await import('../src/platform/jobs.js'); while (await runOneJob()) {} };
   const patch = async (overrides: unknown) => member.patch('/api/me/notify', { opId: op(), expectedVersion: (await member.get('/api/me/notify')).data.version, patch: { overrides } });
@@ -16,7 +16,7 @@ dbDescribe('Benachrichtigungskanäle und globale Vorgaben', () => {
     await member.post('/api/me/push', { opId: op(), endpoint: 'https://push.example/kanal', keys: { p256dh: 'BPx1234567890abcdef', auth: 'auth1234' }, label: 'Testgerät' });
     await drain();
   });
-  it('nur Instanz-Administration ändert Vorgaben; persönliche Abweichungen und Reset, Version und strikte Eingaben', async () => {
+  it('only instance administration changes specifications; personal deviations and reset, version and strict input', async () => {
     const original = (await admin.get('/api/admin/notify')).data;
     expect((await member.get('/api/admin/notify')).status).toBe(403);
     const rules = { ...original.rules, mention: { inbox: false, email: 'instant', push: false } };
@@ -31,7 +31,7 @@ dbDescribe('Benachrichtigungskanäle und globale Vorgaben', () => {
     expect((await patch({ unknown: { inbox: true } })).status).toBe(400);
     expect((await patch({ mention: { secret: true } })).status).toBe(400);
   });
-  it('Sofortmail ohne Glocke, ohne Kommentartext, idempotente Einreihung und kein zusätzlicher Digest', async () => {
+  it('Instant mail without bell, without comment text, idempotent classification and no additional digest', async () => {
     const { sentMails } = await import('../src/platform/mail.js'); const { sentPushes, queuePush } = await import('../src/modules/notifications/push.js');
     const { db, schema } = await import('../src/platform/db/index.js');
     sentMails.length = 0; sentPushes.length = 0;
@@ -43,14 +43,14 @@ dbDescribe('Benachrichtigungskanäle und globale Vorgaben', () => {
     await drain();
     const mail = sentMails.filter(m => m.to === 'kanaele@werft.test');
     expect(mail).toHaveLength(1); expect(mail[0]!.button!.url).toContain(`/p/${pid}?aufgabe=${taskId}`);
-    // ADR 0217: Sofortmails enthalten den vollen Inhalt (Erwähnung als Name, keine ID); Push bleibt ohne Text
+    // ADR 0217: Instant mails contain the full content (mention as name, no ID); push remains without text
     expect(mail[0]!.quote).toContain('Vertraulicher Inhalt @'); expect(mail[0]!.quote).not.toContain(memberId);
     expect(mail[0]!.brand).toMatchObject({ projectId: pid }); expect(sentPushes).toHaveLength(0);
     const { runDigests } = await import('../src/modules/notifications/personal.js');
     const at = new Date(); at.setDate(at.getDate() + 1); at.setHours(8); await runDigests(at); await drain();
     expect(sentMails.filter(m => m.to === 'kanaele@werft.test')).toHaveLength(1);
   });
-  it('Push und Glocke unabhängig von E-Mail; persönliche Wahl übersteht Änderung der globalen Vorgabe', async () => {
+  it('Push and Bell regardless of email; personal choice survives change in global default', async () => {
     await patch({ mention: { inbox: true, email: 'off', push: true } });
     const g = (await admin.get('/api/admin/notify')).data;
     await admin.patch('/api/admin/notify', { opId: op(), expectedVersion: g.version, patch: { rules: { ...g.rules, mention: { inbox: false, email: 'digest', push: false } } } });
@@ -60,12 +60,12 @@ dbDescribe('Benachrichtigungskanäle und globale Vorgaben', () => {
     expect((await member.get('/api/notifications')).data.items).toHaveLength(1);
     expect(sentPushes).toHaveLength(1); expect(sentMails.filter(m => m.to === 'kanaele@werft.test')).toHaveLength(0);
   });
-  it('nach Rechteentzug werden bereits eingereihte E-Mails und Push-Hinweise nicht zugestellt', async () => {
+  it('after rights have been withdrawn, already bound emails and push notifications will not be delivered', async () => {
     await patch({ mention: { inbox: false, email: 'instant', push: true } });
     const { sentMails } = await import('../src/platform/mail.js'); const { sentPushes } = await import('../src/modules/notifications/push.js'); sentMails.length = 0; sentPushes.length = 0;
     await mention();
     const { runOneJob } = await import('../src/platform/jobs.js');
-    await runOneJob(); // Sofortmail ist jetzt vorbereitet; die eigentliche Zustellung steht noch aus.
+    await runOneJob(); // Sofortmail is now prepared; the actual delivery is still pending.
     const { db, schema } = await import('../src/platform/db/index.js');
     const prepared = await db.select().from(schema.notification).where(and(eq(schema.notification.userId, memberId), eq(schema.notification.kind, 'mention')));
     expect(prepared.filter(n => n.instantMailQueuedAt)).toHaveLength(2);
@@ -74,7 +74,7 @@ dbDescribe('Benachrichtigungskanäle und globale Vorgaben', () => {
     expect((await admin.del(`/api/projects/${pid}/members/${memberId}`, { opId: op(), expectedVersion: m.version })).status).toBe(200);
     await drain(); expect(sentPushes).toHaveLength(0); expect(sentMails.filter(m => m.to === 'kanaele@werft.test')).toHaveLength(0);
   });
-  it('Migration erhält abgeschaltete E-Mails und die alte Push-Auswahl', async () => {
+  it('Migration gets shut down emails and the old push selection', async () => {
     const { readFile } = await import('node:fs/promises');
     const { db, schema } = await import('../src/platform/db/index.js');
     const { sql } = await import('drizzle-orm');

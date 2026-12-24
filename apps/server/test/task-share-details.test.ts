@@ -6,7 +6,7 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 
 const none = { files: false, properties: false, people: false, comments: false, subtasks: false };
 const all = { files: true, properties: true, people: true, comments: true, subtasks: true };
-dbDescribe('Aufgabenfreigabe mit wählbarem Umfang', () => {
+dbDescribe('Release of tasks with selectable scope', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, cookie: string, pid: string, tid: string, aid: string, fid: string, folder: string, area: string, foreign: string;
   let member: { cookie: string; id: string }, outsider: { cookie: string; id: string }, guest: string;
   const as = () => client(app, cookie);
@@ -56,7 +56,7 @@ dbDescribe('Aufgabenfreigabe mit wählbarem Umfang', () => {
     guest = cookieFrom((await client(app).post(`/api/invitations/${invitation.acceptUrl.split('/').pop()}/accept`, { name: 'Gast', password: 'geheim-1234' })).res);
   });
 
-  it('alte Links bleiben minimal, auch bei NULL nach Migration oder Verlängerung', async () => {
+  it('old links remain minimal, even with NULL after migration or extension', async () => {
     const l = await share();
     await db.update(s.shareLink).set({ taskScope: null }).where(eq(s.shareLink.id, l.id));
     const content = (await view(l.path)).task;
@@ -68,7 +68,7 @@ dbDescribe('Aufgabenfreigabe mit wählbarem Umfang', () => {
     await denied(filePath(l.path));
   });
 
-  it('selektiver Umfang enthält nur gewählte Eigenschaften, Namen und flache Unteraufgaben', async () => {
+  it('Selective scope includes only selected properties, names and flat sub-tasks', async () => {
     const l = await share(all), dto = await view(l.path);
     expect(dto.task.properties).toEqual(expect.arrayContaining([{ name: 'Priorität', value: 'Hoch' }, { name: 'Standnummer', value: 'B12' }, { name: 'Kontakt', value: 'ben' }]));
     expect(dto.task.assignees).toEqual(['ben']);
@@ -86,7 +86,7 @@ dbDescribe('Aufgabenfreigabe mit wählbarem Umfang', () => {
     await denied(filePath(limited.path));
   });
 
-  it('Entwurfsvorschau verwendet dieselben Inhalte ohne Link oder Abrufprotokoll', async () => {
+  it('Design Preview uses the same content without link or retrieval protocol', async () => {
     const l = await share(all);
     const before = await db.select().from(s.shareAccess);
     const preview = await as().post(`/api/projects/${pid}/shares/task-preview`, { targetId: tid, taskScope: all });
@@ -102,7 +102,7 @@ dbDescribe('Aufgabenfreigabe mit wählbarem Umfang', () => {
     }
   });
 
-  it('Dateien: nur zugehörige Ressourcen, sichere Header, Byte-Ranges und Office-Zustand ohne interne IDs', async () => {
+  it('Files: only associated resources, secure headers, byte ranges and office state without internal IDs', async () => {
     const l = await share(all), path = filePath(l.path);
     const r = await app.request(path, { headers: { range: 'bytes=2-5' } });
     expect(r.status).toBe(206); expect(await r.text()).toBe('2345');
@@ -118,7 +118,7 @@ dbDescribe('Aufgabenfreigabe mit wählbarem Umfang', () => {
     await denied(filePath(l.path, 'attachment', randomUUID()));
   });
 
-  it('bekannte Datei-URLs werden bei Team-Bereich, gelöschter Verknüpfung oder Papierkorb sofort gesperrt', async () => {
+  it('known file URLs are immediately blocked in the Team area, deleted link or trash', async () => {
     const l = await share(all), path = filePath(l.path, 'file', fid);
     expect((await app.request(path)).status).toBe(200);
     await db.update(s.area).set({ visibility: 'team' }).where(eq(s.area.id, area));
@@ -134,7 +134,7 @@ dbDescribe('Aufgabenfreigabe mit wählbarem Umfang', () => {
     await db.update(s.attachment).set({ deletedAt: null }).where(eq(s.attachment.id, aid));
   });
 
-  it('Umfang ändern braucht die aktuelle Version; Entzug sperrt auch Vorschauen', async () => {
+  it('Change scope needs the current version; withdrawal also blocks previews', async () => {
     const l = await share(all);
     expect((await as().patch(`/api/shares/${l.id}`, { opId: op(), patch: { taskScope: none } })).status).toBe(422);
     const changed = await as().patch(`/api/shares/${l.id}`, { opId: op(), expectedVersion: l.version, patch: { taskScope: none } });
@@ -144,7 +144,7 @@ dbDescribe('Aufgabenfreigabe mit wählbarem Umfang', () => {
     expect((await as().post(`/api/projects/${pid}/shares`, { opId: op(), kind: 'file', targetId: fid, taskScope: all })).status).toBe(422);
   });
 
-  it('Passwort, Ablauf, Widerruf, abgeschaltetes Teilen und archivierte Inhalte schützen jeden Dateipfad', async () => {
+  it('Password, expiration, revocation, disconnected sharing and archived content protect every file path', async () => {
     const l = await share(all, { password: 'geheim' }), path = filePath(l.path);
     await denied(path, 401);
     const unlock = await client(app).post(`${l.path}/unlock`, { password: 'geheim' });
@@ -152,7 +152,7 @@ dbDescribe('Aufgabenfreigabe mit wählbarem Umfang', () => {
     const pass = unlock.data.pass;
     expect((await app.request(path + `?p=${pass}`)).status).toBe(200);
     expect((await app.request(path + `/preview?p=${pass}`)).status).toBe(200);
-    // Auch ein gültiger Passwortnachweis hebt keine spätere Sperre auf.
+    // Also a valid password proof does not lift a later block.
     const checkBlocked = async () => {
       for (const suffix of ['', '/preview', '/preview.pdf']) expect((await app.request(path + suffix + `?p=${pass}`)).status).toBe(404);
     };
@@ -166,7 +166,7 @@ dbDescribe('Aufgabenfreigabe mit wählbarem Umfang', () => {
     await as().del(`/api/shares/${l.id}`, { opId: op() }); await checkBlocked();
   });
 
-  it('geänderte Teilerechte gelten auch beim nachträglichen Erweitern des Umfangs', async () => {
+  it('amended rights to parts also apply in the case of subsequent extension of the scope', async () => {
     const m = client(app, member.cookie);
     const l = (await m.post(`/api/projects/${pid}/shares`, { opId: op(), kind: 'task', targetId: tid })).data;
     const [p] = await db.select().from(s.project).where(eq(s.project.id, pid));

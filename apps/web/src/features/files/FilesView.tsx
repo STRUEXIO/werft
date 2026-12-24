@@ -66,9 +66,9 @@ import { useFileFilters } from './useFileFilters.js';
 export type FilesMode = 'ablage' | 'papierkorb' | 'aufgaben';
 
 /**
- * Projektablage (Paket P11, Bedienvertrag „Dateien“). Ordner und Dateien, Hochladen per Knopf, Ziehen oder Einfügen;
- * gleicher Name im selben Ordner wird eine neue Fassung. „An Aufgaben“ zeigt die Anhänge der Aufgaben, „Papierkorb“
- * das Gelöschte – beide Einstiege erscheinen nur, wenn es dort etwas gibt (Regel R2).
+ * Project storage (package P11, user agreement “files”). Folders and files, upload by button, drag or paste;
+ * same name in the same folder becomes a new version. “To tasks” shows the attachments of the tasks, “Paper
+ * basket” the deleted – both entries only appear if there is something there (rule R2).
  */
 export function FilesView({
   snapshot,
@@ -82,7 +82,7 @@ export function FilesView({
 }: {
   snapshot: ProjectSnapshotDto;
   meId: string;
-  /** Bereiche (P14): auf oberster Ebene nur Ordner des gewählten Bereichs */
+  /** Areas (P14): at top level only folders of the selected area */
   areas?: AreaDto[];
   areaFilter?: AreaFilter;
   folderId: string | null;
@@ -99,12 +99,12 @@ export function FilesView({
   const baseContent = q.data ?? folderMoveFallback(projectId,folderId,pending);
   const content = baseContent ? applyFileOverlays(baseContent, pending, folderId) : null;
   const uploads = useFileUploads(projectId);
-  // AF21: Ziel beim Ablegen benennen – aktueller Ordner, ein Ordner der Liste oder (eine Datei) als neue Fassung
+  // AF21: Name the destination when you drop – current folder, a folder in the list or (a file) as a new version
   const [dragging, setDragging] = useState<DropTarget | null>(null);
   const [addingFolder, setAddingFolder] = useState(false);
   const [linking, setLinking] = useState<FileDto | null>(null);
   const [newText, setNewText] = useState<{ format: 'txt' | 'md'; folderId: string | null } | null>(null);
-  /** ADR 0339: Protokolle vor Ort */
+  /** ADR 0339: Minutes on site */
   const [inspections, setInspections] = useState(false);
   const [newLink, setNewLink] = useState<{ folderId: string | null } | null>(null);
   // ADR 0363: link or copy files from an external storage service
@@ -112,7 +112,7 @@ export function FilesView({
   const drives = useProjectDrives(projectId, rights.edit && !rights.guest);
   const input = useRef<HTMLInputElement>(null);
 
-  // 0.149: Suche und Filter stehen in der Adresse – Vorschau, Zurück und Neuladen behalten sie
+  // 0.149: Search and filter are in the address – preview, back and reload them
   const filters = useFileFilters(projectId, viewer, mode);
   const [sort, setSort] = useFileSort(projectId, viewer);
   const [gridSize, setGridSize] = useGridSize();
@@ -128,9 +128,9 @@ export function FilesView({
         ...Object.fromEntries(Object.entries(keep).filter(([, v]) => v !== undefined && v !== '')),
       },
     });
-  /** In einen Ordner wechseln: Filter bleiben, Suche und „Gesamtes Projekt“ enden (man ist jetzt dort) */
+  /** Change to a folder: Stay filter, search and end “entire project” (you are now there) */
   const goFolder = (id: string | null) => go({ ordner: id }, { ...filters, suche: undefined, umfang: undefined });
-  // immer auf den neuesten Stand aufsetzen (verzögerte Sucheingabe darf eine eben gewählte Einstellung nicht überschreiben)
+  // always update (delayed search input must not overwrite a previously selected setting)
   const latest = useRef(filters);
   latest.current = filters;
   const setFilters = (patch: Partial<FileFilters>) => {
@@ -138,12 +138,12 @@ export function FilesView({
     go({ ordner: folderId, ablage: mode }, latest.current, 'suche' in patch);
   };
   const openFile = (f: FileDto) => go({ ordner: folderId, ablage: mode, datei: f.id });
-  // 0.203.5: Bereich in der Leiste gewählt → raus aus dem Ordner (er gehört zum alten Bereich), oberste Ebene zeigen.
-  // Filter und Darstellung bleiben; eine offene Vorschau schließt.
+  // 0.203.5: Area selected in the bar → out of the folder (it belongs to the old area), top level point.
+  // Filter and display remain; an open preview closes.
   useAreaChosen(projectId, () => {
     if (folderId || fileId) go({ ordner: null, ablage: mode });
   });
-  // 0.152: gespeicherte Ansicht öffnen – Ordner, Filter und Darstellung aus der Ansicht, Sortierung übernehmen
+  // 0.152: Open saved view – folder, filter and display from view, sort
   const openView = (v: FileViewState) => {
     if (v.sort) setSort({ key: v.sort, dir: v.dir ?? 'asc' });
     const next: FileFilters = {};
@@ -151,7 +151,7 @@ export function FilesView({
     go({ ordner: v.ordner ?? null }, next);
   };
   const tags = useFileTags(projectId, mode === 'ablage').data;
-  // 0.153 (ADR 0155): Auswahl – einzelne Dateien; Wechsel von Ordner, Bereich oder Filtern hebt sie auf (mit Hinweis)
+  // 0.153 (ADR 0155): Selection – individual files; changing folders, ranges or filters cancels them (with note)
   const [sel, setSel] = useState<Set<string>>(() => new Set());
   const [selecting, setSelecting] = useState(false);
   const scopeKey = `${folderId}|${queryString(filters, sort, folderId)}|${mode}`;
@@ -172,16 +172,16 @@ export function FilesView({
       return next;
     });
   const isSearch = mode === 'ablage' && searching(filters);
-  // Zähler für den Filterdialog auch ohne aktive Eingrenzung – erst, wenn er einmal geöffnet wurde
+  // Counter for the filter dialog even without active restriction – only once it has been opened
   const [countsWanted, setCountsWanted] = useState(false);
   const fq = useFileQuery(projectId, queryString(filters, sort, folderId), mode === 'ablage' && (isSearch || countsWanted));
-  // T06: solange alte Treffer für eine neue Eingrenzung stehen, keine Sammelaktion auf einer Mischung
+  // T06: as long as old hits are for a new limitation, no collecting action on a mix
   const updating = isSearch && fq.isPlaceholderData && fq.isFetching;
   const fqData = fq.data?.pages;
   const result = fqData?.[fqData.length - 1];
   const hits = useMemo(() => fqData?.flatMap((p) => p.files) ?? NO_FILES, [fqData]);
 
-  // Einfügen (Strg+V) lädt Dateien in den offenen Ordner – außer beim Tippen in einem Feld
+  // Insert (Ctrl+V) loads files into the open folder – except when typing in a field
   useEffect(() => {
     if (mode !== 'ablage' || !rights.edit) return;
     const onPaste = (e: ClipboardEvent) => {
@@ -205,27 +205,27 @@ export function FilesView({
     if (!f || path.includes(f)) break;
     path.unshift(f);
   }
-  // Bereiche (P14): oben nur die Ordner des gewählten Bereichs; lose Dateien gehören zu „Allgemein“
+  // Areas (P14): only the folders of the selected area at the top; loose files belong to "General"
   const matchArea = areaMatcher(areas, areaFilter);
   const allChildren = folders.filter((f) => f.parentId === folderId && (folderId !== null || matchArea(f.areaId)));
   const areaFiles = folderId === null && areaFilter !== 'alle' && areaFilter !== 'allgemein' ? NO_FILES : (content?.files ?? NO_FILES);
   const sortedFiles = useMemo(() => (areaFiles === NO_FILES ? NO_FILES : sortFiles(areaFiles, sort)), [areaFiles, sort]);
   const list = useRef<HTMLUListElement>(null);
-  // 0.149: Suche/Filter zeigen Treffer vom Server; Ordner nur bei reiner Namenssuche im Ordner (Name passt).
-  // Während in der Liste bedient wird, wandern Zeilen nicht (G: keine Zeilen unter dem Zeiger verschieben).
+  // 0.149: Search/Filter show hits from the server; folder only if the folder is searched for by name (name fits).
+  // While in the list is served, lines do not wander (G: do not move lines under the pointer).
   const looseFiles = useStableOrder(isSearch ? hits : sortedFiles, list);
   const needle = filters.suche?.trim().toLocaleLowerCase(locale);
   const folderMatch = isSearch && filters.umfang !== 'projekt' && !!needle && !narrowing({ ...filters, suche: undefined });
   const children = !isSearch ? allChildren : folderMatch ? allChildren.filter((f) => f.name.toLocaleLowerCase(locale).includes(needle!)) : NO_FOLDERS;
   const known = fileId ? (content?.files.find((f) => f.id === fileId) ?? hits.find((f) => f.id === fileId) ?? findCachedFile(projectId, fileId) ?? null) : null;
-  // Etappe C: Einstieg über `?datei=` ohne Ordner (Benachrichtigung, Abnahme) – Datei direkt laden
+  // Stage C: Entry via `?datei=` without folder (notification, approval) – load file directly
   const direct = useFile(projectId, fileId, !!fileId && !known && !!content);
   const previewed = known ?? direct.data ?? null;
 
   const hereName = path.at(-1)?.name ?? t('tools.files');
-  // ADR 0228: Im Bereich ohne geöffneten Ordner landen Dateien im Ordner des Bereichs („24. Nov“) – sonst gehörten sie
-  // zu „Allgemein“ und verschwänden aus der Ansicht. Den Ordner gibt es höchstens einmal je Bereich; er entsteht beim
-  // ersten Hochladen. Danach öffnet die Ansicht ihn, damit man die Dateien sieht.
+  // ADR 0228: In the area without open folders, files end up in the folder of the area (“24 Nov”) – otherwise they belonged
+  // The folder is available at most once per area and is created by the
+  // First upload. Then the view opens it to see the files.
   const homeArea = folderId === null && mode === 'ablage' ? newAreaId(areaFilter) : null;
   const uploadHere = (list: File[]) => {
     if (!homeArea) return uploadFiles(projectId, folderId, list, undefined, { folderName: hereName });
@@ -257,7 +257,7 @@ export function FilesView({
     } catch (e) { toast(e instanceof Error ? e.message : t('error.generic'), { kind: 'error' }); }
   };
   uploadHereRef.current = uploadHere;
-  // 0.201.0: „Ansicht exportieren“ – Ordner und Dateien, wie sie gerade angezeigt werden (Ordner, Suche, Filter, Sortierung)
+  // 0.201.0: “Export View” – folders and files as they are currently displayed (folder, search, filter, sorting)
   useExportSource(mode === 'ablage' ? async () => {
     const m = await import('../export/taskExport.js');
     const who = (id: string | null) => (id ? (snapshot.members.find((x) => x.userId === id)?.name ?? snapshot.formerMembers.find((x) => x.userId === id)?.name ?? '') : '');
@@ -276,7 +276,7 @@ export function FilesView({
     const fid = el?.getAttribute('data-folder-id');
     if (fid && !fid.startsWith('tmp-')) return { kind: 'folder', id: fid, name: folders.find((f) => f.id === fid)?.name ?? '' };
     const file = el?.getAttribute('data-file-id');
-    // Eine einzelne Datei auf einer Datei: ausdrücklich „als neue Fassung“ (mehrere: in den Ordner)
+    // A single file on a file: expressly “as a new version” (several: in the folder)
     if (file && e.dataTransfer.items.length === 1 && !file.startsWith('tmp-')) return { kind: 'file', id: file, name: looseFiles.find((f) => f.id === file)?.name ?? '' };
     return { kind: 'here', id: folderId, name: hereName };
   };
@@ -306,7 +306,7 @@ export function FilesView({
       }}
       onDrop={onDrop}
     >
-      {/* AF21: das Ziel in Worten, früh genug und nur während des Ziehens */}
+      {/* AF21: the goal in words, early enough and only during the drag */}
       {dragging && (
         <p role="status" data-drop-label="" className="sticky top-2 z-20 mx-auto w-fit rounded-full bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-on-accent shadow-lg">
           {dragging.kind === 'file' ? t('files.dropVersion', { name: dragging.name }) : t('files.dropInto', { folder: dragging.name })}
@@ -331,7 +331,7 @@ export function FilesView({
               </button></FolderDropFrame>
             </span>
           ))}
-          {/* ADR 0232: Ordner aus einem Unterbereich – woher er stammt */}
+          {/* ADR 0232: Folder from a sub-area – where it comes from */}
           {mode === 'ablage' && path[0] && <AreaOriginChip areaId={path[0].areaId} className="ml-1" />}
         </nav>
         {mode === 'ablage' && <ExportButton />}
@@ -485,7 +485,7 @@ export function FilesView({
           {filters.layout === 'raster' && (
             <FileGrid projectId={projectId} allFolders={folders} size={gridSize} folders={children} files={looseFiles} tags={tags} onOpenFolder={(id) => goFolder(id)} onOpenFile={(f) => (selecting || sel.size ? toggleSel(f.id) : openFile(f))} selected={selecting || sel.size ? sel : undefined} />
           )}
-          {/* 0.158 (ADR 0164, T06): alte Treffer bleiben stehen, sind aber klar als „wird aktualisiert“ gekennzeichnet */}
+          {/* 0.158 (ADR 0164, T06): old hits remain, but are clearly marked as “will be updated” */}
           {updating && (
             <p role="status" className="text-xs text-zinc-500" data-files-updating="">
               {t('load.updating')}
@@ -531,7 +531,7 @@ export function FilesView({
               {t('fileOrder.more', { n: result.total - hits.length })}
             </Button>
           )}
-          {/* 0.149: 0 Treffer ist ein Filterzustand mit Rückweg – kein leerer Ordner */}
+          {/* 0.149: 0 Hit is a filter state with return – not an empty folder */}
           {isSearch && !children.length && !looseFiles.length && (
             <div className="space-y-3 rounded-xl border border-dashed border-zinc-300 p-6 text-center dark:border-zinc-700" data-files-no-hits="">
               <p className="font-medium">{t('fileOrder.noHits')}</p>
@@ -579,18 +579,18 @@ export function FilesView({
         file={previewed}
         areaId={folderArea(byId, previewed?.folderId ?? null)}
         members={snapshot.members}
-        // AF21: Weiter/Zurück in derselben angezeigten Sammlung (Reihenfolge, Ordner und Filter bleiben)
+        // AF21: Next/Back to the same displayed collection (order, folder and filter remain)
         siblings={mode === 'ablage' ? looseFiles : NO_FILES}
         onNavigate={openFile}
         onOpenTask={onOpenTask}
         onClose={() => {
           const id = previewed?.id;
           go({ ordner: folderId, ablage: mode });
-          // zurück an die vorherige Position
+          // Back to the previous position
           if (id) setTimeout(() => document.querySelector<HTMLElement>(`[data-file-id="${CSS.escape(id)}"] button`)?.focus(), 80);
         }}
       />
-      {/* Nachprüfung: ein Weg „Verknüpfen“ für alle Inhalte – auch Datei ↔ Aufgabe */}
+      {/* Review: a way to “Link” for all content – also file ↔ task */}
       {linking && <LinkSheet projectId={projectId} self={{ kind: 'file', id: linking.id }} onClose={() => setLinking(null)} />}
     </div></FileFolderDrag>
   );
@@ -609,9 +609,9 @@ function fileIcon(mime: string) {
   return FileIcon;
 }
 
-/** Ordnerbaum als flache Liste mit Einrückung (für „Verschieben nach …“); ohne `exclude` und seine Unterordner */
+/** Folder tree as a flat list with indentation (for "Move to..."); without `exclude` and its subfolders */
 const ROOT = '__root__';
-/** 0.150: Ordnerbaum als Optionen für den durchsuchbaren Zielwähler; ohne `exclude` und seine Unterordner */
+/** 0.150: Folder tree as options for the searchable target selector; without `exclude` and its subfolders */
 function folderOptions(folders: FolderDto[], current: string | null, exclude?: string): TargetOption[] {
   const out: TargetOption[] = [{ id: ROOT, label: t('files.rootFolder'), depth: 0, current: current === null }];
   const walk = (parent: string | null, depth: number, path: string[]) => {
@@ -655,7 +655,7 @@ function FolderRow({ projectId, folder, folders, areas, onOpen, dropTarget }: { 
       {!pending && (
         <Menu label={t('files.folderMenu', { name: folder.name })} trigger={<MoreHorizontal className="size-5" aria-hidden />}>
           {() => (
-            // 0.150 (ADR 0152): 1 Öffnen/Bearbeiten · 2 Organisieren · 5 Entfernen
+            // 0.150 (ADR 0152): 1 Open/Edit · 2 Organize · 5 Remove
             <MenuGroups
               groups={[
                 {
@@ -732,13 +732,13 @@ function FileRow({
   dropTarget,
 }: {
   file: FileDto;
-  /** 0.149: Datum passend zur Sortierung bzw. zum Datumsfilter */
+  /** 0.149: Date suitable for sorting or for the date filter */
   date?: { at: string; label: string };
-  /** 0.149: Pfad bei der Projektsuche */
+  /** 0.149: Path in the project search */
   path?: string;
-  /** 0.152: Tags des Projekts (für Namen/Farben) */
+  /** 0.152: Project tags (for names/colors) */
   tags?: FileTagDto[];
-  /** 0.153: Auswahl */
+  /** 0.153: Selection */
   selecting?: boolean;
   selected?: boolean;
   onToggle?: () => void;
@@ -768,7 +768,7 @@ function FileRow({
       data-selected={selected || undefined}
       aria-label={file.name}
     >
-      {/* 0.153: Haken bei Zeigen/Fokus, im Auswahlmodus immer – am Handy nur im Auswahlmodus, dann 44 px */}
+      {/* 0.153: Click on pointing/focus, always in selection mode – on mobile only in selection mode, then 44 px */}
       {onToggle && !file.id.startsWith('tmp-') && (
         <label className={`-ml-2 grid size-11 shrink-0 cursor-pointer place-items-center ${selecting ? '' : 'pointer-coarse:hidden pointer-fine:opacity-0 pointer-fine:group-hover:opacity-100 pointer-fine:focus-within:opacity-100'}`}>
           <input type="checkbox" checked={!!selected} onChange={onToggle} aria-label={t('fsel.select', { name: file.name })} className="size-5 accent-[var(--color-accent)]" data-fsel-check="" />
@@ -777,7 +777,7 @@ function FileRow({
       {sharing && <ShareDialog open onClose={() => setSharing(false)} project={snapshot.project} kind="file" targetId={file.id} title={file.name} />}
       {transferring && <FileTransferSheet projectId={snapshot.project.id} file={file} onClose={() => setTransferring(false)} />}
       <Icon className="size-5 shrink-0 text-zinc-500" aria-hidden />
-      {/* Etappe D: die ganze Fläche (Name und Angaben) öffnet die Vorschau – nicht nur die 24 px hohe Namenszeile */}
+      {/* Stage D: the entire area (name and details) opens the preview – not only the 24 px high name line */}
       <div {...drag.listeners}
         className={`min-w-0 flex-1 py-2 ${editing ? '' : 'cursor-pointer'}`}
         onClick={(e) => {
@@ -818,7 +818,7 @@ function FileRow({
             {formatWhen(date?.at ?? file.updatedAt)}
           </span>
           <TagChips ids={file.tagIds} tags={tags} />
-          {/* W08: Arbeitsstand an der Zeile – offene Rückmeldungen, Abnahme, für mich neu */}
+          {/* W08: Work status on the line – open feedback, approval, new for me */}
           {file.unread && (
             <span data-file-new="" className="rounded-full bg-[var(--color-accent)] px-2 text-[11px] font-medium text-white">
               {t('fileWork.new')}
@@ -840,7 +840,7 @@ function FileRow({
       </div>
       <Menu label={t('files.fileMenu', { name: file.name })} trigger={<MoreHorizontal className="size-5" aria-hidden />}>
         {() => (
-          // 0.150 (ADR 0152): 1 Öffnen/Bearbeiten · 2 Organisieren · 3 Zusammenarbeiten · 4 Weiterverwenden · 5 Entfernen
+          // 0.150 (ADR 0152): 1 Open/Edit · 2 Organize · 3 Collaborate · 4 Reuse · 5 Remove
           <MenuGroups
             groups={[
               {
@@ -886,7 +886,7 @@ function FileRow({
                         <Link className="size-4" aria-hidden /> {t('files.link')}
                       </MenuItem>
                     )}
-                    {/* P20: Datei per Link teilen */}
+                    {/* P20: Share file by link */}
                     {mayShare(snapshot.project) && (
                       <MenuItem onSelect={() => setTimeout(() => setSharing(true), 0)}>
                         <Link2 className="size-4" aria-hidden /> {t('share.menu')}
@@ -914,7 +914,7 @@ function FileRow({
                   <MenuItem
                     danger
                     onSelect={() => {
-                      // Fokus auf den nächsten sinnvollen Eintrag statt ins Leere
+                      // Focus on the next meaningful entry instead of into the void
                       const row = document.querySelector(`[data-file-id="${CSS.escape(file.id)}"]`);
                       const next = (row?.nextElementSibling ?? row?.previousElementSibling)?.querySelector<HTMLElement>('button');
                       trashFile(file);
@@ -942,7 +942,7 @@ function FileRow({
   );
 }
 
-/** Titel geladener Aufgaben (für Verknüpfungen) – ohne zusätzliche Anfrage, wenn die Liste schon geladen ist */
+/** Titles of loaded tasks (for links) – without additional request if the list is already loaded */
 function useTaskTitles(projectId: string): Map<string, string> {
   const open = useTasks(projectId, 'open');
   const done = useTasks(projectId, 'done');
@@ -1019,7 +1019,7 @@ function AttachmentList({ projectId, onOpenTask }: { projectId: string; onOpenTa
 }
 
 
-/** ADR 0232: Bereich einer Datei bzw. eines Ordners – der des obersten Ordners darüber */
+/** ADR 0232: Area of a file or folder – that of the top folder above it */
 function folderArea(byId: Map<string, FolderDto>, folderId: string | null): string | null {
   let f = folderId ? byId.get(folderId) : undefined;
   for (let n = 0; f?.parentId && n < 50; n++) f = byId.get(f.parentId);

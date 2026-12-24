@@ -3,12 +3,12 @@ import { colorSchema, daySchema } from './projects.js';
 import { nameSchema, opIdSchema } from './common.js';
 
 /**
- * Vorlagen und „wie letztes Jahr“ (P17, ADR 0020): ein Projekt duplizieren und wählen, was mitkommt; Termine
- * verschieben sich relativ zum neuen ersten Termin. Kommentare, Verlauf, Gespräche und Dateifassungen nie.
+ * Templates and “like last year” (P17, ADR 0020): duplicate a project and choose what comes along; dates shift
+ * relative to the new first date.
  */
 export const duplicateIncludeSchema = z.object({
   tasks: z.boolean().default(true),
-  /** Erledigtes: wieder öffnen (Standard) oder weglassen */
+  /** Completed: reopen (standard) or omit */
   done: z.enum(['reopen', 'skip']).default('reopen'),
   checklists: z.boolean().default(true),
   assignees: z.boolean().default(false),
@@ -16,7 +16,7 @@ export const duplicateIncludeSchema = z.object({
   areas: z.boolean().default(true),
   files: z.boolean().default(true),
   pages: z.boolean().default(true),
-  /** ADR 0093: Budgetpositionen (Plan), Ressourcen, Ziele, Risiken – ohne Buchungen, Einsätze, Zeiten, Personen */
+  /** ADR 0093: Budget positions (plan), resources, goals, risks – without bookings, assignments, times, people */
   structure: z.boolean().default(true),
 });
 export type DuplicateInclude = z.infer<typeof duplicateIncludeSchema>;
@@ -25,27 +25,27 @@ export const duplicateProjectInput = z.object({
   opId: opIdSchema,
   name: nameSchema,
   color: colorSchema.nullable().optional(),
-  /** das neue Projekt gleich als Vorlage anbieten */
+  /** Offer the new project as a template */
   template: z.boolean().default(false),
   include: duplicateIncludeSchema.default(duplicateIncludeSchema.parse({})),
-  /** neuer erster Termin; null = Termine unverändert */
+  /** new first date; zero = dates unchanged */
   shiftTo: daySchema.nullable().default(null),
-  /** ADR 0093: als nächste Ausgabe derselben Serie anlegen */
+  /** ADR 0093: Create next edition of the same series */
   series: z.boolean().default(false),
 });
 export type DuplicateProjectInput = z.infer<typeof duplicateProjectInput>;
 
-/** Vorschau für den Dialog: was es gibt (soweit sichtbar) und der bisher erste Termin */
+/** Preview for the dialogue: what there is (as far as visible) and the first date so far */
 export interface DuplicateInfoDto {
   name: string;
-  /** frühester Beginn/Termin offener (bzw. aller) Aufgaben */
+  /** Early start/date of open (or all) tasks */
   anchor: string | null;
   counts: { lists: number; tasks: number; done: number; areas: number; folders: number; files: number; pages: number; members: number; budgetLines: number; resources: number; goals: number; risks: number };
-  /** ADR 0093: Nummer, die eine neue Ausgabe der Serie bekäme (Quelle ohne Serie = Ausgabe 1, neue = 2) */
+  /** ADR 0093: Number that would receive a new edition of the series (source without series = edition 1, new = 2) */
   nextEdition: number;
-  /** Quelle ist bereits Teil einer Serie */
+  /** Source is already part of a series */
   inSeries: boolean;
-  /** Mitglied des Projekts: alle Optionen; sonst (Vorlage) ohne Personen */
+  /** Member of the project: all options; otherwise (template) without persons */
   member: boolean;
 }
 
@@ -53,10 +53,10 @@ export interface TemplateDto {
   id: string;
   name: string;
   color: string | null;
-  /** selbst Mitglied (Vorlage auch öffnen/bearbeiten) */
+  /** self-member (template also open/edit) */
   member: boolean;
-  /** ADR 0104: veröffentlichte Fassung (unveränderlich) – Nummer und Datum; null = ältere, lebende Vorlage */
+  /** ADR 0104: published version (unchangeable) – number and date; zero = older, living template */
   release: { version: number; publishedAt: string } | null;
-  /** Mitglied des Entwurfs (dort bearbeiten und neu veröffentlichen) */
+  /** Member of the draft (edit and re-publish there) */
   draftId: string | null;
 }

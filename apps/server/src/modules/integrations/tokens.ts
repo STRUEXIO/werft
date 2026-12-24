@@ -11,9 +11,9 @@ import { runOperation } from '../../platform/ops.js';
 import { hit } from '../../platform/ratelimit.js';
 
 /**
- * Persönliche API-Zugänge (G12, ADR 0095). Ein Zugang handelt als die Person – jede Route prüft wie bei einer
- * Sitzung. Zusätzlich: nur lesend (GET) oder lesend und schreibend, nie Konto/Zugänge/Webhooks/Verwaltung/Notfall,
- * nie Instanz-Administration, begrenzte Anfragen je Minute. Gespeichert wird nur die Prüfsumme.
+ * Personal API access (G12, ADR 0095).A access acts as the person – each route checks as if it were a session.
+ * Additionally: Read only (GET) or read and write, never account/accesses/webhooks/administration/emergency,
+ * never instance administration, limited requests per minute. Only the checksum is saved.
  */
 const { apiToken, user, workspaceMember } = schema;
 const hash = (secret: string) => createHash('sha256').update(secret).digest('hex');
@@ -32,7 +32,7 @@ function dto(r: typeof apiToken.$inferSelect): ApiTokenDto {
   };
 }
 
-/** Nur Personen mit echter (Nicht-Gast-)Mitgliedschaft – Gäste und Linkgäste bekommen keine API-Zugänge */
+/** Only people with real (non-guest) membership – guests and link guests do not get API access */
 async function requireEligible(actor: SessionUser) {
   if (isLinkGuestEmail(actor.email)) throw forbidden('Über einen Projektlink gibt es keine API-Zugänge.');
   const [m] = await db
@@ -51,7 +51,7 @@ export async function createToken(actor: SessionUser, input: { opId: string; id:
   await requireEligible(actor);
   requireInstancePolicy('apiTokens');
   const { opId, ...request } = input;
-  // Das Geheimnis steht nur in der ersten Antwort; die gespeicherte Antwort (Wiederholung) enthält es nicht
+  // The secret is only in the first answer; the saved answer (repetition) does not contain it
   return runOperation<ApiTokenCreatedDto>(
     { scope: `user:${actor.id}`, actorId: actor.id, opId, kind: 'api-token.create', request },
     201,
@@ -90,7 +90,7 @@ export async function revokeToken(actor: SessionUser, id: string): Promise<ApiTo
   return dto(row);
 }
 
-/** Anmeldung über `Authorization: Bearer werft_…`; null = ungültig, abgelaufen oder widerrufen */
+/** Notification concerning `Authorization: Bearer werft_…`; null = invalid, expired or revoked */
 export async function tokenUser(secret: string): Promise<{ user: SessionUser; token: { id: string; scope: 'read' | 'write' } } | null> {
   if (!secret.startsWith(TOKEN_PREFIX) || secret.length > 100) return null;
   const [r] = await db
@@ -102,17 +102,17 @@ export async function tokenUser(secret: string): Promise<{ user: SessionUser; to
   // ADR 0282: switched off for the instance = no API access works
   if (instancePolicies().apiTokens === false) return null;
   await hit(`api-token:${r.t.id}`, 600, 60_000);
-  // „zuletzt benutzt“ höchstens einmal je Minute schreiben
+  // Write ‘last used’ at most once per minute
   void db
     .update(apiToken)
     .set({ lastUsedAt: new Date() })
     .where(and(eq(apiToken.id, r.t.id), or(isNull(apiToken.lastUsedAt), lt(apiToken.lastUsedAt, new Date(Date.now() - 60_000)))))
     .catch(() => {});
-  // Instanz-Administration nie über einen API-Zugang
+  // Instance administration never via an API access
   return { user: { id: r.t.userId, name: r.name, email: r.email, isInstanceAdmin: false, language: r.language ?? null }, token: { id: r.t.id, scope: r.t.scope } };
 }
 
-/** Wege, die über einen API-Zugang nie erreichbar sind (Konto, Zugänge, Webhooks, Verwaltung, Notfall, Externes) */
+/** Ways that are never accessible via API access (account, accesses, webhooks, administration, emergency, external) */
 const BLOCKED = [
   /^\/api\/account(\/|$)/,
   /^\/api\/messenger(\/|$)/,

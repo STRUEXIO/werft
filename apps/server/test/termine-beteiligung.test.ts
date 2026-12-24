@@ -6,16 +6,16 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * ADR 0101: Beteiligung (Projektmitglieder mit Funktion und eigener Antwort, keine Gäste, keine Mitgliedschaft durch
- * Teilnahme) und „durchgeführt“ (nur begonnene, nicht abgesagte Termine; zurücknehmbar).
+ * ADR 0101: Participation (project members with function and own response, no guests, no membership by
+ * participation) and “performed” (only started, uncancelled dates; removable).
  */
-dbDescribe('Termine: Beteiligung und durchgeführt', () => {
+dbDescribe('Dates: participation and implementation', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
-  let ana: User; // Leitung
-  let ben: User; // Mitglied
-  let cem: User; // Arbeitsgruppe, nicht im Projekt
-  let gina: User; // Gast
+  let ana: User; // Manager
+  let ben: User; // Member
+  let cem: User; // Workspace, not in the project
+  let gina: User; // Guest
   let pid: string;
   const as = (u: User) => client(app, u.cookie);
   const today = todayIn('Europe/Berlin');
@@ -39,7 +39,7 @@ dbDescribe('Termine: Beteiligung und durchgeführt', () => {
     gina.id = (await as(gina).get('/api/me')).data.user.id;
   });
 
-  it('Beteiligte: nur Mitglieder (keine Gäste, keine Fremden); Einladung als Hinweis; Funktion getrennt von der Antwort', async () => {
+  it('Participants: only members (no guests, no strangers); invitation as a note; function separate from the answer', async () => {
     const e = (await create({ title: 'Standbesprechung', when: { allDay: false, startDay: addDays(today, 7), startTime: '10:00', endTime: '11:00' } })).data;
     const set = (body: object) => as(ana).put(`/api/events/${e.id}/attendees`, { opId: op(), ...body });
     expect((await set({ set: [{ userId: gina.id }] })).status).toBe(422);
@@ -50,30 +50,30 @@ dbDescribe('Termine: Beteiligung und durchgeführt', () => {
       expect.objectContaining({ userId: ben.id, role: 'Protokoll', response: 'open' }),
       expect.objectContaining({ userId: ana.id, role: 'Moderation', response: 'open' }),
     ]);
-    // Cem wurde nicht Mitglied
+    // Cem was not a member
     expect((await as(cem).get(`/api/events/${e.id}`)).status).toBe(404);
     const inbox = (await as(ben).get('/api/notifications')).data.items as { kind: string; eventId: string; title: string }[];
     expect(inbox.find((n) => n.kind === 'event')).toMatchObject({ eventId: e.id, title: 'Standbesprechung' });
-    // Funktion ändern lädt nicht erneut ein
+    // Change function does not invite again
     await set({ set: [{ userId: ben.id, role: 'Technik' }] });
     expect(((await as(ben).get('/api/notifications')).data.items as { kind: string }[]).filter((n) => n.kind === 'event')).toHaveLength(1);
 
-    // Antworten: nur selbst, nur wer beteiligt ist; Absage informiert die einladende Person
+    // Answers: only yourself, only who is involved; cancellation informs the inviting person
     expect((await as(cem).post(`/api/events/${e.id}/response`, { opId: op(), response: 'yes' })).status).toBe(404);
     expect((await as(gina).post(`/api/events/${e.id}/response`, { opId: op(), response: 'yes' })).status).toBe(422);
     expect((await as(ben).post(`/api/events/${e.id}/response`, { opId: op(), response: 'yes' })).data.attendees.find((a: { userId: string }) => a.userId === ben.id)).toMatchObject({ response: 'yes', role: 'Technik' });
     await as(ben).post(`/api/events/${e.id}/response`, { opId: op(), response: 'no' });
     expect(((await as(ana).get('/api/notifications')).data.items as { title: string }[]).some((n) => n.title === 'Absage: Standbesprechung')).toBe(true);
-    // Liste: Beteiligte mit Antwort auch in der Agenda
+    // List: Participants with an answer also in the agenda
     const list = (await as(ben).get(`/api/projects/${pid}/events`)).data.items as { id: string; attendees: { userId: string; response: string }[] }[];
     expect(list.find((x) => x.id === e.id)!.attendees.find((a) => a.userId === ben.id)!.response).toBe('no');
-    // Entfernen
+    // Removal
     expect((await set({ remove: [ben.id] })).data.attendees.map((a: { userId: string }) => a.userId)).toEqual([ana.id]);
-    // Gäste dürfen Beteiligte nicht setzen
+    // Guests are not allowed to put participants
     expect((await as(gina).put(`/api/events/${e.id}/attendees`, { opId: op(), set: [] })).status).toBe(403);
   });
 
-  it('durchgeführt: erst ab Beginn, nicht abgesagt; zurücknehmbar; keine Antwort mehr danach', async () => {
+  it('performed: only from the beginning, not cancelled; cancellable; no more response afterwards', async () => {
     const future = (await create({ title: 'Zukunft', when: { allDay: true, startDay: addDays(today, 3) } })).data;
     expect((await as(ana).post(`/api/events/${future.id}/complete`, { opId: op(), completed: true })).status).toBe(422);
     const past = (await create({ title: 'Workshop gestern', when: { allDay: true, startDay: addDays(today, -1) } })).data;

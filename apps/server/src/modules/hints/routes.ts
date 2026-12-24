@@ -9,7 +9,7 @@ import { parseJson } from '../../app/errors.js';
 import { db } from '../../platform/db/index.js';
 import * as service from './service.js';
 
-/** Briefing „Arbeitsfreude“ AF08/AF10: persönliche Hinweis-Zustände */
+/** Briefing “Jobby” AF08/AF10: personal note states */
 export const hintRoutes = new Hono<AppEnv>();
 
 hintRoutes.get('/me/hints', async (c) => c.json(await service.hints(db, requireUser(c).id)));
@@ -19,7 +19,7 @@ hintRoutes.put('/me/hints', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** 0.151 (ADR 0153): persönliche Darstellung speichern – idempotent (gleicher Wert = gleiches Ergebnis) */
+/** 0.151 (ADR 0153): save personal representation – idempotent (same value = same result) */
 hintRoutes.put('/me/display', async (c) => {
   const user = requireUser(c);
   const parsed = await parseJson(c, displayInput);
@@ -33,7 +33,7 @@ hintRoutes.put('/me/display', async (c) => {
       .insert(schema.userDisplay)
       .values({ userId: user.id, ...input })
       .onConflictDoUpdate({ target: schema.userDisplay.userId, set: { ...input, updatedAt: new Date() } });
-    // andere offene Geräte laden „/me“ neu und übernehmen die Wahl
+    // other open devices reload "/me" and take over the choice
     await notifyMeChanged(tx, user.id);
   });
   // ADR 0373: `fit` is the default and stays out of the answer (like an empty `details`)

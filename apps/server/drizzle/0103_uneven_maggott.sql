@@ -81,7 +81,7 @@ ALTER TABLE "chat_profile" ADD CONSTRAINT "chat_profile_user_id_user_id_fk" FORE
 ALTER TABLE "conversation" ADD CONSTRAINT "conversation_workspace_id_workspace_id_fk" FOREIGN KEY ("workspace_id") REFERENCES "public"."workspace"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "conversation" ADD CONSTRAINT "conversation_owner_id_user_id_fk" FOREIGN KEY ("owner_id") REFERENCES "public"."user"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "conversation_member" ADD CONSTRAINT "conversation_member_user_id_user_id_fk" FOREIGN KEY ("user_id") REFERENCES "public"."user"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
--- Drizzle erzeugt Indizes nach Fremdschlüsseln; dieser zusammengesetzte Zielschlüssel muss vorher existieren.
+-- Drizzle creates indexes after foreign keys. This composite target key must exist first.
 CREATE UNIQUE INDEX "conversation_workspace_id" ON "conversation" USING btree ("workspace_id","id");--> statement-breakpoint
 ALTER TABLE "conversation_member" ADD CONSTRAINT "conversation_member_workspace_id_conversation_id_conversation_workspace_id_id_fk" FOREIGN KEY ("workspace_id","conversation_id") REFERENCES "public"."conversation"("workspace_id","id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint
 ALTER TABLE "messenger_attachment" ADD CONSTRAINT "messenger_attachment_message_id_messenger_message_id_fk" FOREIGN KEY ("message_id") REFERENCES "public"."messenger_message"("id") ON DELETE cascade ON UPDATE no action;--> statement-breakpoint

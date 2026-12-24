@@ -39,10 +39,10 @@ ALTER TABLE "decision_request" ADD CONSTRAINT "decision_request_workspace_id_pro
 CREATE INDEX "decision_record_request_idx" ON "decision_record" USING btree ("request_id","decided_at");--> statement-breakpoint
 CREATE INDEX "decision_request_project_idx" ON "decision_request" USING btree ("project_id","state");--> statement-breakpoint
 ALTER TABLE "decision_request" ADD CONSTRAINT "decision_request_state_check" CHECK ("state" in ('draft', 'open', 'decided', 'withdrawn'));--> statement-breakpoint
--- ADR 0077: festgehaltene Entscheidungen sind unveränderlich (nur anfügen; Löschen nur mit dem Projekt bzw. der Anfrage)
+-- ADR 0077: Decisions are append-only. They can be removed only with the parent project or request.
 CREATE OR REPLACE FUNCTION decision_record_immutable() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
-  -- einzige Ausnahme: gelöschtes Konto (Fremdschlüssel ON DELETE SET NULL)
+  -- Allow account deletion (foreign key with ON DELETE SET NULL)
   IF NEW.decided_by IS NULL AND OLD.decided_by IS NOT NULL AND (NEW.id, NEW.request_id, NEW.project_id, NEW.option_id, NEW.text, NEW.rationale, NEW.decided_at, NEW.supersedes_id) IS NOT DISTINCT FROM (OLD.id, OLD.request_id, OLD.project_id, OLD.option_id, OLD.text, OLD.rationale, OLD.decided_at, OLD.supersedes_id) THEN
     RETURN NEW;
   END IF;

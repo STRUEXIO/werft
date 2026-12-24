@@ -1,7 +1,6 @@
 /**
- * 0.160 (ADR 0166, Briefing „Flüssige Oberfläche“ F05): Fokus kehrt nach dem Schließen eines Fensters an den Auslöser
- * zurück – auch wenn der Auslöser beim Klick keinen Fokus bekam (Zeilen mit Ziehen, Safari) oder neu gezeichnet wurde.
- * Gemerkt wird das zuletzt per Zeiger berührte oder fokussierte bedienbare Element außerhalb von Fenstern.
+ * 0.160 (ADR 0166, Briefing “Liquid Surface” F05): Focus returns to the shutter after closing a window – even
+ * if the shutter did not receive focus (lines with drag, safari) or was redrawn when clicking.
  */
 const FOCUSABLE = 'button, a[href], input, select, textarea, [tabindex]:not([tabindex="-1"])';
 let last: { el: HTMLElement; taskId: string | null } | null = null;
@@ -17,12 +16,12 @@ if (typeof document !== 'undefined') {
   document.addEventListener('focusin', (e) => note(e.target), true);
 }
 
-/** Auslöser beim Öffnen merken */
+/** Notice the trigger when opening */
 export function captureTrigger() {
   return last;
 }
 
-/** Fokus zurückgeben; `false`, wenn kein sinnvolles Ziel mehr da ist (dann entscheidet Radix) */
+/** Return focus; `false` when there is no longer a meaningful goal (then Radix decides) */
 export function returnFocus(trigger: ReturnType<typeof captureTrigger>): boolean {
   if (!trigger) return false;
   let el: HTMLElement | null = trigger.el.isConnected ? trigger.el : null;

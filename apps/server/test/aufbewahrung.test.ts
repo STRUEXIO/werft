@@ -5,11 +5,11 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * Aufbewahrung von Eingangsvorgängen (E5, ADR 0090): abgeschlossene Vorgänge werden nach der Frist gekürzt –
- * Nachrichten, Anhänge und Absender weg, Betreff/Ergebnis/Verknüpfungen bleiben; Spam wird gelöscht; offene Vorgänge
- * und Projekte ohne Frist bleiben unberührt. Frist setzt nur die Leitung.
+ * Retention of inputs (E5, ADR 0090): completed tasks are shortened after the deadline – messages, attachments
+ * and senders are removed, subject/result/links remain; spam is deleted; open tasks and projects without
+ * deadline remain unaffected.
  */
-dbDescribe('Aufbewahrung von Eingangsvorgängen', () => {
+dbDescribe('Storage of inputs', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -39,7 +39,7 @@ dbDescribe('Aufbewahrung von Eingangsvorgängen', () => {
     await as(ana).post(`/api/projects/${pid}/members`, { opId: op(), userId: ben.id });
   });
 
-  it('Frist nur durch die Leitung; Kürzen nach Frist, Spam löschen, Offenes bleibt', async () => {
+  it('Deadline only by line; shortening by deadline, deleting spam, remaining open', async () => {
     expect((await as(ben).put(`/api/projects/${pid}/intake/retention`, { opId: op(), days: 30 })).status).toBe(403);
     expect((await as(ana).put(`/api/projects/${pid}/intake/retention`, { opId: op(), days: 10 })).status).toBe(400);
     expect((await as(ana).put(`/api/projects/${pid}/intake/retention`, { opId: op(), days: 90 })).data).toEqual({ days: 90, canEdit: true });
@@ -50,12 +50,12 @@ dbDescribe('Aufbewahrung von Eingangsvorgängen', () => {
     const spam = await create('Gewinnspiel');
     await setState(spam, 'spam');
     const open = await create('Noch offen');
-    // 0.316: Hinweise zu Mail-Vorgängen tragen Absendername/-adresse als Auszug
+    // 0.316: Information about mail operations bear sender name/address as an excerpt
     const { db, schema } = await import('../src/platform/db/index.js');
     const { eq } = await import('drizzle-orm');
     await db.insert(schema.notification).values({ id: randomUUID(), workspaceId: ws, projectId: pid, userId: ben.id, kind: 'intake', intakeId: closed, title: 'Anfrage Workshop', excerpt: 'mara@familie.test' } as typeof schema.notification.$inferInsert);
     const { purgeIntake } = await import('../src/modules/intake/service.js');
-    // vor Ablauf: nichts
+    // before expiration: nothing
     expect(await purgeIntake(new Date(Date.now() + 89 * 86_400_000))).toEqual({ redacted: 0, deleted: 0 });
     const r = await purgeIntake(new Date(Date.now() + 91 * 86_400_000));
     expect(r).toEqual({ redacted: 1, deleted: 1 });
@@ -64,17 +64,17 @@ dbDescribe('Aufbewahrung von Eingangsvorgängen', () => {
     expect(d.item.redactedAt).toBeTruthy();
     expect(JSON.stringify(d)).not.toContain('Telefonnummer');
     expect(JSON.stringify(d)).not.toContain('mara@familie.test');
-    // was daraus wurde, bleibt verknüpft
+    // Whatever it has become remains linked
     const links = (await as(ana).get(`/api/projects/${pid}/links?kind=intake&id=${closed}`)).data.items as { id: string }[];
     expect(links.map((x) => x.id)).toContain(t.data.id ?? t.data.task?.id);
     expect((await as(ana).get(`/api/intake/${spam}`)).status).toBe(404);
     expect((await as(ana).get(`/api/intake/${open}`)).data.item.senderEmail).toBe('mara@familie.test');
     expect((await db.select({ e: schema.notification.excerpt }).from(schema.notification).where(eq(schema.notification.intakeId, closed))).map((x) => x.e)).toEqual([null]);
-    // zweiter Lauf: idempotent
+    // second run: idempotent
     expect(await purgeIntake(new Date(Date.now() + 92 * 86_400_000))).toEqual({ redacted: 0, deleted: 0 });
   });
 
-  it('0.316: Migration bereinigt früher gekürzte Vorgänge (Quittung, Hinweis-Auszug)', async () => {
+  it('0.316: Migration corrects previously shortened processes (receipt, excerpt of note)', async () => {
     const { db, schema } = await import('../src/platform/db/index.js');
     const { eq, sql } = await import('drizzle-orm');
     const { readFileSync } = await import('node:fs');

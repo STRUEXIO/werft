@@ -5,11 +5,11 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * 0.145 (ADR 0147): Dateien in ein anderes Projekt verschieben – Fassungen, Rückmeldungen und Markierungen gehen mit;
- * Abnahme und Beleg blockieren; Verknüpfungen, Anheftungen und Freigabelinks nur mit Bestätigung; gleicher Name wird
- * nie still zur Fassung; Leserkreis wie bei Seiten.
+ * 0.145 (ADR 0147): Move files to another project – versions, feedbacks and markings go with; approval and
+ * receipt block; links, attachments and sharing links only with confirmation; same name never silent to the
+ * version; readership as for pages.
  */
-dbDescribe('Dateien verschieben', () => {
+dbDescribe('Moving files', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -48,7 +48,7 @@ dbDescribe('Dateien verschieben', () => {
     await as(ana).post(`/api/projects/${src}/members`, { opId: op(), userId: ben.id });
   });
 
-  it('Fassungen und Rückmeldungen gehen mit; Verluste nur mit Bestätigung; Name im Ziel frei; Wiederholung gleich', async () => {
+  it('Versions and feedbacks go with; losses only with confirmation; name in the target free; repetition equal', async () => {
     const f = await upload(src, 'Plan.txt', 'eins');
     await upload(src, 'Plan.txt', 'zwei', '&same=version');
     await as(ben).post(`/api/files/${f.id}/comments`, { opId: op(), id: randomUUID(), body: 'Hier fehlt die Bühne', anchor: { x: 0.2, y: 0.3 } });
@@ -79,7 +79,7 @@ dbDescribe('Dateien verschieben', () => {
     expect((await app.request(`/api/s/${token}`)).status).toBe(404);
   });
 
-  it('Abnahme und Beleg blockieren; neuer Leserkreis verlangt Bestätigung; Ziel ohne Ablage abgelehnt', async () => {
+  it('Block approval and receipt; new readership demands confirmation; goal rejected without filing', async () => {
     const a = await upload(src, 'Angebot.txt', 'x');
     expect((await as(ana).post(`/api/projects/${src}/approvals`, { opId: op(), id: randomUUID(), kind: 'file', targetId: a.id, approverId: ben.id })).status).toBe(201);
     const r = await upload(src, 'Quittung.txt', 'y');
@@ -89,7 +89,7 @@ dbDescribe('Dateien verschieben', () => {
     expect(pv.blocked.map((b: { name: string; reason: string }) => `${b.name}:${b.reason}`).sort()).toEqual(['Angebot.txt:approval', 'Quittung.txt:receipt']);
     expect((await move({ fileIds: [a.id, r.id], expectedPlan: pv.planKey, allowLoss: true })).status).toBe(422);
 
-    // Ben ist nur im Ziel neu dabei
+    // Ben is just new at the finish.
     const z2 = await project('Ziel mit Ben', ['files']);
     await as(ana).post(`/api/projects/${z2}/members`, { opId: op(), userId: ben.id });
     const solo = await project('Nur Ana', ['files']);

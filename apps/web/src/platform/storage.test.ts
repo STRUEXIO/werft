@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 
-/** 0.315.1: Safari mit gesperrten Website-Daten (iPad) – Einstellungen gelten wenigstens, solange die Seite offen ist */
-describe('storage ohne Browserspeicher', () => {
-  it('hält den letzten Stand im Speicher der Seite, meldet aber, dass er nicht dauerhaft ist', async () => {
+/** 0.315.1: Safari with blocked website data (iPad) – Settings apply at least as long as the page is open */
+describe('Storage without browser storage', () => {
+  it('keeps the last reading in the memory of the page, but reports that it is not permanent', async () => {
     const data = new Map<string, string>();
     let blocked = true;
     vi.stubGlobal('localStorage', {
@@ -20,7 +20,7 @@ describe('storage ohne Browserspeicher', () => {
     storage.remove('werft.view.p1');
     expect(storage.get('werft.view.p1')).toBeUndefined();
     expect(storage.set('werft.view.p1', 'tabelle')).toBe(false);
-    // sobald der Browser wieder speichert, gilt das Gespeicherte
+    // As soon as the browser saves again, the stored
     blocked = false;
     expect(storage.set('werft.view.p1', 'liste')).toBe(true);
     expect(storage.get('werft.view.p1')).toBe('liste');

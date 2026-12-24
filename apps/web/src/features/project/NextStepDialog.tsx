@@ -10,9 +10,9 @@ import { Button, Field, Input, Notice, Select } from '../../ui/ui.js';
 import { closeNextStep, type NextStepRequest } from './nextStep.js';
 
 /**
- * ADR 0115: Entwurf für den nächsten Schritt – erst „Abschließen und anlegen“ erledigt die Ausgangsaufgabe und legt die
- * Folgeaufgabe an (eine Operation, Herkunft „Nächster Schritt zu“). Abbrechen ändert nichts. Eine opId je Fenster:
- * Doppelklick oder erneutes Senden nach einem Netzfehler legen nichts doppelt an.
+ * ADR 0115: Draft for the next step – first “Finish and create” completes the initial task and creates the
+ * follow-up task (one operation, origin “Next step to”). Cancel does not change anything. One opId per window:
+ * Double click or resend after a network error does not create anything twice.
  */
 export function NextStepDialog({ request, members }: { request: NextStepRequest; members: ProjectMemberDto[] }) {
   const { task } = request;
@@ -36,7 +36,7 @@ export function NextStepDialog({ request, members }: { request: NextStepRequest;
       closeNextStep();
       request.onCreated?.(r.next);
     } catch (x) {
-      // Konflikt: jemand hat die Aufgabe inzwischen geändert – nichts ist passiert; neuer Versuch mit neuer opId
+      // Conflict: someone has changed the task in the meantime – nothing happened; new attempt with new opId
       if (x instanceof ApiError && x.status === 409) setOpId(newOpId());
       setError(x instanceof ApiError ? (x.status === 409 ? t('nextStep.conflict') : x.message) : t('nextStep.offline'));
     } finally {

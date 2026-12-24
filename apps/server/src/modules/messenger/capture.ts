@@ -11,7 +11,7 @@ import type { JournalCtx } from '../journal/policy.js';
 import { conversationAccess } from './policy.js';
 import { messageWhere } from './repository.js';
 
-/** Bewusste Textkopie nach Zielprüfung. Keine Teilnehmer, privaten Dateien oder Historien automatisch veröffentlichen. */
+/** Conscious text copy after target checking. Don't automatically publish participants, private files or histories. */
 export async function capture(ctx: JournalCtx, cid: string, mid: string, input: z.infer<typeof messengerCaptureInput>) {
   const { c } = await conversationAccess(ctx.actor, cid);
   if (ctx.workspaceId !== c.workspaceId) throw notFound();

@@ -28,7 +28,7 @@ export function DeliveriesPanel({ base, settings, own }: { base: string; setting
     initialPageParam: 0,
     queryFn: ({ pageParam }) => api.get<DeliveryPageDto>(`${base}?${params(pageParam ? { before: String(pageParam) } : {})}`),
     getNextPageParam: (last) => last.next ?? undefined,
-    // eingereihte Mails gehen meist binnen Sekunden raus – so lange nachsehen
+    // rowed mails usually go out within seconds – as long as you look
     refetchInterval: (query) => (query.state.data?.pages[0]?.items.some((i) => i.status === 'queued') ? 4000 : false),
   });
   const items = q.data?.pages.flatMap((p) => p.items) ?? [];

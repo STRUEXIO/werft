@@ -23,7 +23,7 @@ import { Person } from './Messenger.js';
 import CaptureMessage from './CaptureMessage.js';
 
 type Draft = { text: string; files: MessengerFileDto[]; reply: MessengerMessageDto['replyTo'] };
-function parseDraft(raw: string): Draft { try { const d = JSON.parse(raw) as Draft; if (typeof d.text === 'string' && Array.isArray(d.files)) return d; } catch { /* älterer Klartext */ } return { text: raw, files: [], reply: null }; }
+function parseDraft(raw: string): Draft { try { const d = JSON.parse(raw) as Draft; if (typeof d.text === 'string' && Array.isArray(d.files)) return d; } catch { /* Older plain text */ } return { text: raw, files: [], reply: null }; }
 /** ADR 0323: „@KI“ as its own word (same rule as the server) */
 const KI = /(^|[\s(„"'])@(KI|AI)(?![\p{L}\p{N}_])/iu;
 const KI_MEMBER: ProjectMemberDto = { userId: 'ki', name: 'KI', email: '', role: 'member', version: 1, image: null };
@@ -49,7 +49,7 @@ export function PrivateChat({ conversation: c, userId, onClose, onNavigate, onBa
   }
   const scroller = useRef<HTMLDivElement>(null), atBottom = useRef(true), previousFirst = useRef<string | undefined>(undefined), previousHeight = useRef(0), initial = useRef(true);
   useLayoutEffect(() => { const el = scroller.current; if (!el) return; const first = messages[0]?.id; if (initial.current || atBottom.current) { el.scrollTop = el.scrollHeight; initial.current = false; } else if (first !== previousFirst.current) el.scrollTop += el.scrollHeight - previousHeight.current; previousFirst.current = first; previousHeight.current = el.scrollHeight; }, [messages.length, messages.at(-1)?.id]);
-  // ADR 0364: „schreibt …“ und Gelesen-Status (nur wenn man selbst teilt – dann liefert der Server `reads`)
+  // ADR 0364: "writes..." and read status (only if you share yourself - then the server delivers `reads`)
   const shares = c.reads !== undefined;
   useSyncExternalStore(chatTyping.subscribe, () => chatTyping.version);
   const typing = chatTyping.of(c.id).map(id => c.participants.find(p => p.id === id)?.name).filter((n): n is string => !!n);
@@ -81,7 +81,7 @@ export function PrivateChat({ conversation: c, userId, onClose, onNavigate, onBa
   }
   const addFiles = (files: File[]) => { if (c.canSend && !busy && !pendingSend.length) void upload(files.map(file => ({ file, opId: newOpId() }))); };
   return <>
-    {/* Kompakter Kopf: eine Zeile mit Zurück (mobil), Name, Suche, Teilnehmende und Menü; Suche klappt bei Bedarf auf */}
+    {/* Compact head: a line with back (mobile), name, search, participants and menu; search works up if necessary */}
     <header className="shrink-0 border-b border-zinc-200 px-2 py-1 dark:border-zinc-800" data-chat-head="">
       <div className="flex items-center gap-1">
         {onBack && <Button variant="ghost" className="px-2 md:hidden" aria-label={t('messenger.back')} title={t('messenger.back')} onClick={onBack}><ArrowLeft className="size-5" /></Button>}
@@ -108,7 +108,7 @@ export function PrivateChat({ conversation: c, userId, onClose, onNavigate, onBa
       <span className="sr-only" aria-live="polite">{typing.length ? t(typing.length === 1 ? 'messenger.typingOne' : 'messenger.typingMany', { names: typing.join(', ') }) : ''}</span>
       {!c.canSend ? <Notice>{t('messenger.readOnly')}</Notice> : <div className="space-y-1" onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={e => { if (e.dataTransfer.files.length) { e.preventDefault(); addFiles([...e.dataTransfer.files]); } }}>
         {draft.reply && <div className="flex items-center gap-2 rounded-lg border-l-2 border-accent bg-zinc-100 p-2 text-xs dark:bg-zinc-800"><Reply className="size-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{draft.reply.body}</span><Button variant="ghost" aria-label={t('common.cancel')} onClick={() => update({ reply: null })}><X className="size-4" /></Button></div>}
-        {/* Kompakte Eingabe: Anhang-Knopf, Textfeld, Senden; Hinweise hinter (i) */}
+        {/* Compact input: attachment button, text field, send; notes behind (i) */}
         <div className="flex items-center gap-1" data-chat-composer="">
           <Button variant="ghost" className="shrink-0 px-2" aria-label={t('messenger.hints')} title={t('messenger.hints')} aria-expanded={hint} onClick={() => setHint(!hint)}><Info className="size-4" /></Button>
           <input ref={fileInput} type="file" hidden multiple disabled={!!uploading || busy || !!pendingSend.length} aria-label={t('talk.attachFiles')} onChange={e => { const files = [...e.currentTarget.files ?? []]; e.currentTarget.value = ''; addFiles(files); }} />
@@ -124,7 +124,7 @@ export function PrivateChat({ conversation: c, userId, onClose, onNavigate, onBa
     {managing && <Participants conversation={c} userId={userId} onClose={() => setManaging(false)} />}
   </>;
 }
-/** ADR 0364: Stand der eigenen letzten Nachricht – zugestellt, gesehen (Direktchat) bzw. von wem gesehen (Gruppe) */
+/** ADR 0364: Status of your last message – delivered, seen (direct chat) or seen by (group) */
 function ReadState({ conversation: c, message: m, userId }: { conversation: ConversationDto; message: MessengerMessageDto; userId: string }) {
   if (m.version === 0) return null;
   const others = c.participants.filter(p => p.id !== userId);
@@ -142,9 +142,9 @@ function Files({ files, cid, onRemove }: { files: MessengerFileDto[]; cid: strin
 function Message({ workspaceId, message: m, members, person, own, group, canSend, userId, active, onActivate, onReply }: { workspaceId: string; message: MessengerMessageDto; members: ProjectMemberDto[]; person?: ChatContactDto; own: boolean; group: boolean; canSend: boolean; userId: string; active: boolean; onActivate: () => void; onReply: () => void }) {
   const [editing, setEditing] = useState(false), [text, setText] = useDraftText(`messenger:edit:${m.id}`), [error, setError] = useState(''), [busy, setBusy] = useState(false), [removing, setRemoving] = useState(false), [capturing, setCapturing] = useState(false);
   const action = (method: 'PATCH' | 'DELETE', body: string) => { setBusy(true); void change(`/${m.conversationId}/messages/${m.id}`, method, { expectedVersion: m.version, body: toBody(body, members) }, m.conversationId).then(() => { setEditing(false); setRemoving(false); setText(''); }, e => setError(e.message)).finally(() => setBusy(false)); };
-  // Aktionen schweben über der Nachricht: am Rechner beim Darüberfahren/Fokus, am Handy nach Antippen – kein Platz im Verlauf
+  // Actions hover over the message: on the computer when driving over / Focus, on the mobile phone after tapping – no space in the course
   const tap = (e: React.MouseEvent) => { if (!(e.target as HTMLElement).closest('a,button,input,textarea,[role=button]')) onActivate(); };
-  return <article className={`flex gap-2 ${own ? 'flex-row-reverse' : ''}`} data-message-id={m.id}>{person && !own && <span className="hidden sm:inline-flex"><Person person={person} /></span>}<div onClick={tap} className={`group relative min-w-0 max-w-[85%] rounded-xl border px-3 py-2 ${own ? 'border-teal-200 bg-teal-50 dark:border-teal-900 dark:bg-teal-950' : 'border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-950'}`}><div className="mb-0.5 flex flex-wrap items-baseline gap-x-2 text-xs">{/* Name nur, wo er etwas sagt: fremde Nachrichten in Gruppen */}<strong className={own || !group ? 'sr-only' : ''}>{person?.name ?? t('messenger.former')}</strong><time className="text-zinc-500" dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}{m.editedAt ? ` · ${t('messenger.edited')}` : ''}{m.version === 0 ? ` · ${t('messenger.pending')}` : ''}</time></div>
+  return <article className={`flex gap-2 ${own ? 'flex-row-reverse' : ''}`} data-message-id={m.id}>{person && !own && <span className="hidden sm:inline-flex"><Person person={person} /></span>}<div onClick={tap} className={`group relative min-w-0 max-w-[85%] rounded-xl border px-3 py-2 ${own ? 'border-teal-200 bg-teal-50 dark:border-teal-900 dark:bg-teal-950' : 'border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-950'}`}><div className="mb-0.5 flex flex-wrap items-baseline gap-x-2 text-xs">{/* Name only where he says something: foreign messages in groups */}<strong className={own || !group ? 'sr-only' : ''}>{person?.name ?? t('messenger.former')}</strong><time className="text-zinc-500" dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}{m.editedAt ? ` · ${t('messenger.edited')}` : ''}{m.version === 0 ? ` · ${t('messenger.pending')}` : ''}</time></div>
     {m.replyTo && <blockquote className="mb-2 border-l-2 border-zinc-300 pl-2 text-xs text-zinc-500"><RichText body={m.replyTo.body} members={members} /></blockquote>}
     {m.deleted ? <p className="text-sm italic text-zinc-500">{t('messenger.deleted')}</p> : editing ? <div className="space-y-2"><MentionArea value={text} onChange={setText} members={members} label={t('messenger.edit')} onSubmit={() => action('PATCH', text)} /><Button busy={busy} onClick={() => action('PATCH', text)}>{t('common.save')}</Button><Button variant="ghost" onClick={() => setEditing(false)}>{t('common.cancel')}</Button></div> : <><div className="text-sm"><RichText body={m.body} members={members} /></div><Files files={m.files} cid={m.conversationId} /></>}
     {error && <Notice kind="error">{error}</Notice>}

@@ -2,12 +2,12 @@ import { z } from 'zod';
 import { opIdSchema, patchOf, uuidSchema } from './common.js';
 import { daySchema } from './projects.js';
 
-/* ---------- Zeit & Nachweise (W6/G07, ADR 0085) ---------- */
+/* ---------- Time & Evidence (W6/G07), ADR 0085 ---------- */
 
 /**
- * Zeitbuchung: Person, Tag, Dauer (Minuten), Aufgabe oder Projekt, Tätigkeit, Stand Entwurf/eingereicht. Der Timer ist
- * ein laufender Zustand, keine Buchung – erst Stoppen erzeugt einen Entwurf. Ein freigegebener Nachweis friert die
- * eingereichten Buchungen eines Zeitraums ein; spätere Korrekturen ändern die Auswertung, nie die Nachweisfassung.
+ * Time booking: person, day, duration (minutes), task or project, activity, status draft/submitted. Timer is an
+ * ongoing condition, no booking – stopping first creates a draft. A released proof freezes the submitted
+ * bookings of a period; later corrections change the evaluation, never the proof draft.
  */
 export const TIME_STATES = ['draft', 'submitted'] as const;
 export type TimeState = (typeof TIME_STATES)[number];
@@ -30,10 +30,10 @@ export const createTimeEntryInput = z.object({
   note: fields.note.optional(),
   state: z.enum(TIME_STATES).default('draft'),
 });
-/** Eingereichte Buchungen nur mit Grund korrigieren – die Änderung wird festgehalten */
+/** Correct submitted bookings only with reason – the change is recorded */
 export const updateTimeEntryInput = z.object({ opId: opIdSchema, expectedVersion: z.number().int().nonnegative(), patch: patchOf({ ...fields, state: z.enum(TIME_STATES) }), reason: z.string().trim().max(500).optional() });
-export const timerStartInput = z.object({ opId: opIdSchema, taskId: uuidSchema.nullable().optional(), activity: z.string().trim().max(80).nullable().optional(), /** läuft schon ein Timer: ihn stoppen (Entwurf) und neu starten */ switch: z.boolean().optional() });
-/** Stoppen: Dauer bestätigen oder anpassen (z. B. nach vergessenem Timer) */
+export const timerStartInput = z.object({ opId: opIdSchema, taskId: uuidSchema.nullable().optional(), activity: z.string().trim().max(80).nullable().optional(), /** is already running a timer: stop it (draft) and restart */ switch: z.boolean().optional() });
+/** Stop: Confirm or adjust duration (e.g. after forgotten timer) */
 export const timerStopInput = z.object({ opId: opIdSchema, minutes: fields.minutes.optional(), discard: z.boolean().optional() });
 export const releaseReportInput = z.object({ opId: opIdSchema, id: uuidSchema, from: daySchema, to: daySchema, userId: z.string().min(1).max(100).nullable().optional(), note: z.string().trim().max(1000).nullable().optional() });
 
@@ -49,7 +49,7 @@ export interface TimeEntryDto {
   activity: string | null;
   note: string | null;
   state: TimeState;
-  /** wie oft nach dem Einreichen korrigiert */
+  /** How often corrected after submission */
   corrections: number;
   version: number;
 }
@@ -81,13 +81,13 @@ export interface TimeReportDto {
   note: string | null;
   totalMinutes: number;
   entries: { id: string; userName: string | null; day: string; minutes: number; taskId?: string | null; taskTitle: string | null; activity: string | null; note: string | null }[];
-  /** seit der Freigabe geändert/neu/gelöscht (eingereichte Buchungen im Zeitraum) – die Fassung selbst bleibt */
+  /** since release changed/new/deleted (submitted bookings in the period) – the version itself remains */
   changedSince: boolean;
   supersededBy: string | null;
 }
 
 export interface TimeOverviewDto {
-  /** Leitung sieht alle Personen und gibt Nachweise frei; Mitglieder nur sich */
+  /** Management sees all persons and releases evidence; members only themselves */
   lead: boolean;
   entries: TimeEntryDto[];
   timer: TimerDto | null;
@@ -98,9 +98,9 @@ export interface TimeOverviewDto {
   activities: string[];
 }
 
-/* ---------- ADR 0140: Stundensätze und kontrollierte Kostenübernahme ---------- */
+/* ---------- ADR 0140: Hourly rates and controlled assumption of costs ---------- */
 
-/** Stundensatz (Cent je Stunde) einer Person – oder als Standard für alle (`userId` null) – mit Gültigkeit */
+/** Hourly rate (cents per hour) of a person – or as a standard for all (`userId` null) – with validity */
 export interface TimeRateDto {
   id: string;
   userId: string | null;
@@ -109,36 +109,36 @@ export interface TimeRateDto {
   validFrom: string;
   validTo: string | null;
   version: number;
-  /** N07: überschneidet sich mit einem anderen Satz derselben Person (Altbestand) – bitte bereinigen */
+  /** N07: overlaps with another sentence of the same person (old stock) – please clean up */
   conflict: boolean;
 }
 export const createTimeRateInput = z.object({ opId: opIdSchema, id: uuidSchema, userId: z.string().min(1).max(64).nullable(), cents: z.number().int().min(1).max(10_000_000), validFrom: daySchema, validTo: daySchema.nullable() });
 export const updateTimeRateInput = z.object({ opId: opIdSchema, expectedVersion: z.number().int().positive(), patch: patchOf({ cents: z.number().int().min(1).max(10_000_000), validFrom: daySchema, validTo: daySchema.nullable() }) });
 
-/** Vorschau der Übernahme eines freigegebenen Nachweises als Kosten – nichts doppelt, Korrekturen als Differenz */
+/** Preview of the assumption of a released proof as costs – nothing double, corrections as difference */
 export interface TimeCostPlanDto {
   reportId: string;
   reportNumber: number;
-  /** `reason` (0.141): neu, Minuten geändert, Tag geändert (anderer Satz) oder entfernt (Gegenbuchung) */
+  /** `reason` (0.141): new, minutes changed, day changed (other sentence) or removed (counter-booking) */
   rows: { userId: string | null; userName: string | null; minutes: number; cents: number; kind: 'new' | 'correction'; reason: 'new' | 'minutes' | 'day' | 'removed' | 'task' }[];
   newCents: number;
   correctionCents: number;
   totalCents: number;
-  /** schon übernommen und unverändert */
+  /** already taken over and unchanged */
   skipped: number;
-  /** Personen ohne gültigen Satz am Buchungstag – erst Satz anlegen */
+  /** People without a valid sentence on the booking day – create a sentence first */
   missingRates: string[];
-  /** N06: Buchungen, für die ein neuerer Nachweis maßgeblich ist – werden hier nicht übernommen */
+  /** N06: Bookings for which a recent proof is relevant – are not taken over here */
   stale: number;
-  /** N05: Abweichung zwischen übernommenen Zeitkosten und den daraus erzeugten Ausgaben (Altbestand, nie automatisch ausgeglichen) */
+  /** N05: Deviation between the time costs assumed and the expenses generated therefrom (old stock, never automatically compensated) */
   mismatchCents: number;
-  /** R146-02: Umordnungen zwischen Aufgaben (Titel aus Sicht der Leitung); Budgetsumme ändert sich nur um die Differenz */
+  /** R146-02: Retasks between tasks (title from the point of view of the management); budget amount changes only by the difference */
   moves: { from: string | null; to: string | null; fromCents: number; toCents: number }[];
-  /** R146-02 Altbestand: Buchungen, deren Kosten noch an einer früheren Aufgabe hängen (nur gemeldet, nie umverteilt) */
+  /** R146-02 Old stock: bookings whose costs are still linked to a previous task (only reported, never redistributed) */
   taskMismatch: number;
   planKey: string;
 }
-/** 0.144: freigegebene Nachweise mit noch nicht übernommenen Kosten (Leitung) */
+/** 0.144: released proofs with not yet assumed costs (direction) */
 export interface TimeCostOpenDto {
   items: { reportId: string; reportNumber: number; totalCents: number; missingRates: number }[];
 }

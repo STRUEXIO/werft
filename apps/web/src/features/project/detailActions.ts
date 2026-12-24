@@ -9,17 +9,17 @@ import { outbox } from '../../platform/sync.js';
 import { toast } from '../../platform/toast.js';
 
 /**
- * Schreibwege von Paket P8 „Aufgaben vertiefen“: Abschnitte, Labels, Checklisten. Alles über den Ausgangskorb
- * (ADR 0007). Checklisten-Punkte und Label-Zuordnungen erscheinen sofort (Overlay); Abschnitte und Labels selbst
- * nach Bestätigung (Struktur, selten geändert – wie Board-Spalten).
+ * Writing paths of package P8 “Deepen tasks”: sections, labels, checklists. Everything about the starting
+ * basket (ADR 0007). Checklist points and label tasks appear immediately (overlay); sections and labels even
+ * after confirmation (structure, rarely changed – like board columns).
  */
 
 const failed = (err: unknown) => {
-  if (err instanceof ApiError && err.status === 404) return; // schon weg – Ziel erreicht
+  if (err instanceof ApiError && err.status === 404) return; // Already gone – goal achieved
   toast(t('sync.failed', { message: err instanceof Error ? err.message : t('task.failed') }), { kind: 'error' });
 };
 
-/** Strukturänderung mit Versionsprüfung: die Absicht gilt weiter, auf den neuen Stand gesetzt (höchstens dreimal) */
+/** Structural change with version check: the intention continues to apply, set to the new status (maximum three times) */
 function rebase<T extends { version: number }>(upsert: (pid: string, x: T) => void) {
   return {
     done: (e: { projectId: string }, r: unknown) => upsert(e.projectId, r as T),
@@ -33,7 +33,7 @@ function rebase<T extends { version: number }>(upsert: (pid: string, x: T) => vo
   };
 }
 
-/* ---------- Abschnitte ---------- */
+/* ---------- Sections ---------- */
 
 outbox.register('section.create', { done: (e, r) => upsertSection(e.projectId, r as SectionDto), fail: (_e, err) => failed(err) });
 outbox.register('section.update', rebase<SectionDto>(upsertSection));
@@ -49,7 +49,7 @@ export function createSection(projectId: string, listId: string, name: string): 
 
 export function renameSection(projectId: string, s: SectionDto, name: string) {
   const opId = newOpId();
-  // sofort sichtbar; die Antwort bringt die neue Version
+  // immediately visible; the answer brings the new version
   queryClient.setQueryData(keys.snapshot(projectId), (old: { sections: SectionDto[] } | undefined) =>
     old ? { ...old, sections: old.sections.map((x) => (x.id === s.id ? { ...x, name } : x)) } : old,
   );
@@ -58,7 +58,7 @@ export function renameSection(projectId: string, s: SectionDto, name: string) {
     .catch(() => {});
 }
 
-/** Abschnitt an einen Index unter seinen Geschwistern verschieben (Menü „nach oben/unten“) */
+/** Move section to an index among its siblings (menu “up/down”) */
 export function moveSection(projectId: string, s: SectionDto, siblings: SectionDto[], to: number) {
   const others = siblings.filter((x) => x.id !== s.id);
   const before = others[to] ?? null;
@@ -67,7 +67,7 @@ export function moveSection(projectId: string, s: SectionDto, siblings: SectionD
   try {
     position = keyBetween(after?.position ?? null, before?.position ?? null);
   } catch {
-    /* Kollision: der Server rechnet neu */
+    /* Collision: the server recalculates */
   }
   queryClient.setQueryData(keys.snapshot(projectId), (old: { sections: SectionDto[] } | undefined) =>
     old ? { ...old, sections: old.sections.map((x) => (x.id === s.id ? { ...x, position } : x)).sort((a, b) => (a.position < b.position ? -1 : 1)) } : old,
@@ -85,7 +85,7 @@ export function moveSection(projectId: string, s: SectionDto, siblings: SectionD
     .catch(() => {});
 }
 
-/** Auflösen (Rückweg): die Aufgaben bleiben in der Liste, nur ohne Abschnitt */
+/** Resolve (return): the tasks remain in the list, only without a section */
 export function dissolveSection(projectId: string, s: SectionDto) {
   const opId = newOpId();
   removeSection(projectId, s.id);
@@ -100,7 +100,7 @@ outbox.register('label.update', rebase<LabelDto>(upsertLabel));
 outbox.register('label.remove', { done: (e) => removeLabel(e.projectId, (e.meta as { id: string }).id), fail: (_e, err) => failed(err) });
 outbox.register('task.labels', { done: (e, r) => upsertTask(e.projectId, r as TaskDto), fail: (_e, err) => failed(err) });
 
-/** Nächste freie Farbe: neue Labels unterscheiden sich, ohne dass jemand eine Farbe wählen muss */
+/** Next Free Color: New Labels Differ Without Anyone Choosing a Color */
 export function nextLabelColor(labels: LabelDto[]): LabelColor {
   const used = new Map<string, number>();
   for (const l of labels) used.set(l.color, (used.get(l.color) ?? 0) + 1);
@@ -126,7 +126,7 @@ export function deleteLabel(projectId: string, l: LabelDto) {
   void outbox.enqueue({ opId, kind: 'label.remove', projectId, method: 'DELETE', url: `/api/labels/${l.id}`, body: { opId }, meta: { id: l.id } }).catch(() => {});
 }
 
-/** Labels an einer Aufgabe als Delta (wie Zuständige) */
+/** Labels at a task as delta (as responsible) */
 export function changeLabels(task: TaskDto, add: string[], remove: string[]): Promise<unknown> {
   const opId = newOpId();
   const labelIds = [...task.labelIds.filter((x) => !remove.includes(x)), ...add.filter((x) => !task.labelIds.includes(x))];
@@ -144,13 +144,13 @@ export function changeLabels(task: TaskDto, add: string[], remove: string[]): Pr
     .catch(() => {});
 }
 
-/** „Label ‚X‘ anlegen“ direkt beim Zuweisen – kein Umweg über eine Verwaltung */
+/** “Create label ‘X’” directly when assigning – no detour via an administration */
 export async function createAndAssignLabel(task: TaskDto, name: string, labels: LabelDto[]) {
   const label = await createLabel(task.projectId, name, nextLabelColor(labels));
   await changeLabels(task, [label.id], []);
 }
 
-/* ---------- Checkliste ---------- */
+/* ---------- Checklist ---------- */
 
 const checkFailed = (e: { projectId: string; meta?: Record<string, unknown> }, err: unknown) => {
   const m = e.meta as { taskId?: string } | undefined;
@@ -162,7 +162,7 @@ outbox.register('checklist.create', { done: (e, r) => upsertChecklistItem(e.proj
 outbox.register('checklist.update', {
   done: (e, r) => upsertChecklistItem(e.projectId, r as ChecklistItemDto),
   fail: (e, err) => {
-    // Text gleichzeitig geändert: den Stand der anderen Person zeigen, die eigene Fassung bleibt im Hinweis
+    // text changed at the same time: show the status of the other person, the own version remains in the note
     if (err instanceof ApiError && err.code === 'version_conflict') {
       const current = err.body.current as ChecklistItemDto;
       upsertChecklistItem(e.projectId, current);
@@ -231,7 +231,7 @@ export function moveChecklistItem(projectId: string, item: ChecklistItemDto, ite
   try {
     position = keyBetween(after?.position ?? null, before?.position ?? null);
   } catch {
-    /* Kollision: der Server rechnet neu */
+    /* Collision: the server recalculates */
   }
   const opId = newOpId();
   void outbox
@@ -264,7 +264,7 @@ export function removeChecklistEntry(projectId: string, item: ChecklistItemDto) 
     .catch(() => {});
 }
 
-/** Punkt zur Unteraufgabe aufwerten: verschwindet sofort aus der Checkliste, erscheint als Unteraufgabe */
+/** Upgrade point to subtask: disappears immediately from the checklist, appears as subtask */
 export function promoteChecklistItem(projectId: string, item: ChecklistItemDto) {
   const opId = newOpId();
   void outbox

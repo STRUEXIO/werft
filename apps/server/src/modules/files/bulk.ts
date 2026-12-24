@@ -13,11 +13,10 @@ import type { ProjectCtx as BaseCtx } from '../tasks/service.js';
 import * as repo from './repository.js';
 
 /**
- * 0.153 (ADR 0155): Sammelaktionen der Ablage – Verschieben in einen Ordner, Papierkorb (mit Rückweg), ZIP.
- * Jede Datei wird vor der Ausführung neu geprüft (sichtbar, nicht im Papierkorb); das Ergebnis nennt
- * „n verschoben, m nicht verändert“ und übersprungene mit Grund. Wiederholung derselben Operation = gleiches Ergebnis.
- * Namensgleichheit im Ziel wird nie still eine Fassung: die Datei bekommt einen freien Namen (in der Vorschau genannt).
- * Ändert sich durch den Zielordner der Leserkreis, braucht es eine ausdrückliche Bestätigung – wie beim Projekttransfer.
+ * 0.153 (ADR 0155): Collect actions of the filing - Move to a folder, Trash (with return), ZIP. Each file is
+ * checked (visible, not in the Trash); the result is named "n moved, m not changed" and skipped with reason.
+ * Repeat the same operation = same result. Name equality in the target never silently becomes a version: the
+ * file gets a free name (in the preview).
  */
 type Ctx = BaseCtx & { role: string; access: Access };
 type Q = Tx | typeof db;
@@ -123,7 +122,7 @@ export async function moveFiles(ctx: Ctx, input: { opId: string; fileIds: string
   });
 }
 
-/** In den Papierkorb bzw. zurück (Rückweg der Sammelaktion). Endgültiges Löschen bleibt getrennt. */
+/** Into the trash or back (return of the collection action). */
 export async function trashFiles(ctx: Ctx, input: { opId: string; fileIds: string[]; restore?: boolean }) {
   const { opId, ...request } = input;
   return runOperation<BulkResultDto & { bytes: number }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: input.restore ? 'file.bulkrestore' : 'file.bulktrash', request: { projectId: ctx.projectId, ...request } }, 200, async (tx) => {
@@ -164,8 +163,8 @@ export async function trashFiles(ctx: Ctx, input: { opId: string; fileIds: strin
 }
 
 /**
- * ZIP der Auswahl (aktuelle Fassungen) mit eindeutigen Pfaden „Ordner/Unterordner/Name“. Rechte werden beim Abruf
- * geprüft (nicht beim Auswählen) – wer inzwischen nichts mehr sieht, bekommt es nicht. Begrenzt auf 200 MB.
+ * ZIP of selection (current versions) with unique paths "folder/subfolder/name". Rights are checked on
+ * retrieval (not on selection) - who sees nothing now, does not get it.
  */
 export async function zipFiles(ctx: Ctx, fileIds: string[]): Promise<{ name: string; zip: Uint8Array; skipped: number }> {
   const ids = [...new Set(fileIds)].slice(0, BULK_MAX);

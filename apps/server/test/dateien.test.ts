@@ -2,11 +2,11 @@ import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /**
- * Paket P11 „Dateien“: Ablage mit Ordnern, Hochladen, Fassungen (gleicher Name = neue Fassung), Umbenennen und
- * Verschieben, Papierkorb mit Frist, Ordner auflösen, Verknüpfung mit Aufgaben, Anhänge in der Ablage, Suche,
- * Projektgrenzen.
+ * Package P11 “Files”: File storage with folders, upload, versions (same name = new version), renaming and
+ * moving, Recycle bin with deadline, folder resolution, linking to tasks, attachments in the filing, search,
+ * project boundaries.
  */
-dbDescribe('Dateien', () => {
+dbDescribe('Files', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: { cookie: string; id: string };
@@ -36,14 +36,14 @@ dbDescribe('Dateien', () => {
     otherPid = (await b().post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Fremd' })).data.id;
   });
 
-  it('hochladen; gleicher Name im selben Ordner = neue Fassung, Wiederholung legt nichts doppelt an', async () => {
+  it('upload; same name in the same folder = new version, repetition does not double', async () => {
     const opId = op();
     const r1 = await put(ana.cookie, `/api/projects/${pid}/files`, 'Angebot.txt', 'Fassung eins', 'text/plain', opId);
     expect(r1.status).toBe(201);
     expect(r1.data).toMatchObject({ newVersion: false, file: { name: 'Angebot.txt', versionNumber: 1, versionCount: 1, size: 12 } });
     const again = await put(ana.cookie, `/api/projects/${pid}/files`, 'Angebot.txt', 'Fassung eins', 'text/plain', opId);
     expect(again.data.file.id).toBe(r1.data.file.id);
-    // Briefing AF21: gleicher Name allein ersetzt nichts – ohne Angabe 409 mit der vorhandenen Datei
+    // Briefing AF21: same name alone does not replace anything – without specifying 409 with the existing file
     const ask = await put(ana.cookie, `/api/projects/${pid}/files`, 'angebot.TXT', 'Fassung zwei!', 'text/plain');
     expect(ask.status).toBe(409);
     expect(ask.data).toMatchObject({ code: 'same_name', current: { id: r1.data.file.id, versionNumber: 1 } });
@@ -51,13 +51,13 @@ dbDescribe('Dateien', () => {
     expect(r2.data).toMatchObject({ newVersion: true, file: { id: r1.data.file.id, versionNumber: 2, versionCount: 2 } });
     expect((await list()).files).toHaveLength(1);
 
-    // Fassungen: Inhalt je Fassung abrufbar, ältere wiederherstellbar
+    // Versions: Content available per version, older recoverable
     const versions = (await c().get(`/api/files/${r1.data.file.id}/versions`)).data.items;
     expect(versions.map((v: { number: number; current: boolean }) => `${v.number}:${v.current}`)).toEqual(['2:true', '1:false']);
     const old = await app.request(`/api/files/${r1.data.file.id}/download?version=${versions[1].id}`, { headers: { cookie: ana.cookie } });
     expect(await old.text()).toBe('Fassung eins');
     expect(old.headers.get('content-disposition')).toContain('attachment');
-    // Audit F01: eine bestimmte Fassung darf lange gecacht werden, die aktuelle nie ohne Nachfrage
+    // Audit F01: a certain version may be caged for a long time, the current one never without demand
     expect(old.headers.get('cache-control')).toContain('immutable');
     const latest = await app.request(`/api/files/${r1.data.file.id}/download?v=${r2.data.file.version}`, { headers: { cookie: ana.cookie } });
     expect(await latest.text()).toBe('Fassung zwei!');
@@ -68,7 +68,7 @@ dbDescribe('Dateien', () => {
     expect(await cur.text()).toBe('Fassung eins');
   });
 
-  it('Ordner: anlegen, Dateien hinein, umbenennen, verschieben (ohne Zyklus), Namenskonflikt abgelehnt', async () => {
+  it('Folder: Create, rename, move (without cycle), name conflict rejected', async () => {
     const a = (await c().post(`/api/projects/${pid}/folders`, { opId: op(), name: 'Anmeldungen' })).data;
     const sub = (await c().post(`/api/projects/${pid}/folders`, { opId: op(), name: '2026', parentId: a.id })).data;
     const f = (await put(ana.cookie, `/api/projects/${pid}/files?folder=${sub.id}`, 'Liste.txt', 'x')).data.file;
@@ -81,7 +81,7 @@ dbDescribe('Dateien', () => {
     expect((await c().patch(`/api/files/${f.id}`, { opId: op(), expectedVersion: 1, patch: { name: 'Z.txt' } })).status).toBe(409);
   });
 
-  it('Ordner auflösen: Inhalt wandert eine Ebene nach oben, gleichnamige bekommen einen Zusatz', async () => {
+  it('Resolve folder: Content moves up a level, with an addition of the same name', async () => {
     const box = (await c().post(`/api/projects/${pid}/folders`, { opId: op(), name: 'Kiste' })).data;
     await put(ana.cookie, `/api/projects/${pid}/files?folder=${box.id}`, 'Angebot.txt', 'aus der Kiste');
     await c().post(`/api/projects/${pid}/folders`, { opId: op(), name: 'Innen', parentId: box.id });
@@ -93,7 +93,7 @@ dbDescribe('Dateien', () => {
     expect(root.folders.some((x: { name: string }) => x.name === 'Kiste')).toBe(false);
   });
 
-  it('Papierkorb: löschen, zurückholen (Name frei halten), nach der Frist endgültig weg', async () => {
+  it('Recycle bin: delete, retrieve (keep name free), finally leave after the deadline', async () => {
     const f = (await put(ana.cookie, `/api/projects/${pid}/files`, 'Weg.txt', 'bald weg')).data.file;
     await c().del(`/api/files/${f.id}`, { opId: op() });
     expect((await list()).files.some((x: { id: string }) => x.id === f.id)).toBe(false);
@@ -112,7 +112,7 @@ dbDescribe('Dateien', () => {
     expect((await list()).trashCount).toBe(0);
   });
 
-  it('mit Aufgaben verknüpfen; Anhänge an Aufgaben erscheinen in der Ablage', async () => {
+  it('Link to tasks; attachments to tasks appear in the filing', async () => {
     const t = (await c().post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Busse buchen' })).data;
     const f = (await list()).files.find((x: { name: string }) => x.name === 'Angebot.txt');
     const l = await c().put(`/api/files/${f.id}/links`, { opId: op(), taskId: t.id, on: true });
@@ -126,7 +126,7 @@ dbDescribe('Dateien', () => {
     expect((await list()).attachmentCount).toBe(1);
   });
 
-  it('Suche findet Dateien nur bei zugeschalteter Ablage; Projektgrenzen', async () => {
+  it('Search finds files only when the storage is switched on; project limits', async () => {
     let s = (await c().get('/api/search?q=Angebot')).data;
     expect(s.files).toEqual([]);
     const p = (await c().get(`/api/projects/${pid}`)).data;
@@ -140,7 +140,7 @@ dbDescribe('Dateien', () => {
     expect((await b().get(`/api/projects/${pid}/files`)).status).toBe(404);
     expect((await put(ben.cookie, `/api/projects/${pid}/files`, 'x.txt', 'x')).status).toBe(404);
   });
-  it('Briefing AF21: gleicher Name bewusst als eigene Datei – „Name (2)“, keine neue Fassung', async () => {
+  it('Briefing AF21: same name consciously as its own file – “name (2)”, no new version', async () => {
     const folder = (await c().post(`/api/projects/${pid}/folders`, { opId: op(), name: 'Entwürfe' })).data;
     const one = await put(ana.cookie, `/api/projects/${pid}/files?folder=${folder.id}`, 'Plan.txt', 'eins', 'text/plain');
     const own = await put(ana.cookie, `/api/projects/${pid}/files?folder=${folder.id}&same=new`, 'plan.txt', 'zwei', 'text/plain');

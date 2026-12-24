@@ -5,7 +5,7 @@ import { PROJECT_PHOTOS, brandingSchema, isProjectPhotoUrl } from '@werft/contra
 import { CATALOG } from '../src/modules/blueprints/catalog.js';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-it('alle 103 Motive und Vorschaubilder sind vorhanden; jede Vorlage hat eine gültige Zuordnung', () => {
+it('all 103 motifs and thumbnails are present; each template has a valid assignment', () => {
   expect(PROJECT_PHOTOS).toHaveLength(103);
   expect(new Set(PROJECT_PHOTOS.map(p => p.url)).size).toBe(103);
   for (const photo of PROJECT_PHOTOS) {
@@ -18,25 +18,25 @@ it('alle 103 Motive und Vorschaubilder sind vorhanden; jede Vorlage hat eine gü
   for (const bp of CATALOG) expect(isProjectPhotoUrl(bp.coverUrl ?? ''), bp.key).toBe(true);
 });
 
-it('nur bekannte lokale Motive oder Raster-Uploads sind als Hintergrund erlaubt', () => {
+it('only known local motifs or grid uploads are allowed as background', () => {
   const base = { color: null, logo: null, teamId: null };
   for (const cover of [PROJECT_PHOTOS[0]!.url, 'data:image/png;base64,aGVsbG8=']) expect(brandingSchema.safeParse({ ...base, cover }).success).toBe(true);
   for (const cover of ['https://example.org/photo.jpg', '/project-photos/v1/missing.jpg', '/project-photos/v1/../../private.jpg', 'data:image/svg+xml;base64,aGVsbG8=']) expect(brandingSchema.safeParse({ ...base, cover }).success).toBe(false);
 });
 
-it('Orte, Säle und Gastronomie nutzen die Motive aus 0.354', () => {
+it('Places, halls and gastronomy use the motifs from 0.354', () => {
   for (const [key, filename] of [['T98', '94-saal-rednerpult'], ['T99', '92-wohnstrasse'], ['T112', '96-restaurant-tisch'], ['T79', '89-altstadt-platz']]) {
     expect(CATALOG.find(bp => bp.key === key)?.coverUrl).toBe(`/project-photos/v1/${filename}.jpg`);
   }
 });
 
-it('Wettbewerbe und Spendenaktionen verwenden die neuen spezifischen Motive', () => {
+it('Competitions and fundraising campaigns use the new specific motives', () => {
   for (const [key, filename] of [['T18', '83-wettbewerb-projektpraesentation'], ['T61', '85-preisverleihung-buehne'], ['T62', '84-jury-beratung'], ['T23', '86-spenden-sammelaktion']]) {
     expect(CATALOG.find(bp => bp.key === key)?.coverUrl).toBe(`/project-photos/v1/${filename}.jpg`);
   }
 });
 
-dbDescribe('Fotobibliothek und Vorlagenbilder', () => {
+dbDescribe('Photo library and template images', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, ws: string, cookie: string;
   beforeAll(async () => {
     await resetDatabase();
@@ -46,7 +46,7 @@ dbDescribe('Fotobibliothek und Vorlagenbilder', () => {
     cookie = setup.cookie;
   });
 
-  it('Katalogmotiv wird mit angelegt, bleibt idempotent und erscheint in der Lobby', async () => {
+  it('Catalogue motif is created, remains idempotent and appears in the lobby', async () => {
     const a = client(app, cookie);
     const input = { opId: op(), name: 'Workshop mit Bild', color: '#123456', anchors: {}, roles: {}, modules: [] };
     const installed = await a.post(`/api/workspaces/${ws}/blueprints/T13/install`, input);
@@ -65,7 +65,7 @@ dbDescribe('Fotobibliothek und Vorlagenbilder', () => {
     expect(cards.find((p: { id: string }) => p.id === id).coverUrl).toBe(appearance.cover.url);
   });
 
-  it('Bibliotheksauswahl, Upload, Fokus und feste eigene Vorlagenfassungen bleiben unabhängig', async () => {
+  it('Library selection, upload, focus and permanent template versions remain independent', async () => {
     const a = client(app, cookie);
     const id = (await a.post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Eigene Fotovorlage' })).data.id;
     const first = (await a.get(`/api/appearance/project/${id}`)).data;
@@ -87,7 +87,7 @@ dbDescribe('Fotobibliothek und Vorlagenbilder', () => {
     expect((await a.post(`/api/projects/${release.data.id}/duplicate`, copyInput)).data.id).toBe(copy.data.id);
   });
 
-  it('veröffentlichte Vorlagen halten auch geerbte Bilder mit ihrem Ausschnitt fest', async () => {
+  it('published templates also record inherited images with their cutout', async () => {
     const a = client(app, cookie);
     const initial = (await a.get(`/api/appearance/workspace/${ws}`)).data;
     const inherited = await a.put(`/api/appearance/workspace/${ws}`, { opId: op(), expectedVersion: initial.version, branding: { ...initial.branding, cover: PROJECT_PHOTOS[80]!.url, coverFocus: 35 } });

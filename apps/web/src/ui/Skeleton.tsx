@@ -3,10 +3,10 @@ import { t } from '../i18n/index.js';
 import { viewportHeight } from '../platform/pointer.js';
 
 /**
- * 0.157 (ADR 0163, Briefing „Flüssige Oberfläche“ F02): Ladestrukturen statt „Lädt …“. Sie zeigen die Geometrie der
- * Zielansicht (Kopf, Zeilen, Karten), sind nicht fokussierbar und für Screenreader verborgen; der umgebende Bereich ist
- * `aria-busy`. Erst nach 800 ms folgt ein kurzer Status für Screenreader – kein Blinken bei schnellen Antworten, keine
- * Welle über die Seite (ruhige Flächen; Bewegung nur ohne „Reduziert“).
+ * 0.157 (ADR 0163, Briefing “Liquid Surface” F02): Load structures instead of “Loads ...” They show the
+ * geometry of the target view (head, lines, cards), are not focusable and hidden for screen readers; the
+ * surrounding area is `aria-busy`Only after 800 ms does a short status for screen readers follow – no blinking
+ * with fast responses, no wave over the side (quiet surfaces; movement only without “reduced”).
  */
 const bar = 'rounded-md bg-zinc-200/70 dark:bg-zinc-800/70';
 
@@ -14,7 +14,7 @@ export function SkeletonBar({ className = '' }: { className?: string }) {
   return <span aria-hidden className={`block ${bar} ${className}`} />;
 }
 
-/** Bereich, der lädt: aria-busy, Geometrie als Kinder, verzögerter Status für Screenreader */
+/** Area that loads: aria-busy, geometry as children, delayed status for screen readers */
 export function Loading({ children, label, className = '' }: { children: ReactNode; label?: string; className?: string }) {
   const [long, setLong] = useState(false);
   useEffect(() => {
@@ -33,7 +33,7 @@ export function Loading({ children, label, className = '' }: { children: ReactNo
   );
 }
 
-/** Zeilen einer Liste – Anzahl aus der sichtbaren Fläche, nicht als Behauptung über Treffer */
+/** Lines of a list – number from the visible area, not as a claim about hits */
 export function rowsFor(rowPx: number, offsetPx = 260, max = 14) {
   return Math.max(3, Math.min(max, Math.floor((viewportHeight() - offsetPx) / rowPx)));
 }
@@ -68,7 +68,7 @@ export function CardsSkeleton({ cards = 2, lines = 3 }: { cards?: number; lines?
   );
 }
 
-/** Werkzeugkopf (wie `ToolHeader`/`.section-toolbar`) */
+/** Tool head (such as `ToolHeader`/`.section-toolbar`) */
 export function HeaderSkeleton() {
   return (
     <div className="section-toolbar">
@@ -81,7 +81,7 @@ export function HeaderSkeleton() {
 
 export type SkeletonKind = 'list' | 'board' | 'table' | 'calendar' | 'grid' | 'cards' | 'split' | 'overview';
 
-/** Ladestruktur je Ansicht – nur Maße und Struktur, nie dasselbe große Paket wie die Ansicht */
+/** Loading structure per view – only dimensions and structure, never the same large package as the view */
 export function ViewSkeleton({ kind, label }: { kind: SkeletonKind; label?: string }) {
   return (
     <Loading label={label}>
@@ -158,7 +158,7 @@ export function ViewSkeleton({ kind, label }: { kind: SkeletonKind; label?: stri
   );
 }
 
-/** Erster Abruf fehlgeschlagen: verständlich, mit Wiederholung, im vorgesehenen Bereich */
+/** First call failed: understandable, with repetition, in the intended area */
 export function LoadError({ onRetry, text }: { onRetry: () => void; text?: string }) {
   return (
     <div role="alert" data-load-error="" className="flex flex-wrap items-center gap-3 rounded-xl border border-red-200 bg-red-50 px-3 py-3 text-sm text-red-900 dark:border-red-900 dark:bg-red-950/40 dark:text-red-100">
@@ -170,7 +170,7 @@ export function LoadError({ onRetry, text }: { onRetry: () => void; text?: strin
   );
 }
 
-/** Aktualisierung fehlgeschlagen, alter Stand bleibt sichtbar */
+/** Updating failed, old status remains visible */
 export function StaleNotice({ onRetry }: { onRetry: () => void }) {
   return (
     <p role="status" data-stale="" className="flex flex-wrap items-center gap-2 text-xs text-amber-800 dark:text-amber-300">

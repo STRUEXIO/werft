@@ -18,12 +18,12 @@ import { checkPassword, hash, hashPassword, seal, unseal } from '../shares/servi
 import { unassignFromOpenTasks } from '../tasks/service.js';
 
 /**
- * Abnahme 0.58 N01 (ADR 0055): ganzes Projekt per Link. Ein Link trägt Stufe (Ansehen/Kommentieren/Bearbeiten),
- * optional Passwort und Ablauf. Wer ihn öffnet und einen Namen angibt, bekommt ein leichtes Linkgast-Konto und wird
- * Projektgast mit „ganzem Projekt“ – alle Lese- und Schreibwege prüfen damit dieselben Regeln wie für Kontogäste
- * (Zugriffsbereich, Team-Bereiche, Gast-Schreibliste, Ablauf über `guest_until`, Notfallsperre über `guest_hold`).
- * Verwalten darf nur die Projektleitung; der Link verleiht keine Workspace-Mitgliedschaft im eigentlichen Sinn
- * (Rolle `guest` sieht vom Workspace nichts) und nie weitere Projekte.
+ * Approval 0.58 N01 ADR 0055: whole project by link. A link carries level (view/comment/edit), optional
+ * password and expiration. Who opens it and enters a name, gets a light link guest account and becomes a
+ * project guest with "whole project" - all reading and writing ways check the same rules as for account guests
+ * (access area, team areas, guest write list, expiration over `guest_until`Emergency suspension over
+ * `guest_hold`Manage only the project management; the link does not confer a workspace membership in the actual
+ * sense (role) `guest` sees nothing of the workspace) and never more projects.
  */
 
 const { projectLink, linkGuest, projectMember, guestHold, user, session, workspaceMember, project } = schema;
@@ -33,7 +33,7 @@ export type LinkCtx = { actor: SessionUser; workspaceId: string; projectId: stri
 const scopeOf = (projectId: string) => ({ type: 'project' as const, id: projectId });
 const urlOf = (token: string) => `${config.publicUrl}/l/${token}`;
 
-/** Verwalten (Liste, Stufe, Widerruf) geht auch bei „Teilen per Link aus“ – nur Neues anlegen nicht */
+/** Manage (list, level, revocation) also goes with “Share by link” – only create new things does not */
 async function requireLead(q: Q, ctx: LinkCtx, creating = false) {
   if (ctx.role !== 'lead') throw notFound();
   const [p] = await q.select().from(project).where(eq(project.id, ctx.projectId));
@@ -97,7 +97,7 @@ export async function create(ctx: LinkCtx, input: CreateProjectLinkInput) {
       const p = await requireLead(tx, ctx, true);
       if (p.settings?.externalLock) throw unprocessable('Externe Zugriffe sind gesperrt – erst entsperren.');
       if (input.expiresOn && input.expiresOn < today()) throw unprocessable('Das Ende liegt in der Vergangenheit.', { expiresOn: ['vergangen'] });
-      // ADR 0235: Umfang – Bereiche müssen im Projekt liegen; Werkzeuge bereinigt (null = alle)
+      // ADR 0235: Scope – Areas must be in the project; tools cleaned (zero = all)
       const areaIds = input.wholeProject ? [] : await guests.checkAreas(tx, ctx.projectId, input.areaIds);
       const token = randomBytes(24).toString('base64url');
       const [row] = await tx
@@ -120,14 +120,14 @@ export async function create(ctx: LinkCtx, input: CreateProjectLinkInput) {
       await emitEvent(tx, { scope: scopeOf(ctx.projectId), workspaceId: ctx.workspaceId, type: 'access.changed', actorId: ctx.actor.id, opId, meta: { action: 'project-link-created', name: ACCESS_TEXT[input.access] } });
       return dto(tx, row!);
     },
-    // gespeicherte Antwort ohne Link (abrufbar bleibt er nur über die Liste – mit Rechteprüfung)
+    // saved response without link (it remains retrievable only via the list – with rights check)
     (b) => ({ ...b, url: null }),
   );
 }
 
 const ACCESS_TEXT = { view: 'Ansehen', comment: 'Kommentieren', execute: 'Ausführen', edit: 'Bearbeiten' } as const;
 
-/** Stufe, Ablauf, Passwort, Bezeichnung – Stufe und Ablauf gelten sofort für alle Linkgäste dieses Links */
+/** Level, Expiration, Password, Title – Level and Expiration apply immediately to all link guests of this link */
 export async function update(ctx: LinkCtx, id: string, input: UpdateProjectLinkInput) {
   const { opId, expectedVersion, patch } = input;
   return runOperation<ProjectLinkDto>(
@@ -139,7 +139,7 @@ export async function update(ctx: LinkCtx, id: string, input: UpdateProjectLinkI
       if (!row || row.revokedAt) throw notFound('Diesen Link gibt es nicht mehr.');
       if (row.version !== expectedVersion) throw versionConflict(await dto(tx, row));
       if (patch.expiresOn && patch.expiresOn < today()) throw unprocessable('Das Ende liegt in der Vergangenheit.', { expiresOn: ['vergangen'] });
-      // ADR 0235: Umfang ändern – wirkt sofort für alle Linkgäste dieses Links
+      // ADR 0235: Change scope – immediately affects all link guests of this link
       const whole = patch.wholeProject ?? row.wholeProject;
       const scope =
         patch.wholeProject !== undefined || patch.areaIds !== undefined
@@ -165,7 +165,7 @@ export async function update(ctx: LinkCtx, id: string, input: UpdateProjectLinkI
   );
 }
 
-/** Stufe und Ende eines Links auf alle seine Linkgäste übertragen (aktive und ruhende) */
+/** Transfer the level and end of a link to all its link guests (active and dormant) */
 async function applyToGuests(tx: Tx, ctx: LinkCtx, link: typeof projectLink.$inferSelect, opId: string) {
   const ids = (await tx.select({ userId: linkGuest.userId }).from(linkGuest).where(eq(linkGuest.linkId, link.id))).map((r) => r.userId);
   if (!ids.length) return;
@@ -174,7 +174,7 @@ async function applyToGuests(tx: Tx, ctx: LinkCtx, link: typeof projectLink.$inf
     .set({ guestAccess: link.access, guestUntil: link.expiresOn, guestWhole: link.wholeProject, guestTools: normalizeLinkTools(link.tools), version: sql`${projectMember.version} + 1` })
     .where(and(eq(projectMember.projectId, link.projectId), inArray(projectMember.userId, ids), eq(projectMember.role, 'guest')))
     .returning({ userId: projectMember.userId });
-  // ADR 0235: Bereiche des Links für alle aktiven Linkgäste
+  // ADR 0235: Areas of the link for all active link guests
   const areaIds = link.wholeProject ? [] : link.areaIds;
   for (const a of active) await guests.setGrants(tx, link.projectId, a.userId, areaIds);
   const held = await tx.select().from(guestHold).where(and(eq(guestHold.projectId, link.projectId), inArray(guestHold.userId, ids)));
@@ -183,15 +183,15 @@ async function applyToGuests(tx: Tx, ctx: LinkCtx, link: typeof projectLink.$inf
       .update(guestHold)
       .set({ snapshot: { ...h.snapshot, access: link.access, until: link.expiresOn, wholeProject: link.wholeProject, areaIds, tools: normalizeLinkTools(link.tools) } })
       .where(and(eq(guestHold.projectId, h.projectId), eq(guestHold.userId, h.userId)));
-  // abgelaufen und verlängert: ruhenden Zugang zurückholen (nicht während einer Sperre)
+  // expired and extended: retrieve dormant access (not during a lock)
   for (const h of held) if (h.reason === 'expired' && (!link.expiresOn || link.expiresOn >= today())) await guests.restoreGuest(tx, link.projectId, h.userId, { until: link.expiresOn, reason: 'expired' }, ctx.actor.id, opId);
   for (const a of active) await notifyMeChanged(tx, a.userId);
   await emitAccessChanged(tx, ctx, opId);
 }
 
 /**
- * Widerruf: der Link gilt nicht mehr, jede Mitgliedschaft (auch ruhende) seiner Linkgäste endet, ihre Sitzungen
- * werden gelöscht – offene Ansichten bekommen beim nächsten Abruf bzw. über den Live-Abgleich „kein Zugang“.
+ * Revocation: the link no longer applies, each membership (even resting) of its link guests ends, their
+ * sessions are deleted – open views get “no access” at the next call or via the live match.
  */
 export async function revokeTx(tx: Tx, actor: SessionUser, id: string, opId: string): Promise<boolean> {
   const [row] = await tx.select().from(projectLink).where(eq(projectLink.id, id)).for('update');
@@ -229,19 +229,19 @@ export async function revoke(ctx: LinkCtx, id: string, opId: string) {
   });
 }
 
-/** Einen einzelnen Linkgast entfernen (Projektleitung) – über die Gästeverwaltung bzw. „Externe Zugriffe“ */
+/** Remove an individual link guest (project management) – via the guest management or “External access” */
 export async function isLinkGuest(q: Q, userId: string) {
   const [r] = await q.select({ linkId: linkGuest.linkId }).from(linkGuest).where(eq(linkGuest.userId, userId));
   return r ?? null;
 }
 
-/* ---------- Abnahme 0.63: „Teilen per Link“ aus – Linkgäste ruhen ---------- */
+/* ---------- Approval 0.63: “Share by link” – link guests rest ---------- */
 
 /**
- * Projekteinstellung „Teilen per Link → Aus“: alle Linkgäste des Projekts ruhen (`guest_hold`, Grund `links`) –
- * dieselbe Mechanik wie Ablauf und Notfallsperre, damit jeder Leseweg, Schreibweg, Dateiabruf und Live-Raum den
- * Zugang sofort nicht mehr sieht. Kontogäste und Mitglieder sind nicht betroffen. Sitzungen bleiben (für die
- * verständliche Meldung und das spätere Wiedereinschalten), tragen aber keine Rechte mehr.
+ * Project setting “Share by link → Off”: all link guests of the project rest ()`guest_hold`, reason `links` –
+ * the same mechanism as the process and the emergency lock, so that every read, write, file retrieval and live
+ * room immediately no longer sees the access. Account guests and members are not affected. Sessions remain (for
+ * the understandable message and later re-enter) but no longer have any rights.
  */
 export async function pauseLinkGuests(tx: Tx, projectId: string, actorId: string | null, opId: string | null): Promise<number> {
   const rows = await tx
@@ -255,8 +255,8 @@ export async function pauseLinkGuests(tx: Tx, projectId: string, actorId: string
 }
 
 /**
- * Wiedereinschalten: nur Linkgäste gültiger Links kommen zurück. Widerrufene Links bleiben beendet, abgelaufene ruhen
- * als abgelaufen, während einer Notfallsperre ruhen sie mit Grund `lock` weiter (Entsperren holt sie dann zurück).
+ * Re-engage: only link guests of valid links come back. Revoked links remain terminated, expired rest as
+ * expired, during an emergency block they rest with reason `lock` (unlock then gets them back).
  */
 export async function resumeLinkGuests(tx: Tx, projectId: string, actorId: string, opId: string): Promise<number> {
   const [p] = await tx.select().from(project).where(eq(project.id, projectId));
@@ -276,7 +276,7 @@ export async function resumeLinkGuests(tx: Tx, projectId: string, actorId: strin
   return n;
 }
 
-/** Abnahme 0.63: Zustand des eigenen Linkgast-Zugangs (für `/api/me`) */
+/** Approval 0.63: state of own link guest access (for `/api/me`) */
 export async function linkAccessOf(userId: string): Promise<{ projectId: string; project: string; state: 'active' | 'paused' | 'locked' | 'expired' } | null> {
   const [lg] = await db.select({ projectId: linkGuest.projectId, name: project.name }).from(linkGuest).innerJoin(project, eq(project.id, linkGuest.projectId)).where(eq(linkGuest.userId, userId));
   if (!lg) return null;
@@ -288,10 +288,10 @@ export async function linkAccessOf(userId: string): Promise<{ projectId: string;
 }
 
 /**
- * B02 (Nachprüfung 0.64): Bestandsbereinigung für Altzustände aus 0.63.0 – „Teilen per Link aus“, aber noch aktive
- * Linkgast-Mitgliedschaft ohne Halt. Läuft beim Start (und beliebig oft): je betroffenem Projekt unter derselben
- * Projektsperre wie Beitritt und Einstellungen; nur Linkgäste, nie Kontogäste. Ruhen beendet Live-Verbindungen
- * (`project.member.removed`); der Verlauf hält die Bereinigung fest. Zweiter Lauf findet nichts mehr.
+ * B02 (review 0.64): Adjustment of old status from 0.63.0 – “Exit by link”, but still active link guest
+ * membership without stop. Expires at start (and as often as desired): per affected project under the same
+ * project block as joining and settings; only link guests, never account guests. Rest ends live connections
+ * (`project.member.removed`); the course holds the cleanup. Second run finds nothing more.
  */
 export async function repairPausedLinkGuests(): Promise<number> {
   const rows = await db
@@ -314,7 +314,7 @@ export async function repairPausedLinkGuests(): Promise<number> {
   return total;
 }
 
-/* ---------- Übersichten (Externe Zugriffe, Notfallsperre) ---------- */
+/* ---------- Overviews (external access, emergency block) ---------- */
 
 export async function linksOf(projectIds: string[]) {
   if (!projectIds.length) return [];
@@ -332,14 +332,14 @@ export async function activeCount(q: Q, projectId: string): Promise<number> {
   return r?.n ?? 0;
 }
 
-/* ---------- Öffentlich: Vorschau und Beitreten ---------- */
+/* ---------- Public: Preview and Entry ---------- */
 
 interface Resolved {
   link: typeof projectLink.$inferSelect;
   project: typeof project.$inferSelect;
 }
 
-/** Gilt dieser Link gerade? null = unbekannt, zurückgezogen, abgelaufen, Teilen aus, Projekt archiviert oder gesperrt */
+/** Does this link apply right now? null = unknown, retracted, expired, Shared, Project archived or blocked */
 export async function resolve(token: string): Promise<Resolved | null> {
   if (!/^[A-Za-z0-9_-]{20,100}$/.test(token)) return null;
   const [link] = await db.select().from(projectLink).where(eq(projectLink.tokenHash, hash(token)));
@@ -365,7 +365,7 @@ export async function preview(token: string, viewer: SessionUser | null): Promis
   return { project: r.project.name, brand: await publicBrand(r.project.id), label: r.link.label, access: r.link.access, expiresOn: r.link.expiresOn, hasPassword: !!r.link.passwordHash, tools: ['tasks', ...s.tools.filter((x) => x !== 'overview' && (r.link.tools ? (r.link.tools as string[]).includes(x) : isGuestTool(x)))], signedIn: await signedInState(r, viewer) };
 }
 
-/** Sitzungs-Cookie wie Better Auth (Token.HMAC-SHA256, Base64, URL-kodiert) */
+/** Session cookie such as Better Auth (Token.HMAC-SHA256, Base64, URL-encoded) */
 async function sessionCookie(token: string, expires: Date): Promise<string> {
   const ctx = await auth.$context;
   const c = ctx.authCookies.sessionToken;
@@ -377,7 +377,7 @@ async function sessionCookie(token: string, expires: Date): Promise<string> {
   return parts.join('; ');
 }
 
-/** Nur für Tests: gezielt anhalten (vor bzw. nach den Sperren des Beitritts), um parallele Abläufe zu prüfen */
+/** For tests only: stop targeted (before or after the accession ban) to test parallel processes */
 export const joinHooks: { beforeLock?: () => Promise<void>; afterLock?: () => Promise<void> } = {};
 
 export interface JoinOutcome {
@@ -386,8 +386,8 @@ export interface JoinOutcome {
 }
 
 /**
- * Beitreten: Name (selbst angegeben) und ggf. Passwort. Schon als Linkgast dieses Links oder als Projektmitglied
- * angemeldet → einfach weiter. Mit einem anderen Konto angemeldet → Hinweis (wir melden niemanden still ab).
+ * Join: Name (self-specified) and password if applicable. Already registered as a link guest of this link or as
+ * a project member → just continue. Signed in with another account → Note (we do not sign anyone off silently).
  */
 export async function join(token: string, input: { name: string; password?: string }, viewer: SessionUser | null, meta: { ip: string | null; userAgent: string | null }): Promise<JoinOutcome> {
   const r = await resolve(token);
@@ -401,14 +401,14 @@ export async function join(token: string, input: { name: string; password?: stri
   }
   const userId = randomUUID();
   const token2 = randomBytes(32).toString('base64url');
-  // Sitzung höchstens 30 Tage; der Zugang selbst endet mit dem Link (guest_until, Widerruf)
+  // Session maximum 30 days; the access itself ends with the link (guest_until, revocation)
   const expires = new Date(Date.now() + 30 * 86_400_000);
   await db.transaction(async (tx) => {
     await joinHooks.beforeLock?.();
-    // B01 (Nachprüfung 0.64): feste Sperrreihenfolge PROJEKT → LINK. Projekteinstellungen (Teilen aus, updateProject)
-    // und die Notfallsperre sperren dieselbe Projektzeile; dadurch laufen Beitritt und Ausschalten nacheinander ab:
-    // Ausschalten zuerst → der Beitritt sieht „aus“ und scheitert; Beitritt zuerst → das Ausschalten lässt den neuen
-    // Linkgast ruhen. Alle Prüfungen danach, unmittelbar vor dem Anlegen.
+    // B01 (check 0.64): fixed blocking order project → LINKProject settings (Share out), updateProject
+    // and the emergency block block the same project line, thereby successively running joining and switching off:
+    // Turning off first → joining looks “look” and fails; joining first → turning off leaves the new
+    // All tests after that, immediately before the docking.
     const [p] = await tx.select().from(project).where(eq(project.id, r.project.id)).for('update');
     const [link] = await tx.select().from(projectLink).where(eq(projectLink.id, r.link.id)).for('update');
     await joinHooks.afterLock?.();
@@ -420,13 +420,13 @@ export async function join(token: string, input: { name: string; password?: stri
     await tx.insert(linkGuest).values({ userId, linkId: link.id, projectId: p.id });
     await tx.update(projectLink).set({ lastUsedAt: new Date() }).where(eq(projectLink.id, link.id));
     await tx.insert(session).values({ id: randomUUID(), token: token2, userId, expiresAt: expires, ipAddress: meta.ip, userAgent: meta.userAgent?.slice(0, 300) ?? null });
-    // Verlauf: wer über den Link dazukam (Name selbst angegeben)
+    // History: who came to the link (name self-inscribed)
     await emitEvent(tx, { scope: scopeOf(p.id), workspaceId: p.workspaceId, type: 'access.changed', actorId: userId, opId: null, meta: { action: 'project-link-joined', name: input.name.trim() } });
   });
   return { body: { projectId: r.project.id, workspaceId: r.project.workspaceId }, cookie: await sessionCookie(token2, expires) };
 }
 
-/** Linkgäste dürfen ihr Konto nicht in ein vollwertiges verwandeln (E-Mail, Passwort, Passkey) */
+/** Link guests may not turn their account into a full-fledged one (email, password, passkey) */
 export function guardLinkGuestAuth(viewer: SessionUser | null, path: string) {
   if (!viewer || !isLinkGuestEmail(viewer.email)) return;
   if (/\/api\/auth\/(sign-out|get-session|list-sessions)$/.test(path)) return;

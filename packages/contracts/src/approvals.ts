@@ -2,12 +2,12 @@ import { z } from 'zod';
 import { opIdSchema, uuidSchema } from './common.js';
 import { daySchema } from './projects.js';
 
-/* ---------- Audit 0.36 Etappe C: Abnahme (ADR 0035) ---------- */
+/* ---------- Audit 0.36 Stage C: Approval ADR 0035 ---------- */
 
-/** Was sich abnehmen lässt: Aufgabe, Notiz (Seite) oder Datei – jeweils in einer festen Fassung */
+/** What can be removed: task, note (page) or file – each in a fixed version */
 export const APPROVAL_KINDS = ['task', 'page', 'file'] as const;
 export type ApprovalKind = (typeof APPROVAL_KINDS)[number];
-/** offen · abgenommen · Änderungen erbeten · zurückgezogen */
+/** open · accepted · requested changes · withdrawn */
 export const APPROVAL_STATES = ['pending', 'approved', 'changes', 'withdrawn'] as const;
 export type ApprovalState = (typeof APPROVAL_STATES)[number];
 
@@ -16,9 +16,9 @@ export interface ApprovalDto {
   projectId: string;
   kind: ApprovalKind;
   targetId: string;
-  /** Titel bzw. Dateiname zum Zeitpunkt der Anfrage */
+  /** Title or file name at the time of request */
   title: string;
-  /** Fassung (Datei) bzw. Version (Notiz), die abgenommen wird; bei Aufgaben null (Stand = Zeitpunkt) */
+  /** Version (file) or version (note) that is accepted; for tasks zero (status = time) */
   versionId: string | null;
   versionNumber: number | null;
   requestedBy: string | null;
@@ -29,11 +29,11 @@ export interface ApprovalDto {
   decidedAt: string | null;
   comment: string | null;
   createdAt: string;
-  /** Inhalt seit der Anfrage verändert (die Abnahme gilt für die damalige Fassung) */
+  /** Content changed since the request (the approval applies to the version at that time) */
   changedSince: boolean;
-  /** Ordner der Datei (für den Link in die Ablage) */
+  /** Folder of the file (for the link to the shelf) */
   folderId: string | null;
-  /** ADR 0086: Teil eines Freigabeverfahrens (Lauf, Stufe) */
+  /** ADR 0086: Part of a approval process (run, stage) */
   runId?: string | null;
   stepIndex?: number | null;
 }
@@ -55,12 +55,12 @@ export const decideApprovalInput = z
   .object({ opId: opIdSchema, decision: z.enum(['approved', 'changes']), comment: text.optional() })
   .refine((x) => x.decision === 'approved' || !!x.comment, { message: 'Bitte kurz sagen, was sich ändern soll.', path: ['comment'] });
 
-/* ---------- Freigabeverfahren (G10, ADR 0086) ---------- */
+/* ---------- approval procedure (G10), ADR 0086 ---------- */
 
 /**
- * Ein Lauf hat geordnete Stufen auf EINER festen Fassung; jede Stufe besteht aus ausdrücklichen Abnahmeanfragen und legt
- * fest, ob alle oder eine Person genügt. Spätere Stufen beginnen erst nach dem vorgesehenen Ergebnis. „Änderungen“ stoppt
- * den Lauf; eine neue Fassung braucht einen neuen Lauf (nie still übertragen). Automationen stimmen nie zu.
+ * A run has orderly steps on one fixed version; each stage consists of explicit approval requests and
+ * determines whether all or one person is sufficient. Later stages begin only after the intended result.
+ * “Changes” stop the run; a new version needs a new run (never silently transferred). Automations never agree.
  */
 export const RUN_STEP_MODES = ['all', 'any'] as const;
 export type RunStepMode = (typeof RUN_STEP_MODES)[number];
@@ -80,7 +80,7 @@ export const startRunInput = z.object({
     .max(RUN_STEPS_MAX),
   message: text.optional(),
   dueDate: daySchema.nullable().optional(),
-  /** Folgearbeit: entsteht als Aufgabe erst, wenn der ganze Lauf abgenommen ist */
+  /** Follow-up work: arises as a task only when the whole run is taken off */
   followUp: z.string().trim().max(500).optional(),
 });
 export const substituteInput = z.object({ opId: opIdSchema, approvalId: uuidSchema, userId: z.string().min(1).max(100), reason: z.string().trim().min(1, 'Bitte den Grund der Vertretung angeben').max(500) });
@@ -108,39 +108,39 @@ export interface ApprovalRunDto {
   finishedAt: string | null;
   followUp: string | null;
   followTaskId: string | null;
-  /** Inhalt hat eine neuere Fassung als die des Laufs – ein neuer Lauf wäre nötig */
+  /** Content has a newer version than that of the run – a new run would be necessary */
   changedSince: boolean;
-  /** aktive Stufe ohne offene Anfrage (z. B. Zugriff entzogen) – Vertretung nötig */
+  /** active level without open request (e.g. access withdrawn) – representation required */
   blocked: boolean;
   steps: RunStepDto[];
 }
 
-/* ---------- Freigaben-Register (W4, ADR 0071) ---------- */
+/* ---------- release register (W 4), ADR 0071 ---------- */
 
 export const REGISTER_FILTERS = ['mine', 'open', 'decided'] as const;
 export type RegisterFilter = (typeof REGISTER_FILTERS)[number];
 
 /**
- * Eine Zeile im Register: Abnahme (`approval`) oder Gesprächsentscheidung (`decision`, je Thema die neueste; ein Thema
- * mit „Entscheidung nötig“ ohne Entscheidung ist offen). Nur Inhalte, die die Person sieht.
+ * One line in the register: approval ()`approval`) or conversational decision (`decision`, the latest for each
+ * topic; a topic with "need to make a decision" without a decision is open.
  */
 export interface RegisterItemDto {
   key: string;
   type: 'approval' | 'decision';
   id: string;
-  /** ADR 0077: Entscheidungsanfragen zusätzlich `draft` (nur für die anlegende Person sichtbar) */
+  /** ADR 0077: Decision requests additionally `draft` (visible only to the creator) */
   state: 'pending' | 'approved' | 'changes' | 'withdrawn' | 'open' | 'decided' | 'draft';
   title: string;
   target: { kind: 'task' | 'page' | 'file' | 'topic' | 'decision'; id: string; folderId: string | null; gone: boolean };
   versionNumber: number | null;
   changedSince: boolean;
-  /** Abnahme: angefragte Person; Entscheidung: wer entschieden hat */
+  /** Request: Requested person; decision: who made the decision */
   responsibleId: string | null;
   requestedBy: string | null;
   dueDate: string | null;
-  /** Entscheidungstext oder Kommentar zur Abnahme */
+  /** Decision text or commentary on approval */
   text: string | null;
-  /** Gesprächsentscheidung: Zahl früherer (ersetzter) Entscheidungen im Thema */
+  /** Conversation decision: number of previous (replaced) decisions in the topic */
   earlier: number;
   at: string;
 }

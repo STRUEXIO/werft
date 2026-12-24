@@ -4,10 +4,11 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 const PNG = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAD0lEQVR4nGP4z8DAwPAfAAcAAf9+CLHQAAAAAElFTkSuQmCC';
 
 /**
- * ADR 0322: Projektstand mit längerer Notiz (bis 2000 Zeichen) und Bild – Foto der Bibliothek oder eigenes Bild, das nur
- * über die Projektrechte ausgeliefert wird; ohne Angabe bleibt das Bild, null entfernt es, Status entfernen löscht es.
+ * ADR 0322: Project status with longer note (up to 2000 characters) and image – photo of the library or own
+ * image, which is delivered only via the project rights; without indication, the image remains, zero removes
+ * it, status removes it.
  */
-dbDescribe('Projektstand mit Bild', () => {
+dbDescribe('Project status with picture', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: { cookie: string; id: string }, ben: { cookie: string; id: string }, cara: { cookie: string; id: string };
   let pid: string;
@@ -29,18 +30,18 @@ dbDescribe('Projektstand mit Bild', () => {
     await as(ana).post(`/api/projects/${pid}/members`, { opId: op(), userId: ben.id });
   });
 
-  it('nimmt lange Notizen mit Absätzen und ein Foto der Bibliothek an', async () => {
+  it('Takes long notes with paragraphs and a photo of the library', async () => {
     const note = `Stand\n\n${'x'.repeat(1990)}`;
     expect((await patch({ kind: 'on_track', note, image: '/project-photos/v1/23-apps.jpg', imageFocus: 30, imageFocusX: 80 })).status).toBe(200);
     expect(await health()).toMatchObject({ kind: 'on_track', note, imageUrl: '/project-photos/v1/23-apps.jpg', imageFocus: 30, imageFocusX: 80 });
-    // nur der Bildpunkt ändert sich, das Bild bleibt
+    // only the image point changes, the image remains
     expect((await patch({ kind: 'on_track', note, imageFocusX: 10 })).status).toBe(200);
     expect(await health()).toMatchObject({ imageUrl: '/project-photos/v1/23-apps.jpg', imageFocus: 30, imageFocusX: 10 });
     expect((await patch({ kind: 'on_track', note: 'y'.repeat(2001) })).status).toBe(400);
     expect((await patch({ kind: 'on_track', note: 'x', image: 'https://example.com/bild.jpg' })).status).toBe(400);
   });
 
-  it('eigenes Bild: geprüft, nur für Projektmitglieder, bleibt ohne Angabe, null und Status entfernen löschen es', async () => {
+  it('own image: checked, only for project members, remains without specifying, zero and remove status delete it', async () => {
     expect((await patch({ kind: 'at_risk', note: 'kein Bild', image: 'data:image/png;base64,AAAA' })).status).toBe(400);
     expect((await patch({ kind: 'at_risk', note: 'mit Bild', image: PNG })).status).toBe(200);
     const url = (await health()).imageUrl as string;
@@ -49,7 +50,7 @@ dbDescribe('Projektstand mit Bild', () => {
     expect(img.status).toBe(200);
     expect(img.res.headers.get('content-type')).toBe('image/png');
     expect((await as(cara).get(url)).status).toBe(404);
-    // Status ändern ohne Bildangabe: Bild bleibt
+    // Change status without image: image remains
     expect((await patch({ kind: 'critical', note: 'anders' })).status).toBe(200);
     expect((await health()).imageUrl).toBe(url);
     expect((await patch({ kind: 'critical', note: 'anders', image: null })).status).toBe(200);

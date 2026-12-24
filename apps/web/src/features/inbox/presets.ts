@@ -1,4 +1,4 @@
-/** Vorschläge für „Später erinnern“: in 3 Stunden, heute Abend (18 Uhr), morgen 8 Uhr, Montag 8 Uhr */
+/** Proposals for “Remember later”: in 3 hours, tonight (6 p.m.), tomorrow 8 p.m., Monday 8 p.m. */
 export function reminderPresets(now = new Date()): { key: 'later' | 'evening' | 'tomorrow' | 'monday'; at: Date }[] {
   const at = (days: number, h: number) => {
     const d = new Date(now);

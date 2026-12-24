@@ -15,9 +15,9 @@ import { toast } from '../../platform/toast.js';
 import { Input } from '../../ui/ui.js';
 
 /**
- * ADR 0116 (Nachprüfung 0.111 F05): Kosten an der Aufgabe. Dieselben Positionen und Summen wie im Budget (eine Position
- * an zwei Aufgaben zählt nie doppelt – es sind die Summen der Position). Zusage/Ausgabe „für diese Aufgabe“ verknüpft
- * Position und Aufgabe in derselben Operation. Nur für Budget-Berechtigte eingebunden (Server: sonst 404).
+ * ADR 0116 (check 0.111 F05): Cost of the task. Same items and totals as in the budget (one item on two tasks
+ * never counts twice – it is the totals of the position). Commitment/Expenditure “for this task” links position
+ * and task in the same operation. Only for budget authorized persons involved (server: otherwise 404).
  */
 export function TaskCosts({ task }: { task: TaskDto }) {
   const pid = task.projectId;
@@ -39,7 +39,7 @@ export function TaskCosts({ task }: { task: TaskDto }) {
   };
   const current = form ? lines.find((l) => l.id === form.lineId) : undefined;
 
-  // Regel R2: ohne Kosten nur eine kompakte Aktion, keine leere Rubrik
+  // Rule R2: at no cost only a compact action, not an empty heading
   if (!lines.length && !picking && !q.data.time)
     return (
       <div>
@@ -53,7 +53,7 @@ export function TaskCosts({ task }: { task: TaskDto }) {
       <h3 className="flex items-center gap-2 text-sm font-semibold">
         <Wallet className="size-4 text-zinc-500" aria-hidden /> {t('costs.title')}
       </h3>
-      {/* 0.144: tatsächliche Arbeitszeitkosten dieser Aufgabe – getrennt von Plananteil und Summen der Position */}
+      {/* 0.144: actual working time costs of this task – separate from plan share and sums of the position */}
       {q.data.time && (
         <p className="flex flex-wrap items-baseline gap-x-2 rounded-xl border border-zinc-200 px-3 py-2 text-sm dark:border-zinc-800" data-task-time-costs={q.data.time.cents}>
           <span className="font-medium">{t('costs.timeActual')}</span>
@@ -88,7 +88,7 @@ export function TaskCosts({ task }: { task: TaskDto }) {
                     </div>
                   ))}
                 </dl>
-                {/* ADR 0139: Anteil dieser Aufgabe – getrennt von der Gesamtsumme der Position beschriftet */}
+                {/* ADR 0139: Percentage of this task – labeled separately from the total of the position */}
                 <Share pid={pid} lineId={l.id} taskId={task.id} share={l.tasks.find((x) => x.id === task.id)?.shareCents ?? null} note={l.tasks.find((x) => x.id === task.id)?.shareNote ?? null} />
                 {mine.length > 0 && <p className="text-xs text-zinc-500">{t('costs.forThis', { n: mine.length })}</p>}
                 <div className="flex flex-wrap gap-1">

@@ -4,7 +4,7 @@ import { requireUser, type AppEnv } from '../../app/context.js';
 import { notFound, parseJson } from '../../app/errors.js';
 import * as service from './service.js';
 
-/** W10: Externe Zugriffe – Übersicht, einzelner Widerruf, Notfallsperre je Projekt (Rechte: `scopeOf`) */
+/** W10: External accesses – Overview, individual revocation, emergency blocking per project (rights: `scopeOf`) */
 export const externalRoutes = new Hono<AppEnv>();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 

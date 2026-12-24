@@ -4,9 +4,9 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * Paket P7: Mein Tag (projektübergreifend, nur Sichtbares, persönliches Vormerken) und Suche der Befehlspalette.
+ * Package P7: My day (cross-project, only visible, personal earmarking) and search of the command palette.
  */
-dbDescribe('Mein Tag und Suche', () => {
+dbDescribe('My day and search', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -32,7 +32,7 @@ dbDescribe('Mein Tag und Suche', () => {
     await as(ana).post(`/api/projects/${pA}/members`, { opId: op(), userId: ben.id });
   });
 
-  it('zeigt mir Zugewiesenes und Vorgemerktes aus allen Projekten – nichts von anderen', async () => {
+  it('shows me assigned and pre-noted things from all projects – nothing from others', async () => {
     const busse = await task(ana, pA, 'Busse buchen', { assigneeIds: [ana.id], dueDate: '2026-10-26' });
     await task(ana, pA, 'Zelte prüfen', { assigneeIds: [ben.id] });
     const skizze = await task(ana, pB, 'Skizze schreiben');
@@ -44,11 +44,11 @@ dbDescribe('Mein Tag und Suche', () => {
     expect(d.projects.map((p: { name: string }) => p.name).sort()).toEqual(['Förderantrag 100%', 'Sommercamp']);
     expect(d.projects.every((p: { cursor: number }) => p.cursor > 0)).toBe(true);
     expect((await day(ben)).items.map((t: { title: string }) => t.title).sort()).toEqual(['Geheim', 'Zelte prüfen']);
-    expect((await as(ben).put(`/api/tasks/${skizze.id}/my-day`, { opId: op(), on: true })).status).toBe(404); // fremdes Projekt
+    expect((await as(ben).put(`/api/tasks/${skizze.id}/my-day`, { opId: op(), on: true })).status).toBe(404); // another project
     void busse;
   });
 
-  it('aus Mein Tag angelegt = vorgemerkt; heute Erledigtes; Entfernen; archivierte Projekte bleiben draußen', async () => {
+  it('from My day created = noted; today done; removed; archived projects remain outside', async () => {
     const neu = await task(ana, pA, 'Elternbrief', { assigneeIds: [ana.id], myDay: true });
     let d = await day(ana);
     expect(d.items.find((t: { id: string }) => t.id === neu.id)?.pinned).toBe(true);
@@ -65,7 +65,7 @@ dbDescribe('Mein Tag und Suche', () => {
     await as(ana).patch(`/api/projects/${pA}`, { opId: op(), expectedVersion: proj.version + 1, patch: { archived: false } });
   });
 
-  it('ungelesene Erwähnungen stehen mit in Mein Tag', async () => {
+  it('Unread Mentions Are In My Day', async () => {
     const t = await task(ben, pA, 'Material');
     await as(ben).post(`/api/tasks/${t.id}/comments`, { opId: op(), body: `<@${ana.id}> schaust du drüber?` });
     const d = await day(ana);
@@ -73,7 +73,7 @@ dbDescribe('Mein Tag und Suche', () => {
     expect(d.mentions[0]).toMatchObject({ kind: 'mention', title: 'Material' });
   });
 
-  it('Suche: nur sichtbare Projekte und Aufgaben, Sonderzeichen sind kein Platzhalter', async () => {
+  it('Search: only visible projects and tasks, special characters are not placeholders', async () => {
     const r = (await as(ana).get('/api/search?q=bu')).data;
     expect(r.tasks.map((t: { title: string }) => t.title)).toEqual(['Busse buchen']);
     expect((await as(ana).get('/api/search?q=geheim')).data).toEqual({ projects: [], tasks: [], files: [], pages: [], topics: [], journal: [], events: [], contacts: [] });
@@ -81,7 +81,7 @@ dbDescribe('Mein Tag und Suche', () => {
     expect((await as(ana).get(`/api/search?q=${encodeURIComponent('100%')}`)).data.projects.map((p: { name: string }) => p.name)).toEqual(['Förderantrag 100%']);
     expect((await as(ana).get(`/api/search?q=${encodeURIComponent('%')}`)).data).toEqual({ projects: [], tasks: [], files: [], pages: [], topics: [], journal: [], events: [], contacts: [] });
     expect((await as(ana).get(`/api/search?q=${encodeURIComponent('_%')}`)).data.tasks).toEqual([]);
-    // Audit F16: „In diesem Projekt“
+    // Audit F16: “In this project”
     expect((await as(ana).get(`/api/search?q=bu&project=${pA}`)).data.tasks.map((t: { title: string }) => t.title)).toEqual(['Busse buchen']);
     expect((await as(ana).get(`/api/search?q=bu&project=${pB}`)).data.tasks).toEqual([]);
     expect((await as(ana).get(`/api/search?q=f%C3%B6rder&project=${pA}`)).data.projects).toEqual([]);

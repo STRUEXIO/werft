@@ -8,7 +8,7 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
  * ADR 0281: audit log. Sign-ins (also failed), access and rights changes, settings and exports are recorded with
  * person, channel and address; no secrets; instance admins see all, workspace admins only their workspace.
  */
-dbDescribe('Audit-Protokoll (ADR 0281)', () => {
+dbDescribe('Audit protocol (ADR 0281)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let admin: string;
@@ -24,7 +24,7 @@ dbDescribe('Audit-Protokoll (ADR 0281)', () => {
     ben = await inviteNewUser(app, admin, ws, 'ben@werft.test');
   });
 
-  it('Anmeldungen und Fehlversuche mit Methode und Adresse', async () => {
+  it('Registration and failed attempts with method and address', async () => {
     await app.request('/api/auth/sign-in/email', { method: 'POST', headers: { 'content-type': 'application/json', 'x-forwarded-for': '203.0.113.7' }, body: JSON.stringify({ email: 'ben@werft.test', password: 'falsch-falsch' }) });
     await signIn(app, 'ben@werft.test');
     const all = await entries(admin, '/api/admin/audit', '?group=auth');
@@ -34,7 +34,7 @@ dbDescribe('Audit-Protokoll (ADR 0281)', () => {
     expect(JSON.stringify(all)).not.toContain('falsch-falsch');
   });
 
-  it('Rechteänderungen mit Person, Workspace und Kanal – ohne Geheimnisse', async () => {
+  it('Rights changes with person, workspace and channel – without secrets', async () => {
     const m = (await client(app, ana.cookie).get(`/api/workspaces/${ws}/members`)).data.items.find((x: { userId: string }) => x.userId === ben.id);
     await client(app, ana.cookie).patch(`/api/workspaces/${ws}/members/${ben.id}`, { opId: op(), expectedVersion: m.version, patch: { role: 'admin' } });
     const tok = await client(app, admin).post('/api/me/tokens', { opId: op(), id: randomUUID(), name: 'SIEM', scope: 'write', expiresInDays: 30 });
@@ -53,7 +53,7 @@ dbDescribe('Audit-Protokoll (ADR 0281)', () => {
     expect(text).not.toContain(tok.data.secret);
   });
 
-  it('Workspace-Admins sehen nur ihren Workspace; Mitglieder nichts', async () => {
+  it('Workspace admins only see their workspace; members nothing', async () => {
     const mine = await entries(ana.cookie, `/api/workspaces/${ws}/audit`);
     expect(mine.length).toBeGreaterThan(0);
     expect(mine.every((e) => e.workspaceId === ws)).toBe(true);
@@ -64,7 +64,7 @@ dbDescribe('Audit-Protokoll (ADR 0281)', () => {
     expect((await client(app, ben.cookie).get(`/api/workspaces/${ws}/audit`)).status).toBe(403);
   });
 
-  it('ADR 0301: Regeln, Abnahmen, Stundensätze und verweigerte Zugriffe – ohne Freitext', async () => {
+  it('ADR 0301: Rules, approvals, hourly rates and denied accesses – without free text', async () => {
     const a = client(app, admin);
     const pid = (await a.post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Nachweise' })).data.id;
     await a.post(`/api/projects/${pid}/members`, { opId: op(), userId: ben.id });
@@ -77,7 +77,7 @@ dbDescribe('Audit-Protokoll (ADR 0281)', () => {
     const p = (await a.get(`/api/projects/${pid}`)).data;
     await a.patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['time'] } });
     expect((await a.post(`/api/projects/${pid}/time-rates`, { opId: op(), id: randomUUID(), userId: null, cents: 9000, validFrom: '2026-01-01', validTo: null })).status).toBe(201);
-    // verweigert: dreimal derselbe Versuch → ein Eintrag; der nächste nach Ablauf zählt die Wiederholungen
+    // denied: three times the same attempt → one entry; the next after expiration counts the repetitions
     for (let i = 0; i < 3; i++) expect((await client(app, ben.cookie).get('/api/admin/audit')).status).toBe(403);
     const all = await entries(admin);
     expect(all.find((e) => e.action === 'automation.create')).toMatchObject({ actorEmail: 'admin@werft.test' });
@@ -96,7 +96,7 @@ dbDescribe('Audit-Protokoll (ADR 0281)', () => {
     expect((await entries(admin, '/api/admin/audit', '?group=finance')).some((e) => e.action === 'time.rate.create')).toBe(true);
   });
 
-  it('Export als CSV und JSON-Zeilen; jeder Export steht selbst im Protokoll', async () => {
+  it('Export as CSV and JSON lines; each export is itself in the protocol', async () => {
     const csv = await app.request(`/api/workspaces/${ws}/audit/export?group=access`, { headers: { cookie: ana.cookie } });
     expect(csv.headers.get('content-type')).toContain('text/csv');
     const text = await csv.text();
@@ -110,7 +110,7 @@ dbDescribe('Audit-Protokoll (ADR 0281)', () => {
     expect(r.status).toBe(403);
   });
 
-  it('blättert und filtert; Aufbewahrung wird eingehalten', async () => {
+  it('flips and filters; storage is observed', async () => {
     const first = (await client(app, admin).get('/api/admin/audit?limit=2')).data;
     expect(first.items).toHaveLength(2);
     const second = (await client(app, admin).get(`/api/admin/audit?limit=2&before=${first.next}`)).data;

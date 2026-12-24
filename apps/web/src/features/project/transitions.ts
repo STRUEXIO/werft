@@ -4,8 +4,9 @@ import { t } from '../../i18n/index.js';
 import { api } from '../../platform/api.js';
 
 /**
- * ADR 0170 (W3): Voraussetzungen für Statuswechsel im Browser – nur Anzeige vor dem Wechsel. Geprüft wird immer auf dem
- * Server beim Schreiben (frischer Stand); abgewiesene Wechsel erklärt der Ausgangskorb (`transition_blocked`).
+ * ADR 0170 (W3): Conditions for changing status in the browser – only display before the change. Checking is
+ * always done on the server when writing (fresh state); rejected change is explained by the initial basket
+ * (`transition_blocked`).
  */
 export const useStatusRules = (projectId: string, enabled = true) =>
   useQuery({ queryKey: ['p', projectId, 'statusRules'], queryFn: () => api.get<{ items: StatusRuleDto[] }>(`/api/projects/${projectId}/status-rules`), staleTime: 60_000, enabled });
@@ -16,11 +17,11 @@ export function useTransitions(projectId: string, taskId: string, enabled: boole
   return useQuery({ queryKey: ['p', projectId, 'transitions', taskId], queryFn: () => api.get<TaskTransitionsDto>(`/api/tasks/${taskId}/transitions`), enabled: enabled && any, staleTime: 5_000 });
 }
 
-/** Ohne verborgene Titel oder Zahlen: offene Vorgänger, die man nicht sieht, heißen nur „Vorarbeiten offen“ */
+/** Without hidden titles or numbers: open predecessors that you do not see are only called “preparatory work open” */
 export function problemText(p: TransitionProblemDto, fields: CustomFieldDto[]): string {
   if (p.kind === 'broken') return t('rules.broken');
   if (p.kind === 'field') return t('rules.missingField', { name: fieldLabel(p.ref, fields) });
-  // W-R04: Abnahme vorhanden, aber überholt – oder fehlt für den gewählten Bezug
+  // W-R04: Approval available, but obsolete – or missing for the selected reference
   if (p.kind === 'approval') return t(p.stale ? 'rules.missing.approvalStale' : `rules.missing.approval.${(p.ref ?? 'task') as 'task'}`);
   return t(`rules.missing.${p.kind}` as 'rules.missing.assignee');
 }

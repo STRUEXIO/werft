@@ -4,7 +4,7 @@ import { user } from '../../platform/db/authSchema.js';
 import { ts } from '../../platform/db/types.js';
 import { project } from '../projects/schema.js';
 
-/** Ziele & Risiken (ADR 0084): einfache Register mit Historie (Messwerte, Prüfungen) – Historie nur anfügen */
+/** Objectives & Risks (ADR 0084): simple register with history (measurements, tests) – attach history only */
 export const projectGoal = pgTable(
   'project_goal',
   {
@@ -22,7 +22,7 @@ export const projectGoal = pgTable(
     note: text('note'),
     state: text('state').notNull().default('open'),
     stateReason: text('state_reason'),
-    /** ADR 0091: für Gäste im Statusbericht freigegeben */
+    /** ADR 0091: Released for guests in status report */
     shared: boolean('shared').notNull().default(false),
     createdBy: text('created_by').references(() => user.id, { onDelete: 'set null' }),
     createdAt: ts('created_at').notNull().defaultNow(),

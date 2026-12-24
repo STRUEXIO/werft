@@ -13,8 +13,8 @@ import { LoadError, ViewSkeleton } from '../../ui/Skeleton.js';
 import { StorageBackendCard } from './StorageBackendCard.js';
 
 /**
- * 0.154 (ADR 0156): wirksame Grenzen mit Herkunft („Servervorgabe“ / „Instanz“), Speicherverbrauch, Aufbewahrung,
- * Vorgaben für neue Freigabelinks und Sicherungsstatus. Servervorgaben sind schreibgeschützt und harte Obergrenzen.
+ * 0.154 (ADR 0156): effective limits with origin (“server default” / “instance”), memory consumption, storage,
+ * presets for new release links and backup status. Server defaults are read-only and hard limits.
  */
 const KEY = ['admin', 'storage'] as const;
 export const useStorage = () => useQuery({ queryKey: KEY, queryFn: () => api.get<StorageDto>('/api/admin/storage') });
@@ -38,7 +38,7 @@ function Row({ label, value, origin, hint }: { label: string; value: React.React
   );
 }
 
-/** Speichern eines Teils der Grenzen – Konflikt (anderer Stand) lädt neu und sagt es */
+/** Saving a part of the borders – conflict (other state) reloads and says it */
 export function useSaveLimits() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -62,7 +62,7 @@ export function useSaveLimits() {
 const intOrNull = (v: string) => (v.trim() === '' ? null : Number(v));
 const valid = (v: number | null, max: number) => v === null || (Number.isInteger(v) && v >= 1 && v <= max);
 
-/* ---------- Allgemeines: Zeitzone, Aufbewahrung ---------- */
+/* ---------- General: time zone, storage ---------- */
 export function GeneralFacts() {
   const q = useStorage();
   const s = q.data;
@@ -116,7 +116,7 @@ export function GeneralFacts() {
   );
 }
 
-/* ---------- Dateien und Speicher ---------- */
+/* ---------- Files and memories ---------- */
 export function StoragePanel() {
   const q = useStorage();
   const s = q.data;
@@ -188,7 +188,7 @@ export function StoragePanel() {
   );
 }
 
-/* ---------- ADR 0215: Vorgabe „Im Verlauf antworten“ bei Aufgaben aus Kommentaren ---------- */
+/* ---------- ADR 0215: Defined “Respond in the course” for tasks from comments ---------- */
 export function CommentTaskDefault() {
   const s = useStorage().data;
   const save = useSaveLimits();
@@ -204,7 +204,7 @@ export function CommentTaskDefault() {
   );
 }
 
-/* ---------- Externe Zugriffe: Vorgaben für neue Freigabelinks ---------- */
+/* ---------- External accesses: Specifications for new sharing links ---------- */
 export function ShareDefaults() {
   const q = useStorage();
   const s = q.data;
@@ -244,7 +244,7 @@ export function ShareDefaults() {
   );
 }
 
-/* ---------- Betrieb: Sicherung ---------- */
+/* ---------- Operation: Safety ---------- */
 export function BackupCard() {
   const s = useStorage().data;
   if (!s) return null;

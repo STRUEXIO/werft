@@ -10,7 +10,7 @@ import type { ProjectCtx } from '../tasks/service.js';
 import * as repo from './repository.js';
 import { forDownload, upload } from './service.js';
 
-/** Datei und Inhalt werden an dieselbe unveränderliche Fassung gebunden. */
+/** File and content are bound to the same unchangeable version. */
 export async function readText(ctx: ProjectCtx, id: string): Promise<TextFileDto> {
   const file = await repo.fileDto(db, ctx.projectId, id, ctx.access, ctx.actor.id);
   if (!file || file.deletedAt) throw notFound();
@@ -35,7 +35,7 @@ export async function saveText(ctx: ProjectCtx, input: { opId: string; content: 
   if (!format) throw unprocessable('Nur TXT- und Markdown-Dateien bis 512 KB können hier bearbeitet werden.');
   const bytes = Buffer.from(input.content, 'utf8');
   if (bytes.length > TEXT_FILE_MAX_BYTES || input.content.includes('\0')) throw unprocessable('Nur TXT- und Markdown-Dateien bis 512 KB können hier bearbeitet werden.');
-  // Auch eine leere neue Textdatei ist sinnvoll; der allgemeine Upload weist leere Dateien weiterhin ab.
+  // An empty new text file is also useful; the general upload still rejects empty files.
   const tmp = path.join(config.dataDir, 'tmp');
   await mkdir(tmp, { recursive: true });
   const tmpPath = path.join(tmp, randomUUID());

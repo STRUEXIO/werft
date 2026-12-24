@@ -1,4 +1,4 @@
-// Erzeugt mit tools/generate-symbols.mjs aus lucide-react 0.545.0.
+// Created with tools/generate-symbols.mjs from lucide-react 0.545.0.
 import { Dam, DatabaseBackup, DatabaseZap, Database, DecimalsArrowLeft, DecimalsArrowRight, Delete, Dessert, Diameter, DiamondMinus, DiamondPercent, DiamondPlus, Diamond, Dice1, Dice2, Dice3, Dice4, Dice5, Dice6, Dices, Diff, Disc2, Disc3, DiscAlbum, Disc, Divide, DnaOff, Dna, Dock, Dog, DollarSign, Donut, DoorClosedLocked, DoorClosed, DoorOpen, Dot, Download, DraftingCompass, Drama, Dribbble, Drill, Drone, DropletOff, Droplet, Droplets, Drum, Drumstick, Dumbbell } from 'lucide-react';
 const symbols = {
   'dam': Dam,

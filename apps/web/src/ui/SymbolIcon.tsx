@@ -1,4 +1,4 @@
-// Erzeugt mit tools/generate-symbols.mjs aus lucide-react 0.545.0.
+// Created with tools/generate-symbols.mjs from lucide-react 0.545.0.
 import { lazy, Suspense } from 'react';
 import type { SymbolId } from '@werft/domain';
 const common = new Set(["circle","circle-dot","circle-check","clock","hourglass","play","pause","flag","star","heart","zap","target","rocket","inbox","archive","folder","briefcase","building","home","users","user","message-circle","mail","phone","calendar","clipboard","list-checks","file-text","book-open","graduation-cap","lightbulb","pencil","palette","image","camera","music","video","code","bug","wrench","settings","shield-check","lock","globe","map-pin","truck","package","shopping-cart","house"]);

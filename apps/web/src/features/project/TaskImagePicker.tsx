@@ -7,7 +7,7 @@ import { t } from '../../i18n/index.js';
 import { useFolderContent } from '../../platform/queries.js';
 import { Button, Input } from '../../ui/ui.js';
 
-/** Nur sichtbare Projektdateien; Auswahl ist zunächst ein Entwurf, die Quelldatei bleibt unverändert. */
+/** Only visible project files; selection is initially a draft, the source file remains unchanged. */
 export function TaskImagePicker({ projectId, selected, onSelect, disabled }: { projectId: string; selected?: string; onSelect: (file: FileDto) => void; disabled: boolean }) {
   const [folderId, setFolderId] = useState<string | null>(null);
   const [search, setSearch] = useState('');

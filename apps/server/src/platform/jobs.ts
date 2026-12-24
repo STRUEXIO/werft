@@ -2,10 +2,10 @@ import { and, eq, lt, sql as dsql } from 'drizzle-orm';
 import { db, schema, type Tx } from './db/index.js';
 
 /**
- * Dauerhafte Aufträge (Leitlinie, Seite 10). Einreihen immer in der fachlichen Transaktion; ausgeführt wird
- * nach dem Commit von `startJobWorker` mit `FOR UPDATE SKIP LOCKED` (mehrere Instanzen sicher), begrenzten
- * Wiederholungen und wachsendem Abstand. Ein abgebrochener Prozess hinterlässt `running`-Aufträge, die nach
- * Ablauf von `STALE_MS` wieder aufgenommen werden – Handler müssen daher idempotent sein.
+ * Permanent orders (guideline, page 10). Always lined up in the professional transaction; executed after the
+ * commit of `startJobWorker` with `FOR UPDATE SKIP LOCKED` (several instances secure), limited repetitions and
+ * growing distance. A broken-off process leaves `running` orders that are resumed after `STALE_MS` has expired
+ * – traders must therefore be idempotent.
  */
 export type JobHandler = (payload: unknown) => Promise<void>;
 const handlers = new Map<string, JobHandler>();
@@ -28,7 +28,7 @@ let timer: ReturnType<typeof setTimeout> | undefined;
 let stopped = false;
 let wake: (() => void) | undefined;
 
-/** Einen fälligen Auftrag holen und ausführen; true, wenn einer lief */
+/** Then, when the truth is revealed, the truth is revealed. */
 export async function runOneJob(): Promise<boolean> {
   const claimed = await db.transaction(async (tx) => {
     const rows = await tx.execute<{ id: number; kind: string; payload: unknown; attempts: number; max_attempts: number }>(dsql`
@@ -55,7 +55,7 @@ export async function runOneJob(): Promise<boolean> {
   } catch (err) {
     const message = err instanceof Error ? err.message : String(err);
     const failed = claimed.attempts >= claimed.max_attempts;
-    // 30 s, 2 min, 8 min, 32 min … (höchstens 6 h)
+    // 30 s, 2 min, 8 min, 32 min... (maximum 6 h)
     const delay = Math.min(6 * 3_600_000, 30_000 * 4 ** (claimed.attempts - 1));
     await db
       .update(schema.job)
@@ -72,7 +72,7 @@ export function startJobWorker(intervalMs = 5_000): void {
     if (stopped) return;
     try {
       while (!stopped && (await runOneJob())) {
-        /* alle fälligen abarbeiten */
+        /* All due processing */
       }
     } catch (err) {
       console.error('Auftragsarbeiter', err);
@@ -87,7 +87,7 @@ export function startJobWorker(intervalMs = 5_000): void {
   void loop();
 }
 
-/** Nach dem Einreihen sofort nachsehen, statt auf den nächsten Takt zu warten */
+/** After rowing, look immediately instead of waiting for the next beat */
 export function kickJobWorker(): void {
   clearTimeout(timer);
   wake?.();
@@ -99,7 +99,7 @@ export function stopJobWorker(): void {
   wake?.();
 }
 
-/** Erledigte Aufträge nach 14 Tagen entfernen */
+/** Remove completed orders after 14 days */
 export async function pruneJobs(): Promise<void> {
   await db.delete(schema.job).where(and(eq(schema.job.status, 'done'), lt(schema.job.finishedAt, new Date(Date.now() - 14 * 86_400_000))));
 }

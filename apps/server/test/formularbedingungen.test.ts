@@ -3,11 +3,11 @@ import { beforeAll, expect, it } from 'vitest';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /**
- * Bedingte Formularfelder (G03, ADR 0092): Feld erscheint nur bei passender früherer Antwort; ausgeblendete Felder
- * sind nie Pflicht, werden nie gespeicherte Antwort (auch nicht, wenn der Browser sie trotzdem schickt); Ketten;
- * Struktur wird beim Speichern geprüft.
+ * Conditional form fields (G03, ADR 0092): field appears only if a suitable earlier response; hidden fields are
+ * never mandatory, never saved response (even if the browser sends them anyway); chains; structure is checked
+ * when saving.
  */
-dbDescribe('Bedingte Formularfelder', () => {
+dbDescribe('Conditional form fields', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ana: { cookie: string; id: string };
   let pid: string;
@@ -31,24 +31,24 @@ dbDescribe('Bedingte Formularfelder', () => {
     await as().patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['intake'] } });
   });
 
-  it('Struktur: Bedingung nur auf frühere Auswahl-/Ankreuzfelder mit vorhandenem Wert', async () => {
+  it('Structure: Condition only on previous selection/tick boxes with existing value', async () => {
     const bad = async (fs: unknown[]) => (await as().post(`/api/projects/${pid}/forms`, { opId: op(), id: randomUUID(), title: 'x', fields: fs })).status;
     expect(await bad([{ key: 'a', label: 'A', kind: 'text', required: false, showIf: { key: 'b', values: ['x'] } }, { key: 'b', label: 'B', kind: 'choice', required: false, options: ['x'] }])).toBe(400);
     expect(await bad([{ key: 'a', label: 'A', kind: 'text', required: false }, { key: 'b', label: 'B', kind: 'text', required: false, showIf: { key: 'a', values: ['x'] } }])).toBe(400);
     expect(await bad([{ key: 'a', label: 'A', kind: 'choice', required: false, options: ['x'] }, { key: 'b', label: 'B', kind: 'text', required: false, showIf: { key: 'a', values: ['y'] } }])).toBe(400);
   });
 
-  it('Pflicht nur wenn sichtbar; Ausgeblendetes wird nicht gespeichert; Ketten', async () => {
+  it('Duty only when visible; hidden is not stored; chains', async () => {
     const fid = randomUUID();
     const f = await as().post(`/api/projects/${pid}/forms`, { opId: op(), id: fid, title: 'Workshop anfragen', fields });
     expect(f.status).toBe(201);
     await as().patch(`/api/forms/${fid}`, { opId: op(), expectedVersion: f.data.version, patch: { state: 'open' } });
     const token = f.data.token;
     expect((await pub().get(`/api/f/${token}`)).data.fields[2].showIf).toEqual({ key: 'art', values: ['Schule'] });
-    // Privatperson: Schulname nicht Pflicht; mitgeschickte Werte ausgeblendeter Felder fallen weg
+    // Private person: school name not mandatory; values of hidden fields sent along with the school name are omitted
     const s1 = await pub().post(`/api/f/${token}`, { submissionId: randomUUID(), answers: { thema: 'Robotik', art: 'Privatperson', schule: 'Geheim-Gymnasium', rechnung: true, kst: '4711' } });
     expect(s1.status).toBe(201);
-    // Schule: Schulname Pflicht; Rechnung angekreuzt → Kostenstelle Pflicht
+    // School: school name mandatory; bill ticked → Cost center mandatory
     const s2 = await pub().post(`/api/f/${token}`, { submissionId: randomUUID(), answers: { thema: 'Coding', art: 'Schule', rechnung: true } });
     expect(s2.status).toBe(422);
     expect(Object.keys(s2.data.fieldErrors).sort()).toEqual(['kst', 'schule']);

@@ -10,7 +10,7 @@ const { folder, file, fileVersion, fileLink, attachment, task } = schema;
 
 export const toFolderDto = (r: typeof folder.$inferSelect): FolderDto => ({ id: r.id, parentId: r.parentId, name: r.name, areaId: r.areaId, version: r.version });
 
-/** Zugriffsbereich (P15): Bereich einer Datei = Bereich ihres Ordners (ohne Ordner = Allgemein) */
+/** Access area (P15): File area = folder area (without folder = General) */
 const fileArea = sql`(select ${folder.areaId} from ${folder} where ${folder.id} = ${file.folderId})`;
 const fileVisible = (access?: Access) => (access ? areaCondition(access, fileArea) : undefined);
 
@@ -35,11 +35,11 @@ export async function getFile(q: Q, projectId: string, id: string, forUpdate = f
   return row ?? null;
 }
 
-/** Dateizeilen → DTOs mit Angaben der aktuellen Fassung, Fassungszahl und verknüpften Aufgaben (ohne N+1) */
+/** File lines → DTOs with details of the current version, version number and associated tasks (without N+1) */
 export async function fileDtos(q: Q, rows: (typeof file.$inferSelect)[], access?: Access, viewer?: string): Promise<FileDto[]> {
   if (!rows.length) return [];
   const ids = rows.map((r) => r.id);
-  // W08: offene Rückmeldungen, Abnahmestand, persönlicher Lesestand
+  // W08: open feedback, approval status, personal reading status
   const open = await q
     .select({ fileId: schema.fileComment.fileId, n: sql<number>`count(*)::int` })
     .from(schema.fileComment)
@@ -65,7 +65,7 @@ export async function fileDtos(q: Q, rows: (typeof file.$inferSelect)[], access?
   // ADR 0363: name and kind of the storage services of linked external files
   const serviceIds = [...new Set(versions.map((v) => v.remote?.serviceId).filter((x): x is string => !!x))];
   const services = serviceIds.length ? await q.select({ id: schema.driveService.id, name: schema.driveService.name, kind: schema.driveService.kind }).from(schema.driveService).where(inArray(schema.driveService.id, serviceIds)) : [];
-  // verknüpfte Aufgaben nur, soweit sichtbar (P15)
+  // linked tasks only where visible (P15)
   const tags = await tagIdsOf(q, ids);
   const links = await q
     .select({ fileId: fileLink.fileId, taskId: fileLink.taskId })
@@ -111,7 +111,7 @@ function remoteDto(r: RemoteRef, services: { id: string; name: string; kind: Dri
   return { serviceId: r.serviceId, serviceName: s?.name ?? '', kind: s?.kind ?? 'webdav', mode: r.accountId ? 'service' : 'personal', mime: r.mime, size: r.size, modifiedAt: r.modifiedAt };
 }
 
-/** 0.152: Tags je Datei (Reihenfolge nach Namen) – die Datei ist sichtbar, also auch ihre Begriffe */
+/** 0.152: Tags per file (order by name) – the file is visible, so also its terms */
 export async function tagIdsOf(q: Q, fileIds: string[]): Promise<Map<string, string[]>> {
   if (!fileIds.length) return new Map();
   const rows = await q
@@ -131,8 +131,8 @@ export async function fileDto(q: Q, projectId: string, id: string, access?: Acce
 }
 
 /**
- * W08: „neu“ bezieht sich auf meinen Lesestand: seit meinem letzten Öffnen eine Fassung von jemand anderem oder eine
- * fremde Rückmeldung. Nie geöffnet: nur, wenn sie in den letzten 7 Tagen von jemand anderem kam (kein Dauer-„neu“).
+ * W08: "new" refers to my reading status: since my last opening, a version of someone else or a third-party
+ * feedback. Never open: only if it came from someone else in the last 7 days (no continuous "new").
  */
 function unreadFor(viewer: string, r: typeof file.$inferSelect, uploader: string | null, seenAt: Date | null, lastForeign: string | null): boolean {
   const foreignVersion = uploader !== viewer;
@@ -173,7 +173,7 @@ export async function counts(q: Q, projectId: string, access?: Access) {
   return { attachmentCount: Number(a?.n ?? 0), trashCount: Number(t?.n ?? 0) };
 }
 
-/** Anhänge an (nicht gelöschten) Aufgaben – Sicht „An Aufgaben“ in der Ablage */
+/** Attachments to (undeleted) tasks – View “To tasks” in the tray */
 export async function taskAttachments(q: Q, projectId: string, access?: Access): Promise<TaskAttachmentEntryDto[]> {
   const rows = await q
     .select({ a: attachment, taskTitle: task.title })
@@ -208,7 +208,7 @@ export async function filesOfTask(q: Q, projectId: string, taskId: string, acces
   );
 }
 
-/** Aktive Datei gleichen Namens (ohne Groß/Klein) im selben Ordner */
+/** Active file of the same name (without large/small) in the same folder */
 export async function sameName(q: Q, projectId: string, folderId: string | null, name: string, exceptId?: string) {
   const [row] = await q
     .select()
@@ -225,7 +225,7 @@ export async function sameName(q: Q, projectId: string, folderId: string | null,
   return row ?? null;
 }
 
-/** W03: Bilder des Projekts für die Titelbild-Wahl – nur sichtbare, nicht im Papierkorb, aktuelle Fassung ein Bild */
+/** W03: Pictures of the project for the cover picture choice – only visible, not in the waste bin, current version one picture */
 export async function visibleImages(q: Q, projectId: string, access?: Access): Promise<FileDto[]> {
   const rows = await q
     .select({ f: file })
@@ -237,7 +237,7 @@ export async function visibleImages(q: Q, projectId: string, access?: Access): P
   return fileDtos(q, rows.map((r) => r.f), access);
 }
 
-/** W03: eine bestimmte Datei, sofern für diese Person sichtbar und nicht im Papierkorb */
+/** W03: a specific file, if visible to that person and not in the trash */
 export async function visibleFile(q: Q, projectId: string, id: string, access?: Access): Promise<FileDto | null> {
   const [row] = await q.select().from(file).where(and(eq(file.projectId, projectId), eq(file.id, id), isNull(file.deletedAt), fileVisible(access)));
   return row ? ((await fileDtos(q, [row], access))[0] ?? null) : null;

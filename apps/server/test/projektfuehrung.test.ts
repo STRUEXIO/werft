@@ -6,11 +6,11 @@ type User = { cookie: string; id: string };
 type T = { id: string; title: string; version: number };
 
 /**
- * Audit 0.36 Etappe B „Projektführung“: F07 „Braucht Aufmerksamkeit“ (blockiert, dringend ohne Zuständige,
- * ausstehende Entscheidungen), F08 nächster Meilenstein unabhängig vom 14-Tage-Fenster, F09 Entscheidungen mit
- * festem Bezug, Folgeaufgabe und unveränderter Vorgeschichte.
+ * Audit 0.36 Stage B “Project management”: F07 “Needs attention” (blocked, urgently without responsible,
+ * pending decisions), F08 next milestone independent of the 14-day window, F09 decisions with fixed reference,
+ * follow-up task and unchanged history.
  */
-dbDescribe('Projektführung', () => {
+dbDescribe('Project management', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -45,7 +45,7 @@ dbDescribe('Projektführung', () => {
     for (const title of ['Briefing', 'Entwurf', 'Texte', 'Abnahme', 'Launch', 'Domain', 'Fotos']) T[title] = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title })).data;
   });
 
-  it('F08: nächster Meilenstein auch in vier Wochen; Erledigte verdrängen ihn nicht; mehrere am selben Tag', async () => {
+  it('F08: next milestone also in four weeks; completed do not displace him; several on the same day', async () => {
     expect((await overview()).milestones).toEqual([]);
     await patch('Abnahme', { milestone: true, dueDate: add(10) });
     await patch('Launch', { milestone: true, dueDate: add(24) });
@@ -54,13 +54,13 @@ dbDescribe('Projektführung', () => {
     expect(o.milestones.map((x: T) => x.title)).toEqual(['Abnahme']);
     await patch('Abnahme', { completed: true });
     o = await overview();
-    expect(o.upcoming).toEqual([]); // außerhalb von 14 Tagen …
-    expect(o.milestones.map((x: T) => x.title)).toEqual(['Launch']); // … und trotzdem sichtbar
+    expect(o.upcoming).toEqual([]); // outside 14 days...
+    expect(o.milestones.map((x: T) => x.title)).toEqual(['Launch']); // ... and yet visible
     await patch('Domain', { milestone: true, dueDate: add(24) });
     expect((await overview()).milestones.map((x: T) => x.title).sort()).toEqual(['Domain', 'Launch']);
   });
 
-  it('F07: blockiert und dringend ohne Zuständige – mit Zahl, Beispielen und Tabellenfilter', async () => {
+  it('F07: blocked and urgently without responsible – with number, examples and table filters', async () => {
     const raw = await overview();
     let a = raw.attention;
     expect(a).toMatchObject({ blocked: 0, unassigned: 0, decisions: 0 });
@@ -68,7 +68,7 @@ dbDescribe('Projektführung', () => {
     await patch('Fotos', { priority: 1 });
     await patch('Briefing', { dueDate: add(-1) });
     await patch('Entwurf', { dueDate: add(2) });
-    await as(ana).patch(`/api/tasks/${T['Entwurf']!.id}/assignees`, { opId: op(), add: [ben.id] }); // zuständig: kein Handlungsbedarf
+    await as(ana).patch(`/api/tasks/${T['Entwurf']!.id}/assignees`, { opId: op(), add: [ben.id] }); // Responsible: no need for action
     T['Entwurf'] = (await as(ana).get(`/api/tasks/${T['Entwurf']!.id}`)).data;
     a = (await overview()).attention;
     expect(a.blocked).toBe(1);
@@ -78,12 +78,12 @@ dbDescribe('Projektführung', () => {
     const table = async (q: string) => ((await as(ana).get(`/api/projects/${pid}/table?today=${today}&${q}`)).data.items as T[]).map((x) => x.title).sort();
     expect(await table('blocked=1')).toEqual(['Texte']);
     expect(await table('urgent=1&assignee=none')).toEqual(['Briefing', 'Fotos']);
-    // Vorgänger erledigt → nicht mehr blockiert
+    // Previous Previous post: No longer blocked
     await patch('Entwurf', { completed: true });
     expect((await overview()).attention.blocked).toBe(0);
   });
 
-  it('F09: Entscheidung mit Bezug, Folgeaufgabe, Rückweg – spätere löst ab, ohne zu überschreiben', async () => {
+  it('F09: Decision with reference, follow-up task, return – later replaces without overwriting', async () => {
     const topic = randomUUID();
     await as(ana).post(`/api/projects/${pid}/topics`, { opId: op(), id: topic, title: 'Farbwelt Startseite', body: 'Hell oder dunkel?', decisionNeeded: true });
     let o = await overview();
@@ -97,19 +97,19 @@ dbDescribe('Projektführung', () => {
     expect(r.data.taskId).toBeTruthy();
     o = await overview();
     expect(o.attention.decisions).toBe(0);
-    // Thema erledigt, Entscheidung im Thema und in der Liste
+    // Topic done, decision in the topic and in the list
     let d = (await as(ana).get(`/api/topics/${topic}`)).data;
     expect(d.topic.resolvedAt).toBeTruthy();
     expect(d.topic.decision).toMatchObject({ id: first, ref: null });
     expect(d.decisions).toHaveLength(1);
-    // Rückweg: Notiz → Thema mit Entscheidungstext; Folgeaufgabe → Thema
+    // Backwards: Note → Topic with Decision Text; Follow-up Task → Topic
     const linked = (await as(ana).get(`/api/projects/${pid}/links?kind=page&id=${page.id}`)).data.items;
     expect(linked).toEqual([expect.objectContaining({ kind: 'topic', id: topic, decision: 'Hell, mit Akzent Mennige.' })]);
     const origins = (await as(ana).get(`/api/tasks/${r.data.taskId}/links`)).data.items;
     expect(origins).toEqual([expect.objectContaining({ kind: 'topic', id: topic })]);
-    // Seite umbenannt: der damalige Titel bleibt verständlich
+    // Renamed page: the title at that time remains understandable
     await as(ana).patch(`/api/pages/${page.id}`, { opId: op(), expectedVersion: page.version, patch: { title: 'Briefing (alt)' } });
-    // spätere Entscheidung
+    // Subsequent decision
     const second = randomUUID();
     await as(ana).post(`/api/topics/${topic}/decisions`, { opId: op(), id: second, text: 'Doch dunkel für den Kopf.' });
     d = (await as(ana).get(`/api/topics/${topic}`)).data;
@@ -118,12 +118,12 @@ dbDescribe('Projektführung', () => {
       [first, true],
     ]);
     expect(d.decisions[1]).toMatchObject({ text: 'Hell, mit Akzent Mennige.', ref: { title: 'Briefing Gestaltung', available: true } });
-    // gleiche opId: gleiches Ergebnis; Thema weg → 404
+    // same opId: same result; subject away → 404
     expect((await as(ana).post(`/api/topics/${randomUUID()}/decisions`, { opId: op(), id: randomUUID(), text: 'x' })).status).toBe(404);
     expect((await as(ana).post(`/api/topics/${topic}/decisions`, { opId: op(), id: randomUUID(), text: '' })).status).toBe(400);
   });
 
-  it('F09: Bezug in einem verborgenen Bereich bleibt verborgen', async () => {
+  it('F09: reference in a hidden area remains hidden', async () => {
     const area = (await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Vertraulich' })).data;
     await as(ana).patch(`/api/areas/${area.id}`, { opId: op(), expectedVersion: area.version, patch: { visibility: 'team' } });
     const page = (await as(ana).post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Angebot intern', areaId: area.id })).data;

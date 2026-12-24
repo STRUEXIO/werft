@@ -47,7 +47,7 @@ export const tasks = new Hono<AppEnv>();
 const opBody = z.object({ opId: opIdSchema });
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** Projekt prüfen und Kontext für die Anwendungsfälle bauen */
+/** Examine the project and build context for the use cases */
 export async function projectCtx(c: Context<AppEnv>, projectId: string) {
   const actor = requireUser(c);
   const { project, role, access } = await requireProject(actor, projectId);
@@ -55,8 +55,8 @@ export async function projectCtx(c: Context<AppEnv>, projectId: string) {
 }
 
 /**
- * Über einen Inhalt (Aufgabe, Datei, Seite …): Projekt ermitteln, Mitgliedschaft und Zugriffsbereich prüfen –
- * fremd, unbekannt und verborgen sehen gleich aus (404).
+ * About one content (task, file, page...): identify project, check membership and access area – strange,
+ * unknown and hidden look the same (404).
  */
 export async function entityCtx(c: Context<AppEnv>, kind: EntityKind, id: string) {
   const actor = requireUser(c);
@@ -64,7 +64,7 @@ export async function entityCtx(c: Context<AppEnv>, kind: EntityKind, id: string
   return { actor, workspaceId: project.workspaceId, projectId: project.id, role, access, areaId };
 }
 
-/** Über eine Aufgaben-ID (nur nicht archivierte) */
+/** About a task ID (only unarchived) */
 export async function taskCtx(c: Context<AppEnv>) {
   requireUser(c);
   const id = c.req.param('tid') ?? '';
@@ -81,7 +81,7 @@ tasks.get('/projects/:pid/tasks', async (c) => {
   if (listId && !uuid.test(listId)) throw badRequest('Ungültige Liste.');
   if (listId) {
     const list = await repo.getList(db, ctx.projectId, listId);
-    // P21: mit Aufgaben-Sicht entscheidet die Aufgabenabfrage selbst, was erscheint
+    // P21: with task view, the task query itself decides what appears
     if (list && !seesStructure(ctx.access, list.areaId) && !ctx.access.tasks) throw notFound();
   }
   const after = repo.decodeCursor(c.req.query('after'));
@@ -101,7 +101,7 @@ tasks.post('/projects/:pid/tasks', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** ADR 0123: Aufgaben in ein anderes Projekt verschieben – `dryRun` liefert die Vorschau */
+/** ADR 0123: Move tasks to another project – `dryRun` provides the preview */
 tasks.post('/projects/:pid/tasks/transfer', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   const input = await parseJson(c, transferTasksInput);
@@ -123,8 +123,8 @@ tasks.post('/projects/:pid/lists', async (c) => {
 });
 
 /**
- * Über eine Listen-ID: Projekt ermitteln, dann Rechte prüfen (fremd = unbekannt = 404). Ausgeblendete Listen zählen
- * mit, damit Wiederholungen (gleiche opId) ihr Ergebnis bekommen; die Anwendungsfälle lehnen sie selbst ab.
+ * Using a list ID: identify a project, then check rights (foreign = unknown = 404). Hidden lists count to get
+ * repetitions (same opId) their result; they reject the use cases themselves.
  */
 async function listCtx(c: Context<AppEnv>) {
   requireUser(c);
@@ -193,7 +193,7 @@ tasks.post('/statuses/:sid/move', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** W-R05 (ADR 0173): Vorschau – welche Aufgaben die Voraussetzungen des Ziels erfüllen, welche nicht */
+/** W-R05 (ADR 0173): Preview – which tasks meet the requirements of the goal, which do not */
 tasks.get('/statuses/:sid/remove', async (c) => {
   const { ctx, statusId } = await statusCtx(c);
   const target = c.req.query('target') ?? '';
@@ -207,7 +207,7 @@ tasks.post('/statuses/:sid/remove', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** ADR 0170 (W3): Voraussetzungen für Status – lesen alle Beteiligten (Struktur), verwalten nur die Projektleitung */
+/** ADR 0170 (W3): Requirements for status – read all participants (structure), manage only the project management */
 tasks.get('/projects/:pid/status-rules', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   const visible = new Set((await repo.listsWithCounts(db, ctx.projectId, ctx.access)).map(l => l.id));
@@ -243,13 +243,13 @@ tasks.get('/tasks/:tid', async (c) => {
   return c.json(await repo.getTaskDto(db, ctx.projectId, taskId));
 });
 
-/** W03: Titelbild – Vorschaubild-Bytes im Rumpf (`x-werft-upload`), Quelle/Ausschnitt/Alternativtext im Query */
+/** W03: Cover image - thumbnail bytes in the hull ()`x-werft-upload`, source/excerpt/alternative text in the query */
 tasks.put('/tasks/:tid/cover', async (c) => {
   const { ctx, taskId } = await taskCtx(c);
   if (c.req.header('x-werft-upload') !== '1') throw badRequest('Ungültiger Upload.');
   const q = setCoverQuery.safeParse(c.req.query());
   if (!q.success) throw badRequest('Ungültige Angaben zum Titelbild.');
-  // Mit Bild-Bytes nur, wenn ein Bildtyp angegeben ist (sonst: nur Ausschnitt/Alternativtext ändern)
+  // With image bytes only if an image type is specified (otherwise: only change section/alternative text)
   const hasBody = (c.req.header('content-type') ?? '').startsWith('image/');
   const upload = hasBody ? await storage.receive(c.req.raw.body, cover.COVER_MAX_BYTES) : null;
   const r = await cover.setCover(ctx, taskId, { ...q.data, mime: c.req.header('content-type') ?? '', upload });
@@ -264,7 +264,7 @@ tasks.delete('/tasks/:tid/cover', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** Vorschaubild ausliefern – nur angemeldet und nur, wer die Aufgabe sieht; nie öffentlich zwischengespeichert */
+/** Deliver thumbnail image – only registered and only who sees the task; never cached publicly */
 tasks.get('/tasks/:tid/cover', async (c) => {
   const { ctx, taskId } = await taskCtx(c);
   const found = await cover.coverForServe(ctx.projectId, taskId);
@@ -291,7 +291,7 @@ tasks.patch('/tasks/:tid', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** ADR 0115: Abschließen und nächsten Schritt anlegen (erledigen = Ausführen, anlegen = Bearbeiten) */
+/** ADR 0115: Complete and create the next step (complete = execute, create = edit) */
 tasks.post('/tasks/:tid/next-step', async (c) => {
   const { ctx, taskId } = await taskCtx(c);
   if (stageOf(ctx.access) !== 'edit') throw forbidden('Einen nächsten Schritt anlegen darf, wer Aufgaben bearbeiten darf.');
@@ -299,7 +299,7 @@ tasks.post('/tasks/:tid/next-step', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** ADR 0114: Fälligkeit an einen Termin binden (mitwandern) oder die Bindung lösen */
+/** ADR 0114: Tie due to an event (migrate) or dissolve the bond */
 tasks.put('/tasks/:tid/binding', async (c) => {
   const { ctx, taskId } = await taskCtx(c);
   guardExecute(stageOf(ctx.access), { dueDate: null }, 'task');
@@ -307,8 +307,8 @@ tasks.put('/tasks/:tid/binding', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** Briefing „Arbeitsfreude“ AF12: Erledigen zurücknehmen (mit Blick auf eine entstandene Wiederholung) */
-/** 0.166 (W-R01/W-R03): Ablegen im Board – Status und Stelle in einem Vorgang */
+/** Briefing “Joy of Work” AF12: Take back the job (with a view to a resulting repetition) */
+/** 0.166 (W-R01/W-R03): Filing on the board – status and position in one operation */
 tasks.post('/tasks/:tid/board', async (c) => {
   const { ctx, taskId } = await taskCtx(c);
   guardExecute(stageOf(ctx.access), { statusId: null }, 'task');
@@ -328,7 +328,7 @@ tasks.patch('/tasks/:tid/assignees', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** P26: Abhängigkeiten („wartet auf“) */
+/** P26: Dependencies (“waits”) */
 tasks.get('/tasks/:tid/dependencies', async (c) => {
   const { ctx, taskId } = await taskCtx(c);
   return c.json(await service.dependencies(ctx, taskId));
@@ -370,7 +370,7 @@ tasks.delete('/tasks/:tid', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/* ---------- Paket P8: Unteraufgaben, Labels an der Aufgabe ---------- */
+/* ---------- Package P8: subtasks, labels at the task ---------- */
 
 tasks.get('/tasks/:tid/subtasks', async (c) => {
   const { ctx, taskId } = await taskCtx(c);
@@ -383,7 +383,7 @@ tasks.patch('/tasks/:tid/labels', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/* ---------- Paket P18: eigene Felder ---------- */
+/* ---------- Package P18: custom fields ---------- */
 
 tasks.patch('/tasks/:tid/fields', async (c) => {
   const { ctx, taskId } = await taskCtx(c);
@@ -391,31 +391,31 @@ tasks.patch('/tasks/:tid/fields', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/* ---------- Paket P9: Projektübersicht, Anheften ---------- */
+/* ---------- Package P9: Project overview, tacking ---------- */
 
 tasks.get('/projects/:pid/overview', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   const today = c.req.query('today') ?? '';
   if (!/^\d{4}-\d{2}-\d{2}$/.test(today)) throw badRequest('Bitte das heutige Datum angeben (today=JJJJ-MM-TT).');
-  // Audit 0.36 F01: Übersicht für den gewählten Bereich (`area` = Bereichs-ID, „allgemein“ oder „alle“)
+  // Audit 0.36 F01: Overview for the selected area (`area` = area ID, "general" or "all")
   const scope = await areaScope(db, ctx.projectId, c.req.query('area'));
   const [p] = await db.select({ settings: schema.project.settings }).from(schema.project).where(eq(schema.project.id, ctx.projectId));
   const [o, items, decisions] = await Promise.all([
     repo.overview(db, ctx.projectId, today, ctx.access, scope),
     pinnedItems(db, ctx.projectId, ctx.access, scope),
-    // Audit 0.36 F07: ausstehende Entscheidungen nur mit Gesprächen
+    // Audit 0.36 F07: pending decisions only with conversations
     (p?.settings?.tools ?? []).includes('talk') ? pendingDecisions(db, ctx.projectId, toolAccess(ctx.access, 'talk'), scope) : { n: 0, items: [] },
   ]);
-  // Etappe C: offene Abnahmen (sichtbare Inhalte im gewählten Bereich)
+  // Stage C: open approvals (visible content in the selected area)
   const approvals = await pendingApprovals(db, ctx.projectId, ctx.access, scope);
-  // Abnahme 0.58 F03: offene Datei-Rückmeldungen gleichrangig im Projektstand
+  // Assumption 0.58 F03: open file feedbacks ranked equally in the project status
   const feedback = (p?.settings?.tools ?? []).includes('files') ? await openFeedback(db, ctx.projectId, toolAccess(ctx.access, 'files'), scope) : { n: 0, items: [] };
-  // ADR 0064: neue Vorgänge/offene Rückfragen – nur mit Werkzeug und nur für Berechtigte
+  // ADR 0064: new processes/open queries – only with tools and only for authorized persons
   const intake = (p?.settings?.tools ?? []).includes('intake') && seesData(ctx.access, 'intake') ? await intakeAttention(ctx.projectId, ctx.access, scope) : 0;
   return c.json({ ...o, attention: { ...o.attention, decisions: decisions.n, decisionTopics: decisions.items, approvals: approvals.n, approvalItems: approvals.items, feedback: feedback.n, feedbackFiles: feedback.items, intake }, items });
 });
 
-/** Audit F10: Rückverweise – woher die Aufgabe kommt und welche Seiten auf sie verlinken (nur zugeschaltete Werkzeuge) */
+/** Audit F10: Backlinks – where the task comes from and which pages link to it (only connected tools) */
 tasks.get('/tasks/:tid/links', async (c) => {
   const { ctx, taskId } = await taskCtx(c);
   const [p] = await db.select({ settings: schema.project.settings }).from(schema.project).where(eq(schema.project.id, ctx.projectId));
@@ -433,13 +433,13 @@ tasks.put('/tasks/:tid/pin', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/* ---------- Paket P16: Tabelle und Kalender (Ansichten derselben Aufgaben) ---------- */
+/* ---------- Package P16: Table and calendar (views of the same tasks) ---------- */
 
 tasks.get('/projects/:pid/table', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   const query = tableQuery.safeParse(c.req.query());
   if (!query.success) throw badRequest('Ungültige Abfrage der Tabelle.');
-  // ADR 0227: nach Beteiligten filtern nur mit Personendaten-Recht – sonst bleibt der Filter wirkungslos (verrät nichts)
+  // ADR 0227: filter by participant only with personal data right – otherwise the filter remains ineffective (does not reveal anything)
   const { contact, role, ...rest } = query.data;
   const people = (contact || role) && (await seesPeople(db, ctx));
   const scoped = { ...rest, assignee: rest.assignee === 'me' ? ctx.actor.id : rest.assignee };

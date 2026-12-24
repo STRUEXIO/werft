@@ -4,7 +4,7 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 import { seal, unseal } from '../src/modules/administration/vault.js';
 import { brandingSchema, instanceInput } from '@werft/contracts';
 
-it('SMTP-Tresor verschlüsselt mit zufälligem Nonce und erkennt Manipulationen', () => {
+it('SMTP vault encrypts with random nonce and detects manipulations', () => {
   const a = seal({ password: 'private' }),
     b = seal({ password: 'private' });
   expect(a).not.toBe(b);
@@ -12,11 +12,11 @@ it('SMTP-Tresor verschlüsselt mit zufälligem Nonce und erkennt Manipulationen'
   expect(unseal(a)).toEqual({ password: 'private' });
   expect(() => unseal(a.slice(0, -5) + 'AAAAA')).toThrow();
 });
-it('keine fremden Bild-URLs, SVG oder ungesicherte SMTP-Optionen', () => {
+it('No foreign image URLs, SVG or unsecured SMTP options', () => {
   expect(brandingSchema.safeParse({ logo: 'https://example.org/logo.svg', color: null, teamId: null }).success).toBe(false);
   expect(instanceInput.safeParse({ opId: op(), expectedVersion: 0, patch: {} }).success).toBe(false);
 });
-dbDescribe('Verwaltung, Teams und Gestaltung', () => {
+dbDescribe('Management, teams and design', () => {
   let app: Awaited<ReturnType<typeof makeApp>>,
     ws: string,
     admin: string,
@@ -35,13 +35,13 @@ dbDescribe('Verwaltung, Teams und Gestaltung', () => {
     pid = (await client(app, member.cookie).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Projekt' })).data.id;
     tid = randomUUID();
   });
-  it('Instanzverwaltung bleibt Admin vorbehalten; Admin hat keinen Projektzugriff', async () => {
+  it('Instance management is reserved for admin; admin does not have project access', async () => {
     expect((await client(app, member.cookie).get('/api/admin/settings')).status).toBe(403);
     expect((await client(app, member.cookie).get('/api/admin/users')).status).toBe(403);
     expect((await client(app, admin).get(`/api/appearance/project/${pid}`)).status).toBe(404);
     expect((await client(app, admin).put(`/api/appearance/project/${pid}`, { opId: op(), expectedVersion: 0, branding: brand('#123456') })).status).toBe(404);
   });
-  it('Teams sind versioniert und wiederholbar, erteilen keine Inhaltsrechte', async () => {
+  it('Teams are versioned and repeatable, do not grant content rights', async () => {
     const body = { opId: op(), expectedVersion: 0, id: tid, name: 'Design', memberIds: [other.id], projectIds: [pid] };
     const r = await client(app, admin).put(`/api/workspaces/${ws}/teams`, body);
     expect(r.status).toBe(200);
@@ -51,14 +51,14 @@ dbDescribe('Verwaltung, Teams und Gestaltung', () => {
     expect((await client(app, other.cookie).get(`/api/projects/${pid}`)).status).toBe(404);
     expect((await client(app, other.cookie).get(`/api/workspaces/${ws}/teams`)).status).toBe(403);
   });
-  it('fremde IDs und falsche Arbeitsgruppen werden abgewehrt', async () => {
+  it('foreign IDs and false workgroups are fended off', async () => {
     const body = { opId: op(), expectedVersion: 0, id: randomUUID(), name: 'Falsch', memberIds: [], projectIds: [randomUUID()] };
     expect((await client(app, admin).put(`/api/workspaces/${ws}/teams`, body)).status).toBe(400);
     const ws2 = (await client(app, admin).post('/api/workspaces', { opId: op(), name: 'Andere' })).data.workspace.id;
     expect((await client(app, member.cookie).get(`/api/appearance/workspace/${ws2}`)).status).toBe(404);
     expect((await client(app, admin).put(`/api/workspaces/${ws2}/teams`, { ...body, opId: op(), projectIds: [pid] })).status).toBe(400);
   });
-  it('Gestaltung übernimmt Instanz, Arbeitsgruppe, gewähltes Team und eigene Werte', async () => {
+  it('Design takes over instance, workspace, elected team and own values', async () => {
     const a = client(app, admin),
       m = client(app, member.cookie);
     expect((await a.put('/api/appearance/instance/instance', { opId: op(), expectedVersion: 0, branding: brand('#111111') })).status).toBe(200);
@@ -67,7 +67,7 @@ dbDescribe('Verwaltung, Teams und Gestaltung', () => {
     const selected = await m.put(`/api/appearance/project/${pid}`, { opId: op(), expectedVersion: 0, branding: brand(null, tid) });
     expect(selected.status).toBe(200);
     expect(selected.data.effective.color).toBe('#333333');
-    // Briefing AF27: Ebene und Herkunft je Wert
+    // Briefing AF27: Level and Origin by Value
     expect(selected.data.level).toBe('project');
     expect(selected.data.origin.color.level).toBe('team');
     expect(selected.data.defaultsOrigin.color).toEqual({ level: 'workspace', name: 'natec' });
@@ -80,7 +80,7 @@ dbDescribe('Verwaltung, Teams und Gestaltung', () => {
     expect(reset.data.origin.logo).toEqual({ level: 'standard', name: null });
     expect((await a.get(`/api/appearance/workspace/${ws}`)).data).toMatchObject({ level: 'workspace', origin: { color: { level: 'instance' } } });
   });
-  it('ADR 0247: Kennzahlen-Leisten – Standard dunkel, vererbt wie die Farbe, eigener Wert je Ebene', async () => {
+  it('ADR 0247: Key Figure Bars – Standard dark, inherited like color, own value per layer', async () => {
     const a = client(app, admin),
       m = client(app, member.cookie);
     const p = (await m.post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Kennzahlen' })).data;
@@ -110,7 +110,7 @@ dbDescribe('Verwaltung, Teams und Gestaltung', () => {
     expect(cards.find((x: { id: string }) => x.id === p.id).coverFocus).toBe(20);
     expect(cards.find((x: { id: string; template?: boolean }) => x.id !== p.id && !x.template)?.coverUrl ?? null).toBeNull();
   });
-  it('SMTP-Geheimnisse weder in Antworten, Konflikten, Operationen noch Ereignissen', async () => {
+  it('SMTP secrets neither in responses, conflicts, operations, nor events', async () => {
     const a = client(app, admin),
       secret = 'SECRET-for-test-only';
     const smtp = { enabled: false, host: 'smtp.test', port: 587, security: 'starttls', user: 'test', from: 'test@werft.test', password: secret };
@@ -128,7 +128,7 @@ dbDescribe('Verwaltung, Teams und Gestaltung', () => {
     expect(JSON.stringify(await db.select().from(schema.instanceSettings))).not.toContain(secret);
     expect((await a.post('/api/admin/smtp/verify')).status).toBe(422);
   });
-  it('Team archivieren setzt die Gestaltung zurück, Wiederherstellen erhält die Zuordnung', async () => {
+  it('Team Archive Resets Design, Recover Gets Assignment', async () => {
     const a = client(app, admin),
       m = client(app, member.cookie);
     await m.put(`/api/appearance/project/${pid}`, { opId: op(), expectedVersion: 3, branding: brand(null, tid) });
@@ -139,7 +139,7 @@ dbDescribe('Verwaltung, Teams und Gestaltung', () => {
     expect((await m.get(`/api/appearance/project/${pid}`)).data.effective.color).toBe('#333333');
     expect((await m.get(`/api/workspaces/${ws}/projects`)).data.items.find((p: { id: string }) => p.id === pid).color).toBe('#333333');
   });
-  it('bestehende Projektfarben bleiben erhalten, Vorschau zeigt echte übergeordnete Werte', async () => {
+  it('existing project colors are preserved, preview shows real higher-level values', async () => {
     const m = client(app, member.cookie);
     const p = (await m.post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Bestehende Farbe', color: '#abcdef' })).data;
     const r = await m.get(`/api/appearance/project/${p.id}`);
@@ -149,7 +149,7 @@ dbDescribe('Verwaltung, Teams und Gestaltung', () => {
     expect(parent.data.branding.color).toBe('#222222');
     expect(parent.data.inherited.color).toBe('#111111');
   });
-  it('Profiländerungen prüfen Versionen und gelten auch für bestehende Sitzungen', async () => {
+  it('Profile changes check versions and apply to existing sessions', async () => {
     const m = client(app, member.cookie),
       me = (await m.get('/api/me')).data.user;
     const body = { opId: op(), expectedVersion: me.updatedAt, name: 'Anna Neu', image: null };
@@ -158,7 +158,7 @@ dbDescribe('Verwaltung, Teams und Gestaltung', () => {
     expect((await m.put('/api/me/profile', { ...body, opId: op(), name: 'Veraltet' })).status).toBe(409);
     expect((await m.put('/api/me/profile', { ...body, opId: op(), image: 'data:image/png;base64,ZmFrZQ==' })).status).toBe(400);
   });
-  it('letzter Instanz-Admin bleibt erhalten; Rollenänderungen gelten sofort', async () => {
+  it('Last instance admin remains; role changes apply immediately', async () => {
     const a = client(app, admin),
       me = (await a.get('/api/me')).data.user;
     expect((await a.put(`/api/admin/users/${me.id}`, { opId: op(), expectedVersion: me.updatedAt, isInstanceAdmin: false })).status).toBe(400);
@@ -169,7 +169,7 @@ dbDescribe('Verwaltung, Teams und Gestaltung', () => {
     expect((await a.put(`/api/admin/users/${target.id}`, { opId: op(), expectedVersion: updated.updatedAt, isInstanceAdmin: false })).status).toBe(200);
     expect((await client(app, other.cookie).get('/api/admin/settings')).status).toBe(403);
   });
-  it('keine Team-ID aus einer anderen Arbeitsgruppe überschreiben', async () => {
+  it('Do not overwrite a team ID from another workgroup', async () => {
     const a = client(app, admin),
       wid = (await a.post('/api/workspaces', { opId: op(), name: 'Dritte Gruppe' })).data.workspace.id;
     expect(

@@ -14,9 +14,9 @@ import { restorePageVersion, saveVersion } from './docActions.js';
 import { nameOr } from '../../platform/names.js';
 
 /**
- * Versionen einer Seite (Paket P12): automatisch (spätestens alle 10 Minuten Schreibens), von Hand gesichert und
- * „vor Wiederherstellen“. Eine Version zeigt, was sich seitdem geändert hat (Zeilenvergleich); Wiederherstellen
- * sichert vorher den jetzigen Stand – der Rückweg bleibt immer offen.
+ * Versions of a page (package P12): automatically (at least every 10 minutes of writing), backed up by hand and
+ * “before restore”; a version shows what has changed since then (line comparison); restore before the current
+ * state – the way back always remains open.
  */
 export function VersionsSheet({ projectId, pageId, names, onClose, session }: { projectId: string; pageId: string; names: Map<string, string>; onClose: () => void; session: CollabSession | null }) {
   const q = usePageVersions(projectId, pageId, true);
@@ -111,9 +111,9 @@ export function VersionsSheet({ projectId, pageId, names, onClose, session }: { 
   );
 }
 
-/** Zeilenvergleich (LCS); bei sehr langen Texten nur die geänderten Bereiche grob */
+/** Line comparison (LCS); for very long texts only the changed areas roughly */
 export function diffLines(a: string[], b: string[]): { kind: 'same' | 'del' | 'add'; text: string }[] {
-  // Gleicher Anfang und gleiches Ende vorab abtrennen (übliche Änderungen sind lokal)
+  // Separate the same beginning and end in advance (usual changes are local)
   let start = 0;
   while (start < a.length && start < b.length && a[start] === b[start]) start++;
   let endA = a.length;
@@ -145,7 +145,7 @@ export function diffLines(a: string[], b: string[]): { kind: 'same' | 'del' | 'a
 function Diff({ before, after }: { before: string; after: string }) {
   const rows = diffLines(before ? before.split('\n') : [], after ? after.split('\n') : []);
   if (!rows.some((r) => r.kind !== 'same')) return <p className="text-sm text-zinc-500">{t('docs.diffNone')}</p>;
-  // Unveränderte Bereiche kürzen: nur je eine Zeile Kontext um Änderungen
+  // Abbreviated unchanged areas: only one line of context for changes
   const keep = rows.map((r, i) => r.kind !== 'same' || rows[i - 1]?.kind !== 'same' || rows[i + 1]?.kind !== 'same');
   return (
     <div className="relative overflow-x-auto rounded-lg border border-zinc-200 font-mono text-xs dark:border-zinc-800">

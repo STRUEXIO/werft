@@ -10,14 +10,14 @@ function peer(user: Record<string, unknown>) {
   return aw;
 }
 
-describe('eigener Cursor aus anderen Tabs/Geräten', () => {
-  it('Kennzeichen ist stabil, je Person verschieden und verrät die ID nicht', () => {
+describe('own cursor from other tabs/devices', () => {
+  it('The cursor identifier is stable, differs by user and hides the user ID', () => {
     expect(selfTag('user-cursor-local')).toBe(selfTag('user-cursor-local'));
     expect(selfTag('user-cursor-local')).not.toBe(selfTag('user-cursor-peer'));
     expect(selfTag('user-cursor-local')).not.toContain('cursor-local');
   });
 
-  it('zeigt nur Cursor anderer Personen; die Erweiterung bekommt beim Setzen des Namens das Kennzeichen dazu', () => {
+  it('Hide duplicate cursors from the same user while preserving other users’ cursors', () => {
     const me = selfTag('cursor-local');
     const local = new Awareness(new Y.Doc());
     const view = remoteOnly(local, () => null, me);
@@ -29,8 +29,8 @@ describe('eigener Cursor aus anderen Tabs/Geräten', () => {
     for (const p of [otherDevice, colleague]) applyAwarenessUpdate(local, encodeAwarenessUpdate(p, [p.clientID]), 'remote');
 
     const shown = [...view.getStates().values()].map(st => (st as { user: { name: string } }).user.name);
-    expect(shown.sort()).toEqual(['Testperson A', 'Testperson B']); // eigener lokaler Eintrag + Kollegin
+    expect(shown.sort()).toEqual(['Testperson A', 'Testperson B']); // own local entry + colleague
     expect([...view.getStates().keys()]).not.toContain(otherDevice.clientID);
-    expect(local.getStates().size).toBe(3); // die echte Awareness bleibt unverändert
+    expect(local.getStates().size).toBe(3); // True awareness remains unchanged
   });
 });

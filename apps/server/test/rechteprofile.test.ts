@@ -6,11 +6,11 @@ type User = { cookie: string; id: string };
 type Task = { id: string; title: string; version: number; completedAt?: string | null };
 
 /**
- * Entwicklerbericht „Vorlagen, Automationen und Rechte“, Etappe 2 – G17 Rechteprofile (ADR 0063): Stufe „Ausführen“
- * für Gäste und Mitglieder, „nur eigene Aufgaben“ (zugewiesen, wahlweise selbst angelegt), „Material des Bereichs“ –
- * durchgesetzt auf allen Lesewegen.
+ * Developer report “templates, automations and rights”, stage 2 – G17 rights profiles (ADR 0063): level
+ * “execution” for guests and members, “only own tasks” (assigned, optionally self-designed), “material of the
+ * area” – enforced on all reading paths.
  */
-dbDescribe('Rechteprofile (G17)', () => {
+dbDescribe('Rights Profiles (G17)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -51,7 +51,7 @@ dbDescribe('Rechteprofile (G17)', () => {
     await as(ana).post(`/api/projects/${pid}/topics`, { opId: op(), id: randomUUID(), title: 'Wetter', body: 'Regen?', areaId: aufbau });
   });
 
-  it('Gast mit „Ausführen“: erledigt, setzt Status, hakt ab – ändert sonst nichts', async () => {
+  it('Guest with “Execute”: done, sets status, ticks off – nothing else changes', async () => {
     const inv = await as(ana).post(`/api/projects/${pid}/guests`, { opId: op(), email: 'helfer@extern.test', access: 'execute', wholeProject: true });
     expect(inv.status).toBe(201);
     expect(inv.data.invitation).toMatchObject({ access: 'execute', ownCreated: false, material: true });
@@ -75,7 +75,7 @@ dbDescribe('Rechteprofile (G17)', () => {
     expect((await as(gast).patch(`/api/tasks/${t.id}/assignees`, { opId: op(), add: [gast.id] })).status).toBe(403);
   });
 
-  it('Gast: Material aus – Aufgaben und Listen bleiben, Notizen und Gespräche verschwinden', async () => {
+  it('Guest: Material from – tasks and lists remain, notes and conversations disappear', async () => {
     const g = (await as(ana).get(`/api/projects/${pid}/guests`)).data.guests.find((x: { userId: string }) => x.userId === gast.id);
     expect(g).toMatchObject({ material: true, ownCreated: false });
     const r = await as(ana).patch(`/api/projects/${pid}/guests/${gast.id}`, { opId: op(), expectedVersion: g.version, patch: { material: false } });
@@ -91,7 +91,7 @@ dbDescribe('Rechteprofile (G17)', () => {
     expect((await as(gast).get(`/api/search?q=Aufbauplan`)).data.pages ?? []).toEqual([]);
   });
 
-  it('Mitglied mit Profil: Ausführen + nur zugewiesene + ohne Material', async () => {
+  it('Member with Profile: Run + Only Assigned + Without Material', async () => {
     expect(await titles(ben)).toEqual(['Bühne prüfen', 'Strom legen', 'Zelt aufbauen']);
     const r = await setProfile(ben, { access: 'execute', onlyAssigned: true, ownCreated: false, material: false });
     expect(r.status).toBe(200);
@@ -106,30 +106,30 @@ dbDescribe('Rechteprofile (G17)', () => {
     const t = await fresh('Zelt aufbauen');
     expect((await as(ben).patch(`/api/tasks/${t.id}`, { opId: op(), expectedVersion: t.version, patch: { title: 'X' } })).status).toBe(403);
     expect((await as(ben).patch(`/api/tasks/${t.id}`, { opId: op(), expectedVersion: t.version, patch: { completed: true } })).status).toBe(200);
-    // Verwaltung bleibt verboten
+    // Administration is prohibited
     expect((await as(ben).post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Eigene' })).status).toBe(403);
-    // neue Zuweisung macht die Aufgabe sichtbar
+    // new assignment makes the task visible
     const b = await fresh('Bühne prüfen');
     await as(ana).patch(`/api/tasks/${b.id}/assignees`, { opId: op(), add: [ben.id] });
     expect(await titles(ben)).toEqual(['Bühne prüfen', 'Zelt aufbauen']);
-    // Profil entfernen: wieder alles
+    // Remove profile: everything again
     expect((await setProfile(ben, null)).data.profile).toBeUndefined();
     expect(await titles(ben)).toEqual(['Bühne prüfen', 'Strom legen', 'Zelt aufbauen']);
     expect((await as(ben).get(`/api/projects/${pid}/pages`)).data.items).toHaveLength(1);
   });
 
-  it('„auch selbst angelegte“ ist wählbar', async () => {
+  it('“Even self-made” is selectable', async () => {
     await setProfile(cleo, { access: 'edit', onlyAssigned: true, ownCreated: false, material: true });
     const mine = (await as(cleo).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Cleos Idee' })).data as Task;
     expect(await titles(cleo)).toEqual(['Strom legen']);
     expect((await as(cleo).get(`/api/tasks/${mine.id}`)).status).toBe(404);
-    // Material bleibt sichtbar
+    // Material remains visible
     expect((await as(cleo).get(`/api/projects/${pid}/pages`)).data.items).toHaveLength(1);
     await setProfile(cleo, { access: 'edit', onlyAssigned: true, ownCreated: true, material: true });
     expect(await titles(cleo)).toEqual(['Cleos Idee', 'Strom legen']);
   });
 
-  it('Profil nur für Mitglieder; Leitung wird nie eingeschränkt', async () => {
+  it('Profile only for members; leadership is never restricted', async () => {
     const lead = { data: { items: (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.members } };
     const me = lead.data.items.find((m: { userId: string }) => m.userId === ana.id);
     const r = await as(ana).patch(`/api/projects/${pid}/members/${ana.id}`, { opId: op(), expectedVersion: me.version, patch: { profile: { access: 'view', onlyAssigned: false, ownCreated: false, material: true } } });

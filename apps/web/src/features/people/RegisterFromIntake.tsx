@@ -10,8 +10,7 @@ import { Button, Select } from '../../ui/ui.js';
 import { usePeopleAccess } from './PeopleView.js';
 
 /**
- * „Anmeldung übernehmen“ (ADR 0080): Termin wählen, Kontakt aus dem Absender anlegen oder einen vorhandenen nehmen.
- * Gleiche Adresse wird nur genannt – zusammengeführt wird nichts.
+ * "Apply for registration" (ADR 0080): Select an event, create contact from the sender or take an existing one.
  */
 export function RegisterFromIntake({ pid, itemId, onDone }: { pid: string; itemId: string; onDone: () => void }) {
   const access = usePeopleAccess(pid);

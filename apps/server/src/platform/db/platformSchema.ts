@@ -3,8 +3,8 @@ import { sql } from 'drizzle-orm';
 import { ts } from './types.js';
 
 /**
- * Ereignisprotokoll (Leitlinie, Seite 8). `seq` vergibt ein Commit-Trigger je Strom (scope_type, scope_id) in
- * Commit-Reihenfolge und schickt NOTIFY – siehe Migration 0000. `workspace_id` dient der Mandantenprüfung.
+ * Event log (guideline, page 8). `seq` assigns one commit trigger per stream (scope_type, scope_id) in commit
+ * order and sends NOTIFY – see migration 0000. `workspace_id` is used for tenant checking.
  */
 export const event = pgTable(
   'event',
@@ -19,14 +19,14 @@ export const event = pgTable(
     opId: text('op_id'),
     actorId: text('actor_id'),
     payload: jsonb('payload'),
-    /** Für den Verlauf: was sich geändert hat (Paket P6). Nur Daten, die alle im Strom sehen dürfen. */
+    /** For the history: what has changed (packet P6). Only data that everyone is allowed to see in the stream. */
     meta: jsonb('meta'),
     /**
-     * Zugriffsbereich (P15): `scoped` = Inhalt eines Bereichs (`area_id`, null = Allgemein). Zugestellt und im
-     * Verlauf gezeigt wird nur, wer diesen Bereich sieht. Nicht `scoped` = Projektstruktur, für alle im Strom.
+     * Access area (P15): `scoped` = Content of an area ()`area_id`, null = General. Delivered and shown in the
+     * course only who sees this area `scoped` = Project structure, for everyone in the stream.
      */
     areaId: uuid('area_id'),
-    /** P21: Aufgabe, um die es geht (Gäste mit Aufgaben-Freigabe sehen nur deren Ereignisse) */
+    /** P21: Task at stake (Guests with task release only see their events) */
     taskId: uuid('task_id'),
     scoped: boolean('scoped').notNull().default(false),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -38,9 +38,9 @@ export const event = pgTable(
 );
 
 /**
- * Idempotenz (Leitlinie, Seite 6): Eine opId wird je Bereich (Workspace-ID oder „instance“) und Person genau
- * einmal reserviert – in derselben Transaktion wie die Änderung. Der Primärschlüssel erzwingt die Eindeutigkeit
- * auch bei parallelen Wiederholungen; `request_hash` erkennt eine wiederverwendete opId mit anderem Inhalt.
+ * Idempotence (guideline, page 6): One opId is reserved exactly once per area (workspace ID or instance) and
+ * person – in the same transaction as the change. The primary key enforces uniqueness even in parallel
+ * repetitions; `request_hash` recognizes a reused opId with different content.
  */
 export const operation = pgTable(
   'operation',
@@ -58,8 +58,8 @@ export const operation = pgTable(
 );
 
 /**
- * Dauerhafte Hintergrundaufträge (Leitlinie, Seite 10): E-Mails und andere externe Effekte werden in der
- * fachlichen Transaktion eingereiht und danach von einem Arbeiter mit begrenzten Wiederholungen ausgeführt.
+ * Permanent background assignments (guideline, page 10): Emails and other externalities are included in the
+ * professional transaction and then executed by a worker with limited repetitions.
  */
 export const job = pgTable(
   'job',

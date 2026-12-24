@@ -86,7 +86,7 @@ async function saveCheck(versionId: string, prev: LinkCheckDto | null, r: Pick<L
   return check;
 }
 
-/** „Jetzt prüfen“ in the side panel */
+/** “Check now” in the side panel */
 export async function checkNow(ctx: Ctx, fileId: string): Promise<LinkCheckDto> {
   requireLinkEditor(ctx);
   if (!(await lookupEnabled())) throw forbidden('Das Prüfen von Links ist in dieser Instanz ausgeschaltet.');

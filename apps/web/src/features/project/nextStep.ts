@@ -2,8 +2,8 @@ import type { TaskDto } from '@werft/contracts';
 import { useSyncExternalStore } from 'react';
 
 /**
- * ADR 0115: „Abschließen und nächsten Schritt anlegen …“ öffnet einen kleinen Entwurf (Startpaket: nur dieser Speicher;
- * das Fenster selbst wird erst beim Öffnen geladen). `onCreated` bekommt die neue Aufgabe (z. B. zum Öffnen).
+ * ADR 0115: “Finish and create the next step ...” opens a small draft (start package: only this memory; the
+ * window itself is loaded only when opened). `onCreated` gets the new task (for example, to open).
  */
 export interface NextStepRequest {
   task: TaskDto;

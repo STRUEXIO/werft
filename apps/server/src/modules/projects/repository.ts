@@ -14,7 +14,7 @@ import type { ProjectSettings } from './schema.js';
 const { project, projectMember, user, task, projectFavorite, team } = schema;
 
 export function toProjectDto(row: typeof project.$inferSelect, role: ProjectRole, access?: Access): ProjectDto {
-  // ADR 0063: bei „Material aus“ beschreibt `structure` den Umfang der Freigabe
+  // ADR 0063: for “material from” describes `structure` the extent of release;
   const span = access ? (access.structure ?? access) : undefined;
   const limits = access && role === 'member' && (access.stage || access.onlyAssigned || access.material === false || !!access.intakeOwner || !!access.tools);
   return {
@@ -28,7 +28,7 @@ export function toProjectDto(row: typeof project.$inferSelect, role: ProjectRole
             ownCreated: !!access.ownCreated,
             material: access.material !== false,
             until: access.until ?? null,
-            // ADR 0235: freigegebene Werkzeuge (fehlt = alle)
+            // ADR 0235: released tools (missing = all)
             ...(access.tools ? { tools: [...access.tools] as GuestChoice[] } : {}),
           },
         }
@@ -45,14 +45,14 @@ export function toProjectDto(row: typeof project.$inferSelect, role: ProjectRole
     role,
     createdAt: row.createdAt.toISOString(),
     ...visibleTools(projectSettings(row), toolViewer(role, access)),
-    // Projektstatus mit Notiz ist Projektebene: Gäste mit Bereichsfreigabe sehen ihn nicht (P15)
+    // Project status with note is project level: guests with area sharing do not see it (P15)
     ...(role === 'guest' && span && !span.general ? { health: null } : {}),
-    // W10: Grund der Sperre ist interne Verwaltung
+    // W10: Reason for the block is internal administration
     ...(role === 'guest' ? { externalLock: null } : {}),
   };
 }
 
-/** W1 (ADR 0070): Werkzeuge nur zeigen, wenn die Person sie laut Registrierung sieht – kein leerer Reiter */
+/** W1 (ADR 0070): Show tools only when the person sees them according to registration – not an empty rider */
 export function toolViewer(role: string, access: Access | null | undefined): ToolViewer {
   return { lead: role === 'lead', guest: role === 'guest', stage: stageOf(access), material: !access || access.material !== false, tools: access?.tools ? [...access.tools] : null };
 }
@@ -64,9 +64,9 @@ function visibleTools<T extends { tools: ProjectTool[]; order: ProjectHome[]; ho
 }
 
 /**
- * W07: Reihenfolge der Werkzeugleiste – gespeicherte Reihenfolge auf die zugeschalteten Werkzeuge reduziert;
- * Fehlendes (neu zugeschaltet, künftig ergänzt) hinten angehängt, die Aufgaben vorn. Ohne gespeicherte Reihenfolge gilt
- * die bisher sichtbare: Startseite zuerst, dann Aufgaben, dann Werkzeuge in Zuschalt-Reihenfolge (Bestandsprojekte).
+ * W07: Order of the toolbar – saved order reduced to the tools connected; missing (reconnected, in the future
+ * added) attached at the back, the tasks at the front. Without stored order, the previously visible one
+ * applies: start page first, then tasks, then tools in the switched-on order (stock projects).
  */
 export function toolOrder(stored: string[] | undefined, tools: ProjectTool[], home: ProjectHome): ProjectHome[] {
   const visible: ProjectHome[] = ['tasks', ...tools];
@@ -76,11 +76,11 @@ export function toolOrder(stored: string[] | undefined, tools: ProjectTool[], ho
   return kept.includes('tasks') ? [...kept, ...missing] : ['tasks' as const, ...kept, ...missing.filter((x) => x !== 'tasks')];
 }
 
-/** Werkzeuge, Startseite und Status aus den Projekteinstellungen (P9) – für alle Mitglieder gleich */
+/** Tools, homepage and status from the project settings (P9) – the same for all members */
 export function projectSettings(row: typeof project.$inferSelect) {
   const s = row.settings ?? {};
   const tools = (s.tools ?? []).filter((x): x is ProjectTool => (PROJECT_TOOLS as readonly string[]).includes(x));
-  // Startseite nur, solange das Werkzeug zugeschaltet ist (Ausblenden fällt auf die Aufgaben zurück)
+  // Start page only as long as the tool is switched on (hiding falls back to the tasks)
   const home = s.home && s.home !== 'tasks' && (tools as string[]).includes(s.home) ? (s.home as ProjectTool) : ('tasks' as const);
   return {
     tools,
@@ -122,7 +122,7 @@ export async function membership(q: Q, projectId: string, userId: string) {
   return row ?? null;
 }
 
-/** Projektkarten der Lobby: nur Projekte, in denen die Person Mitglied ist (Insel-Prinzip, Admin-Sicht) */
+/** Project cards of the lobby: only projects in which the person is a member (island principle, admin view) */
 export async function projectCards(q: Q, workspaceId: string, userId: string, archived: boolean): Promise<ProjectCardDto[]> {
   const today = todayIn(config.timeZone);
   const rows = await q
@@ -142,12 +142,12 @@ export async function projectCards(q: Q, workspaceId: string, userId: string, ar
         eq(projectMember.userId, userId),
         eq(project.workspaceId, workspaceId),
         archived ? dsql`${project.archivedAt} is not null` : isNull(project.archivedAt),
-        // ADR 0125: Papierkorb weder unter den laufenden noch im Archiv
+        // ADR 0125: Trash neither under the current nor in the archive
         isNull(project.trashedAt),
       ),
     )
     .orderBy(desc(project.lastActivityAt), asc(project.name));
-  // Zugriffsbereich (P15): Zähler nur über sichtbare Aufgaben
+  // Access area (P15): counters only for visible tasks
   const restricted = await restrictedProjects(q, userId);
   for (const r of rows) {
     const access = restricted.get(r.p.id);
@@ -171,7 +171,7 @@ export async function projectCards(q: Q, workspaceId: string, userId: string, ar
       .limit(1);
     r.next = m ? { id: m.id, title: m.title, dueDate: m.dueDate! } : null;
   }
-  // P24: Projektleitung je Projekt (ein Abruf für alle Karten)
+  // P24: Project management per project (one call for all cards)
   const leads = rows.length
     ? await q
         .select({ projectId: projectMember.projectId, userId: projectMember.userId, name: user.name })
@@ -182,7 +182,7 @@ export async function projectCards(q: Q, workspaceId: string, userId: string, ar
     : [];
   const colors = await projectColors(q, workspaceId, rows.map(r => r.p));
   const covers = await projectCovers(q, workspaceId, rows.map((r) => r.p.id));
-  // ADR 0122: Favoriten der Person und eigene Teams, die im Projekt arbeiten (Mitglied im Projekt oder ausdrücklich zugeordnet)
+  // ADR 0122: Favorites of the person and own teams working in the project (member of the project or explicitly assigned)
   const ids = rows.map((r) => r.p.id);
   const favs = new Set(ids.length ? (await q.select({ id: projectFavorite.projectId }).from(projectFavorite).where(and(eq(projectFavorite.userId, userId), inArray(projectFavorite.projectId, ids)))).map((x) => x.id) : []);
   const places = await placesOf(q, userId, ids);
@@ -216,10 +216,10 @@ export async function listMembers(q: Q, projectId: string): Promise<ProjectMembe
     .innerJoin(user, eq(user.id, projectMember.userId))
     .where(eq(projectMember.projectId, projectId))
     .orderBy(asc(user.name), asc(user.id));
-  // N01: Linkgäste ohne (Platzhalter-)Adresse, gekennzeichnet
+  // N01: Link guests without (placeholder) address, marked
   return rows.map((r) => {
     if (isLinkGuestEmail(r.email)) return { userId: r.m.userId, name: r.name, email: '', role: r.m.role, version: r.m.version, viaLink: true };
-    // ADR 0063: Zugangsprofil eines Mitglieds (nur, wenn eingeschränkt)
+    // ADR 0063: Member's access profile (only if restricted)
     const m = r.m;
     const profiled = m.role === 'member' && (!!m.guestAccess || m.guestOnlyAssigned || !m.scopeMaterial || m.scopeIntake === 'assigned' || !!normalizeMemberTools(m.guestTools));
     return {
@@ -248,7 +248,7 @@ export async function touchActivity(q: Q, projectId: string): Promise<void> {
   await q.update(project).set({ lastActivityAt: new Date() }).where(eq(project.id, projectId));
 }
 
-/** P21: frühere Mitglieder und Gäste – nur Name und ob Gast (wer wieder dabei ist, steht hier nicht) */
+/** P21: former members and guests – only name and whether guest (who is there again is not here) */
 export async function formerMembers(q: Q, projectId: string): Promise<FormerMemberDto[]> {
   const f = schema.formerMember;
   return q
@@ -259,8 +259,8 @@ export async function formerMembers(q: Q, projectId: string): Promise<FormerMemb
 }
 
 /**
- * P24: Zeitachse der Lobby. Je Projekt (Mitglied, nicht archiviert, keine Vorlage) Spanne der Start- und
- * Fälligkeitstage und die Meilensteine – nur, was die Person sieht (Zugriffsbereich, Aufgaben-Sicht).
+ * P24: Lobby timeline. For each project (member, not archived, not template) Span of start and deadline days
+ * and milestones – only what the person sees (access area, task view).
  */
 export async function portfolio(q: Q, workspaceId: string, userId: string): Promise<PortfolioDto> {
   const projects = await q
@@ -285,7 +285,7 @@ export async function portfolio(q: Q, workspaceId: string, userId: string): Prom
       ms.set(m.projectId, list);
     }
   };
-  // Volle Sicht: alle Projekte in je einer Abfrage; eingeschränkte Sicht je Projekt mit Filter
+  // Full view: all projects in one query each; restricted view per project with filter
   const full = ids.filter((id) => !restricted.has(id));
   if (full.length) {
     for (const r of await q.select(spanCols).from(task).where(and(inArray(task.projectId, full), isNull(task.archivedAt))).groupBy(task.projectId)) spans.set(r.projectId, r);
@@ -306,7 +306,7 @@ export async function portfolio(q: Q, workspaceId: string, userId: string): Prom
   return { today: todayIn(config.timeZone), items };
 }
 
-/** P25: belegte Kürzel im Workspace – aktuelle und frühere (Verweise sollen eindeutig bleiben) */
+/** P25: occupied abbreviations in the workspace – current and earlier (references should remain clear) */
 export async function takenKeys(q: Q, workspaceId: string, except?: string): Promise<Set<string>> {
   const rows = await q.select({ id: project.id, key: project.key, settings: project.settings }).from(project).where(eq(project.workspaceId, workspaceId));
   const out = new Set<string>();
@@ -318,13 +318,13 @@ export async function takenKeys(q: Q, workspaceId: string, except?: string): Pro
   return out;
 }
 
-/** P25: freies Kürzel für ein neues Projekt (Sperre gegen gleichzeitiges Anlegen im Workspace) */
+/** P25: free abbreviation for a new project (bar against simultaneous creation in the workspace) */
 export async function newProjectKey(tx: Tx, workspaceId: string, name: string): Promise<string> {
   await tx.execute(dsql`select pg_advisory_xact_lock(hashtext(${'project-key:' + workspaceId}))`);
   return uniqueProjectKey(deriveProjectKey(name), await takenKeys(tx, workspaceId));
 }
 
-/** 0.322: Projektstand für die Oberfläche – Bild als URL (Bibliothek direkt, eigenes Bild versioniert über die API) */
+/** 0.322: Project status for the interface – image as URL (library directly, own image versioned via the API) */
 export function healthDto(projectId: string, h: NonNullable<ProjectSettings['health']>) {
   const image = h.image ?? null;
   return { kind: h.kind, note: h.note, by: h.by, at: h.at, imageUrl: image ? (image.startsWith('upload:') ? `/api/projects/${projectId}/status-image?v=${image.slice(7)}` : image) : null, imageFocus: h.imageFocus ?? 50, imageFocusX: h.imageFocusX ?? 50 };

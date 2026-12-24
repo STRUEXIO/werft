@@ -12,9 +12,9 @@ import { createSection } from './detailActions.js';
 import { createList, listName, renameList } from './structureActions.js';
 
 /**
- * Audit 0.36 F03 „Gliedern …“: Abschnitt, Liste und Bereich mit je einem Satz erklärt – wann welches Mittel hilft – und
- * drei schlanke Startgerüste. Nichts davon ist Pflicht; vorhandene Aufgaben bleiben, wo sie sind (die erste Liste wird
- * nur umbenannt). Getrennt geladen, erst beim Öffnen.
+ * Audit 0.36 F03 "Links...": section, list and area with one set each explaining which means helps - and three
+ * slim launching scaffolds. None of these are mandatory; existing tasks remain where they are (the first list
+ * is renamed only).
  */
 type Starter = { lists: readonly string[]; sections: Record<string, string[]> };
 const STARTERS_DE = {
@@ -31,7 +31,7 @@ const STARTERS_EN: Record<keyof typeof STARTERS_DE, Starter> = {
 export const STARTERS: Record<keyof typeof STARTERS_DE, Starter> = language === 'de' ? STARTERS_DE : STARTERS_EN;
 export type StarterKey = keyof typeof STARTERS;
 
-/** Startgerüst anwenden: erste (einzige) Liste umbenennen, weitere Listen und Abschnitte anlegen */
+/** Apply launching frame: renaming first (only) list, creating more lists and sections */
 export function applyStarter(projectId: string, lists: TaskListDto[], key: StarterKey) {
   const s = STARTERS[key];
   const first = lists[0];
@@ -70,7 +70,7 @@ export function StructureGuide({
   onArea: (() => void) | null;
 }) {
   const [picked, setPicked] = useState<StarterKey | null>(null);
-  // Startgerüste nur, solange das Projekt noch schlicht ist (eine Liste, keine Bereiche)
+  // Launching scaffolds only as long as the project is still simple (a list, no areas)
   const simple = lists.length <= 1 && !snapshot.areas.length;
   const run = (fn: () => void) => () => {
     onClose();
@@ -111,7 +111,7 @@ export function StructureGuide({
                   <input type="radio" name="starter" checked={picked === k} onChange={() => setPicked(k)} className="mt-1 size-4 accent-[var(--color-accent)]" />
                   <span className="min-w-0 flex-1">
                     <span className="block font-medium">{t(`structure.starter.${k}` as MessageKey)}</span>
-                    {/* Vorschau: genau das entsteht */}
+                    {/* Preview: This is exactly what is created */}
                     <span className="mt-1 flex flex-wrap gap-1">
                       {STARTERS[k].lists.map((l, i) => (
                         <span key={l} className="rounded-md bg-zinc-100 px-2 py-0.5 text-xs dark:bg-zinc-800">

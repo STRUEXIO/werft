@@ -1,5 +1,6 @@
 /**
- * iCalendar (RFC 5545) für das Kalender-Abo: ganztägige Termine, CRLF, Zeilen gefaltet bei 75 Bytes, Text maskiert.
+ * iCalendar (RFC 5545) for the calendar subscription: full-day events, CRLF, lines folded at 75 bytes, text
+ * masked.
  */
 export interface IcsEvent {
   uid: string;
@@ -8,18 +9,18 @@ export interface IcsEvent {
   description?: string;
   url?: string;
   stamp: Date;
-  /** ADR 0072: mehrtägig (letzter Tag einschließlich) */
+  /** ADR 0072: multi-day (last day inclusive) */
   endDay?: string;
-  /** ADR 0072: mit Uhrzeit (als UTC-Zeitpunkte) – dann gelten `day`/`endDay` nicht */
+  /** ADR 0072: with time (as UTC time) – then `day`/`endDay` do not apply */
   startAt?: Date;
   endAt?: Date;
   location?: string | null;
-  /** ADR 0231: Online-Teilnahme (RFC 7986 CONFERENCE) */
+  /** ADR 0231: Online participation (RFC 7986 CONFERENCE) */
   conference?: { url: string; label: string } | null;
   cancelled?: boolean;
-  /** Änderungszähler – Kalender übernehmen damit Verschiebungen und Absagen */
+  /** Change Counters – Calendars thus take over postponements and cancellations */
   sequence?: number;
-  /** echter Termin (belegt Zeit) statt Aufgabenfrist */
+  /** Real date (occupies time) instead of task period */
   busy?: boolean;
 }
 
@@ -32,7 +33,7 @@ function nextDay(day: string): string {
   return new Date(Date.UTC(y, m - 1, d + 1)).toISOString().slice(0, 10);
 }
 
-/** Zeilen falten: höchstens 75 Bytes je Zeile, Fortsetzung beginnt mit einem Leerzeichen (UTF-8 nie zerteilen) */
+/** fold lines: maximum 75 bytes per line, continuation starts with a space (UTF-8 never cut) */
 export function fold(line: string): string {
   const out: string[] = [];
   let cur = '';

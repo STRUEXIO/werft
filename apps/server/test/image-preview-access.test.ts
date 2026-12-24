@@ -2,8 +2,8 @@ import { expect, it } from 'vitest';
 import sharp from 'sharp';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
-dbDescribe('Geschützte Bildvorschauen der Ablage', () => {
-  it('liefert kleine Bilder, neue/alte Fassungen getrennt und prüft Rechte auch vor einer Cache-Antwort', async () => {
+dbDescribe('Protected image previews of the shelf', () => {
+  it('Provides small images, new/old versions separately and checks rights even before a cache response', async () => {
     await resetDatabase();
     const app = await makeApp();
     const { cookie, workspaceId } = await setupInstance(app);

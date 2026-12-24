@@ -1,9 +1,9 @@
 import { useSyncExternalStore } from 'react';
 
 /**
- * 0.63 „Mehrere Aufgaben auf einmal“: Dialog „Aufgaben importieren …“ öffnen – aus dem Projektmenü, dem Listen- und
- * Spaltenmenü, der Befehlspalette und der Rückfrage nach dem Einfügen. Klein und im Startpaket; der Dialog selbst
- * wird erst beim Öffnen geladen.
+ * 0.63 “Several tasks at once”: Open the “Import tasks...” dialog from the project menu, the list and column
+ * menu, the command palette and the request for insertion. Small and in the start package; the dialog itself is
+ * loaded only when it is opened.
  */
 export interface TaskImportTarget {
   projectId: string;
@@ -12,13 +12,13 @@ export interface TaskImportTarget {
   areaFilter?: string;
   statusId?: string;
   sectionId?: string;
-  /** vorbelegter Text (aus dem Aufgabenfeld) */
+  /** Pre-assigned text (from the task field) */
   text?: string;
-  /** ADR 0273: KaBa-Projektpaket (abgelegt oder gewählt) – öffnet den Reiter „KaBa-Board“ mit dieser Datei */
+  /** ADR 0273: KaBa project package (filed or selected) – opens the tab “KaBa board” with this file */
   kabaFile?: File;
 }
 
-/** ADR 0273: KaBa-Projektpaket erkennen – ZIP, dessen erste Einträge manifest.json und board.json sind */
+/** ADR 0273: Recognize KaBa project package – ZIP, whose first entries are manifest.json and board.json */
 export async function isKabaPackage(f: File): Promise<boolean> {
   if (!/\.zip$/i.test(f.name) && f.type !== 'application/zip') return false;
   const head = new TextDecoder('latin1').decode(await f.slice(0, 64 * 1024).arrayBuffer());
@@ -49,5 +49,5 @@ export function useTaskImport(): TaskImportTarget | null {
   );
 }
 
-/** Mehrere Aufgaben im Text? Billige Prüfung beim Einfügen – das Zerlegen lädt erst die Rückfrage */
+/** Multiple tasks in the text? Cheap check when inserting – disassembly first loads the query */
 export const maybeSeveral = (text: string) => text.includes('\t') || text.split(/\r?\n/).filter((l) => l.trim()).length >= 2;

@@ -38,7 +38,7 @@ async function items(tx: Tx, taskId: string) {
   return tx.select().from(checklistItem).where(eq(checklistItem.taskId, taskId)).orderBy(asc(checklistItem.position), asc(checklistItem.id));
 }
 
-/** Punkt anlegen (Paket P8): am Ende oder nach einem bestimmten Punkt */
+/** Create a point (packet P8): at the end or after a certain point */
 export async function create(ctx: ProjectCtx, taskId: string, input: { opId: string; text: string; afterId?: string }) {
   const { opId, ...request } = input;
   return runOperation<ChecklistItemDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'checklist.create', request: { taskId, ...request } }, 201, async (tx) => {
@@ -57,8 +57,8 @@ export async function create(ctx: ProjectCtx, taskId: string, input: { opId: str
 }
 
 /**
- * Punkte einer NEUEN Aufgabe innerhalb einer laufenden Operation anlegen (Aufgaben-Import, 0.63): in Reihenfolge,
- * höchstens CHECKLIST_MAX, Zähler einmal am Ende.
+ * points of one of the new Create task within an ongoing operation (task import, 0.63): in order, maximum
+ * CHECKLIST_MAX, Counter once at the end.
  */
 export async function insertItems(tx: Tx, ctx: ProjectCtx, opId: string, taskId: string, list: { text: string; done: boolean }[]): Promise<void> {
   const take = list.slice(0, CHECKLIST_MAX);
@@ -79,7 +79,7 @@ export async function update(ctx: ProjectCtx, id: string, input: { opId: string;
   const { opId, ...request } = input;
   return runOperation<ChecklistItemDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'checklist.update', request: { id, ...request } }, 200, async (tx) => {
     const row = await lock(tx, ctx, id);
-    // Abhaken ist idempotent und konfliktfrei; nur der Text braucht die Versionsprüfung
+    // Check off is idempotent and conflict-free; only the text needs the version check
     if (input.patch.text !== undefined && row.version !== input.expectedVersion) throw versionConflict(toDto(row));
     if (input.patch.text !== undefined && input.patch.text !== row.text) await markContent(tx, row.taskId);
     const [u] = await tx
@@ -89,7 +89,7 @@ export async function update(ctx: ProjectCtx, id: string, input: { opId: string;
       .returning();
     const dto = toDto(u!);
     await emitItem(tx, ctx, opId, dto);
-    // ADR 0377: Checkliste komplett abgehakt – nur beim Haken, der den letzten offenen Punkt schließt
+    // ADR 0377: Checklist completely ticked off – only on the tick that closes the last open point
     if (input.patch.done === true && !row.done) {
       const [open] = await tx.select({ n: sql<number>`count(*)::int` }).from(checklistItem).where(and(eq(checklistItem.taskId, row.taskId), eq(checklistItem.done, false)));
       if ((open?.n ?? 0) === 0) await signal(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, trigger: 'task.checklistDone', target: { kind: 'task', id: row.taskId }, key: `${row.taskId}:cl:${id}:${dto.version}`, actorId: ctx.actor.id });
@@ -133,8 +133,8 @@ export async function remove(ctx: ProjectCtx, id: string, opId: string) {
 }
 
 /**
- * Punkt zur Unteraufgabe aufwerten (Bedienregeln „Checklistenpunkt aufwerten“): Text und Erledigt-Zustand bleiben,
- * der Punkt verschwindet aus der Checkliste – alles in einer Operation.
+ * Upgrade point to subtask (Operating rules “Upgrade checklist point”): Text and completed state remain, the
+ * point disappears from the checklist – all in one operation.
  */
 export async function promote(ctx: ProjectCtx, id: string, opId: string) {
   return runOperation<TaskDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'checklist.promote', request: { id } }, 201, async (tx) => {

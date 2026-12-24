@@ -2,7 +2,7 @@
  * W03/W04: display of list and board – values without zod, so the task list can read them at start without carrying
  * zod in the start package (F13). The zod schemas for the API stay in projects.ts.
  */
-/** W03/W04: Darstellung – ein-/ausblendbare Angaben (Warnungen wie überfällig/wartet bleiben immer sichtbar) */
+/** W03/W04: Presentation – information that can be inserted/removed (warnings such as overdue/waited always remain visible) */
 export const DISPLAY_PROPS = ['due', 'people', 'labels', 'progress', 'activity', 'cover'] as const;
 export type DisplayProp = (typeof DISPLAY_PROPS)[number];
 export const BOARD_MODES = ['compact', 'normal', 'visual'] as const;
@@ -14,7 +14,7 @@ export interface ListDisplay {
   tint?: boolean;
   status?: StatusDisplay;
   density: 'compact' | 'comfortable';
-  /** Titel mehrzeilig statt abgeschnitten */
+  /** Title multi-line instead of cut off */
   wrap: boolean;
   props: DisplayProp[];
 }
@@ -30,7 +30,7 @@ export interface ProjectDisplayDto {
   board: BoardDisplay;
 }
 
-/** Ausgangszustand ohne Projektvorgabe: wie bisher (großzügig, alles außer Titelbild in der Liste) */
+/** Initial state without project specification: as before (generous, everything except cover picture in the list) */
 export const DEFAULT_DISPLAY: ProjectDisplayDto = {
   list: { density: 'comfortable', wrap: false, props: ['due', 'people', 'labels', 'progress', 'activity'] },
   board: { mode: 'normal', props: ['due', 'people', 'labels', 'progress', 'activity', 'cover'] },

@@ -5,9 +5,9 @@ import { positionText, ts } from '../../platform/db/types.js';
 import { project, projectMember } from '../projects/schema.js';
 
 /**
- * Bereiche und Teams (Paket P14, Konzept „Projekte wachsen mit“). Ein Projekt ohne Bereiche zeigt keine
- * Bereichsleiste. Bereiche lassen sich bis zu drei Ebenen schachteln; aufgelöst wird nie mit Inhalt verloren –
- * Inhalt und Unterbereiche wandern eine Ebene nach oben (oder nach „Allgemein“).
+ * Areas and teams (package P14, concept “Projects grow with”).A project without areas does not show a range
+ * bar. Areas can be nested up to three levels; resolved is never lost with content – content and sub-areas move
+ * up one level (or to “General”).
  */
 export const area = pgTable(
   'area',
@@ -20,9 +20,9 @@ export const area = pgTable(
     color: text('color'),
     icon: text('icon').$type<import('@werft/domain').SymbolId>(),
     position: positionText('position').notNull(),
-    /** P14 immer 'project'; 'team' kommt mit dem Zugriffsbereich (P15); 'private' = nur `ownerId` (ADR 0210) */
+    /** P14 always 'project'; 'team' comes with access area (P15); 'private' = only `ownerId` (ADR 0210) */
     visibility: text('visibility').$type<'project' | 'team' | 'private'>().notNull().default('project'),
-    /** ADR 0210: Besitzer eines privaten Bereichs; ohne Besitzer (Konto gelöscht) sieht ihn niemand */
+    /** ADR 0210: Owner of a private area; without owner (cleared account) no one sees him */
     ownerId: text('owner_id').references(() => user.id, { onDelete: 'set null' }),
     version: integer('version').notNull().default(1),
     createdAt: ts('created_at').notNull().defaultNow(),
@@ -31,13 +31,13 @@ export const area = pgTable(
   (t) => [
     uniqueIndex('area_project_id_idx').on(t.projectId, t.id),
     index('area_parent_idx').on(t.projectId, t.parentId, t.position),
-    // ADR 0210: höchstens ein privater Bereich je Person und Projekt
+    // ADR 0210: maximum one private area per person and project
     uniqueIndex('area_private_owner_idx').on(t.projectId, t.ownerId).where(sql`${t.visibility} = 'private'`),
     foreignKey({ columns: [t.workspaceId, t.projectId], foreignColumns: [project.workspaceId, project.id] }).onDelete('cascade').onUpdate('cascade'),
   ],
 );
 
-/** Bereichsteam: nur Projektmitglieder; wer das Projekt verlässt, verlässt auch die Teams */
+/** Area team: only project members; who leaves the project also leaves the teams */
 export const areaMember = pgTable(
   'area_member',
   {
@@ -57,8 +57,8 @@ export const areaMember = pgTable(
 );
 
 /**
- * Freigaben für Gäste (P15): Bereich samt Unterbereichen. Wird der Bereich aufgelöst, entfällt die Freigabe
- * (sicherer als eine Ebene höher – das wäre mehr, als freigegeben wurde). Wer das Projekt verlässt, verliert sie.
+ * Guest releases (P15): Area and subareas. If the area is resolved, the release is eliminated (more secure than
+ * one level higher – that would be more than was released).
  */
 export const projectGrant = pgTable(
   'project_grant',

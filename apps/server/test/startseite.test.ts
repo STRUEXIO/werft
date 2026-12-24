@@ -7,11 +7,11 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * Audit F07 „Projektmitte“: Startseite kann jedes zugeschaltete Werkzeug sein, kurzer Zweck des Projekts, und
- * Seiten, Dateien und Themen lassen sich gleichwertig zu Aufgaben an die Übersicht heften – nur Sichtbares, nichts
- * aus dem Papierkorb, nur aus zugeschalteten Werkzeugen; Gäste heften nicht an; Kopien nehmen Angeheftetes mit.
+ * Audit F07 “Centre of the project”: Home page can be any connected tool, short purpose of the project, and
+ * pages, files and topics can be tacked on the overview on an equal footing to tasks – only visible, nothing
+ * from the waste bin, only from connected tools; guests do not tack on; copies take attached items.
  */
-dbDescribe('Startseite und Angeheftetes (Audit F07)', () => {
+dbDescribe('Home and attached (Audit F07)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -38,7 +38,7 @@ dbDescribe('Startseite und Angeheftetes (Audit F07)', () => {
     await as(ana).post(`/api/projects/${pid}/members`, { opId: op(), userId: ben.id });
     await patch({ tools: ['overview', 'docs', 'files', 'talk'] });
     page = (await as(ana).post(`/api/projects/${pid}/pages`, { opId: op(), id: randomUUID(), title: 'Konzept' })).data.id;
-    // Team-Bereich, in dem Ben nicht ist
+    // Team area where Ben is not
     const area = randomUUID();
     await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), id: area, name: 'Leitung' });
     secret = (await as(ana).post(`/api/projects/${pid}/pages`, { opId: op(), id: randomUUID(), title: 'Budget', areaId: area })).data.id;
@@ -54,7 +54,7 @@ dbDescribe('Startseite und Angeheftetes (Audit F07)', () => {
     await as(ana).post(`/api/projects/${pid}/topics`, { opId: op(), id: topic, title: 'Catering', body: 'Wer kümmert sich?' });
   });
 
-  it('Startseite: jedes zugeschaltete Werkzeug; Ausblenden der Startseite verlangt eine andere (W07)', async () => {
+  it('Home page: each tool switched on; Hiding the home page requires another (W07)', async () => {
     expect((await patch({ home: 'docs' })).data.home).toBe('docs');
     const refused = await patch({ tools: ['overview', 'files', 'talk'] });
     expect(refused.status).toBe(422);
@@ -64,33 +64,33 @@ dbDescribe('Startseite und Angeheftetes (Audit F07)', () => {
     await patch({ tools: ['overview', 'docs', 'files', 'talk'], home: 'tasks' });
   });
 
-  it('W07: Reihenfolge getrennt von Startseite; Zuschalten hängt an, Ausblenden entfernt, Unbekanntes wird ignoriert', async () => {
+  it('W07: Order separate from homepage; hanging on, hiding removed, ignoring unknown', async () => {
     const start = await patch({ home: 'tasks' });
     expect(start.data.order[0]).toBe('tasks');
     const docsFirst = await patch({ order: ['docs', 'tasks', 'files', 'overview', 'talk'] });
     expect(docsFirst.data.order).toEqual(['docs', 'tasks', 'files', 'overview', 'talk']);
-    // Startseite ändern sortiert nicht um
+    // Change homepage sorted not to
     expect((await patch({ home: 'files' })).data.order).toEqual(['docs', 'tasks', 'files', 'overview', 'talk']);
-    // Ausblenden und wieder zuschalten: aus der Reihenfolge, dann hinten
+    // Hide and turn on again: from the order, then back
     expect((await patch({ tools: ['overview', 'docs', 'files'] })).data.order).toEqual(['docs', 'tasks', 'files', 'overview']);
     expect((await patch({ tools: ['overview', 'docs', 'files', 'talk'] })).data.order).toEqual(['docs', 'tasks', 'files', 'overview', 'talk']);
-    // Reihenfolge ohne Aufgaben: Aufgaben bleiben enthalten (vorn), Fehlendes hinten
+    // Order without tasks: tasks remain included (front), missing behind
     expect((await patch({ order: ['talk', 'docs'] })).data.order).toEqual(['tasks', 'talk', 'docs', 'overview', 'files']);
-    // ungültiges Werkzeug
+    // Invalid tool
     expect((await patch({ order: ['nope'] })).status).toBe(400);
-    // Mitglieder sehen dieselbe Reihenfolge
+    // Members see the same order
     const seen = (await as(ben).get(`/api/projects/${pid}`)).data;
     expect(seen.order).toEqual(['tasks', 'talk', 'docs', 'overview', 'files']);
     await patch({ home: 'tasks', order: ['tasks', 'overview', 'files', 'docs', 'talk'] });
   });
 
-  it('Zweck: setzen, leeren, höchstens 280 Zeichen', async () => {
+  it('Purpose: set, empty, maximum 280 characters', async () => {
     expect((await patch({ purpose: '  Ein Tag, an dem alle die Werft kennenlernen.  ' })).data.purpose).toBe('Ein Tag, an dem alle die Werft kennenlernen.');
     expect((await patch({ purpose: 'x'.repeat(281) })).status).toBe(400);
     expect((await patch({ purpose: '' })).data.purpose).toBeNull();
   });
 
-  it('Anheften: Seite, Datei und Thema auf der Übersicht; wiederholt sicher; lösen', async () => {
+  it('Pin: Page, file and theme on the overview; repeatedly secure; solve', async () => {
     const opId = op();
     const r = await as(ana).put(`/api/projects/${pid}/pins`, { opId, kind: 'page', targetId: page, on: true });
     expect(r.data).toEqual({ kind: 'page', targetId: page, on: true });
@@ -103,27 +103,27 @@ dbDescribe('Startseite und Angeheftetes (Audit F07)', () => {
     expect(await items(ana)).not.toContain('topic:Catering');
   });
 
-  it('Grenzen: verborgener Bereich, fremde ID, falsches Projekt, Papierkorb, ausgeblendetes Werkzeug', async () => {
+  it('Boundaries: hidden area, foreign ID, wrong project, waste paper basket, hidden tool', async () => {
     await pin(ana, 'page', secret);
     expect(await items(ana)).toContain('page:Budget');
     expect(await items(ben)).not.toContain('page:Budget');
-    // Ben kann Verborgenes nicht anheften – sieht aus wie unbekannt
+    // Ben can't pin hidden things - looks like unknown
     expect((await pin(ben, 'page', secret, false)).status).toBe(404);
     expect((await pin(ana, 'page', randomUUID())).status).toBe(404);
     expect((await pin(ana, 'file', page)).status).toBe(404);
-    // Papierkorb: weg von der Übersicht
+    // Recycle bin: away from the overview
     await as(ana).del(`/api/files/${fileId}`, { opId: op() });
     expect(await items(ana)).not.toContain('file:Ablauf.txt');
     await as(ana).post(`/api/files/${fileId}/restore`, { opId: op() });
     expect(await items(ana)).toContain('file:Ablauf.txt');
-    // Ausgeblendet: aus dem Weg, Markierung bleibt
+    // Hidden: out of the way, marking remains
     await patch({ tools: ['overview', 'files', 'talk'] });
     expect(await items(ana)).toEqual(['file:Ablauf.txt']);
     await patch({ tools: ['overview', 'docs', 'files', 'talk'] });
     expect(await items(ana)).toContain('page:Konzept');
   });
 
-  it('Gäste heften nicht an; Projektkopie nimmt Angeheftetes mit (aufs Kopierte, nie aufs Original)', async () => {
+  it('Guests do not stick; project copy takes the attached (copied, never to the original)', async () => {
     const g = (await as(ana).post(`/api/projects/${pid}/guests`, { opId: op(), email: 'gina@extern.test', access: 'edit', wholeProject: true, areaIds: [] })).data;
     const acc = await client(app).post(`/api/invitations/${g.acceptUrl.split('/').pop()}/accept`, { name: 'Gina Gast', password: 'geheim-1234' });
     const gina = { cookie: cookieFrom(acc.res), id: '' };
@@ -137,7 +137,7 @@ dbDescribe('Startseite und Angeheftetes (Audit F07)', () => {
     expect(ids).not.toContain(page);
   });
 
-  it('ADR 0250: Vorschauzeilen der Notizen – nur sichtbare Seiten, Leerraum zusammengezogen, höchstens 240 Zeichen', async () => {
+  it('ADR 0250: Preview lines of the notes – only visible pages, empty space contracted, maximum 240 characters', async () => {
     await db.update(schema.docContent).set({ text: `Ziel\n\n  des   Tages ${'x'.repeat(400)}` }).where(eq(schema.docContent.pageId, page));
     await db.update(schema.docContent).set({ text: 'Geheime Zahlen' }).where(eq(schema.docContent.pageId, secret));
     const mine = (await as(ana).get(`/api/projects/${pid}/pages/excerpts`)).data.items as { pageId: string; excerpt: string }[];
@@ -149,7 +149,7 @@ dbDescribe('Startseite und Angeheftetes (Audit F07)', () => {
     expect(bens.some((x) => x.pageId === secret)).toBe(false);
   });
 
-  it('ADR 0250: zuletzt aktiv – nur Kalendertag, nur für Mitglieder, nur wer im Projekt etwas geändert hat', async () => {
+  it('ADR 0250: last active – calendar day only, only for members, only who has changed something in the project', async () => {
     const items = (await as(ben).get(`/api/projects/${pid}/members/activity`)).data.items as { userId: string; lastActiveDay: string }[];
     const today = new Date().toISOString().slice(0, 10);
     expect(items.find((x) => x.userId === ana.id)?.lastActiveDay).toBe(today);

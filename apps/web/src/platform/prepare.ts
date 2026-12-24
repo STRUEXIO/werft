@@ -1,7 +1,7 @@
 /**
- * 0.158 (ADR 0164): Vorladen mit Absicht. Beim Zeigen, Fokussieren oder Antippen eines Werkzeugwechsels werden Zielmodul
- * und dessen kleine Erstabfrage vorbereitet – höchstens zwei spekulative Vorbereitungen gleichzeitig, jede höchstens alle
- * 30 s, nichts im Datensparmodus. Keine Dateien, Vorschauen oder ganzen Bestände.
+ * 0.158 (ADR 0164): Intentionally preloaded. When pointing, focusing or tapping a tool change, the target
+ * module and its small first question are prepared – at most two speculative preparations at the same time,
+ * each one every 30 seconds at most, nothing in data saving mode. No files, previews or entire stocks.
  */
 type Prep = (projectId: string) => Array<Promise<unknown>>;
 const preps = new Map<string, Prep>();

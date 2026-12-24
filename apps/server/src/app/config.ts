@@ -2,8 +2,8 @@ import path from 'node:path';
 import { z } from 'zod';
 
 /**
- * Konfiguration aus Umgebungsvariablen, beim Start geprüft (Leitlinie, Seite 10): Fehlen Pflichtwerte in
- * Produktion, startet der Server nicht.
+ * Configuration of environment variables, checked at start (guideline, page 10): If mandatory values are
+ * missing in production, the server does not start.
  */
 const env = (name: string): string | undefined => {
   const v = process.env[name];
@@ -32,7 +32,7 @@ function publicUrl(): string {
   return url.replace(/\/+$/, '');
 }
 
-// Zeitzone der Instanz (Tagesgrenzen für Erinnerungen und ganztägige Termine)
+// Time zone of the instance (day limits for reminders and full-day events)
 process.env.TZ = env('TZ') ?? 'Europe/Berlin';
 
 const schema = z.object({
@@ -47,10 +47,10 @@ const schema = z.object({
   instanceName: z.string().min(1).max(80),
   /** ADR 0244: language for people without a personal choice (mails) and for requests without one */
   defaultLanguage: z.enum(['en', 'de']),
-  /** Tage, nach denen gelöschte Anhänge endgültig entfernt werden (P10) */
+  /** Dates after which deleted attachments are finally removed (P10) */
   trashDays: z.coerce.number().int().min(1).max(3650),
   quarantineDays: z.coerce.number().int().min(1).max(3650),
-  /** ADR 0095: Webhooks auch an http und interne Adressen (nur Entwicklung/Tests) */
+  /** ADR 0095: Webhooks also to http and internal addresses (Development/Tests only) */
   webhookAllowPrivate: z.boolean(),
   setupKey: z.string().nullable(),
   adminEmail: z.string().nullable(),
@@ -78,17 +78,17 @@ const schema = z.object({
     })
     .nullable(),
   /**
-   * ADR 0065 (G04): Mail-Eingang per IMAP-Abruf. Ein Postfach für die Instanz; Projekte bekommen Plus-Adressen
-   * (`eingang+<token>@domain`). Ohne Angaben ist der Mail-Eingang aus.
+   * ADR 0065 (G04): Mail input by IMAPA mailbox for the instance; projects get plus
+   * addresses`eingang+<token>@domain`Without any information, the mail inbox is off.
    */
   imap: z
     .object({
       host: z.string(),
       port: z.coerce.number().int(),
       secure: z.boolean(),
-      /** ADR 0221: STARTTLS erzwingen (Port 143) */
+      /** ADR 0221: Force STARTTLS (port 143) */
       starttls: z.boolean().default(false),
-      /** ADR 0222: selbst signiertes Zertifikat zulassen */
+      /** ADR 0222: Allow self-signed certificate */
       allowSelfSigned: z.boolean().default(false),
       user: z.string(),
       password: z.string(),
@@ -101,7 +101,7 @@ const schema = z.object({
 function load() {
   const secret = env('WERFT_SECRET');
   if ((!secret || secret.trim().length < 32 || /^(dev-secret|change-me)/i.test(secret)) && isProduction) {
-    console.error('Start abgebrochen: WERFT_SECRET muss ein eigener Zufallswert mit mindestens 32 Zeichen sein (z. B. openssl rand -base64 48).');
+    console.error('Startup aborted. Set WERFT_SECRET to a unique random value of at least 32 characters (e.g. openssl rand -base64 48).');
     process.exit(1);
   }
   const smtpHost = env('SMTP_HOST');
@@ -118,7 +118,7 @@ function load() {
     version: env('WERFT_VERSION') ?? '0.1.0-dev',
     timeZone: process.env.TZ,
     instanceName: env('WERFT_INSTANCE_NAME') ?? 'Werft',
-    defaultLanguage: env('WERFT_LANGUAGE') ?? 'de',
+    defaultLanguage: env('WERFT_LANGUAGE') ?? 'en',
     trashDays: env('WERFT_TRASH_DAYS') ?? '30',
     quarantineDays: env('WERFT_QUARANTINE_DAYS') ?? '30',
     webhookAllowPrivate: env('WERFT_WEBHOOK_ALLOW_PRIVATE') === '1',
@@ -163,7 +163,7 @@ function load() {
         : null,
   });
   if (!parsed.success) {
-    console.error('Start abgebrochen – Konfiguration ungültig:');
+    console.error('Startup aborted. Invalid configuration:');
     for (const issue of parsed.error.issues) console.error(`  ${issue.path.join('.')}: ${issue.message}`);
     process.exit(1);
   }

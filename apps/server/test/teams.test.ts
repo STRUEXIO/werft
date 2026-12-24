@@ -7,11 +7,11 @@ import { isTeamsUrl } from '../src/modules/integrations/teams.js';
 type User = { cookie: string; id: string };
 
 /**
- * F10 (ADR 0290): Microsoft Teams – Nachrichten in einen Kanal über einen Teams-Workflow. Nur Teams-Adressen, nur
- * Aufgaben/Termine/Freigaben, nur wichtige Momente (anlegen, zuweisen, erledigen, kommentieren), mit Titel, Person und
- * Link; nie Kommentartext; nichts aus Team- oder privaten Bereichen.
+ * F10 (ADR 0290): Microsoft Teams – Messages to a channel via a team workflow. Teams addresses only,
+ * tasks/dates only/shares, important moments (create, assign, complete, comment), with title, person and link;
+ * never comment text; nothing from team or private areas.
  */
-dbDescribe('Teams-Kanal (F10)', () => {
+dbDescribe('Team Channel (F10)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -52,7 +52,7 @@ dbDescribe('Teams-Kanal (F10)', () => {
   });
   afterAll(() => server?.close());
 
-  it('nur Adressen von Teams-Workflows, nur Aufgaben, Termine und Freigaben', async () => {
+  it('Only addresses of teams workflows, only tasks, events and releases', async () => {
     expect(isTeamsUrl(TEAMS)).toBe(true);
     expect(isTeamsUrl('https://abc.environment.api.powerplatform.com/powerautomate/automations/direct/x')).toBe(true);
     expect(isTeamsUrl('https://evil.example.com/logic.azure.com')).toBe(false);
@@ -68,10 +68,10 @@ dbDescribe('Teams-Kanal (F10)', () => {
     expect(ok.data.webhook).toMatchObject({ format: 'teams', groups: ['tasks', 'approvals'] });
   });
 
-  it('Zustellung: Karte mit Titel, Person, Zuständigen und Link – keine Zwischenstände, kein Kommentartext', async () => {
+  it('Delivery: Card with title, person, responsible person and link – no intermediate statuses, no comment text', async () => {
     const { db, schema } = await import('../src/platform/db/index.js');
     const { eq } = await import('drizzle-orm');
-    // Testempfänger statt Microsoft (die Adressprüfung ist oben getestet)
+    // Test receiver instead of Microsoft (the address checker is tested above)
     (await cfg()).webhookAllowPrivate = true;
     await db.update(schema.projectWebhook).set({ url: `http://127.0.0.1:${port}/teams` }).where(eq(schema.projectWebhook.projectId, pid));
     const t = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Bühne *planen*', listId: list })).data;
@@ -89,21 +89,21 @@ dbDescribe('Teams-Kanal (F10)', () => {
     expect(texts).toContain('ana hat „Bühne \\*planen\\*“ ben zugewiesen');
     expect(texts).toContain('ben hat „Bühne \\*planen\\*“ erledigt');
     expect(texts.some((x) => /kommentiert/.test(x))).toBe(true);
-    // die Prioritätsänderung erzeugt keine Nachricht
+    // the priority change does not generate a message
     expect(texts.filter((x) => /angelegt/.test(x))).toHaveLength(1);
     expect(got.map((g) => g.body).join('')).not.toContain('Geheimer Kommentartext');
     const card = JSON.parse(got[0]!.body).attachments[0];
     expect(card.contentType).toBe('application/vnd.microsoft.card.adaptive');
     expect(card.content.actions[0].url).toContain(`/p/${pid}?aufgabe=${t.id}`);
     expect(card.content.body[1].text).toBe('Relaunch');
-    // ADR 0300: jede Zustellung im Versandprotokoll – Kanal, Art, nur der Host als Empfänger, Auslöser
+    // ADR 0300: each delivery in the shipping log – channel, type, only the host as recipient, trigger
     const logged = await db.select().from(schema.deliveryLog).where(eq(schema.deliveryLog.projectId, pid));
     expect(logged.filter((r) => r.channel === 'teams' && r.status === 'sent').length).toBe(got.length);
     expect(logged.every((r) => r.recipient === `127.0.0.1:${port}`)).toBe(true);
     expect(logged.some((r) => r.kind === 'task.changed:created' && r.trigger === 'person' && r.actorId === ana.id)).toBe(true);
   });
 
-  it('Kanal der Arbeitsgruppe: alle Projekte automatisch, im Projekt nur pausieren, Abschalten entfernt', async () => {
+  it('Workspace channel: all projects automatically, pause in the project, disconnect removed', async () => {
     const ada = adminCookie;
     expect((await as(ana).put(`/api/workspaces/${ws}/teams-channel`, { opId: op(), url: TEAMS, groups: ['tasks'] })).status).toBe(403);
     const badWs = await client(app, ada).put(`/api/workspaces/${ws}/teams-channel`, { opId: op(), url: 'https://example.com/x', groups: ['tasks'] });
@@ -112,7 +112,7 @@ dbDescribe('Teams-Kanal (F10)', () => {
     const on = await client(app, ada).put(`/api/workspaces/${ws}/teams-channel`, { opId: op(), url: TEAMS, groups: ['tasks', 'events'] });
     expect(on.data).toMatchObject({ host: 'prod-12.westeurope.logic.azure.com', groups: ['tasks', 'events'], projects: 2 });
     expect(JSON.stringify(on.data)).not.toContain('sig=');
-    // neues Projekt kommt beim nächsten Durchgang dazu
+    // New project comes in the next round
     const p3 = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Drittes' })).data.id;
     await deliver();
     expect((await client(app, ada).get(`/api/workspaces/${ws}/teams-channel`)).data.projects).toBe(3);
@@ -122,18 +122,18 @@ dbDescribe('Teams-Kanal (F10)', () => {
     expect((await as(ana).post(`/api/webhooks/${mine[0].id}/remove`, { opId: op() })).status).toBe(403);
     expect((await as(ana).patch(`/api/webhooks/${mine[0].id}`, { opId: op(), expectedVersion: mine[0].version, patch: { groups: ['tasks'] } })).status).toBe(403);
     expect((await as(ana).patch(`/api/webhooks/${mine[0].id}`, { opId: op(), expectedVersion: mine[0].version, patch: { active: false } })).status).toBe(200);
-    // Arten ändern ohne neue Adresse: alle Projekte folgen, Pause bleibt
+    // Change species without a new address: all projects follow, pause remains
     const ch = await client(app, ada).put(`/api/workspaces/${ws}/teams-channel`, { opId: op(), groups: ['tasks'] });
     expect(ch.data).toMatchObject({ groups: ['tasks'], paused: 1 });
     expect((await as(ana).get(`/api/projects/${p2}/webhooks`)).data.items[0].groups).toEqual(['tasks']);
     const off = await client(app, ada).put(`/api/workspaces/${ws}/teams-channel`, { opId: op(), groups: ['tasks'], off: true });
     expect(off.data).toMatchObject({ host: null, projects: 0 });
     expect((await as(ana).get(`/api/projects/${p2}/webhooks`)).data.items).toHaveLength(0);
-    // eigene Kanäle der Projekte bleiben
+    // Remaining own channels of projects
     expect((await as(ana).get(`/api/projects/${pid}/webhooks`)).data.items.length).toBeGreaterThan(0);
   });
 
-  it('Google Chat: nur Bereichs-Webhooks, Karte ohne Markdown', async () => {
+  it('Google Chat: only area webhooks, card without markdown', async () => {
     const { isGoogleChatUrl } = await import('../src/modules/integrations/teams.js');
     const G = 'https://chat.googleapis.com/v1/spaces/AAAA1234/messages?key=k&token=t';
     expect(isGoogleChatUrl(G)).toBe(true);
@@ -156,7 +156,7 @@ dbDescribe('Teams-Kanal (F10)', () => {
     await db.delete(schema.projectWebhook).where(eq(schema.projectWebhook.id, r.data.webhook.id));
   });
 
-  it('Slack: nur hooks.slack.com, Blöcke ohne mrkdwn', async () => {
+  it('Slack: hooks.slack.com only, blocks without mrkdwn', async () => {
     const { isSlackUrl, teamsMessage } = await import('../src/modules/integrations/teams.js');
     expect(isSlackUrl('https://hooks.slack.com/services/T1/B2/abc')).toBe(true);
     expect(isSlackUrl('https://hooks.slack.com.evil.io/services/x')).toBe(false);
@@ -167,7 +167,7 @@ dbDescribe('Teams-Kanal (F10)', () => {
     expect(m.blocks.map((b) => b.type)).toEqual(['section', 'context', 'actions']);
   });
 
-  it('Google-Client in der Verwaltung: Geheimnis nie zurück', async () => {
+  it('never returns the Google client secret in admin responses', async () => {
     expect((await as(ana).get('/api/admin/integrations/google')).status).toBe(403);
     const ada = client(app, adminCookie);
     expect((await ada.put('/api/admin/integrations/google', { opId: op(), clientId: 'falsch', clientSecret: 'geheim-12345' })).status).toBe(400);
@@ -180,7 +180,7 @@ dbDescribe('Teams-Kanal (F10)', () => {
     expect(googleApp()).toBeNull();
   });
 
-  it('nichts aus Team-Bereichen; Testen schickt eine Verbindungskarte', async () => {
+  it('nothing from team areas; testing sends a connection card', async () => {
     const a = (await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Vorstand' })).data;
     expect((await as(ana).patch(`/api/areas/${a.id}`, { opId: op(), expectedVersion: a.version, patch: { visibility: 'team' } })).status).toBe(200);
     const lt = (await as(ana).post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Intern', areaId: a.id })).data.id;

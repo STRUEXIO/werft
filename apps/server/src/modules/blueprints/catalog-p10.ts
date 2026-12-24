@@ -38,7 +38,7 @@ const GEWERKE = [
 ] as const;
 
 export const PAKET_10: unknown[] = [
-  /* ====================================================================== T88 Hochzeit – Paar */
+  /* ======================================================================================================================================= */
   {
     key: 'T88',
     contentVersion: 1,
@@ -151,7 +151,7 @@ export const PAKET_10: unknown[] = [
     acceptance: 'Verschiebt sich der Hochzeitstag, wandern alle Fristen mit; das Paar sieht die Überraschungen der Trauzeugen nicht.',
   },
 
-  /* ====================================================================== T89 Hochzeitsplanung als Auftrag */
+  /* =============================================================================================================================================== */
   {
     key: 'T89',
     contentVersion: 1,
@@ -227,7 +227,7 @@ export const PAKET_10: unknown[] = [
     acceptance: 'Das Paar sieht Planung, Konzept und Angebote, aber nie Honorar, Provisionen oder interne Notizen.',
   },
 
-  /* ====================================================================== T90 Hochzeit – Profi-Produktion */
+  /* =============================================================================================================================================== */
   {
     key: 'T90',
     contentVersion: 1,
@@ -349,7 +349,7 @@ export const PAKET_10: unknown[] = [
       { key: 'vertraege', name: 'Verträge, Angebote und Rechnungen', area: 'intern' },
     ],
     tasks: [
-      /* ---- Konzept und Paar */
+      /* ---------- Concept and pair ---------- */
       { key: 'erstgespraech', title: 'Erstgespräch und Briefing mit dem Paar', list: 'konzept', section: 'k-rahmen', role: 'lead', due: H(-400) },
       { key: 'budget', title: 'Budgetrahmen je Gewerk aufteilen', list: 'konzept', section: 'k-rahmen', role: 'lead', dependsOn: ['erstgespraech'], due: H(-390), labels: ['paar'] },
       { key: 'konzept', title: 'Gestaltungskonzept und Moodboard entwickeln', list: 'konzept', section: 'k-design', role: 'design', dependsOn: ['erstgespraech'], due: H(-360) },
@@ -360,7 +360,7 @@ export const PAKET_10: unknown[] = [
       { key: 'programm', title: 'Programm, Reden und Überraschungen koordinieren', list: 'konzept', section: 'k-ablauf', role: 'lead', due: H(-45) },
       { key: 'regie', title: 'Minutenregie für Aufbau, Hochzeitstag und Abbau schreiben', list: 'konzept', section: 'k-ablauf', role: 'lead', labels: ['kritisch'], dependsOn: ['programm'], due: H(-21) },
       { key: 'regie-ok', title: 'Minutenregie mit dem Paar durchgehen', list: 'konzept', section: 'k-ablauf', role: 'paar', labels: ['paar'], dependsOn: ['regie'], due: H(-18) },
-      /* ---- Gewerke */
+      /* ---------- Trades ---------- */
       { key: 'location', title: 'Location auswählen, besichtigen und buchen', list: 'gewerke', section: 'g-ort', role: 'lead', labels: ['kritisch', 'vertrag'], fields: { gewerk: 'location', phase: 'planung' }, dependsOn: ['budget'], due: H(-360), checklist: ['Kapazität für Trauung, Dinner und Party', 'Sperrstunde und Lärmschutz', 'Strom und Anschlüsse', 'Anlieferung und Ladezonen', 'Aufbau- und Abbauzeiten', 'Exklusivität und Hausdienstleister', 'Schlechtwetteralternative'] },
       { key: 'catering', title: 'Catering anfragen, Menü und Service planen', list: 'gewerke', section: 'g-kulinarik', role: 'koordination', labels: ['vertrag'], fields: { gewerk: 'catering', phase: 'planung' }, dependsOn: ['location'], due: H(-300), checklist: ['Servicepersonal je Gast', 'Küche vor Ort oder mobil', 'Geschirr, Besteck, Gläser', 'Mitternachtssnack', 'Verpflegung der Dienstleister'] },
       { key: 'menueprobe', title: 'Menüprobe mit dem Paar', list: 'gewerke', section: 'g-kulinarik', role: 'koordination', labels: ['paar'], fields: { gewerk: 'catering', phase: 'planung' }, bind: 'menueprobe-t', dependsOn: ['catering'], due: H(-150) },
@@ -383,14 +383,14 @@ export const PAKET_10: unknown[] = [
       { key: 'begehung', title: 'Technische Begehung mit allen Hauptgewerken', list: 'gewerke', section: 'g-ort', role: 'produktion', labels: ['kritisch'], bind: 'begehung-t', due: H(-45), checklist: ['Anlieferwege und Zeitfenster', 'Stromanschlüsse und Lasten', 'Stellflächen für Küche, Bar, Bühne', 'Fluchtwege freigehalten', 'Schlechtwetterfall durchgespielt'] },
       { key: 'briefings', title: 'Briefing je Gewerk mit Zeiten, Ansprechpartnern und Plänen verschicken', list: 'gewerke', section: 'g-ort', role: 'koordination', labels: ['kritisch'], dependsOn: ['regie', 'begehung'], due: H(-14) },
       { key: 'bestaetigung', title: 'Alle Gewerke bestätigen Zeiten und Mengen', list: 'gewerke', section: 'g-ort', role: 'koordination', labels: ['kritisch'], dependsOn: ['briefings'], due: H(-7) },
-      /* ---- Gäste und Logistik */
+      /* ---------- Guests and logistics ---------- */
       { key: 'gaesteliste', title: 'Gästeliste mit Adressen übernehmen', list: 'gaeste-l', role: 'gaeste', due: H(-300) },
       { key: 'hotel', title: 'Zimmerkontingente reservieren', list: 'gaeste-l', role: 'gaeste', fields: { gewerk: 'hotel', phase: 'planung' }, due: H(-270), description: 'Abruffristen der Kontingente notieren – danach gehen nicht abgerufene Zimmer zurück.' },
       { key: 'zusagen', title: 'Zusagen, Menüwahl und Unverträglichkeiten sammeln', list: 'gaeste-l', role: 'gaeste', due: H(-60) },
       { key: 'sitzplan', title: 'Sitzplan mit dem Paar erstellen', list: 'gaeste-l', role: 'gaeste', labels: ['paar'], dependsOn: ['zusagen'], due: H(-25) },
       { key: 'shuttle', title: 'Shuttle und Transfers planen', list: 'gaeste-l', role: 'gaeste', fields: { gewerk: 'transport', phase: 'planung' }, dependsOn: ['zusagen'], due: H(-21) },
       { key: 'zahlen', title: 'Endgültige Gästezahlen an Catering, Möblierung und Bar melden', list: 'gaeste-l', role: 'gaeste', labels: ['kritisch'], dependsOn: ['sitzplan'], due: H(-10) },
-      /* ---- Produktion vor Ort */
+      /* ---------- Production on site ---------- */
       { key: 'anlieferung', title: 'Anlieferplan nach Zeitfenstern einhalten', list: 'vorort', section: 'o-aufbau', role: 'produktion', fields: { phase: 'aufbau' }, bind: 'aufbau-t', due: d('aufbau')(0) },
       { key: 'zelt-boden', title: 'Zelt, Boden und Strom vor allen anderen Gewerken fertig', list: 'vorort', section: 'o-aufbau', role: 'produktion', fields: { gewerk: 'zelt', phase: 'aufbau' }, due: d('aufbau')(0) },
       { key: 'moebel-auf', title: 'Möblierung stellen und mit dem Tischplan abgleichen', list: 'vorort', section: 'o-aufbau', role: 'design', fields: { gewerk: 'moebel', phase: 'aufbau' }, dependsOn: ['zelt-boden'], due: d('aufbau')(0) },
@@ -407,7 +407,7 @@ export const PAKET_10: unknown[] = [
       { key: 'geschenke', title: 'Geschenke und Karten sicher verwahren', list: 'vorort', section: 'o-tag', role: 'koordination', fields: { phase: 'tag' }, due: H(0) },
       { key: 'abbau-t', title: 'Abbau und Rücknahme der Mietartikel überwachen', list: 'vorort', section: 'o-abbau', role: 'produktion', fields: { phase: 'abbau' }, bind: 'abbau-termin', due: d('abbau')(0), checklist: ['Mietmobiliar gezählt und quittiert', 'Bruch und Schwund dokumentiert', 'Location besenrein übergeben', 'Fundsachen gesammelt', 'Schlüssel zurück'] },
       { key: 'uebergabe-paar', title: 'Persönliche Gegenstände und Deko des Paares übergeben', list: 'vorort', section: 'o-abbau', role: 'koordination', fields: { phase: 'abbau' }, due: d('abbau')(0) },
-      /* ---- Kaufmännisch */
+      /* ---------- Commercial ---------- */
       { key: 'vertrag-paar', title: 'Planungsvertrag mit dem Paar abschließen', list: 'kaufm', role: 'lead', milestone: true, due: H(-395) },
       { key: 'vertraege-dl', title: 'Verträge der Dienstleister prüfen und ablegen', list: 'kaufm', role: 'lead', labels: ['vertrag'], due: H(-200), checklist: ['Leistung und Mengen', 'Zeiten von Aufbau bis Abbau', 'Stornobedingungen', 'Versicherung und Haftung', 'Zahlungsplan'] },
       { key: 'anzahlungen', title: 'Anzahlungen und Zahlungsplan überwachen', list: 'kaufm', role: 'lead', labels: ['anzahlung'], repeat: monthly },
@@ -612,7 +612,7 @@ export const PAKET_10: unknown[] = [
     ],
   },
 
-  /* ====================================================================== T91 Tagesregie */
+  /* ======================================================================================================================================= */
   {
     key: 'T91',
     contentVersion: 1,
@@ -666,7 +666,7 @@ export const PAKET_10: unknown[] = [
     acceptance: 'Am Tag steht alles in einer Notiz; Dienstleister haben den Ablauf vorher bestätigt.',
   },
 
-  /* ====================================================================== T92 Hochzeitsreportage */
+  /* =============================================================================================================================================== */
   {
     key: 'T92',
     contentVersion: 1,
@@ -725,7 +725,7 @@ export const PAKET_10: unknown[] = [
     acceptance: 'Die Daten sind am Tag danach doppelt gesichert; die Galerie geht zum vereinbarten Termin raus.',
   },
 
-  /* ====================================================================== T93 Auftragsshooting */
+  /* =============================================================================================================================================== */
   {
     key: 'T93',
     contentVersion: 1,
@@ -789,7 +789,7 @@ export const PAKET_10: unknown[] = [
     acceptance: 'Der Kunde wählt im Bereich „Auswahl“ aus und sieht weder Kalkulation noch Releases.',
   },
 
-  /* ====================================================================== T94 Hochzeitsfilm */
+  /* ======================================================================================================================================= */
   {
     key: 'T94',
     contentVersion: 1,
@@ -843,7 +843,7 @@ export const PAKET_10: unknown[] = [
     acceptance: 'Das Material ist am Tag danach doppelt gesichert; der Highlightfilm hat genau eine Korrekturschleife.',
   },
 
-  /* ====================================================================== T95 GaLaBau Neuanlage */
+  /* =============================================================================================================================================== */
   {
     key: 'T95',
     contentVersion: 1,
@@ -913,7 +913,7 @@ export const PAKET_10: unknown[] = [
     acceptance: 'Verschiebt sich der Pflanztermin, wandern Wegebau, Bewässerung und Abnahme mit; der Kunde sieht keine Kalkulation.',
   },
 
-  /* ====================================================================== T96 Pflegevertrag */
+  /* ======================================================================================================================================= */
   {
     key: 'T96',
     contentVersion: 2,
@@ -955,7 +955,7 @@ export const PAKET_10: unknown[] = [
     acceptance: 'Jeder Einsatz ist mit Datum und Foto nachweisbar; der Jahresbericht entsteht aus den erledigten Aufgaben.',
   },
 
-  /* ====================================================================== T97 Winterdienst */
+  /* ======================================================================================================================================= */
   {
     key: 'T97',
     contentVersion: 2,
@@ -1014,7 +1014,7 @@ export const PAKET_10: unknown[] = [
     acceptance: 'Jeder Einsatz ist mit Zeit, Wetter und Maßnahme dokumentiert; die Saison endet mit archivierten Protokollen.',
   },
 
-  /* ====================================================================== T98 Eigentümerversammlung */
+  /* ======================================================================================================================================= */
   {
     key: 'T98',
     contentVersion: 1,
@@ -1092,7 +1092,7 @@ export const PAKET_10: unknown[] = [
     acceptance: 'Die Einladung geht fristgerecht raus; jeder Beschluss hat nach der Versammlung eine Umsetzungsaufgabe.',
   },
 
-  /* ====================================================================== T99 Mieterwechsel */
+  /* ======================================================================================================================================= */
   {
     key: 'T99',
     contentVersion: 1,
@@ -1286,7 +1286,7 @@ export const PAKET_10: unknown[] = [
     acceptance: 'Vor dem Regelbetrieb ist eine Wiederherstellung getestet und alle alten Admin-Zugänge sind deaktiviert.',
   },
 
-  /* ====================================================================== T102 Hardware-Rollout */
+  /* =============================================================================================================================================== */
   {
     key: 'T102',
     contentVersion: 1,

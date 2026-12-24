@@ -11,10 +11,10 @@ import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDataba
 type User = { cookie: string; id: string };
 
 /**
- * Paket P20 „Freigabelinks“: Seite, Datei oder Aufgabe ohne Konto lesbar – Ablauf, Passwort, Widerruf, Protokoll,
- * Projekteinstellung „wer darf teilen“, nie aus Bereichen „nur fürs Team“, keine Gäste.
+ * Package P20 “Sharing links”: Page, file or task without account readable – expiration, password, revocation,
+ * protocol, project setting “who may share”, never from areas “only for the team”, no guests.
  */
-dbDescribe('Freigabelinks', () => {
+dbDescribe('Release links', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let ws: string;
   let ana: User;
@@ -84,7 +84,7 @@ dbDescribe('Freigabelinks', () => {
     gina = { cookie, id: (await client(app, cookie).get('/api/me')).data.user.id };
   });
 
-  it('Seite teilen: ohne Konto lesbar, Bilder über den Link, interne Links als Text, keine Kommentarmarken', async () => {
+  it('Share page: readable without account, pictures via link, internal links as text, no comment marks', async () => {
     const r = await share(ana, 'page', page);
     expect(r.status).toBe(201);
     expect(r.data).toMatchObject({ kind: 'page', title: 'Infos für Eltern', hasPassword: false, expiresOn: null, accessCount: 0, canManage: true });
@@ -101,16 +101,16 @@ dbDescribe('Freigabelinks', () => {
     const src = /src="([^"]+)"/.exec(v.data.page.html)![1]!;
     expect(src).toBe(`/api${pathOf(r.data.url)}/assets/${img}`);
     expect((await app.request(src)).status).toBe(200);
-    // Bild einer anderen Seite gibt es über diesen Link nicht
+    // Image of another page is not available via this link
     expect((await app.request(`/api${pathOf(r.data.url)}/assets/${pic}`)).status).toBe(404);
-    // Mitglieder sehen den Link (zum erneuten Kopieren), Zähler und Protokoll
+    // Members see the link (to copy again), counter and log
     const list = (await as(ben).get(`/api/projects/${pid}/shares?target=${page}`)).data.items;
     expect(list).toHaveLength(1);
     expect(list[0]).toMatchObject({ url: r.data.url, accessCount: 1, canManage: false, createdByName: expect.any(String) });
     expect(list[0].log.map((x: { result: string }) => x.result)).toEqual(['view']);
   });
 
-  it('Aufgabe und Datei teilen: nur das Nötigste, Download zählt', async () => {
+  it('Task and file sharing: only the essentials, download counts', async () => {
     const t = (await share(ana, 'task', task)).data;
     const v = (await pub(t.url)).data;
     expect(v).toMatchObject({ kind: 'task', title: 'Packliste prüfen', task: { dueDate: '2026-12-01', done: false, checklist: [{ text: 'Schlafsack', done: false }] } });
@@ -127,7 +127,7 @@ dbDescribe('Freigabelinks', () => {
     expect(after.log.map((x: { result: string }) => x.result)).toEqual(['download', 'view']);
   });
 
-  it('Passwort: erst entsperren, falsches wird protokolliert und gebremst; Ausweis gilt für Bilder und Download', async () => {
+  it('Password: first unlock, incorrect logging and braking; ID applies to images and download', async () => {
     const r = (await share(ana, 'page', page, { password: 'zelt2026' })).data;
     expect(r.hasPassword).toBe(true);
     const locked = await pub(r.url);
@@ -146,20 +146,20 @@ dbDescribe('Freigabelinks', () => {
     expect((await pub(r.url, `${ok.data.pass}x`)).status).toBe(401);
     const log = (await as(ana).get(`/api/shares/${r.id}`)).data.log.map((x: { result: string }) => x.result);
     expect(log).toEqual(['view', 'denied']);
-    // neues Passwort: alter Ausweis gilt nicht mehr
+    // new password: old ID no longer valid
     await as(ana).patch(`/api/shares/${r.id}`, { opId: op(), patch: { password: 'neu-2026' } });
     expect((await pub(r.url, ok.data.pass)).status).toBe(401);
-    // Raten wird gebremst
+    // Rate is slowed
     let last = 0;
     for (let i = 0; i < 11; i++) last = (await anon().post(`/api${pathOf(r.url)}/unlock`, { password: `x${i}` })).status;
     expect(last).toBe(429);
     await resetRateLimits();
-    // ohne Passwort wieder offen
+    // Without password open again
     await as(ana).patch(`/api/shares/${r.id}`, { opId: op(), patch: { password: null } });
     expect((await pub(r.url)).status).toBe(200);
   });
 
-  it('Ablauf, Widerruf, neuer Link; nur wer ihn erzeugt hat oder die Leitung ändert', async () => {
+  it('Expiration, revocation, new link; only who created it or changes the line', async () => {
     expect((await share(ana, 'task', task, { expiresOn: addDays(today, -1) })).status).toBe(422);
     const r = (await share(ana, 'task', task, { expiresOn: today })).data;
     expect((await pub(r.url)).status).toBe(200);
@@ -169,12 +169,12 @@ dbDescribe('Freigabelinks', () => {
     const u = await as(ana).patch(`/api/shares/${r.id}`, { opId: op(), patch: { expiresOn: addDays(today, 7) } });
     expect(u.data.expiresOn).toBe(addDays(today, 7));
     expect((await pub(r.url)).status).toBe(200);
-    // Ben darf Anas Link nicht zurückziehen, Ana (Leitung) Bens schon
+    // Ben is not allowed to withdraw Ana's link, Ana (lead) Ben's already
     expect((await as(ben).del(`/api/shares/${r.id}`, { opId: op() })).status).toBe(403);
     const f = (await as(ana).get(`/api/projects/${pid}/shares?target=${file}`)).data.items[0];
     expect((await as(ana).del(`/api/shares/${f.id}`, { opId: op() })).status).toBe(200);
     expect((await pub(f.url)).status).toBe(404);
-    // neu erzeugen: neue Adresse, die alte gilt nicht mehr
+    // newly generate: new address, the old one no longer applies
     const n = (await share(ana, 'task', task)).data;
     expect(n.url).not.toBe(r.url);
     expect((await pub(r.url)).status).toBe(404);
@@ -183,7 +183,7 @@ dbDescribe('Freigabelinks', () => {
     expect(act.some((x: { meta: { action?: string } }) => x.meta?.action === 'unshared')).toBe(true);
   });
 
-  it('Projekteinstellung: nur Leitung, aus legt alle Links still; Gäste teilen nie', async () => {
+  it('Project setting: only lead, from puts all links silently; guests never share', async () => {
     const link = (await as(ana).get(`/api/projects/${pid}/shares?target=${page}`)).data.items[0];
     const p = (await as(ana).get(`/api/projects/${pid}`)).data;
     expect(p.sharing).toBe('members');
@@ -200,7 +200,7 @@ dbDescribe('Freigabelinks', () => {
     expect((await share(gina, 'page', page)).status).toBe(403);
   });
 
-  it('Bereiche „nur fürs Team“: nicht teilbar; wird ein geteilter Inhalt verborgen oder gelöscht, gilt der Link nicht', async () => {
+  it('Areas “for the team only”: not divisible; if a shared content is hidden or deleted, the link does not apply', async () => {
     const area = randomUUID();
     await as(ana).post(`/api/projects/${pid}/areas`, { opId: op(), id: area, name: 'Personal' });
     const secret = randomUUID();
@@ -208,14 +208,14 @@ dbDescribe('Freigabelinks', () => {
     const a = (await as(ana).get(`/api/projects/${pid}/areas`)).data.items[0];
     await as(ana).patch(`/api/areas/${area}`, { opId: op(), expectedVersion: a.version, patch: { visibility: 'team' } });
     expect((await share(ana, 'page', secret)).status).toBe(422);
-    // geteilte Seite rutscht in den Team-Bereich → Link tot
+    // Shared page slips into the team area → Link dead
     const link = (await as(ana).get(`/api/projects/${pid}/shares?target=${other}`)).data.items[0];
     expect((await pub(link.url)).status).toBe(200);
     await as(ana).put(`/api/pages/${other}/area`, { opId: op(), areaId: area });
     expect((await pub(link.url)).status).toBe(404);
     await as(ana).put(`/api/pages/${other}/area`, { opId: op(), areaId: null });
     expect((await pub(link.url)).status).toBe(200);
-    // Seite im Papierkorb → Link tot
+    // Page in the Trash → Link dead
     const pg = (await as(ana).get(`/api/pages/${other}`)).data;
     await as(ana).del(`/api/pages/${other}`, { opId: op(), expectedVersion: pg.version });
     expect((await pub(link.url)).status).toBe(404);

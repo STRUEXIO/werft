@@ -5,17 +5,17 @@ import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupIns
 type User = { cookie: string; id: string };
 
 /**
- * F12 (ADR 0288): Zeiten über Projekte – Kunde/Kostenstelle am Projekt, „Meine Zeiten“ mit Woche einreichen,
- * Auswertung nach Kunde, Kostenstelle, Projekt, Person, Tätigkeit (Entwurf/eingereicht/freigegeben), CSV.
- * Sicht nach dem Insel-Prinzip: eigene geleitete Projekte oder Recht „Zeiten auswerten“ der Arbeitsgruppe.
+ * F12 (ADR 0288): Time about projects – customer/cost centre on the project, submit my times with week,
+ * evaluation by customer, cost centre, project, person, activity (draft/submitted/approved), CSV. View
+ * according to the island principle: own managed projects or right “evaluate times” of the workspace.
  */
-dbDescribe('Zeiten über Projekte (F12)', () => {
+dbDescribe('Times on Projects (F12)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
   let admin: User;
   let ws: string;
-  let ana: User; // Leitung von beiden Projekten
-  let ben: User; // Mitglied, bucht
-  let cleo: User; // Buchhaltung
+  let ana: User; // Management of both projects
+  let ben: User; // Member, book
+  let cleo: User; // Accounting
   let p1: string;
   let p2: string;
   let t1: string;
@@ -43,7 +43,7 @@ dbDescribe('Zeiten über Projekte (F12)', () => {
     t1 = (await as(ana).post(`/api/projects/${p1}/tasks`, { opId: op(), title: 'Vertraulicher Aufgabentitel', listId: list })).data.id;
   });
 
-  it('Kunde und Kostenstelle pflegt die Leitung; Mitglieder lesen', async () => {
+  it('Customer and cost center maintains the management; members read', async () => {
     expect((await as(ben).put(`/api/projects/${p1}/time-billing`, { opId: op(), customer: 'X', costCenter: null, billable: true })).status).toBe(403);
     const r = await as(ana).put(`/api/projects/${p1}/time-billing`, { opId: op(), customer: 'Stadt Eberbach', costCenter: '4711', billable: true });
     expect(r.status).toBe(200);
@@ -51,7 +51,7 @@ dbDescribe('Zeiten über Projekte (F12)', () => {
     await as(ana).put(`/api/projects/${p2}/time-billing`, { opId: op(), customer: null, costCenter: '9000', billable: false });
   });
 
-  it('Meine Zeiten: alle Projekte einer Woche, Woche auf einmal einreichen', async () => {
+  it('My times: submit all projects one week, week at once', async () => {
     expect((await book(ben, p1, '2026-11-30', 90, { taskId: t1, activity: 'Planung' })).status).toBe(201);
     expect((await book(ben, p1, '2026-12-01', 60, { activity: 'Aufbau' })).status).toBe(201);
     expect((await book(ben, p2, '2026-12-01', 30, { activity: 'Planung' })).status).toBe(201);
@@ -66,7 +66,7 @@ dbDescribe('Zeiten über Projekte (F12)', () => {
     expect((await as(ben).get('/api/me/time?from=2026-01-01&to=2026-12-31')).status).toBe(400);
   });
 
-  it('Auswertung der Leitung: eigene Projekte, nach Kunde und Person, freigegeben getrennt', async () => {
+  it('Evaluation of the management: own projects, by customer and person, released separately', async () => {
     await book(ana, p2, '2026-12-02', 45, { activity: 'Abstimmung' });
     expect((await as(ana).post(`/api/projects/${p1}/time-reports`, { opId: op(), id: randomUUID(), from: '2026-11-01', to: '2026-12-31' })).status).toBe(201);
     const q = (g: string, extra = '') => as(ana).get(`/api/workspaces/${ws}/time-evaluation?from=2026-11-01&to=2026-12-31&group=${g}${extra}`);
@@ -83,7 +83,7 @@ dbDescribe('Zeiten über Projekte (F12)', () => {
     expect((await q('project', '&costCenter=9000')).data.rows).toHaveLength(1);
   });
 
-  it('Ohne Leitung und ohne Recht: leere Auswertung; mit Recht der Arbeitsgruppe: alle Projekte, CSV ohne Inhalte', async () => {
+  it('Without management and without rights: empty evaluation; with right of the workspace: all projects, CSV without content', async () => {
     const url = `/api/workspaces/${ws}/time-evaluation?from=2026-11-01&to=2026-12-31&group=project`;
     expect((await as(cleo).get(url)).data).toMatchObject({ scope: 'lead', projects: 0, rows: [] });
     expect((await as(ana).put(`/api/workspaces/${ws}/time-viewers/${cleo.id}`, { opId: op() })).status).toBe(403);
@@ -102,7 +102,7 @@ dbDescribe('Zeiten über Projekte (F12)', () => {
     const { sql } = await import('../src/platform/db/index.js');
     expect((await sql`select count(*)::int as n from audit_log where action = 'export.time'`)[0]!.n).toBe(1);
     expect((await sql`select count(*)::int as n from audit_log where action = 'workspace.time-viewer.grant'`)[0]!.n).toBe(1);
-    // Ende der Mitgliedschaft beendet das Recht
+    // End of membership ends the right
     await as(admin).del(`/api/workspaces/${ws}/members/${cleo.id}`, { opId: op() });
     expect((await as(admin).get(`/api/workspaces/${ws}/time-viewers`)).data.items).toEqual([]);
   });

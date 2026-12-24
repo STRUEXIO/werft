@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import { summaryBlocks } from './AiNote.js';
 
-describe('Notiz zusammenfassen (ADR 0369)', () => {
-  it('Absätze und Stichpunkte werden zu Blöcken', () => {
+describe('Summary of Note (ADR 0369)', () => {
+  it('Paragraphs and key points become blocks', () => {
     expect(summaryBlocks('Worum es geht.\n\nNächste Schritte\n- Flyer drucken\n• Stand bauen\n\nEnde.')).toEqual([
       { type: 'paragraph', content: [{ type: 'text', text: 'Worum es geht.' }] },
       { type: 'paragraph', content: [{ type: 'text', text: 'Nächste Schritte' }] },

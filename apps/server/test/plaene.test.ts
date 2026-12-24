@@ -4,7 +4,7 @@ import { beforeAll, expect, it } from 'vitest';
 import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /** ADR 0357: plans tool – drawing, background picture, PDF, copies, share link, rights */
-dbDescribe('Pläne (Sitz-, Raum-, Lagepläne)', () => {
+dbDescribe('Plans (seat, spatial, location plans)', () => {
   let app: Awaited<ReturnType<typeof makeApp>>, pid: string, ws: string;
   let ana: { cookie: string; id: string }, gast: { cookie: string };
   const as = (u: { cookie: string }) => client(app, u.cookie);
@@ -26,7 +26,7 @@ dbDescribe('Pläne (Sitz-, Raum-, Lagepläne)', () => {
   });
 
   let planId: string;
-  it('anlegen und zeichnen; doppelte Elemente abgelehnt; Gäste sehen, zeichnen nicht', async () => {
+  it('Create and draw; duplicate elements rejected; guests see, do not draw', async () => {
     const r = await as(ana).post(`/api/projects/${pid}/plans`, { opId: op(), id: randomUUID(), title: 'Festzelt', elements: [el('t1', 'round', { seats: 8, label: 'Tisch 1' }), el('b', 'stage', { x: 600, w: 300, h: 80, label: 'Bühne', who: 'Licht & Ton GmbH' })] });
     expect(r.status, JSON.stringify(r.data)).toBe(201);
     expect(r.data).toMatchObject({ width: 1200, height: 800, grid: true, backgroundUrl: null });
@@ -43,7 +43,7 @@ dbDescribe('Pläne (Sitz-, Raum-, Lagepläne)', () => {
     expect((await as(ana).get(`/api/projects/${pid}/plans`)).data.canDraw).toBe(true);
   });
 
-  it('Hintergrund: Bild wird JPEG, Plan übernimmt das Seitenverhältnis; PDF mit Legende', async () => {
+  it('Background: image becomes JPEG, plan takes over the aspect ratio; PDF with legend', async () => {
     const png = await sharp({ create: { width: 900, height: 450, channels: 4, background: { r: 200, g: 220, b: 255, alpha: 0.5 } } }).png().toBuffer();
     const r = await upload(ana, planId, new Uint8Array(png));
     const d = (await r.json()) as { width: number; height: number; grid: boolean; backgroundUrl: string };
@@ -64,7 +64,7 @@ dbDescribe('Pläne (Sitz-, Raum-, Lagepläne)', () => {
     expect(text).toContain('1 Tisch \\267 1 Stuhlreihe \\267 20 Pl');
   });
 
-  it('Kopie mit eigenem Hintergrund; Löschen; Hintergrund entfernen', async () => {
+  it('Copy with own background; Delete; Remove background', async () => {
     const c = await as(ana).post(`/api/projects/${pid}/plans/${planId}/copy`, { opId: op(), title: 'Festzelt Sonntag' });
     expect(c.status, JSON.stringify(c.data)).toBe(201);
     expect(c.data.backgroundUrl).not.toBeNull();
@@ -77,7 +77,7 @@ dbDescribe('Pläne (Sitz-, Raum-, Lagepläne)', () => {
     expect((await as(ana).get(`/api/projects/${pid}/plans/${c.data.id}`)).status).toBe(404);
   });
 
-  it('Link: Plan mit Hintergrund und PDF; ruht ohne Werkzeug', async () => {
+  it('Link: Plan with background and PDF; rests without tools', async () => {
     const s = await as(ana).post(`/api/projects/${pid}/shares`, { opId: op(), kind: 'plan', targetId: planId });
     expect(s.status, JSON.stringify(s.data)).toBe(201);
     const token = s.data.url.split('/').pop();
@@ -92,7 +92,7 @@ dbDescribe('Pläne (Sitz-, Raum-, Lagepläne)', () => {
     expect((await app.request(`/api/s/${token}`)).status).toBe(404);
   });
 
-  it('Teil 2: Tische der Gästeliste – Belegung ohne Namen im Plan, im Link und im PDF; Namen nur mit Personenrecht', async () => {
+  it('Part 2: Tables of the guest list – occupancy without name in the plan, in the link and in the PDF; names only with personal rights', async () => {
     const eventId = (await as(ana).post(`/api/projects/${pid}/events`, { opId: op(), id: randomUUID(), title: 'Festabend', when: { allDay: false, startDay: '2027-06-05', startTime: '18:00', endTime: '23:00' } })).data.id;
     const p = (await as(ana).get(`/api/projects/${pid}`)).data;
     await as(ana).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: p.version, patch: { tools: ['events', 'plans', 'people'] } });
@@ -129,7 +129,7 @@ dbDescribe('Pläne (Sitz-, Raum-, Lagepläne)', () => {
     expect(view).toContain('"taken":2');
   });
 
-  it('Vorlagen bringen Pläne mit (Hochzeit: Sitzplan mit Aufstellung am Termin)', async () => {
+  it('Templates bring plans (wedding: seating plan with setup on the event)', async () => {
     const r = await as(ana).post(`/api/workspaces/${ws}/blueprints/T88/install`, { opId: op(), name: 'Hochzeit Klein', anchors: {}, roles: {}, modules: [] });
     expect(r.status, JSON.stringify(r.data).slice(0, 300)).toBe(201);
     const list = (await as(ana).get(`/api/projects/${r.data.id}/plans`)).data.items;

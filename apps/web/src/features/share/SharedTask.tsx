@@ -7,7 +7,7 @@ import { formatDue, formatWhen, t } from '../../i18n/index.js';
 import { Card } from '../../ui/ui.js';
 const SharedTaskMedia = lazy(() => import('./SharedTaskMedia.js'));
 
-/** Wird unverändert in der Empfängervorschau und auf dem öffentlichen Link verwendet. */
+/** Used unchanged in the recipient preview and on the public link. */
 export function SharedTask({ task }: { task: NonNullable<PublicShareDto['task']> }) {
   const [file, setFile] = useState<SharedTaskFile | null>(null);
   const checks = (items: { text: string; done: boolean }[]) => <ul className="space-y-2 text-sm">{items.map((item, i) => <li key={i} className="flex items-start gap-2">

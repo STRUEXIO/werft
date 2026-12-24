@@ -13,7 +13,7 @@ outbox.register('journal.save', {
   done: (e) => { reload(e.projectId); const key = e.meta?.draftKey; if (typeof key === 'string') for (const part of ['id','title','body','kind','day','area']) drafts.clear(`${key}:${part}`); },
   fail: (e, err) => {
     reload(e.projectId);
-    // Der vollständige Entwurf bleibt bis zur erfolgreichen Bestätigung erhalten.
+    // The complete draft is retained until successful confirmation.
     toast(t('sync.failed', { message: err instanceof Error ? err.message : t('task.failed') }), { kind: 'error' });
   },
 });

@@ -1,10 +1,10 @@
 import '../../i18n/deLazy.js';
 import { t } from '../../i18n/index.js';
 /*
- * Excel-Dateien (.xlsx) direkt lesen (0.47) – ohne Zusatzpaket, im Browser und in Node gleich.
- * Eine .xlsx ist ein ZIP mit XML-Dateien; gelesen werden nur Zellwerte (Text, Zahlen, Wahrheitswerte,
- * Datumsangaben über das Zahlenformat). Formeln liefern ihren zuletzt berechneten Wert.
- * Entpacken über DecompressionStream('deflate-raw') (alle aktuellen Browser, Node ≥ 18).
+ * Excel files (.xlsx) read directly (0.47) – without any additional package, in the browser and in node. A.xlsx
+ * is a zip with XML files; only cell values (text, numbers, truth values, dates via the number format) are
+ * read. Formulas provide their last calculated value. Unpacking via DecompressionStream('deflate-raw') (all
+ * current browsers, node ≥ 18).
  */
 
 export interface XlsxSheet {
@@ -28,7 +28,7 @@ interface ZipEntry {
 
 function zipEntries(b: Uint8Array): Map<string, ZipEntry> {
   const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
-  // Ende des zentralen Verzeichnisses (höchstens 64 KB Kommentar dahinter)
+  // End of the central directory (maximum 64 KB comment behind it)
   let eocd = -1;
   for (let i = b.length - 22; i >= Math.max(0, b.length - 22 - 65_535); i--) {
     if (v.getUint32(i, true) === 0x06054b50) {
@@ -80,7 +80,7 @@ async function readEntry(b: Uint8Array, entries: Map<string, ZipEntry>, name: st
   return new TextDecoder().decode(data);
 }
 
-/* ---------- XML-Helfer (bewusst einfach: die Struktur von SpreadsheetML ist fest) ---------- */
+/* ---------- XML helpers (consciously simple: the structure of SpreadsheetML is fixed) ---------- */
 
 const ENT: Record<string, string> = { lt: '<', gt: '>', amp: '&', quot: '"', apos: "'" };
 export function xmlText(s: string): string {
@@ -94,11 +94,11 @@ const attr = (tag: string, name: string): string | null => {
   const m = new RegExp(`\\s${name}="([^"]*)"`).exec(tag);
   return m ? xmlText(m[1]!) : null;
 };
-/** Text aus <t>-Elementen (Formatierungsläufe zusammengesetzt, Lautschrift <rPh> ohne) */
+/** Text from <t> elements (formatting runs assembled, phonetic <rPh> without) */
 const texts = (xml: string) =>
   [...xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '').matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map((m) => xmlText(m[1]!)).join('');
 
-/* ---------- Datumsformate ---------- */
+/* ---------- Date formats ---------- */
 
 const DATE_BUILTIN = new Set([14, 15, 16, 17, 18, 19, 20, 21, 22, 45, 46, 47]);
 function isDateFormat(code: string): boolean {
@@ -109,7 +109,7 @@ function isDateFormat(code: string): boolean {
   return /[dmyhs]/i.test(c) && !/^[#0.,%\s]*$/.test(c);
 }
 const pad = (n: number) => String(n).padStart(2, '0');
-/** Excel-Seriennummer → „2026-10-21“ bzw. „2026-10-21 14:30“ (ohne Zeitzone, wie in der Tabelle gesehen) */
+/** Excel serial number → “2026-10-21” or “2026-10-21 14:30” (without time zone, as seen in the table) */
 export function excelSerialToText(serial: number, date1904 = false): string {
   const ms = Math.round((serial + (date1904 ? 1462 : 0)) * 86_400_000) + Date.UTC(1899, 11, 30);
   const d = new Date(ms);
@@ -117,7 +117,7 @@ export function excelSerialToText(serial: number, date1904 = false): string {
   return serial % 1 === 0 ? day : `${day} ${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())}`;
 }
 
-/* ---------- Lesen ---------- */
+/* ---------- Read more ---------- */
 
 const colIndex = (ref: string) => {
   let n = 0;

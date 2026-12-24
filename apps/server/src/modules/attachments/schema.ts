@@ -5,8 +5,8 @@ import { project } from '../projects/schema.js';
 import { task } from '../tasks/schema.js';
 
 /**
- * Anhänge an Aufgaben (Paket P6). Die Datei liegt im Datenspeicher (`platform/files.ts`) unter `storage_key`;
- * die Zeile hält Name, Typ, Größe und Prüfsumme. Gelöscht = ausgeblendet, wiederherstellbar.
+ * Attachments to tasks (package P6). The file is in the data storage (`platform/files.ts`) under `storage_key`;
+ * the line holds name, type, size and checksum. Deleted = hidden, recoverable.
  */
 export const attachment = pgTable(
   'attachment',

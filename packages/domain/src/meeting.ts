@@ -1,11 +1,12 @@
 /**
- * ADR 0231: Online-Teilnahme an Terminen. Erkennt bekannte Konferenzdienste am Link, damit statt einer langen Adresse
- * „Teams-Besprechung beitreten“ o. Ä. erscheinen kann. Nur http(s); alles andere ist kein Teilnahmelink.
+ * ADR 0231: Online participation in events. Recognizes known conference services by the link so that instead of
+ * a long address, “Join Team Meeting” or similar can appear. http(s) only; everything else is not a
+ * participation link.
  */
 export interface MeetingLink {
-  /** Anzeigename des Dienstes, z. B. „Microsoft Teams“; sonst der Hostname */
+  /** Service display name, such as “Microsoft Teams”; otherwise, the hostname */
   provider: string;
-  /** bekannter Dienst (sonst allgemeiner Link) */
+  /** known service (otherwise general link) */
   known: boolean;
   host: string;
 }
@@ -23,7 +24,7 @@ const PROVIDERS: [RegExp, string][] = [
   [/(^|\.)jitsi\./, 'Jitsi'],
 ];
 
-/** Nur echte Web-Adressen gelten als Teilnahmelink */
+/** Only real web addresses are considered as a participation link */
 export function onlineUrl(value: string | null | undefined): URL | null {
   const v = value?.trim();
   if (!v || /\s/.test(v)) return null;

@@ -35,9 +35,9 @@ const IntakeAiTriage = lazy(() => import('../ai/IntakeAiTriage.js').then((m) => 
 const AiExtract = lazy(() => import('../ai/AiExtract.js').then((m) => ({ default: m.AiExtract })));
 
 /**
- * Projekteingang (ADR 0064): ein Ort für neue Anliegen aus Formular, Mail und manueller Erfassung – getrennt von den
- * persönlichen Benachrichtigungen. Ein Vorgang ist keine Aufgabe: Arbeit wird daraus angelegt („Entstanden aus“) oder
- * zugeordnet. Interne Notiz und Antwort nach außen sind klar getrennt; Statusänderungen erklären ihre Wirkung.
+ * Project Introduction (ADR 0064): a place for new requests from form, mail and manual entry – separate from
+ * personal notifications. A task is not a task: work is created from it (“Originated from”) or assigned.
+ * Internal note and external response are clearly separated; status changes explain their effect.
  */
 const STATES: IntakeState[] = ['new', 'clarify', 'assigned', 'closed', 'spam'];
 const key = (pid: string, ...rest: unknown[]) => ['p', pid, 'intake', ...rest];
@@ -59,9 +59,9 @@ export function IntakeView({
   itemId?: string;
   state?: IntakeState;
   onOpenTask: (id: string) => void;
-  /** eine Aufgabe liegt über dem Vorgang (Sheet `under`) */
+  /** A task is above the task (sheet `under`) */
   taskOpen?: boolean;
-  /** ADR 0121: direkt zu den Formularen (Einrichtung „Formular veröffentlichen“) */
+  /** ADR 0121: Directly to the forms (Publish Form Facility) */
   forms?: boolean;
 }) {
   const { project } = snapshot;
@@ -108,7 +108,7 @@ export function IntakeView({
         <div className="rounded-xl border border-dashed border-zinc-300 p-4 text-center text-sm text-zinc-600 dark:border-zinc-700 dark:text-zinc-400" data-intake-empty="">
           {lively ? <EmptyArt /> : <Inbox className="mx-auto mb-2 size-6 text-zinc-400" aria-hidden />}
           <p>{state ? t('intake.emptyState') : t('intake.empty')}</p>
-          {/* ADR 0132: „Neuer Vorgang“ steht im Kopf; hier nur der zweite Weg (Formular) als Hinweis */}
+          {/* ADR 0132: “New process” is in the head; here only the second way (form) as an indication */}
           {!state && project.role === 'lead' && <p className="mt-2 text-zinc-500">{t('intake.emptyFormsHint')}</p>}
         </div>
       ) : (
@@ -234,7 +234,7 @@ function CreateForm({ projectId, areas, areaFilter, onDone }: { projectId: strin
   );
 }
 
-/** Vorgang: Original mit Herkunft, Nachrichten, zugeordnete Inhalte; Handlungen mit erklärter Wirkung */
+/** Act: Original with origin, messages, associated content; actions with declared effect */
 function Detail({ snapshot, itemId, under, onClose, onOpen, onOpenTask }: { snapshot: ProjectSnapshotDto; itemId: string; under?: boolean; onClose: () => void; onOpen: (id: string) => void; onOpenTask: (id: string) => void }) {
   const full = useDetailFull('intake');
   const { project } = snapshot;
@@ -395,8 +395,8 @@ function Detail({ snapshot, itemId, under, onClose, onOpen, onOpenTask }: { snap
           </section>
         );
         const historyEl = d.history.length > 0 && <History items={d.history} names={new Map(snapshot.members.map((x) => [x.userId, x.name]))} />;
-        // ADR 0360: im Vollbild wie ein Postfach – links die Nachrichten samt Anhängen groß, rechts Herkunft, Bearbeitung
-        // und Zuordnung; jede Spalte scrollt für sich
+        // ADR 0360: in full screen like a mailbox – on the left the messages and attachments large, on the right origin, processing
+        // and assignment; each column scrolls for itself
         if (full)
           return (
             <div className="grid h-full min-h-0 grid-cols-[minmax(0,1fr)_minmax(22rem,28rem)]" data-intake-detail={d.item.id} data-intake-full="">
@@ -460,7 +460,7 @@ function Message({ m, author }: { m: IntakeMessageDto; author: string | null }) 
   );
 }
 
-/** Interne Notiz oder Antwort – Empfänger der Antwort steht sichtbar daneben; Notizen verlassen Werft nie */
+/** Internal note or response – recipient of the response is visible next to it; notes never leave Werft */
 function Composer({ itemId, detail, onSent, ai }: { itemId: string; detail: IntakeDetailDto; onSent: () => void; ai: boolean }) {
   const [text, setText] = useState('');
   const [out, setOut] = useState(false);
@@ -484,7 +484,7 @@ function Composer({ itemId, detail, onSent, ai }: { itemId: string; detail: Inta
       setDrafting(false);
     }
   }
-  // ADR 0099: Antwort per Mail (falls Adresse und Versand) und/oder auf der Statusseite
+  // ADR 0099: Reply by mail (if address and shipping) and/or on the status page
   const mailTo = detail.item.senderEmail;
   const replyHint = mailTo && detail.statusPage ? t('intake.replyToAndStatus', { to: mailTo }) : mailTo ? t('intake.replyTo', { to: mailTo }) : t('intake.replyStatusOnly');
   async function send() {
@@ -549,16 +549,16 @@ function CloseForm({ onClose }: { onClose: (result: string) => void }) {
   );
 }
 
-/** Aufgabe anlegen: Titel, Beschreibung und Liste prüfen; gibt es schon abgeleitete Arbeit, wird sie gezeigt */
+/** Create task: check title, description and list; if there is already derived work, it will be shown */
 function ToTask({ snapshot, detail, onDone }: { snapshot: ProjectSnapshotDto; detail: IntakeDetailDto; onDone: (task?: TaskDto) => void }) {
   const first = detail.messages.find((m) => m.direction === 'in');
   const [title, setTitle] = useState(detail.item.subject);
   const [desc, setDesc] = useState(first?.body ?? '');
-  // ADR 0112: nur Listen im Bereich des Vorgangs (Arbeit wird nie für mehr Personen sichtbar als ihr Anlass)
+  // ADR 0112: only lists in the area of the operation (work never becomes visible to more people than its occasion)
   const lists = snapshot.lists.filter((l) => (detail.item.areaId ? l.areaId === detail.item.areaId : true));
   const [listId, setListId] = useState(lists[0]?.id ?? '');
   const [existing, setExisting] = useState<{ id: string; title: string }[] | null>(null);
-  // 0.131 (R03): Personen, die den Fall nicht sehen, die Aufgabe aber sähen
+  // 0.131 (R03): Persons who do not see the case but see the task
   const [wider, setWider] = useState<{ message: string; people: string[] } | null>(null);
   const [busy, setBusy] = useState(false);
   // ADR 0305: mapped form answers come along unless switched off here
@@ -631,7 +631,7 @@ function ToTask({ snapshot, detail, onDone }: { snapshot: ProjectSnapshotDto; de
   );
 }
 
-/** W2: Verlauf des Vorgangs – getrennt von den Nachrichten, eingeklappt */
+/** W2: Process progression – separate from messages, folded in */
 function History({ items, names }: { items: IntakeHistoryDto[]; names: Map<string, string> }) {
   const line = (h: IntakeHistoryDto) => {
     const who = h.actorId ? nameOr(names, h.actorId) : t('intake.h.system');

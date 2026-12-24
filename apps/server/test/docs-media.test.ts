@@ -6,8 +6,8 @@ import { strToU8, zipSync } from 'fflate';
 
 const src = '/api/doc-assets/11111111-1111-4111-8111-111111111111';
 
-describe('Medien in Notizen', () => {
-  it('behält alte Bilder und alle Darstellungen über Yjs, HTML und erneutes Einlesen', () => {
+describe('Media in Notes', () => {
+  it('keeps old images and all representations over Yjs, HTML and re-reading', () => {
     for (const type of ['image', 'video']) for (const display of ['full', 'wide', 'card']) {
       const original = { type: 'doc', content: [{ type, attrs: { src, alt: 'Beispiel', display } }] };
       const saved = stateToJson(jsonToState(original));
@@ -21,20 +21,20 @@ describe('Medien in Notizen', () => {
     expect(stateToJson(jsonToState({ type: 'doc', content: [{ type: 'image', attrs: { src } }] })).content![0]!.attrs?.display).toBe('full');
   });
 
-  it('entfernt externe Medien und normalisiert manipulierte Darstellungswerte', () => {
+  it('Removes external media and normalizes manipulated display values', () => {
     expect(sanitize({ type: 'video', attrs: { src: 'https://example.test/track.mp4' } })).toEqual({ type: 'paragraph' });
     expect(sanitize({ type: 'video', attrs: { src, display: 'width:9999px', autoplay: true } }).attrs).toEqual({ src, display: 'full', alt: null, title: null });
     expect(jsonToMarkdown({ type: 'doc', content: [{ type: 'video', attrs: { src, alt: 'Demo' } }] }, 'Meeting')).toContain(`[Video: Demo](${src})`);
   });
 
-  it('erkennt erlaubte Videocontainer statt nur dem MIME-Typ zu vertrauen', () => {
+  it('recognizes allowed video containers instead of just trusting the MIME type', () => {
     expect(matchesVideo('video/mp4', Buffer.from('000000186674797069736f6d', 'hex'))).toBe(true);
     expect(matchesVideo('video/webm', Buffer.from('1a45dfa300007765626d', 'hex'))).toBe(true);
     expect(matchesVideo('video/mp4', Buffer.from('<script>bad</script>'))).toBe(false);
     expect(matchesVideo('video/webm', Buffer.from('1a45dfa300006d6174726f736b61', 'hex'))).toBe(false);
   });
 
-  it('berechnet Teilabrufe, offene Enden und Suffixe; ungültige Bereiche liefern 416', () => {
+  it('calculates partial retrievals, open ends and suffixes; invalid areas provide 416', () => {
     expect(byteRange(undefined, 100)).toBeUndefined();
     expect(byteRange('bytes=10-19', 100)).toEqual({ start: 10, end: 19 });
     expect(byteRange('bytes=90-', 100)).toEqual({ start: 90, end: 99 });
@@ -44,7 +44,7 @@ describe('Medien in Notizen', () => {
     for (const value of ['bytes=100-', 'bytes=20-10', 'bytes=-0', 'bytes=-', 'bytes=0-1,3-4', 'bytes=9007199254740993-']) expect(byteRange(value, 100)).toBeNull();
   });
 
-  it('übernimmt Videodatei und Darstellung aus dem Werft-Paket und prüft dessen Dateityp', async () => {
+  it('takes video file and presentation from the Werft package and checks its file type', async () => {
     const { parseUpload } = await import('../src/modules/docs/package.js');
     const id = src.split('/').pop()!;
     const json = { type: 'doc', content: [{ type: 'video', attrs: { src, alt: 'Demo', display: 'card' } }] };

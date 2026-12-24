@@ -4,7 +4,7 @@ import { user } from '../../platform/db/authSchema.js';
 import { ts } from '../../platform/db/types.js';
 import { workspace } from '../workspaces/schema.js';
 
-/** ADR 0332: eigene Anordnung der Lobby je Person und Arbeitsgruppe */
+/** ADR 0332: own arrangement of the lobby per person and workspace */
 export const lobbyLayout = pgTable(
   'lobby_layout',
   {
@@ -20,7 +20,7 @@ export const lobbyLayout = pgTable(
   ],
 );
 
-/** ADR 0332: Begrüßung einmal am Tag je Person, Arbeitsgruppe und Sprache */
+/** ADR 0332: Welcome once a day per person, workgroup and language */
 export const lobbyGreeting = pgTable(
   'lobby_greeting',
   {
@@ -39,7 +39,7 @@ export const lobbyGreeting = pgTable(
   ],
 );
 
-/** ADR 0333: gemeinsamer Notizzettel je Arbeitsgruppe (Mitglieder, keine Gäste) */
+/** ADR 0333: common notes per workspace (members, no guests) */
 export const lobbyNote = pgTable(
   'lobby_note',
   {

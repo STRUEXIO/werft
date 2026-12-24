@@ -55,7 +55,7 @@ export function AnchorRow({ projectId, anchor, version, onDone, onFail }: { proj
               {preview.changes.length > 8 && <li className="text-xs text-zinc-500">{t('bp.moreDates', { n: preview.changes.length - 8 })}</li>}
             </ul>
           )}
-          {/* ADR 0074: Termine aus der Vorlage wandern mit; von Hand verschobene bleiben */}
+          {/* ADR 0074: Dates from the template wander with; stay moved by hand */}
           {!!preview.events?.length && (
             <ul className="space-y-0.5" data-anchor-events="">
               {preview.events.map((e) => (

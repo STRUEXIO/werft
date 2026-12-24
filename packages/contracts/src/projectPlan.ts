@@ -39,7 +39,7 @@ export const planModuleApplyInput = z
     ...base,
     roles: z.record(key, key.nullable()).default({}),
     anchors: z.record(key, key.nullable()).default({}),
-    /** ADR 0338: label of this run of a repeatable module („Folge 3“, „Bauabschnitt B“) – appended to titles */
+    /** ADR 0338: label of this run of a repeatable module (“Episode 3”, “Section B”) – appended to titles */
     label: z.string().trim().min(1).max(60).optional(),
     /** dates for key dates this run creates anew */
     anchorDates: z.record(key, daySchema).default({}),

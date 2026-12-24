@@ -10,11 +10,11 @@ import { projectCtx } from '../tasks/routes.js';
 import * as runs from './runs.js';
 import * as service from './service.js';
 
-/** Abnahme (Audit 0.36 Etappe C, ADR 0035) */
+/** Approval (audit 0.36 stage C, ADR 0035) */
 export const approvalRoutes = new Hono<AppEnv>();
 const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
-/** W4 (ADR 0071): Freigaben-Register – Abnahmen und Entscheidungen des Projekts, nur Sichtbares */
+/** W4 (ADR 0071): Release Register – approvals and decisions of the project, only visible */
 approvalRoutes.get('/projects/:pid/register', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   const filter = (REGISTER_FILTERS as readonly string[]).includes(c.req.query('filter') ?? '') ? (c.req.query('filter') as RegisterFilter) : 'open';
@@ -22,7 +22,7 @@ approvalRoutes.get('/projects/:pid/register', async (c) => {
   return c.json(await service.register(ctx.projectId, ctx.actor.id, filter, ctx.access, scope));
 });
 
-/** Abnahmen eines Inhalts (`kind`, `id`) */
+/** Approvals of content (`kind`, `id`) */
 approvalRoutes.get('/projects/:pid/approvals', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   const kind = c.req.query('kind') as ApprovalKind;
@@ -35,7 +35,7 @@ approvalRoutes.get('/projects/:pid/approvals', async (c) => {
 
 approvalRoutes.post('/projects/:pid/approvals', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
-  // Gäste nehmen ab, fragen aber nicht an (Schreibliste der Gäste enthält nur „entscheiden“)
+  // Guests accept but do not ask (Guests' list only contains "deciding")
   if (ctx.role === 'guest') throw forbidden();
   const input = await parseJson(c, requestApprovalInput);
   if (input.kind === 'page') await flushPage(input.targetId);
@@ -43,7 +43,7 @@ approvalRoutes.post('/projects/:pid/approvals', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/** Über die ID der Abnahme: Projekt ermitteln, Mitgliedschaft prüfen (fremd = 404) */
+/** About the ID of approval: identifying the project, checking membership (foreign = 404) */
 async function byId(c: Parameters<typeof projectCtx>[0]) {
   const id = c.req.param('id') ?? '';
   const pid = uuid.test(id) ? await service.projectIdOf(id) : null;
@@ -71,7 +71,7 @@ approvalRoutes.post('/approvals/:id/withdraw', async (c) => {
   return c.json(r.body, r.status);
 });
 
-/* ---------- Freigabeverfahren (G10, ADR 0086) ---------- */
+/* ---------- approval procedure (G10), ADR 0086 ---------- */
 
 approvalRoutes.get('/projects/:pid/approval-runs', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));
