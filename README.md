@@ -4,31 +4,33 @@
 
 **A project workspace for your team and your clients.** Assign tasks, write briefs together and share selected files with guests. Keep internal plans private. The interface is available in English and German.
 
-![Werft board for a museum website relaunch, with columns for open tasks, work in progress, review and completed tasks](.github/screenshots/board.png)
+![Harbour exhibition board with open tasks and an exhibition text awaiting proofreading](docs/images/en-board.png)
 
 [Run with Docker Compose](#run-locally) · [All features](docs/features.md) · [Operations guide](docs/operations.md) · [User manual](docs/index.md)
 
 ## Inside a project
 
-The museum team is relaunching its website. The board shows who is writing copy, which designs need approval and what is ready to publish. The screenshots use German demo data.
+The museum is preparing a harbour exhibition. The team needs to confirm image rights, print entrance signs and review the exhibition text before opening day.
 
 ### Project overview
 
-See project progress, outstanding decisions and feedback on the latest homepage draft.
+Open the overview to see the poster decision waiting for you, jump to the pinned exhibition text and check progress across the team.
 
-![Project overview with progress, pinned tasks and open feedback](.github/screenshots/overview.png)
+![Harbour exhibition overview with a pending decision and pinned task](docs/images/en-overview.png)
 
-### Task details and guest access
+### From a checklist to a decision
 
-| Team view | Guest view |
+| Task details | Approvals |
 | --- | --- |
-| [![Task with a formatted brief, priority and assignee](.github/screenshots/task.png)](.github/screenshots/task.png) | [![Guest workspace with shared tasks and a review request](.github/screenshots/guest.png)](.github/screenshots/guest.png) |
-| Write the brief, assign responsibility and link related tasks. | Share a draft for review while keeping internal planning private. |
+| [![Exhibition text with an assignee, deadline and print checklist](docs/images/en-task.png)](docs/images/en-task.png) | [![A pending decision about which poster to print](docs/images/en-approvals.png)](docs/images/en-approvals.png) |
+| Check captions and opening hours before sending the proof to design. | Open the pending poster decision and record which design goes to print. |
+
+[Learn how to share selected work with guests](docs/handbook/21.en.md)
 
 <details>
-<summary>See the project timeline and dependencies</summary>
+<summary>See the project timeline</summary>
 
-![Werft timeline showing tasks, milestones and dependencies](werft-timeline.webp)
+![Timeline of exhibition tasks from image rights to opening night](docs/images/en-timeline.png)
 
 </details>
 
