@@ -4,7 +4,7 @@
 # Required variables: WERFT_URL, WERFT_SECRET and DB_PASSWORD
 services:
   app:
-    image: ${WERFT_IMAGE:-ghcr.io/struexio/werft:0.376.1}
+    image: ${WERFT_IMAGE:-ghcr.io/struexio/werft:0.376.2}
     restart: unless-stopped
     environment:
       # Public URL used for sign-in cookies, passkeys and links in email.
