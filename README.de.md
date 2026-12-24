@@ -65,6 +65,14 @@ Der Server verwendet für E-Mails und Nachrichten ohne persönliche Sprachwahl s
 
 Vor dem öffentlichen Betrieb WERFT_URL auf die externe HTTPS-Adresse setzen. Der lokale Port ist auf 127.0.0.1 beschränkt. Der Reverse-Proxy muss HTTP und WebSockets weiterleiten. Datenbank, Dateien und Schlüssel getrennt vom Server sichern und die Wiederherstellung testen. Weitere Einstellungen stehen in [.env.example](.env.example).
 
+### Portainer und andere Compose-Stacks
+
+Verwende [docker-compose.yml](docker-compose.yml) für einen Docker-Standalone-Stack. Kopiere die Datei in den Stack-Editor oder wähle das Git-Repository mit dieser Datei im Hauptverzeichnis. Der Stack lädt das fertige Image direkt.
+
+- Setze `WERFT_URL` auf deine externe HTTPS-Adresse. Erzeuge `WERFT_SECRET` mit `openssl rand -hex 48`. Führe für `DB_PASSWORD` und `WERFT_PLAN_KEY` jeweils separat `openssl rand -hex 32` aus. Behalte die Werte bei Updates bei.
+- Ohne `WERFT_IMAGE` gilt die Version in der Datei. Für die neueste stabile Version setze `WERFT_IMAGE=ghcr.io/struexio/werft:latest` und lade das Image beim erneuten Bereitstellen neu.
+- Der Host-Port ist nur lokal erreichbar. Verwende einen Reverse Proxy auf dem Host mit WebSocket-Unterstützung oder verbinde einen Proxy-Container mit dem Stack-Netzwerk und leite an `app:3000` weiter. Den Einrichtungsschlüssel findest du im privaten Log des App-Containers.
+
 ## Mitarbeit und Lizenz
 
 Die [Entwicklungsanleitung](README.md#develop) beschreibt die Tests. Die Testdatenbank wird geleert. Verwende dafür ausschließlich eine eigene Testinstanz. [Sicherheitsmeldungen](SECURITY.md) bitte vertraulich behandeln.

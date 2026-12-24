@@ -1,3 +1,5 @@
+# Portainer / Docker Standalone: set stack variables and pull again on redeploy.
+# Optional rolling tag: WERFT_IMAGE=ghcr.io/struexio/werft:latest
 # Werft for Linux AMD64 and ARM64. Pin the version or set WERFT_IMAGE to a full image reference.
 # Required variables: WERFT_URL, WERFT_SECRET and DB_PASSWORD
 services:

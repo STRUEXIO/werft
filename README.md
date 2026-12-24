@@ -63,6 +63,14 @@ The server defaults to English for email and messages without a user preference.
 
 Open http://localhost:8080 and use the setup key from the private log to create the first account. Keep the generated .env file private and backed up. The script refuses to overwrite an existing file. For a public installation set WERFT_URL to the external HTTPS origin before starting. Proxy WebSockets and HTTP to the loopback port. Read [.env.example](.env.example) for settings. Only configure integrations you intend to use. Back up the database, uploaded files and secrets off-host and test restoration before upgrades. Local backup volumes alone do not protect against host loss.
 
+### Portainer and other Compose stacks
+
+Use [docker-compose.yml](docker-compose.yml) from this repository for a Docker Standalone stack. Paste the file into the stack editor or use the Git repository with this file at its root. The app pulls the published image directly.
+
+- Set `WERFT_URL` to your external HTTPS origin. Generate `WERFT_SECRET` with `openssl rand -hex 48`. Run `openssl rand -hex 32` twice for separate `DB_PASSWORD` and `WERFT_PLAN_KEY` values. Keep them across updates.
+- Leave `WERFT_IMAGE` unset for the version in the file. To track the newest stable release, set `WERFT_IMAGE=ghcr.io/struexio/werft:latest` and pull the image again when redeploying.
+- The host port listens on loopback only. Use a reverse proxy on the host with WebSocket support, or attach a containerized proxy to the stack network and forward to `app:3000`. Find the initial setup key in the private app logs.
+
 ## Develop
 
 Use Node 22.24 or newer in the 22 line, pnpm 10.28.0 and PostgreSQL 16. The integration suite resets the test schema. Only use a disposable test database.
