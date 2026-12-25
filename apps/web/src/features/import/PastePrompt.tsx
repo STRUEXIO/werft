@@ -1,8 +1,9 @@
+import { useWorkCalendar } from '../project/workCalendar.js';
 import { useEffect, useMemo, useRef } from 'react';
 import { ListPlus } from 'lucide-react';
 import { pastedTasks, TASK_IMPORT_MAX } from '@werft/domain';
 import '../../i18n/deLazy.js';
-import { t } from '../../i18n/index.js';
+import { formatDue, t } from '../../i18n/index.js';
 import { useRights } from '../../platform/rights.js';
 import { Button } from '../../ui/ui.js';
 import { importTasks } from '../project/taskActions.js';
@@ -24,7 +25,8 @@ export function PastePrompt(props: {
   onCancel: () => void;
 }) {
   const rights = useRights();
-  const parsed = useMemo(() => pastedTasks(props.text), [props.text]);
+  const { today, isHoliday } = useWorkCalendar(props.projectId);
+  const parsed = useMemo(() => pastedTasks(props.text, new Date(), { today, isHoliday }), [props.text, today, isHoliday]);
   const primary = useRef<HTMLButtonElement>(null);
   useEffect(() => {
     // But only one task (e.g. a row with indented points): as previously as a task in the field
@@ -68,8 +70,8 @@ export function PastePrompt(props: {
       </p>
       <ol className="list-inside list-decimal text-zinc-600 dark:text-zinc-400" data-testid="paste-preview">
         {tasks.slice(0, 5).map((x) => (
-          <li key={x.key} className="truncate">
-            {x.title}
+          <li key={x.key} className="break-words">
+            {x.title} {x.dueDate && <time className="whitespace-nowrap font-medium" dateTime={x.dueDate}>{formatDue(x.dueDate)}</time>}
           </li>
         ))}
       </ol>

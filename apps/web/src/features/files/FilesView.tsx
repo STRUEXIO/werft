@@ -1,3 +1,4 @@
+import { AttachmentActions } from '../project/AttachmentActions.js';
 import { useContentDrag } from '../areas/ContentAreaDrag.js';
 import { FileFolderDrag, FolderDropFrame, useFolderDrop, useFolderMoves } from './FileFolderMove.js';
 import { folderMoveFallback } from './fileFolderActions.js';
@@ -986,7 +987,7 @@ function TrashList({ projectId }: { projectId: string }) {
   );
 }
 
-function AttachmentList({ projectId, onOpenTask }: { projectId: string; onOpenTask: (id: string) => void }) {
+export function AttachmentList({ projectId, onOpenTask }: { projectId: string; onOpenTask: (id: string) => void }) {
   const q = useFileAttachments(projectId, true);
   const items = q.data?.items ?? [];
   if (q.isPending)
@@ -1001,13 +1002,13 @@ function AttachmentList({ projectId, onOpenTask }: { projectId: string; onOpenTa
       <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
         {items.map((a) => (
           <li key={a.id} className="flex items-center gap-2 px-2 py-2" aria-label={a.name}>
-            <Paperclip className="size-4 shrink-0 text-zinc-500" aria-hidden />
-            <span className="min-w-0 flex-1">
-              <a href={`/api/attachments/${a.id}`} className="block truncate hover:underline">
-                {a.name}
-              </a>
-              <span className="text-xs text-zinc-500">{formatBytes(a.size)} · {formatWhen(a.createdAt)}</span>
-            </span>
+            <AttachmentActions attachment={a} projectId={projectId}>
+              <Paperclip className="size-4 shrink-0 text-zinc-500" aria-hidden />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate">{a.name}</span>
+                <span className="text-xs text-zinc-500">{formatBytes(a.size)} · {formatWhen(a.createdAt)}</span>
+              </span>
+            </AttachmentActions>
             <button type="button" onClick={() => onOpenTask(a.taskId)} className="max-w-[40%] truncate rounded-lg px-2 py-1 text-sm text-[var(--color-accent-text)] hover:bg-zinc-100 dark:hover:bg-zinc-800">
               {a.taskTitle}
             </button>

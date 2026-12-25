@@ -79,3 +79,15 @@ describe('Multiple tasks (0.63)', () => {
     expect(t.newLabels.map((l) => l.name)).toEqual(['Neu']);
   });
 });
+
+it('separates pasted deadlines and respects workspace dates and explicit times', () => {
+  const calendar = { today: '2026-12-30', isHoliday: () => false };
+  const input = 'Demo prüfen bis 31.12.2026\nPilot planen bis 07.01.2027\nReview by tomorrow #Team\nCall @morgen\nKeep bis 31.02.2027\nBook @2027-01-02 12:00';
+  const tasks = pastedTasks(input, now, calendar)!.plan.tasks;
+  expect(tasks.map(x => [x.title, x.dueDate])).toEqual([
+    ['Demo prüfen', '2026-12-31'], ['Pilot planen', '2027-01-07'], ['Review', '2026-12-31'],
+    ['Call', '2026-12-31'], ['Keep bis 31.02.2027', null], ['Book', '2027-01-02'],
+  ]);
+  expect(tasks[2]!.labelKeys).toHaveLength(1);
+  expect(parseTaskText(input, now, calendar).plan.tasks).toEqual(tasks);
+});

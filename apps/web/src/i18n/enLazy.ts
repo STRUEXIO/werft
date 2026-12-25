@@ -2186,6 +2186,8 @@ export const enLazy = {
   'table.statusOf': "Status of “{title}”",
   'table.dueOf': "Date of “{title}”",
   'table.priorityOf': "Priority of “{title}”",
+  'help.manageTools': 'Missing a tool? Project leads can enable it here.',
+  'table.hiddenCount': 'Tasks hidden in this selection: {n}',
   'table.noMatch': "No task matches the filters.",
   'table.more': "Load more ({n})",
   'table.col.done': "Done",

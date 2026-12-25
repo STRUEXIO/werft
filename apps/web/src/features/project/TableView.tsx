@@ -256,6 +256,28 @@ export function TableView({
   // 0.201.0: “Export view” – visible columns in their own order, same filter/search/sorting; all
   // Corresponding lines (not just the already loaded pages)
   const areaCtx = useContext(AreaOriginContext);
+  const field = prefs.field ? fields.find((f) => prefs.field.startsWith(`${f.id}:`)) : undefined;
+  const value = prefs.field.split(':')[1] ?? '';
+  const event = field?.kind === 'event' ? projectEvents.data?.items.find(e => e.id === value) : undefined;
+  const fieldValue = value === 'none' ? t('fields.filterNone')
+    : field?.kind === 'checkbox' ? t('fields.yes')
+    : field?.kind === 'select' ? field.options.find(o => o.id === value)?.name
+    : field?.kind === 'person' ? (field.source === 'contacts' ? contactNames.data?.find(c => c.id === value)?.name : byMember.get(value))
+    : event ? eventLabel(event) : undefined;
+  const filters = [
+    prefs.status && byStatus.get(prefs.status)?.name,
+    prefs.assignee && [t('table.assignee'), prefs.assignee === 'none' ? t('table.nobody') : byMember.get(prefs.assignee)].filter(Boolean).join(' — '),
+    prefs.due && t(`table.due.${prefs.due}` as MessageKey),
+    prefs.priority && (prefs.priority === 'none' ? t('priority.none') : priorityName(Number(prefs.priority))),
+    prefs.label && byLabel.get(prefs.label)?.name,
+    fieldValue && field ? [field.name, fieldValue].join(' — ') : field?.name,
+    prefs.milestones && t('milestone.only'),
+    prefs.blocked && t('table.blocked'),
+    prefs.urgent && t('table.urgent'),
+    involved.allowed && prefs.contact && (prefs.contact === 'none' ? t('contacts.none') : involvedContacts.find((c) => c.id === prefs.contact)?.name),
+    involved.allowed && prefs.role && t('contacts.roleIs', { role: prefs.role }),
+    prefs.done && t('table.showDone'),
+  ].filter((x): x is string => !!x);
   useExportSource(async () => {
     const m = await import('../export/taskExport.js');
     const items: TaskDto[] = [];
@@ -267,21 +289,6 @@ export function TableView({
     }
     const ctx = { projectKey, statuses, members, labels, lists: allLists, sections: [], fields, ...(await m.fieldNames(projectId, fields)) };
     const keys = [...(shownColumns.includes('key') ? ['key'] : []), 'title', ...colKeys];
-    const field = prefs.field ? fields.find((f) => prefs.field.startsWith(`${f.id}:`)) : undefined;
-    const filters = [
-      prefs.status && byStatus.get(prefs.status)?.name,
-      prefs.assignee && (prefs.assignee === 'none' ? t('table.nobody') : byMember.get(prefs.assignee)),
-      prefs.due && t(`table.due.${prefs.due}` as MessageKey),
-      prefs.priority && (prefs.priority === 'none' ? t('priority.none') : priorityName(Number(prefs.priority))),
-      prefs.label && byLabel.get(prefs.label)?.name,
-      field?.name,
-      prefs.milestones && t('milestone.only'),
-      prefs.blocked && t('table.blocked'),
-      prefs.urgent && t('table.urgent'),
-      involved.allowed && prefs.contact && (prefs.contact === 'none' ? t('contacts.none') : involvedContacts.find((c) => c.id === prefs.contact)?.name),
-      involved.allowed && prefs.role && t('contacts.roleIs', { role: prefs.role }),
-      prefs.done && t('table.showDone'),
-    ].filter((x): x is string => !!x);
     const sortKey = (Object.entries(SORT_OF).find(([, v]) => v === prefs.sort)?.[0] ?? (prefs.sort.startsWith('f:') ? prefs.sort : null));
     const scope = [
       areaCtx ? m.areaScopeText(areaCtx.areas, areaCtx.selected) : null,
@@ -294,6 +301,18 @@ export function TableView({
   });
   const activeFilters = [q, prefs.status, prefs.assignee, prefs.label, prefs.priority, prefs.due, prefs.field, prefs.milestones, prefs.blocked, prefs.urgent, involved.allowed && prefs.contact, involved.allowed && prefs.role].filter(Boolean).length;
   const filtered = activeFilters > 0;
+  const resetFilters = () => {
+    setText('');
+    setQ('');
+    update({ ...NO_FILTERS, view: BUILTIN.all });
+  };
+  const emptyMatch = filtered && table.isSuccess && !table.isPlaceholderData && total === 0;
+  const scopeQuery = new URLSearchParams(qs);
+  for (const key of Array.from(scopeQuery.keys())) {
+    if (!['sort', 'dir', 'state', 'today', 'lists'].includes(key)) scopeQuery.delete(key);
+  }
+  const scopeTable = useTaskTable(projectId, scopeQuery.toString(), emptyMatch, false);
+  const hiddenCount = scopeTable.data?.pages[0]?.total;
   const sortBy = (col: Column | 'title' | `f:${string}`) => {
     const s = col.startsWith('f:') ? (col as TableSort) : SORT_OF[col as Column | 'title'];
     if (!s) return;
@@ -380,7 +399,7 @@ export function TableView({
           </Button>
         )}
         </div>
-        <FilterBar label={t('table.filterGroup')} active={activeFilters} onReset={() => (setText(''), update({ ...NO_FILTERS, view: BUILTIN.all }))} result={table.isPending ? t('common.loading') : total === 1 ? t('table.countOne') : t('table.count', { n: total })}>
+        <FilterBar label={t('table.filterGroup')} active={activeFilters} onReset={resetFilters} result={table.isPending ? t('common.loading') : total === 1 ? t('table.countOne') : t('table.count', { n: total })}>
         <Select aria-label={t('table.status')} value={prefs.status} onChange={(e) => update({ status: e.target.value })}>
           <option value="">{t('table.allStatus')}</option>
           {statuses.map((s) => (
@@ -523,7 +542,16 @@ export function TableView({
             ))}
           </tbody>
         </table>
-        {!table.isPending && !rows.length && <p className="p-6 text-center text-sm text-zinc-500">{filtered ? t('table.noMatch') : t('task.empty')}</p>}
+        {table.isSuccess && !rows.length && !table.isPlaceholderData && (
+          <div className="space-y-2 p-6 text-center text-sm" role="status">
+            <p>{filtered ? t('table.noMatch') : t('task.empty')}</p>
+            {filtered && <>
+              <p className="break-words">{[q && t('export.scopeSearch', { q }), ...filters].filter(Boolean).join(' · ')}</p>
+              {hiddenCount !== undefined && <p>{t('table.hiddenCount', { n: hiddenCount })}</p>}
+              <button type="button" className="text-accent underline" onClick={resetFilters}>{t('table.reset')}</button>
+            </>}
+          </div>
+        )}
       </div>
       {table.hasNextPage && (
         <Button variant="ghost" busy={table.isFetchingNextPage} onClick={() => void table.fetchNextPage()}>
@@ -544,7 +572,7 @@ export function TableView({
           more={!!table.hasNextPage}
           fetching={table.isFetching}
           onOpen={onOpen}
-          onReset={() => (setText(''), update({ ...NO_FILTERS, view: BUILTIN.all }))}
+          onReset={resetFilters}
           inputRef={addRef}
         />
       )}

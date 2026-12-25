@@ -157,4 +157,15 @@ dbDescribe('Importing tasks', () => {
     const r = await client(app).post('/api/auth/sign-in/email', { email: 'admin@werft.test', password: 'geheim-1234' });
     return { cookie: cookieFrom(r.res) };
   }
+
+  it('shows pasted deadlines in the calendar for another project member', async () => {
+    const plan = pastedTasks('Demo prüfen bis 31.12.2026\nPilot planen bis 07.01.2027')!.plan;
+    expect((await imp(ana, { plan })).status).toBe(201);
+    const result = await as(ben).get(`/api/projects/${pid}/calendar?from=2026-12-31&to=2027-01-07`);
+    expect(result.status).toBe(200);
+    expect(result.data.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ title: 'Demo prüfen', dueDate: '2026-12-31' }),
+      expect.objectContaining({ title: 'Pilot planen', dueDate: '2027-01-07' }),
+    ]));
+  });
 });

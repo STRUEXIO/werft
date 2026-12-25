@@ -58,7 +58,7 @@ Werft is also available as a [hosted subscription from STRUEX](https://werft-app
 
 ## Run locally
 
-Use Docker Compose v2 or later, curl, and OpenSSL. The stack pulls `ghcr.io/struexio/werft:0.376.2` for Linux AMD64 or ARM64. No GitHub account or local build is required.
+Use Docker Compose v2 or later, curl, and OpenSSL. The stack pulls `ghcr.io/struexio/werft:0.377.0` for Linux AMD64 or ARM64. No GitHub account or local build is required.
 
 ```sh
 mkdir werft && cd werft || exit 1

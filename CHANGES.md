@@ -1,3 +1,7 @@
+# Werft 0.377.0 · 2026-12-25
+
+See the public release comparison for product changes.
+
 # Werft 0.376.2 · 2026-12-24
 
 See the public release comparison for product changes.

@@ -2181,6 +2181,8 @@ export const deLazy = {
   'table.statusOf': 'Status von „{title}“',
   'table.dueOf': 'Termin von „{title}“',
   'table.priorityOf': 'Priorität von „{title}“',
+  'help.manageTools': 'Ein Werkzeug fehlt? Die Projektleitung kann es hier aktivieren.',
+  'table.hiddenCount': 'Ausgeblendete Aufgaben im aktuellen Bereich: {n}',
   'table.noMatch': 'Keine Aufgabe passt zu den Filtern.',
   'table.more': 'Weitere laden ({n})',
   'table.col.done': 'Erledigt',

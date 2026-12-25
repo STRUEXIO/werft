@@ -20,6 +20,9 @@ export default function HelpSheet({ view, onClose }: { view: HelpView; onClose: 
           <li key={k}>{t(k)}</li>
         ))}
       </ol>
+      <p className="mt-4 rounded-lg bg-zinc-100 p-3 text-sm dark:bg-zinc-800">
+        {t('help.manageTools')} {t('project.menu')} → {t('pmenu.setup')} → {t('tools.manage')}
+      </p>
       <p className="mt-6 flex gap-2 text-sm text-zinc-600 dark:text-zinc-400">
         <Undo2 className="mt-0.5 size-4 shrink-0" aria-hidden /> {t('help.undo')}
       </p>

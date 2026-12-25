@@ -1631,6 +1631,7 @@ apps/web/src/features/polls/PublicPoll.tsx
 apps/web/src/features/polls/pollText.ts
 apps/web/src/features/project/AddListForm.tsx
 apps/web/src/features/project/ArchiveDialog.tsx
+apps/web/src/features/project/AttachmentActions.tsx
 apps/web/src/features/project/AttachmentPreview.tsx
 apps/web/src/features/project/BindingNote.tsx
 apps/web/src/features/project/Board.tsx
@@ -1997,6 +1998,7 @@ apps/web/tests/page-tree-drag.html
 apps/web/tests/page-tree-drag.tsx
 apps/web/tests/task-file-drop.html
 apps/web/tests/task-file-drop.tsx
+apps/web/tests/task-usability.tsx
 apps/web/tests/workspace-lifecycle.html
 apps/web/tests/workspace-lifecycle.tsx
 apps/web/tests/workspaces-create.html

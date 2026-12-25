@@ -4,6 +4,7 @@
  * and server (checking the scheme in @werft/contracts) count on it. Without zod and without DOM. “Columns” in
  * the plan are the board columns = status in Werft.
  */
+import { splitDueSuffix } from '../naturalDate.js';
 import { LABEL_COLORS, type LabelColor } from '../tasks.js';
 import type { ImportCard, ImportPlan } from './types.js';
 
@@ -198,7 +199,8 @@ export function looksLikeTable(text: string): boolean {
  * the card line: "# label", "@3.11." as deadline (optional with time), "[x]" at the beginning = done. Tables
  * (tabulators) go to the CSV reader.
  */
-export function parseTextImport(text: string, now = new Date()): ParsedImport {
+export type ImportCalendar = { today: string; isHoliday: (day: string) => boolean };
+export function parseTextImport(text: string, now = new Date(), calendar?: ImportCalendar): ParsedImport {
   if (looksLikeTable(text)) return parseCsvImport(text, now, '\t');
   const b = new PlanBuilder();
   let boardTitle = '';
@@ -256,6 +258,13 @@ export function parseTextImport(text: string, now = new Date()): ParsedImport {
         allDay = parsed.allDay;
         title = title.replace(dm[0], dm[1]!);
       } else badDates++;
+    }
+    if (!dm) {
+      const suffix = splitDueSuffix(title.trim(), calendar?.today ?? localDateKey(now), calendar?.isHoliday);
+      if (suffix) {
+        title = suffix.title;
+        dueAt = allDayIso(suffix.dueDate);
+      }
     }
     current = b.card(col ?? b.column('Offen'), { title: title.replace(/\s{2,}/g, ' '), labelKeys, dueAt, allDay, completed });
     if (current) desc.set(current, []);

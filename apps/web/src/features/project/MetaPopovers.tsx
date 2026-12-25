@@ -1,3 +1,4 @@
+import { AttachmentActions } from '../project/AttachmentActions.js';
 import { imagePreviewUrl } from '../../platform/imagePreview.js';
 import { useState } from 'react';
 import { Link } from '@tanstack/react-router';
@@ -203,12 +204,11 @@ function AttachmentsPop({ task, onOpen }: { task: TaskDto; onOpen: DetailOpen })
       <ul className="space-y-1">
         {items.slice(0, MAX).map((a) => (
           <li key={a.id}>
-            <a href={`/api/attachments/${a.id}`} download={a.name} className="flex min-h-10 items-center gap-2 rounded-lg px-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
-              {/* Preview only for raster images (such as the attachment route) */}
+            <AttachmentActions attachment={a} projectId={task.projectId}>
               {RASTER.test(a.mime) ? <img src={imagePreviewUrl(`/api/attachments/${a.id}`, 320)} alt="" className="size-8 shrink-0 rounded object-cover" /> : <Paperclip className="size-4 shrink-0 text-zinc-500" aria-hidden />}
               <span className="min-w-0 flex-1 truncate">{a.name}</span>
               <span className="shrink-0 text-xs text-zinc-500">{fileType(a.name, a.mime)}</span>
-            </a>
+            </AttachmentActions>
           </li>
         ))}
       </ul>

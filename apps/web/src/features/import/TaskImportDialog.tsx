@@ -1,10 +1,11 @@
+import { useWorkCalendar } from '../project/workCalendar.js';
 import { FileDrop } from '../../ui/FileDrop.js';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { Columns3, FileSpreadsheet, FileText } from 'lucide-react';
 import { CSV_FIELD_LABELS, matchImportTargets, parseTaskText, TASK_IMPORT_MAX, type ParsedTaskImport } from '@werft/domain';
 import type { ProjectSnapshotDto } from '@werft/contracts';
 import '../../i18n/deLazy.js';
-import { t, type MessageKey } from '../../i18n/index.js';
+import { formatDue, t, type MessageKey } from '../../i18n/index.js';
 import { Sheet } from '../../ui/Sheet.js';
 import { Button, Notice, Select } from '../../ui/ui.js';
 import { importTasks } from '../project/taskActions.js';
@@ -48,7 +49,8 @@ export function TaskImportDialog({ target, snapshot, guest }: { target: TaskImpo
   const [useSource, setUseSource] = useState<boolean | null>(null);
   const [map, setMap] = useState<Record<string, string>>({});
 
-  const textParsed = useMemo(() => (text.trim() ? parseTaskText(text) : null), [text]);
+  const { today, isHoliday } = useWorkCalendar(snapshot.project.id);
+  const textParsed = useMemo(() => (text.trim() ? parseTaskText(text, new Date(), { today, isHoliday }) : null), [text, today, isHoliday]);
   const parsed: ParsedTaskImport | null = tab === 'text' ? textParsed : (sheets?.[sheet]?.parsed ?? null);
   const source = tab === 'text' ? 'text' : (parsed?.source ?? (parsed && isPlanner(parsed) ? 'planner' : file && /\.xlsx$/i.test(file.name) ? 'xlsx' : 'csv'));
   const useSourceColumns = !!parsed?.hasColumns && (useSource ?? true);
@@ -230,8 +232,8 @@ export function TaskImportDialog({ target, snapshot, guest }: { target: TaskImpo
             {n > 0 && (
               <ol className="max-h-40 list-inside list-decimal overflow-y-auto text-sm text-zinc-600 dark:text-zinc-400">
                 {parsed.plan.tasks.slice(0, 50).map((x) => (
-                  <li key={x.key} className="truncate">
-                    {x.title}
+                  <li key={x.key} className="break-words">
+                    {x.title} {x.dueDate && <time className="whitespace-nowrap font-medium" dateTime={x.dueDate}>{formatDue(x.dueDate)}</time>}
                   </li>
                 ))}
                 {n > 50 && <li className="list-none">{t('imp.more', { n: n - 50 })}</li>}

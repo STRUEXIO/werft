@@ -7,7 +7,7 @@
 import type { StatusCategory } from '../tasks.js';
 import { BULK_MAX, TASK_TITLE_MAX } from '../tasks.js';
 import type { ColorValue } from '../colors.js';
-import { localDateKey, looksLikeTable, parseTextImport, type ParsedImport } from './parse.js';
+import { localDateKey, looksLikeTable, parseTextImport, type ImportCalendar, type ParsedImport } from './parse.js';
 import type { ImportPlan } from './types.js';
 
 /** Maximum number per import – as with the previous multiline insertion */
@@ -106,18 +106,18 @@ export function toTaskPlan(parsed: ParsedImport): ParsedTaskImport {
 }
 
 /** Text from the dialog (list or inserted table) */
-export function parseTaskText(text: string, now = new Date()): ParsedTaskImport {
-  return toTaskPlan(parseTextImport(text, now));
+export function parseTaskText(text: string, now = new Date(), calendar?: ImportCalendar): ParsedTaskImport {
+  return toTaskPlan(parseTextImport(text, now, calendar));
 }
 
 /**
  * Inserted text in the task field: Is it several tasks? From two tasks (lines or table lines) there is the
  * plan, otherwise zero (then it remains) one task as before.
  */
-export function pastedTasks(text: string, now = new Date()): ParsedTaskImport | null {
+export function pastedTasks(text: string, now = new Date(), calendar?: ImportCalendar): ParsedTaskImport | null {
   const lines = text.split(/\r?\n/).filter((l) => l.trim());
   if (lines.length < 2 && !looksLikeTable(text)) return null;
-  const parsed = parseTaskText(text, now);
+  const parsed = parseTaskText(text, now, calendar);
   return parsed.plan.tasks.length >= 2 ? parsed : null;
 }
 

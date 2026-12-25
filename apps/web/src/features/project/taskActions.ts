@@ -173,7 +173,7 @@ outbox.register('task.import', {
  */
 export function importTasks(input: { projectId: string } & Omit<ImportTasksInput, 'opId' | 'useSourceColumns' | 'memberMap'> & Partial<Pick<ImportTasksInput, 'useSourceColumns' | 'memberMap'>>, opts: { listId: string; text?: string; undo: boolean; statusFor?: (key: string) => string | undefined }): Promise<ImportTasksResult> {
   const opId = newOpId();
-  const temps = input.plan.tasks.map((x, i) => ({ ...tempTask(input.projectId, opts.listId, opId, x.title, i), statusId: opts.statusFor?.(x.columnKey) ?? input.statusId ?? '' }));
+  const temps = input.plan.tasks.map((x, i) => ({ ...tempTask(input.projectId, opts.listId, opId, x.title, i), dueDate: x.dueDate, statusId: opts.statusFor?.(x.columnKey) ?? input.statusId ?? '' }));
   const { projectId, ...body } = input;
   const done = outbox.enqueue({
     opId,
