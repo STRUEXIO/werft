@@ -344,6 +344,8 @@ outbox.register('task.restore', {
 outbox.register('task.dependencies', {
   done: (e, r) => {
     upsertTask(e.projectId, r as TaskDto);
+    // The dependency graph uses the task table. Refresh it even if the socket misses the event.
+    void queryClient.invalidateQueries({ queryKey: ['p', e.projectId, 'table'] });
     void queryClient.invalidateQueries({ queryKey: ['p', e.projectId, 'deps'] });
   },
   fail: (e, err) => {

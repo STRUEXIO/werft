@@ -11,7 +11,7 @@ body:
     attributes:
       label: Werft version
       description: Administration → Operations
-      placeholder: "0.377.0"
+      placeholder: "0.377.1"
     validations:
       required: true
   - type: dropdown
