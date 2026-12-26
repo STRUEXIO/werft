@@ -43,6 +43,19 @@ export function localeAssets(): Plugin {
       const reference = this.emitFile({ type: 'asset', name: `locale-${language}.json`, source: dictionary(language) });
       return `export default import.meta.ROLLUP_FILE_URL_${reference};`;
     },
+    // Name the dictionaries in the page, so that theme-boot.js and sw.js can load them early
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, context) {
+        if (!context.bundle) return html;
+        const attributes = Object.keys(context.bundle).flatMap((file) => {
+          const language = /(?:^|\/)locale-(de|en)-[^/]+\.json$/.exec(file)?.[1];
+          return language ? [`data-${language}="/${file}"`] : [];
+        });
+        if (attributes.length !== 2) throw new Error('Expected one dictionary per language');
+        return html.replace('<script src="/theme-boot.js">', `<meta name="werft-locales" ${attributes.sort().join(' ')} />\n    $&`);
+      },
+    },
     configureServer(server) {
       server.middlewares.use((request, response, next) => {
         const match = /^\/@werft\/locale-(de|en)\.json$/.exec(request.url ?? '');

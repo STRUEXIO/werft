@@ -7,6 +7,15 @@ export function markAppOutdated() {
   outdated = true;
   listeners.forEach(fn => fn());
 }
+/** Reload with the newest build. The marker makes the service worker (`sw.js`) skip its cached page once. */
+export async function reloadApp() {
+  try {
+    if (navigator.serviceWorker?.controller) await (await caches.open('werft-shell-v1')).put('/__werft/fresh', new Response('1'));
+  } catch {
+    // Without cache storage there is no cached page to skip.
+  }
+  location.reload();
+}
 export const useAppOutdated = () => useSyncExternalStore(fn => { listeners.add(fn); return () => { listeners.delete(fn); }; }, () => outdated);
 
 /** Only import failures get the reload fallback; application errors remain errors. */

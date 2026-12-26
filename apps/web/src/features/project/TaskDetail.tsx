@@ -851,6 +851,9 @@ function TitleField({ task }: { task: TaskDto }) {
   useLayoutEffect(() => {
     const el = field.current;
     if (!el) return;
+    // Browsers without `field-sizing` (Firefox, older Safari) keep two lines, so the height is set explicitly
+    el.style.height = '';
+    if (focused) el.style.height = `${Math.min(el.scrollHeight, 240)}px`;
     const check = () => setClipped(!focused && el.scrollHeight > el.clientHeight + 1);
     check();
     const ro = typeof ResizeObserver === 'function' ? new ResizeObserver(check) : null;
@@ -885,7 +888,7 @@ function TitleField({ task }: { task: TaskDto }) {
         }}
         data-task-title-input=""
         data-expanded={focused ? '' : undefined}
-        className={`absolute inset-x-0 top-0 w-full resize-none rounded-sm border-0 px-2 py-1 text-base leading-snug font-semibold break-words outline-none focus:outline-none focus-visible:outline-none ${focused ? 'field-sizing-content z-20 min-h-full max-h-60 overflow-y-auto bg-zinc-50 shadow-[0_1px_0_var(--color-zinc-300)] dark:bg-zinc-900 dark:shadow-[0_1px_0_var(--color-zinc-700)]' : 'field-sizing-fixed h-full overflow-hidden bg-transparent hover:bg-zinc-50 dark:hover:bg-zinc-900'} ${task.completedAt ? 'text-zinc-400 line-through' : ''}`}
+        className={`absolute inset-x-0 top-0 w-full resize-none rounded-sm border-0 px-2 py-1 text-base leading-snug font-semibold break-words outline-none focus:outline-none focus-visible:outline-none ${focused ? 'field-sizing-content z-30 min-h-full max-h-60 overflow-y-auto bg-zinc-50 shadow-[0_1px_0_var(--color-zinc-300)] dark:bg-zinc-900 dark:shadow-[0_1px_0_var(--color-zinc-700)]' : 'field-sizing-fixed h-full overflow-hidden bg-transparent hover:bg-zinc-50 dark:hover:bg-zinc-900'} ${task.completedAt ? 'text-zinc-400 line-through' : ''}`}
       />
       {clipped && <span aria-hidden className="pointer-events-none absolute right-1 bottom-1 bg-gradient-to-r from-transparent via-white to-white pl-6 pr-1 text-base leading-snug font-semibold text-zinc-500 dark:via-zinc-950 dark:to-zinc-950" data-title-more="">…</span>}
     </label>

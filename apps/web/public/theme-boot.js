@@ -33,6 +33,31 @@
     });
 })();
 
+// Load the texts of the active language together with the scripts instead of after them (same choice as i18n/index.ts).
+(function () {
+  var files = document.querySelector('meta[name="werft-locales"]');
+  if (!files) return;
+  var lang = null;
+  try {
+    lang = localStorage.getItem('werft.language');
+  } catch (e) {
+    lang = null;
+  }
+  var wanted = [lang].concat(navigator.languages && navigator.languages.length ? [].slice.call(navigator.languages) : [navigator.language], 'en');
+  for (var i = 0; i < wanted.length; i++) {
+    var base = String(wanted[i] || '').toLowerCase().split(/[-_@.]/)[0];
+    var url = base && files.getAttribute('data-' + base);
+    if (!url) continue;
+    var link = document.createElement('link');
+    link.rel = 'preload';
+    link.as = 'fetch';
+    link.crossOrigin = 'anonymous';
+    link.href = url;
+    document.head.appendChild(link);
+    return;
+  }
+})();
+
 // Offer a safe reload if startup fails before React renders. The app handles later errors.
 (function () {
   var shown = false;
@@ -53,7 +78,17 @@
     b.textContent = de ? 'Neu laden' : 'Reload';
     b.style.cssText = 'margin-top:1rem;min-height:44px;padding:0 1.25rem;border-radius:.5rem;border:1px solid currentColor;background:transparent;color:inherit;font:inherit;cursor:pointer';
     b.onclick = function () {
-      location.reload();
+      // Skip the cached page of the service worker once: it may be the reason for the failed start.
+      var go = function () {
+        location.reload();
+      };
+      if (!window.caches) return go();
+      caches
+        .open('werft-shell-v1')
+        .then(function (c) {
+          return c.put('/__werft/fresh', new Response('1'));
+        })
+        .then(go, go);
     };
     box.appendChild(p);
     box.appendChild(b);

@@ -121,16 +121,19 @@ function applySaved() {
 }
 
 /**
- * When starting: keep the stored status ready. With the network, the load is fresh as usual (no outdated
- * intermediate status, e.g. a task that has just been pulled into the old position). Only when a load on the
- * network fails - or the device is already offline at the start - does the stored status jump in. From then on,
- * changes are stored in bundles.
+ * When starting: keep the stored status ready. On a fast network, the load is fresh as usual (no outdated
+ * intermediate status, e.g. a task that has just been pulled into the old position). The stored status jumps in
+ * when a load on the network fails, when the device is offline at the start, or when the account has not arrived
+ * after `SLOW_START`; fresh data replaces it as soon as it arrives. From then on, changes are stored in bundles.
  */
+const SLOW_START = 600;
 export async function restorePersisted(): Promise<void> {
   const saved = await run<Saved | undefined>('readonly', (s) => s.get(KEY) as IDBRequest<Saved | undefined>);
   if (saved && saved.buster === BUSTER && Date.now() - saved.at < MAX_AGE) pending = saved;
   else if (saved) await clearPersisted();
   if (pending && !navigator.onLine) applySaved();
+  // Slow connection: show the last known status instead of an empty page while the first answers are on their way
+  if (pending) setTimeout(() => { if (!queryClient.getQueryData(keys.me)) applySaved(); }, SLOW_START);
   queryClient.getQueryCache().subscribe((e) => {
     // Network error (status 0) during charging: use stored status
     if (pending && e.type === 'updated' && e.action.type === 'failed' && (e.action.error as { status?: number } | null)?.status === 0) applySaved();
