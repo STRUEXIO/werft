@@ -66,6 +66,7 @@ export const createShareInput = z.object({
   edit: z.boolean().default(false),
   taskScope: taskShareScopeSchema.optional(),
   materialScope: materialShareScopeSchema.optional(),
+  fileVersionId: uuidSchema.nullable().optional(),
   /** ADR 0214: Journal only – scope and title (several links per destination) */
   journalScope: journalShareScopeSchema.optional(),
   label: labelSchema.nullable().default(null),
@@ -75,7 +76,7 @@ export type CreateShareInput = z.infer<typeof createShareInput>;
 export const updateShareInput = z.object({
   opId: opIdSchema,
   expectedVersion: z.number().int().positive().optional(),
-  patch: patchOf({ expiresOn: daySchema.nullable(), password: passwordSchema.nullable(), edit: z.boolean(), taskScope: taskShareScopeSchema, materialScope: materialShareScopeSchema, journalScope: journalShareScopeSchema, label: labelSchema.nullable() }),
+  patch: patchOf({ expiresOn: daySchema.nullable(), password: passwordSchema.nullable(), edit: z.boolean(), taskScope: taskShareScopeSchema, materialScope: materialShareScopeSchema, fileVersionId: uuidSchema.nullable(), journalScope: journalShareScopeSchema, label: labelSchema.nullable() }),
 });
 export type UpdateShareInput = z.infer<typeof updateShareInput>;
 
@@ -93,6 +94,7 @@ export const linkEditorName = z.string().trim().min(1, 'Bitte einen Namen angebe
 
 export interface ShareLinkDto {
   materialScope?: MaterialShareScope | null;
+  fileVersionId: string | null;
   id: string;
   version: number;
   taskScope: TaskShareScope;

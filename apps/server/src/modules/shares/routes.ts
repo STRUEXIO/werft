@@ -123,14 +123,14 @@ sharePublic.get('/s/:token/material/files/:fid/preview', async c => {
   await hit(`share:${clientIp(c)}`, 300, 60_000);
   const id = c.req.param('fid'); if (!uuid.test(id)) throw notFound();
   const f = await material.materialFile(c.req.param('token'), passOf(c), id);
-  const result = await filePreview.previewOf(f.projectId, id);
+  const result = await filePreview.previewOf(f.projectId, id, f.versionId);
   return c.json({ state: result.state, reason: result.reason, pages: result.pages, sheets: result.sheets }, 200, quiet);
 });
 sharePublic.get('/s/:token/material/files/:fid/preview.pdf', async c => {
   await hit(`share:${clientIp(c)}`, 300, 60_000);
   const id = c.req.param('fid'); if (!uuid.test(id)) throw notFound();
   const f = await material.materialFile(c.req.param('token'), passOf(c), id);
-  return sharedBytes(c, { ...await filePreview.pdfOf(f.projectId, id), mime: 'application/pdf' });
+  return sharedBytes(c, { ...await filePreview.pdfOf(f.projectId, id, f.versionId), mime: 'application/pdf' });
 });
 sharePublic.get('/s/:token/material.zip', async c => {
   await hit(`share-zip:${clientIp(c)}`, 10, 60_000);

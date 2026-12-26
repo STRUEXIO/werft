@@ -12,6 +12,7 @@ import { ColorButton } from '../../ui/ColorPicker.js';
 import { Avatar } from './Pickers.js';
 import { changeAssigneesUndoable, changeTask } from './taskUndo.js';
 import { useWorkCalendar } from './workCalendar.js';
+import { useScheduleReview } from './useScheduleReview.js';
 
 /**
  * Selection window on the task (date, responsible, priority, labels) and the labels dialogue – loaded
@@ -27,12 +28,12 @@ export default function PickerPanel({ kind, task, members, labels, onDone }: { k
 function DuePicker({ task, onDone }: { task: TaskDto; onDone: () => void }) {
   const q = quickDays(today());
   const set = (v: string | null, close = true) => {
-    // ADR 0370: Delete due date also deletes the time (the server does it as well)
-    if (v !== task.dueDate) void changeTask(task, { dueDate: v }, v ? { dueDate: v } : { dueDate: null, dueTime: null }).catch(() => {});
-    if (close) onDone();
+    if (v === task.dueDate) { if (close) onDone(); return; }
+    void schedule.request(task, { startDate: task.startDate, dueDate: v }).then(saved => { if (saved && close) onDone(); });
   };
   // 0.313: typed dates („Fr“, „in 3 Tagen“, „Monatsende“, „5.3.“) – always with a visible preview before saving
   const [typed, setTyped] = useState('');
+  const schedule = useScheduleReview(task.projectId);
   const calendar = useWorkCalendar(task.projectId);
   const parsed = typed.trim() ? parseNaturalDay(typed, calendar.today, calendar.isHoliday) : null;
   const quick: [string, string][] = [
@@ -78,9 +79,6 @@ function DuePicker({ task, onDone }: { task: TaskDto; onDone: () => void }) {
           min="1900-01-01"
           max="2999-12-31"
           defaultValue={task.dueDate ?? ''}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') onDone();
-          }}
           onChange={(e) => {
             // Only store complete, plausible data – no intermediate values when typing (KaBa rule); leave open
             const v = e.target.value;
@@ -109,6 +107,7 @@ function DuePicker({ task, onDone }: { task: TaskDto; onDone: () => void }) {
           {t('due.clear')}
         </button>
       )}
+      {schedule.panel}
     </div>
   );
 }

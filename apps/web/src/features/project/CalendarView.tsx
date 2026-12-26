@@ -25,10 +25,10 @@ import { Sheet } from '../../ui/Sheet.js';
 import { Button, Input, Notice } from '../../ui/ui.js';
 import { useDragSensors } from './TaskList.js';
 import { createTask } from './taskActions.js';
-import { changeTask } from './taskUndo.js';
 import { MilestoneMark } from './Pickers.js';
 import { copyText } from '../../platform/clipboard.js';
 import { CalDavProjectToggle } from '../account/CalDavAccesses.js';
+import { useScheduleReview } from './useScheduleReview.js';
 
 /**
  * Calendar (P16): Tasks by event, month by month. Move by drag (desktop) or via the task menu (anywhere,
@@ -47,6 +47,7 @@ const dayLabel = (day: string, opts: Intl.DateTimeFormatOptions) => new Date(`${
 
 export function CalendarView({ projectId, lists, listFilter, onOpen, showEvents = false }: { projectId: string; lists: TaskListDto[]; listFilter: string[] | null; onOpen: (id: string) => void; showEvents?: boolean }) {
   const rights = useRights();
+  const schedule = useScheduleReview(projectId);
   const now = today();
   const [month, setMonth] = useState(monthStart(now));
   // Raster: Monday before the first month until Sunday after the last month
@@ -99,7 +100,7 @@ export function CalendarView({ projectId, lists, listFilter, onOpen, showEvents 
 
   function move(task: TaskDto, day: string | null) {
     if (task.dueDate === day) return;
-    void changeTask(task, { dueDate: day }, { dueDate: day }).catch(() => {});
+    void schedule.request(task, { startDate: task.startDate, dueDate: day });
   }
   // AF19: Preview shows the new day; the task remains visible on its starting day until it is dropped
   const [drag, setDrag] = useState<{ task: TaskDto; day: string | null } | null>(null);
@@ -164,6 +165,7 @@ export function CalendarView({ projectId, lists, listFilter, onOpen, showEvents 
           </Button>
         }
       />
+      {schedule.panel}
 
       {/* Desktop: Monthly grid */}
       <DndContext

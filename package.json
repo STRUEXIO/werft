@@ -1,7 +1,7 @@
 {
   "name": "werft",
   "private": true,
-  "version": "0.377.1",
+  "version": "0.378.0",
   "description": "Werft – self-hosted project management",
   "license": "AGPL-3.0-only",
   "packageManager": "pnpm@10.28.0",

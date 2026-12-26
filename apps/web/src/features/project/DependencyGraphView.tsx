@@ -1,5 +1,6 @@
 import '../../i18n/deLazy.js';
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
 import { ArrowDown, Check, Circle, CornerDownRight, Hourglass, Plus, Workflow } from 'lucide-react';
 import type { ProjectMemberDto, TaskDto, TaskListDto } from '@werft/contracts';
 import { DndContext, pointerWithin, rectIntersection } from '@dnd-kit/core';
@@ -29,6 +30,7 @@ export function DependencyGraphView({ projectId, projectKey, lists, members = []
   const q = useTaskTable(projectId, 'state=all&sort=position&dir=asc' + scope);
   const pending = useOutboxEntries(outbox, projectId);
   const rights = useRights();
+  const conflictQuery = useQuery({ queryKey: ['p', projectId, 'schedule-conflicts', q.dataUpdatedAt], queryFn: () => api.get<{ items: { taskId: string; predecessorId: string; title: string; predecessorTitle: string; startDate: string | null; dueDate: string; predecessorDueDate: string }[] }>(`/api/projects/${projectId}/schedule/conflicts`), enabled: rights.edit && !rights.guest, retry: false });
   const [picked, setPicked] = useState(focusId ?? '');
   const focus = useTask(projectId, picked || focusId);
   const [adding, setAdding] = useState(false);
@@ -37,13 +39,19 @@ export function DependencyGraphView({ projectId, projectKey, lists, members = []
   const [connecting, setConnecting] = useState('');
   const [drag, setDrag] = useState<{ x: number; y: number } | null>(null);
   const [reveal, setReveal] = useState<{ from: string; to: string } | null>(null);
+  const [chainTasks, setChainTasks] = useState<TaskDto[]>([]);
+  const [chainLoading, setChainLoading] = useState(false);
+  const [chainIncomplete, setChainIncomplete] = useState(false);
+  const [centerAfterLoad, setCenterAfterLoad] = useState('');
   useEffect(() => { setPicked(focusId ?? ''); }, [focusId]);
+  useEffect(() => { setChainTasks([]); setChainIncomplete(false); }, [projectId]);
   const items = useMemo(() => {
     const allowed = new Set(lists.map(l => l.id));
     const base = q.data?.pages.flatMap(p => p.items) ?? [];
-    const all = focus.data && !base.some(t => t.id === focus.data.id) ? [...base, focus.data] : base;
+    const all = [...base, ...chainTasks.filter(t => !base.some(row => row.id === t.id))];
+    if (focus.data && !all.some(t => t.id === focus.data.id)) all.push(focus.data);
     return applyOverlays(all, pending).filter(t => !t.parentId && allowed.has(t.listId));
-  }, [q.data, focus.data, lists, pending]);
+  }, [q.data, focus.data, lists, pending, chainTasks]);
   const byId = useMemo(() => new Map(items.map(t => [t.id, t])), [items]);
   const layout = useMemo(() => dependencyLayout(items), [items]);
   // 0.337.3: narrow – keeping chains together: after a task, its follow-up step follows directly as soon as all its prerequisites are met
@@ -63,6 +71,50 @@ export function DependencyGraphView({ projectId, projectKey, lists, members = []
   }, [layout, items, byId]);
   const targets = useMemo(() => connecting ? dependencyTargets(items, connecting) : new Map(), [items, connecting]);
   const selected = byId.get(picked) ?? items[0];
+  const visiblePredecessors = selected?.dependsOn.filter(id => byId.has(id)).length ?? 0;
+  const missingChain = (() => {
+    if (!selected) return false;
+    const seen = new Set<string>();
+    const queue = [...selected.dependsOn];
+    while (queue.length) {
+      const id = queue.shift()!;
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const task = byId.get(id);
+      if (!task) return true;
+      queue.push(...task.dependsOn);
+    }
+    return false;
+  })();
+  const loadPredecessorChain = async () => {
+    if (!selected || chainLoading) return;
+    setChainLoading(true);
+    setChainIncomplete(false);
+    const loaded = new Map(byId);
+    const seen = new Set<string>();
+    let pendingIds = [...selected.dependsOn];
+    let incomplete = false;
+    try {
+      while (pendingIds.length) {
+        const batch = [...new Set(pendingIds)].filter(id => !seen.has(id));
+        pendingIds = [];
+        if (!batch.length) break;
+        for (const id of batch) seen.add(id);
+        const results: (TaskDto | null)[] = [];
+        for (let offset = 0; offset < batch.length; offset += 20) {
+          results.push(...await Promise.all(batch.slice(offset, offset + 20).map(id => loaded.get(id) ?? api.get<TaskDto>(`/api/tasks/${id}`).catch(() => null))));
+        }
+        for (const task of results) {
+          if (!task || task.projectId !== projectId || task.parentId || !lists.some(list => list.id === task.listId)) { incomplete = true; continue; }
+          loaded.set(task.id, task);
+          pendingIds.push(...task.dependsOn);
+        }
+      }
+      setChainTasks([...loaded.values()].filter(task => !byId.has(task.id)));
+      setChainIncomplete(incomplete);
+      setCenterAfterLoad(selected.id);
+    } finally { setChainLoading(false); }
+  };
   const stage = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const marker = useId().replace(/:/g, '');
@@ -75,6 +127,12 @@ export function DependencyGraphView({ projectId, projectKey, lists, members = []
     if (!focusId || !byId.has(focusId)) return;
     stage.current?.querySelector<HTMLElement>(`[data-graph-task="${CSS.escape(focusId)}"]`)?.scrollIntoView({ block: 'nearest', inline: 'center' });
   }, [focusId, focusId ? byId.has(focusId) : false, width]);
+  useEffect(() => {
+    if (!centerAfterLoad || !byId.has(centerAfterLoad)) return;
+    const cards = stage.current?.querySelectorAll<HTMLElement>(`[data-graph-task="${CSS.escape(centerAfterLoad)}"]`);
+    [...cards ?? []].find(card => card.getClientRects().length)?.scrollIntoView({ block: 'nearest', inline: 'center' });
+    setCenterAfterLoad('');
+  }, [centerAfterLoad, byId, width]);
   const canvasWidth = Math.max(width, layout.columns * 224 + (layout.columns - 1) * GAP + 48);
   const cardWidth = Math.min(320, (canvasWidth - 48 - (layout.columns - 1) * GAP) / layout.columns);
   const left = Math.max(0, (canvasWidth - layout.columns * cardWidth - (layout.columns - 1) * GAP) / 2);
@@ -148,13 +206,18 @@ export function DependencyGraphView({ projectId, projectKey, lists, members = []
       })}</ol>
     </div>
     </DndContext>
+    {conflictQuery.data && <section className="rounded-xl border border-zinc-200 p-4 dark:border-zinc-700" aria-label={t('graph.conflicts')}>
+      <h3 className="font-medium">{t('graph.conflicts')} ({conflictQuery.data.items.length})</h3>
+      {conflictQuery.data.items.length === 0 ? <p className="text-sm text-zinc-500">{t('graph.noConflicts')}</p> : <ul className="mt-2 max-h-64 space-y-2 overflow-auto text-sm">{conflictQuery.data.items.map((item, index) => <li key={`${item.taskId}:${item.predecessorId}:${index}`}><button type="button" className="text-left hover:underline" onClick={() => onOpen(item.taskId)}>{item.title}</button> ({item.startDate ?? item.dueDate}) ← <button type="button" className="text-left hover:underline" onClick={() => onOpen(item.predecessorId)}>{item.predecessorTitle}</button> ({item.predecessorDueDate})</li>)}</ul>}
+    </section>}
     <Legend label={t('graph.legend')} items={[{ mark: <Circle className="size-3 text-green-700 dark:text-green-400" />, text: t('graph.ready') }, { mark: <Hourglass className="size-3 text-amber-700 dark:text-amber-400" />, text: t('graph.waiting') }, { mark: <Check className="size-3" />, text: t('graph.done') }]} />
     {q.data && <p className="text-xs text-zinc-500">{t('graph.loaded', { n: items.length, total: q.data.pages[0]?.total ?? items.length })}</p>}
     {q.hasNextPage && <Button busy={q.isFetchingNextPage} onClick={() => void q.fetchNextPage()}>{t('task.more')}</Button>}
     {selected && <div className="space-y-4 border-t border-zinc-200 pt-4 dark:border-zinc-800" data-graph-selected={selected.id}>
       <div className="flex flex-wrap items-center justify-between gap-3"><div className="min-w-0"><p className="text-xs text-zinc-500">{taskKey(projectKey, selected.number)}</p><h3 className="break-words font-semibold">{selected.title}</h3></div><div className="flex flex-wrap gap-2"><Button variant="ghost" onClick={() => onOpen(selected.id)}>{t('graph.openTask')}</Button>{rights.execute && !selected.id.startsWith('tmp-') && <Button onClick={() => void setCompleted(selected, !selected.completedAt).catch(() => {})}>{selected.completedAt ? t('graph.reopen') : t('graph.complete')}</Button>}</div></div>
       <Dependencies task={selected} projectKey={projectKey} onOpenTask={id => byId.has(id) ? setPicked(id) : onOpen(id)} onRemoveSuccessor={async id => { try { const successor = await api.get<TaskDto>(`/api/tasks/${id}`); changeDependencies(successor, [], [selected.id]); } catch (e) { toast(e instanceof Error ? e.message : t('error.generic'), { kind: 'error' }); } }} />
-      {selected.dependsOn.some(id => !byId.has(id)) && <p className="text-xs text-zinc-500">{t('graph.outside')}</p>}
+      {!!selected.dependsOn.length && <div className="flex flex-wrap items-center gap-2 text-xs text-zinc-500"><span>{t('graph.predecessorCount', { visible: visiblePredecessors, total: selected.dependsOn.length })}</span>{missingChain && <Button variant="ghost" busy={chainLoading} onClick={() => void loadPredecessorChain()}>{t('graph.loadChain')}</Button>}</div>}
+      {chainIncomplete && <p className="text-xs text-zinc-500">{t('graph.chainIncomplete')}</p>}
       {adding && rights.edit && <DependencyEditor key={selected.id} projectId={projectId} target={selected} onCancel={() => setAdding(false)} />}
     </div>}
     {creating && byId.has(creating.id) && rights.edit && <NewDependencyTask key={`${creating.id}:${creating.direction}`} task={byId.get(creating.id)!} direction={creating.direction} members={members} onCancel={() => setCreating(null)} onCreated={task => { setCreating(null); setPicked(task.id); setReveal(creating.direction === 'after' ? { from: creating.id, to: task.id } : { from: task.id, to: creating.id }); onOpen(task.id); }} />}

@@ -200,6 +200,7 @@ apps/server/drizzle/0184_chat_receipts.sql
 apps/server/drizzle/0185_task_due_time.sql
 apps/server/drizzle/0186_caldav.sql
 apps/server/drizzle/0187_display_width.sql
+apps/server/drizzle/0188_file-share-version.sql
 apps/server/drizzle/meta/0000_snapshot.json
 apps/server/drizzle/meta/0001_snapshot.json
 apps/server/drizzle/meta/0002_snapshot.json
@@ -388,6 +389,7 @@ apps/server/drizzle/meta/0184_snapshot.json
 apps/server/drizzle/meta/0185_snapshot.json
 apps/server/drizzle/meta/0186_snapshot.json
 apps/server/drizzle/meta/0187_snapshot.json
+apps/server/drizzle/meta/0188_snapshot.json
 apps/server/drizzle/meta/_journal.json
 apps/server/package.json
 apps/server/src/app/app.ts
@@ -760,6 +762,9 @@ apps/server/src/modules/tasks/copy.ts
 apps/server/src/modules/tasks/cover.ts
 apps/server/src/modules/tasks/repository.ts
 apps/server/src/modules/tasks/routes.ts
+apps/server/src/modules/tasks/schedule.ts
+apps/server/src/modules/tasks/schedulePlan.test.ts
+apps/server/src/modules/tasks/schedulePlan.ts
 apps/server/src/modules/tasks/schema.ts
 apps/server/src/modules/tasks/service.ts
 apps/server/src/modules/tasks/transfer.ts
@@ -1015,6 +1020,7 @@ apps/server/test/rezepte-a09-a12.test.ts
 apps/server/test/richtlinien.test.ts
 apps/server/test/rueckgaengig.test.ts
 apps/server/test/saml.test.ts
+apps/server/test/schedule.test.ts
 apps/server/test/schluessel.test.ts
 apps/server/test/scim.test.ts
 apps/server/test/seiten-symbol.test.ts
@@ -1775,6 +1781,7 @@ apps/web/src/features/project/taskContacts.tsx
 apps/web/src/features/project/taskUndo.ts
 apps/web/src/features/project/toolIcons.ts
 apps/web/src/features/project/transitions.ts
+apps/web/src/features/project/useScheduleReview.tsx
 apps/web/src/features/project/viewRequest.ts
 apps/web/src/features/project/workCalendar.ts
 apps/web/src/features/providers/ProviderPicker.tsx

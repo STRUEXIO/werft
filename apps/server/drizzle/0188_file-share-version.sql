@@ -1,0 +1,1 @@
+ALTER TABLE "share_link" ADD COLUMN "file_version_id" uuid;

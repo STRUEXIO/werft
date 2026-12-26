@@ -16,7 +16,7 @@ import { outbox } from '../../platform/sync.js';
 import { taskKey } from '../../platform/taskKeys.js';
 import { Button } from '../../ui/ui.js';
 import { listName } from './structureActions.js';
-import { changeTask } from './taskUndo.js';
+import { useScheduleReview, type DateChange } from './useScheduleReview.js';
 import { arrowsOf, barDays, conflictsOf, ganttWindow, outsideDeps, relatedOf, shifted, spanOf, type Conflicts, type GanttWindow } from './gantt.js';
 import { touchOnly } from '../../platform/pointer.js';
 
@@ -97,6 +97,7 @@ export function GanttView({ projectId, lists, listFilter, onOpen, projectKey }: 
     const span = spanOf(next);
     return span ? conflictsOf(task, span, rows) : { before: [], after: [] };
   }, [rows]);
+  const schedule = useScheduleReview(projectId);
   const outside = useMemo(() => outsideDeps(rows), [rows]);
   const index = useMemo(() => new Map(rows.map((r, i) => [r.id, i])), [rows]);
   const step = narrow ? 1 : 4;
@@ -154,6 +155,7 @@ export function GanttView({ projectId, lists, listFilter, onOpen, projectKey }: 
           </>
         )}
       </p>
+      {schedule.panel}
       <div className="overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-800">
         <div className="flex border-b border-zinc-200 text-xs text-zinc-500 dark:border-zinc-800">
           <div className="w-32 shrink-0 sm:w-56" />
@@ -224,7 +226,7 @@ export function GanttView({ projectId, lists, listFilter, onOpen, projectKey }: 
               </svg>
             )}
             {width > 0 &&
-              rows.map((r, i) => <Bar key={r.id} task={r} top={i * ROW} w={w} dayW={dayW} now={now} edit={rights.edit} onOpen={onOpen} projectKey={projectKey} related={related.has(r.id)} onPreview={setPreview} conflictsFor={conflictsFor} />)}
+              rows.map((r, i) => <Bar key={r.id} task={r} top={i * ROW} w={w} dayW={dayW} now={now} edit={rights.edit && !schedule.busy && !schedule.active} onOpen={onOpen} projectKey={projectKey} related={related.has(r.id)} onPreview={setPreview} conflictsFor={conflictsFor} onScheduleMove={schedule.request} />)}
           </div>
         </div>
         {!q.isPending && rows.length === 0 && <p className="p-6 text-center text-sm text-zinc-500">{t('gantt.empty')}</p>}
@@ -293,6 +295,7 @@ const Bar = memo(function Bar({
   related,
   onPreview,
   conflictsFor,
+  onScheduleMove,
 }: {
   task: TaskDto;
   top: number;
@@ -305,6 +308,7 @@ const Bar = memo(function Bar({
   related: boolean;
   onPreview: (p: { id: string; startDate: string | null; dueDate: string | null } | null) => void;
   conflictsFor: (task: TaskDto, next: { startDate: string | null; dueDate: string | null }) => Conflicts;
+  onScheduleMove: (task: TaskDto, next: DateChange) => Promise<boolean>;
 }) {
   const span = spanOf(task)!;
   const pos = barDays(w, span);
@@ -333,10 +337,7 @@ const Bar = memo(function Bar({
   const apply = (days: number, mode: 'move' | 'end') => {
     if (!days || !edit) return;
     const next = shifted(task, days, mode);
-    // A feedback with the new data and recognizable conflicts; successors are not followed
-    const conflict = describeConflicts(conflictsFor(task, next));
-    const text = t('gantt.moved', { title: task.title, from: short(next.startDate ?? next.dueDate!), to: short(next.dueDate ?? next.startDate!) }) + (conflict ? ` ${conflict}` : '');
-    void changeTask(task, next, next, undefined, text).catch(() => {});
+    void onScheduleMove(task, next);
   };
   const onKey = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;

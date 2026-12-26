@@ -160,6 +160,7 @@ async function toDto(q: Q, row: typeof shareLink.$inferSelect, ctx: Ctx, title: 
     version: row.version,
     taskScope: row.taskScope ?? emptyTaskScope,
     materialScope: row.kind === 'file' || row.kind === 'folder' ? materialScopeOf(row) : null,
+    fileVersionId: row.kind === 'file' ? row.fileVersionId : null,
     journalScope: row.kind === 'journal' ? row.journalScope ?? defaultJournalScope() : null,
     label: row.label,
     kind: row.kind,
@@ -237,6 +238,8 @@ export async function create(ctx: Ctx, input: CreateShareInput) {
       if (input.expiresOn && input.expiresOn < today()) throw unprocessable('Der Ablauf liegt in der Vergangenheit.', { expiresOn: ['vergangen'] });
       if (input.edit && input.kind !== 'page') throw unprocessable('Mitschreiben per Link gibt es nur für Seiten.', { edit: ['nur Seiten'] });
       if (input.taskScope && input.kind !== 'task') throw unprocessable('Der Aufgabenumfang gilt nur für Aufgaben.');
+      if (input.fileVersionId && input.kind !== 'file') throw unprocessable('Eine feste Fassung gilt nur für einzelne Dateien.');
+      if (input.fileVersionId) await requireFileVersion(tx, input.targetId, input.fileVersionId);
       if (input.journalScope && input.kind !== 'journal') throw unprocessable('Der Journalumfang gilt nur für das Projektjournal.');
       await assertMaterialScope(tx, ctx, input.kind, t, input.materialScope);
       if (input.kind === 'runsheet' && !eventsOn(p)) throw unprocessable('Termine sind in diesem Projekt nicht zugeschaltet.');
@@ -264,6 +267,7 @@ export async function create(ctx: Ctx, input: CreateShareInput) {
           edit: input.edit,
           taskScope: input.kind === 'task' ? input.taskScope ?? emptyTaskScope : null,
           materialScope: input.materialScope ?? null,
+          fileVersionId: input.kind === 'file' ? input.fileVersionId ?? null : null,
           journalScope: input.kind === 'journal' ? input.journalScope ?? defaultJournalScope() : null,
           label: input.label || null,
           createdBy: ctx.actor.id,
@@ -287,7 +291,7 @@ async function managed(tx: Tx, ctx: Ctx, id: string) {
 export async function update(ctx: Ctx, id: string, input: UpdateShareInput) {
   const { opId, patch } = input;
   return runOperation<ShareLinkDto>(
-    { scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'share.update', request: { id, expiresOn: patch.expiresOn, password: patch.password === undefined ? undefined : patch.password ? 'gesetzt' : null, edit: patch.edit, taskScope: patch.taskScope, materialScope: patch.materialScope, journalScope: patch.journalScope, label: patch.label, expectedVersion: input.expectedVersion } },
+    { scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'share.update', request: { id, expiresOn: patch.expiresOn, password: patch.password === undefined ? undefined : patch.password ? 'gesetzt' : null, edit: patch.edit, taskScope: patch.taskScope, materialScope: patch.materialScope, fileVersionId: patch.fileVersionId, journalScope: patch.journalScope, label: patch.label, expectedVersion: input.expectedVersion } },
     200,
     async (tx) => {
       const { row, title, area } = await managed(tx, ctx, id);
@@ -297,6 +301,10 @@ export async function update(ctx: Ctx, id: string, input: UpdateShareInput) {
         const [p] = await tx.select().from(project).where(eq(project.id, ctx.projectId));
         if (!t || t.gone || !p || !mayShare(projectSettings(p), ctx.role) || await teamOnly(tx, ctx.projectId, t.areaId)) throw notFound();
         await assertMaterialScope(tx, ctx, row.kind, t, patch.materialScope);
+      }
+      if (patch.fileVersionId !== undefined) {
+        if (row.kind !== 'file' || !input.expectedVersion) throw unprocessable('Eine feste Fassung benötigt einen aktuellen Dateilink.');
+        if (patch.fileVersionId) await requireFileVersion(tx, row.targetId, patch.fileVersionId);
       }
       if (patch.taskScope && (row.kind !== 'task' || !input.expectedVersion)) throw unprocessable('Aufgabenumfang benötigt die aktuelle Link-Version.');
       if (patch.journalScope && (row.kind !== 'journal' || !input.expectedVersion)) throw unprocessable('Journalumfang benötigt die aktuelle Link-Version.');
@@ -317,6 +325,7 @@ export async function update(ctx: Ctx, id: string, input: UpdateShareInput) {
           version: row.version + 1,
           ...(patch.taskScope ? { taskScope: patch.taskScope } : {}),
           ...(patch.materialScope ? { materialScope: patch.materialScope } : {}),
+          ...(patch.fileVersionId !== undefined ? { fileVersionId: patch.fileVersionId } : {}),
           ...(patch.journalScope ? { journalScope: patch.journalScope } : {}),
           ...(patch.label !== undefined ? { label: patch.label || null } : {}),
           ...(patch.expiresOn !== undefined ? { expiresOn: patch.expiresOn } : {}),
@@ -437,7 +446,7 @@ export async function view(token: string, pass: string | undefined): Promise<Pub
   } else if (r.link.kind === 'folder') {
     dto = { ...base, material: { scope: materialScopeOf(r.link), maxUploadBytes: maxUploadBytes(), folder: true } };
   } else {
-    const v = await currentVersion(r.link.targetId);
+    const v = await currentVersion(r.link.targetId, r.link.fileVersionId);
     if (!v) return null;
     const image = (INLINE_IMAGE_TYPES as readonly string[]).includes(v.mime);
     dto = {
@@ -492,8 +501,13 @@ export async function runSheetPdf(token: string, pass: string | undefined, who: 
   return { name: runSheetFileName(row), data: renderRunSheetPdf(row, r.projectName, who, guests) };
 }
 
-async function currentVersion(fileId: string) {
-  const [f] = await db.select({ v: schema.fileVersion }).from(schema.file).innerJoin(schema.fileVersion, eq(schema.fileVersion.id, schema.file.currentVersionId)).where(eq(schema.file.id, fileId));
+async function requireFileVersion(q: Tx, fileId: string, versionId: string) {
+  const [v] = await q.select({ id: schema.fileVersion.id }).from(schema.fileVersion).where(and(eq(schema.fileVersion.id, versionId), eq(schema.fileVersion.fileId, fileId)));
+  if (!v) throw notFound();
+}
+
+async function currentVersion(fileId: string, versionId?: string | null) {
+  const [f] = await db.select({ v: schema.fileVersion }).from(schema.file).innerJoin(schema.fileVersion, and(eq(schema.fileVersion.id, versionId ?? schema.file.currentVersionId), eq(schema.fileVersion.fileId, schema.file.id))).where(eq(schema.file.id, fileId));
   return f?.v ?? null;
 }
 
@@ -502,7 +516,7 @@ export async function download(token: string, pass: string | undefined, inline: 
   const r = await resolve(token);
   if (!r || r.link.kind !== 'file') return null;
   requirePass(r, pass);
-  const v = await currentVersion(r.link.targetId);
+  const v = await currentVersion(r.link.targetId, r.link.fileVersionId);
   if (!v) return null;
   if (!materialScopeOf(r.link)[inline ? 'view' : 'download']) throw notFound();
   if (!inline) await record(r.link.id, 'download');

@@ -17,7 +17,7 @@ dbDescribe('Public material links',()=>{
   const r=await app.request(path+(path.includes('?')?'&':'?')+'opId='+operation,{method:'POST',headers:{origin:'http://localhost:3999','x-werft-upload':'1','x-file-name':encodeURIComponent(name),'content-type':'text/plain',...headers},body});
   return {status:r.status,data:await r.json()};
  };
- const internal=async(folder:string,name:string)=>{const r=await upload(`/api/projects/${pid}/files?folder=${folder}`,name,'secret bytes',{cookie});expect(r.status).toBe(201);return r.data.file;};
+ const internal=async(folder:string,name:string,body='secret bytes')=>{const r=await upload(`/api/projects/${pid}/files?folder=${folder}`,name,body,{cookie});expect(r.status).toBe(201);return r.data.file;};
  beforeAll(async()=>{
   await resetDatabase();app=await makeApp();({cookie,workspaceId:ws}=await setupInstance(app));owner=(await member().get('/api/me')).data.user.id;
   pid=(await member().post(`/api/workspaces/${ws}/projects`,{opId:op(),name:'Material rights'})).data.id;
@@ -50,6 +50,24 @@ dbDescribe('Public material links',()=>{
   expect((await member().patch('/api/shares/'+l.id,{opId:op(),patch:{materialScope:scope}})).status).toBe(422);
   expect((await member().patch('/api/shares/'+l.id,{opId:op(),expectedVersion:l.version,patch:{materialScope:scope}})).status).toBe(200);
   expect((await pub(l.path+'/download')).status).toBe(200);
+ });
+ it('keeps a pinned file link on its chosen version and can switch back to current',async()=>{
+  const folder=await root('Versions'),file=await internal(folder.id,'History.txt','first version');
+  const first=(await member().get(`/api/files/${file.id}/versions`)).data.items[0].id;
+  const fixed=await link('file',file.id,scope,{fileVersionId:first});
+  expect(fixed.fileVersionId).toBe(first);
+  const uploadVersion=await upload(`/api/files/${file.id}/versions`,'History.txt','second version',{cookie});
+  expect(uploadVersion.status).toBe(201);
+  expect(await (await pub(fixed.path+'/download')).text()).toBe('first version');
+  expect(await (await pub(fixed.path+'/material/files/'+file.id+'?inline=1')).text()).toBe('first version');
+  const page=await(await pub(fixed.path+'/material')).json();
+  expect(page.files[0].size).toBe('first version'.length);
+  const switched=await member().patch(`/api/shares/${fixed.id}`,{opId:op(),expectedVersion:fixed.version,patch:{fileVersionId:null}});
+  expect(switched.status).toBe(200);
+  expect(switched.data.fileVersionId).toBeNull();
+  expect(await (await pub(fixed.path+'/download')).text()).toBe('second version');
+  const other=await internal(folder.id,'Other.txt');
+  expect((await member().post(`/api/projects/${pid}/shares`,{opId:op(),kind:'file',targetId:other.id,materialScope:scope,fileVersionId:first})).status).toBe(404);
  });
  it('drop-off reveals no existing material, never overwrites, and retries do not duplicate uploads',async()=>{
   const f=await root('Drop'),child=(await member().post(`/api/projects/${pid}/folders`,{opId:op(),name:'Hidden child',parentId:f.id})).data;

@@ -38,7 +38,7 @@ async function folderPath(q: Q, r: Grant, id: string): Promise<{ id: string; nam
   throw notFound();
 }
 
-const versionRows = (q: Q) => q.select({ f: s.file, v: s.fileVersion }).from(s.file).innerJoin(s.fileVersion, eq(s.fileVersion.id, s.file.currentVersionId));
+const versionRows = (q: Q, versionId?: string | null) => q.select({ f: s.file, v: s.fileVersion }).from(s.file).innerJoin(s.fileVersion, and(eq(s.fileVersion.id, versionId ?? s.file.currentVersionId), eq(s.fileVersion.fileId, s.file.id)));
 function fileDto(token: string, pass: string | undefined, r: Grant, row: { f: typeof s.file.$inferSelect; v: typeof s.fileVersion.$inferSelect }): SharedMaterialFile {
   const base = `/api/s/${token}/material/files/${row.f.id}`;
   const args = new URLSearchParams(pass ? { p: pass } : {});
@@ -51,7 +51,7 @@ export async function materialPage(token: string, pass: string | undefined, fold
   const access = await publicAccess(db, r.link.projectId, null);
   if (r.link.kind === 'file') {
     if (folder || offset) throw notFound();
-    const rows = await versionRows(db).where(and(eq(s.file.id, r.link.targetId), eq(s.file.projectId, r.link.projectId), isNull(s.file.deletedAt)));
+    const rows = await versionRows(db, r.link.fileVersionId).where(and(eq(s.file.id, r.link.targetId), eq(s.file.projectId, r.link.projectId), isNull(s.file.deletedAt)));
     return { folders: [], files: rows.map(row => fileDto(token, pass, r, row)), path: [], next: null };
   }
   const id = folder ?? r.link.targetId;
@@ -66,12 +66,12 @@ export async function materialPage(token: string, pass: string | undefined, fold
 
 export async function materialFile(token: string, pass: string | undefined, id: string, download = false, audit = true) {
   const r = await materialGrant(token, pass, download ? 'download' : 'view');
-  const [row] = await versionRows(db).where(and(eq(s.file.id, id), eq(s.file.projectId, r.link.projectId), eq(s.file.workspaceId, r.link.workspaceId), isNull(s.file.deletedAt)));
+  const [row] = await versionRows(db, r.link.kind === 'file' ? r.link.fileVersionId : null).where(and(eq(s.file.id, id), eq(s.file.projectId, r.link.projectId), eq(s.file.workspaceId, r.link.workspaceId), isNull(s.file.deletedAt)));
   if (!row) throw notFound();
   if (r.link.kind === 'file') { if (id !== r.link.targetId) throw notFound(); }
   else { if (!row.f.folderId) throw notFound(); await folderPath(db, r, row.f.folderId); }
   if (download && audit) await record(r.link.id, 'download');
-  return { projectId: r.link.projectId, id, folderId: row.f.folderId, name: row.f.name, mime: row.v.mime, storageKey: row.v.storageKey };
+  return { projectId: r.link.projectId, id, versionId: row.v.id, folderId: row.f.folderId, name: row.f.name, mime: row.v.mime, storageKey: row.v.storageKey };
 }
 
 /** Delegation is rechecked before accepting bytes and again under the canonical file tree lock. */

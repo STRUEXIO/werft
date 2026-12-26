@@ -11,7 +11,7 @@ import type { AudienceDto, AudiencePersonDto, ProjectDto, ShareLinkDto, Material
 import { formatDue, formatWhen, t, today } from '../../i18n/index.js';
 import '../../i18n/deLazy.js';
 import { api, ApiError, newOpId } from '../../platform/api.js';
-import { queryClient, useShares } from '../../platform/queries.js';
+import { queryClient, useFileVersions, useShares } from '../../platform/queries.js';
 import { toast } from '../../platform/toast.js';
 import { ConfirmDialog } from '../../ui/Dialog.js';
 import { Sheet } from '../../ui/Sheet.js';
@@ -37,6 +37,11 @@ export async function copyLink(url: string) {
 
 const defaultMaterial = ():MaterialShareScope=>({view:true,download:true,upload:false});
 export const materialPermissionText=(scope:MaterialShareScope)=>!scope.view?t('material.canDrop'):[t('material.canView'),scope.download?t('material.canDownload'):null,scope.upload?t('material.canUpload'):null].filter(Boolean).join(', ');
+
+function FileVersionMode({ projectId, fileId, value, onChange, disabled = false }: { projectId: string; fileId: string; value: string | null; onChange?: (versionId: string | null) => void; disabled?: boolean }) {
+  const versions = useFileVersions(projectId, fileId);
+  return <div className="space-y-2" data-file-share-version=""><label htmlFor={`file-share-version-${fileId}`} className="block text-sm font-medium">{t('share.file.version')}</label><Select id={`file-share-version-${fileId}`} value={value ?? ''} disabled={disabled || !onChange || versions.isPending} onChange={event => onChange?.(event.target.value || null)}><option value="">{t('share.file.latest')}</option>{versions.data?.items.map(version => <option key={version.id} value={version.id}>{t('share.file.pinned', { number: version.number })}{version.current ? ` · ${t('share.file.current')}` : ''}</option>)}</Select><p className="text-xs text-zinc-500">{value ? t('share.file.pinnedHint') : t('share.file.latestHint')}</p></div>;
+}
 
 export type Expiry = 'never' | '1' | '7' | '30' | 'date';
 
@@ -172,11 +177,12 @@ function NewLink({ project, kind, targetId, title, onBack, onCreated }: { projec
   const [edit, setEdit] = useState(false);
   const [taskScope, setTaskScope] = useState(newTaskScope);
   const [materialScope,setMaterialScope]=useState(defaultMaterial);
+  const [fileVersionId, setFileVersionId] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   async function create() {
     setBusy(true);
     try {
-      const r = await api.post<ShareLinkDto>(`/api/projects/${project.id}/shares`, { opId: newOpId(), kind, targetId, expiresOn: expiresOn(expiry, date), password: withPassword ? password : null, edit, ...(kind === 'task' ? { taskScope } : {}), ...((kind==='file'||kind==='folder')?{materialScope}:{}) });
+      const r = await api.post<ShareLinkDto>(`/api/projects/${project.id}/shares`, { opId: newOpId(), kind, targetId, expiresOn: expiresOn(expiry, date), password: withPassword ? password : null, edit, ...(kind === 'task' ? { taskScope } : {}), ...((kind==='file'||kind==='folder')?{materialScope}:{}), ...(kind === 'file' ? { fileVersionId } : {}) });
       onCreated?.();
       invalidate(project.id);
       await copyLink(r.url);
@@ -201,6 +207,7 @@ function NewLink({ project, kind, targetId, title, onBack, onCreated }: { projec
         {withPassword && <Input type="text" autoComplete="off" value={password} onChange={(e) => setPassword(e.target.value)} placeholder={t('share.passwordPlaceholder')} aria-label={t('common.password')} maxLength={200} />}
       </div>
       {(kind==='file'||kind==='folder')&&<Suspense fallback={null}><MaterialScopeControls value={materialScope} folder={kind==='folder'} onChange={setMaterialScope} disabled={busy}/></Suspense>}
+      {kind === 'file' && <FileVersionMode projectId={project.id} fileId={targetId} value={fileVersionId} onChange={setFileVersionId} disabled={busy} />}
       {kind === 'task' && <TaskScopeControls projectId={project.id} taskId={targetId} value={taskScope} onChange={setTaskScope} disabled={busy} />}
       {/* P22: Pages only – Co-writing without an account */}
       {kind === 'page' && (
@@ -238,6 +245,7 @@ function ActiveLink({ project, link, kind, targetId }: { project: ProjectDto; li
   const [editing, setEditing] = useState(false);
   const [taskScope, setTaskScope] = useState(link.taskScope ?? legacyTaskScope);
   const [materialScope,setMaterialScope]=useState(link.materialScope??defaultMaterial());
+  const [fileVersionId, setFileVersionId] = useState(link.fileVersionId);
   const [confirm, setConfirm] = useState(false);
   const [expiry, setExpiry] = useState<Expiry>('never');
   const [date, setDate] = useState(link.expiresOn ?? '');
@@ -269,7 +277,7 @@ function ActiveLink({ project, link, kind, targetId }: { project: ProjectDto; li
   }
   async function renew() {
     try {
-      const r = await api.post<ShareLinkDto>(`/api/projects/${project.id}/shares`, { opId: newOpId(), kind, targetId, expiresOn: link.expiresOn && !link.expired ? link.expiresOn : null, password: null, edit: link.edit, ...(kind === 'task' ? { taskScope: link.taskScope ?? legacyTaskScope } : {}), ...((kind==='file'||kind==='folder')?{materialScope:link.materialScope??defaultMaterial()}:{}) });
+      const r = await api.post<ShareLinkDto>(`/api/projects/${project.id}/shares`, { opId: newOpId(), kind, targetId, expiresOn: link.expiresOn && !link.expired ? link.expiresOn : null, password: null, edit: link.edit, ...(kind === 'task' ? { taskScope: link.taskScope ?? legacyTaskScope } : {}), ...((kind==='file'||kind==='folder')?{materialScope:link.materialScope??defaultMaterial()}:{}), ...(kind === 'file' ? { fileVersionId: link.fileVersionId } : {}) });
       invalidate(project.id);
       await copyLink(r.url);
     } catch (err) {
@@ -321,10 +329,11 @@ function ActiveLink({ project, link, kind, targetId }: { project: ProjectDto; li
         </details>
       )}
       {(kind==='file'||kind==='folder')&&!editing&&<Suspense fallback={null}><MaterialScopeControls value={link.materialScope??defaultMaterial()} folder={kind==='folder'}/></Suspense>}
+      {kind === 'file' && !editing && <FileVersionMode projectId={project.id} fileId={targetId} value={link.fileVersionId} />}
       {kind === 'task' && !editing && <TaskScopeControls projectId={project.id} taskId={targetId} value={link.taskScope ?? legacyTaskScope} />}
       {link.canManage && !editing && (
         <div className="flex flex-wrap gap-2">
-          <Button variant="secondary" onClick={() => { setTaskScope(link.taskScope ?? legacyTaskScope); setMaterialScope(link.materialScope??defaultMaterial()); setEditing(true); }}>
+          <Button variant="secondary" onClick={() => { setTaskScope(link.taskScope ?? legacyTaskScope); setMaterialScope(link.materialScope??defaultMaterial()); setFileVersionId(link.fileVersionId); setEditing(true); }}>
             {t(kind==='file'||kind==='folder'?'material.change':kind === 'task' ? 'share.task.change' : 'share.change')}
           </Button>
           <Button variant="ghost" onClick={() => void renew()}>
@@ -338,6 +347,7 @@ function ActiveLink({ project, link, kind, targetId }: { project: ProjectDto; li
       {link.canManage && editing && (
         <div className="space-y-4 rounded-xl border border-zinc-200 p-3 dark:border-zinc-800">
           {(kind==='file'||kind==='folder')&&<Suspense fallback={null}><MaterialScopeControls value={materialScope} folder={kind==='folder'} onChange={setMaterialScope} disabled={busy}/><Button busy={busy} onClick={()=>void patch({materialScope})}>{t('material.saveRights')}</Button></Suspense>}
+          {kind === 'file' && <><FileVersionMode projectId={project.id} fileId={targetId} value={fileVersionId} onChange={setFileVersionId} disabled={busy} /><Button busy={busy} onClick={() => void patch({ fileVersionId })}>{t('share.file.saveVersion')}</Button></>}
           {kind === 'task' && <><TaskScopeControls projectId={project.id} taskId={targetId} value={taskScope} onChange={setTaskScope} disabled={busy} /><Button variant="secondary" busy={busy} onClick={() => void patch({ taskScope })}>{t('share.task.saveScope')}</Button></>}
           <div className="space-y-2">
             <p className="text-sm font-medium">{t('share.expiry')}</p>

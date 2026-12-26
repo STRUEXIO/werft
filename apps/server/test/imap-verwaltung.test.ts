@@ -53,14 +53,26 @@ dbDescribe('Mail inbox in administration', () => {
     expect(config.imap?.host).toBe('imap.example.test');
   });
 
-  it('Check connection: understandable cause (DNS), without access data', async () => {
-    const r = await admin.post('/api/admin/imap/verify', {});
+  it('Check connection: understandable network cause, without access data', async () => {
+    const net = await import('node:net');
+    const probe = net.createServer();
+    await new Promise<void>((resolve) => probe.listen(0, '127.0.0.1', resolve));
+    const port = (probe.address() as { port: number }).port;
+    await new Promise<void>((resolve) => probe.close(() => resolve()));
+    const r = await admin.post('/api/admin/imap/verify', { imap: { ...imap, host: '127.0.0.1', port } });
     expect(r.status).toBe(200);
-    expect(r.data).toMatchObject({ ok: false, step: 'dns' });
-    expect(['ENOTFOUND', 'EAI_AGAIN']).toContain(r.data.code);
-    expect(r.data.message).toContain('imap.example.test');
+    expect(r.data).toMatchObject({ ok: false, step: 'connect', code: 'ECONNREFUSED' });
+    expect(r.data.message).toContain('127.0.0.1');
     expect(JSON.stringify(r.data)).not.toContain(secret);
     expect((await member.post('/api/admin/imap/verify', {})).status).toBe(403);
+
+    // DNS may be intercepted by the CI runner. Verify the DNS explanation without relying on its resolver.
+    const { imapProblem } = await import('../src/modules/intake/mail.js');
+    const dns = imapProblem(Object.assign(new Error('getaddrinfo ENOTFOUND'), { code: 'ENOTFOUND' }), {
+      host: 'imap.example.test', port: 993, mailbox: 'INBOX', secure: true,
+    });
+    expect(dns).toMatchObject({ step: 'dns', code: 'ENOTFOUND' });
+    expect(dns.message).toContain('imap.example.test');
   });
 
   it('Check connection with form values: login, folder, TLS port, own certificate', async () => {

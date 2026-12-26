@@ -20,6 +20,6 @@ export function TaskScopeControls({ projectId, taskId, value, onChange, disabled
     <p className="text-xs text-zinc-500">{t('share.task.liveHint')}</p>
     <Button variant="secondary" busy={busy} onClick={() => void showPreview()}>{t('share.task.preview')}</Button>
     {error && <Notice kind="error">{error}</Notice>}
-    {preview?.task && <Sheet open title={t('share.task.preview')} onClose={() => setPreview(null)}><p className="mb-1 text-xs text-zinc-500">{preview.project}</p><h2 className="mb-4 break-words text-xl font-semibold">{preview.title}</h2><SharedTask task={preview.task} /></Sheet>}
+    {preview?.task && <Sheet open title={t('share.task.preview')} onClose={() => setPreview(null)}><p className="mb-1 text-xs text-zinc-500">{preview.project}</p><h2 className="mb-4 break-words text-xl font-semibold">{preview.title}</h2><div className="mb-4 rounded-xl border border-zinc-200 p-3 text-sm dark:border-zinc-800" data-task-share-effective-rights=""><h3 className="font-medium">{t('share.task.effectiveRights')}</h3><dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-2"><dt>{t('share.task.effectiveTask')}</dt><dd>{t('share.task.effectiveTaskValue')}</dd><dt>{t('share.task.effectiveFiles')}</dt><dd>{t('share.task.effectiveFilesValue', { count: preview.task.files?.length ?? 0 })}</dd><dt>{t('share.task.effectiveLinked')}</dt><dd>{t('share.task.effectiveLinkedValue')}</dd></dl></div><SharedTask task={preview.task} /></Sheet>}
   </div>;
 }

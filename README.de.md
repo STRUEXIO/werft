@@ -56,7 +56,7 @@ Werft gibt es auch [im Abo bei STRUEX](https://werft-app.de/preise).
 
 ## Lokal starten
 
-Du brauchst Docker Compose ab Version 2, curl und OpenSSL. Compose lädt `ghcr.io/struexio/werft:0.377.1` für Linux auf AMD64 oder ARM64. Du brauchst weder ein GitHub-Konto noch einen lokalen Build.
+Du brauchst Docker Compose ab Version 2, curl und OpenSSL. Compose lädt `ghcr.io/struexio/werft:0.378.0` für Linux auf AMD64 oder ARM64. Du brauchst weder ein GitHub-Konto noch einen lokalen Build.
 
 ```sh
 mkdir werft && cd werft || exit 1

@@ -24,6 +24,8 @@ export const shareLink = pgTable(
     edit: boolean('edit').notNull().default(false),
     taskScope: jsonb('task_scope').$type<TaskShareScope>(),
     materialScope: jsonb('material_scope').$type<MaterialShareScope>(),
+    /** Null follows the current file version; otherwise keep serving this specific version. */
+    fileVersionId: uuid('file_version_id'),
     /** ADR 0214: Journal – Scope; target is project or area, several active links per target */
     journalScope: jsonb('journal_scope').$type<JournalShareScope>(),
     label: text('label'),

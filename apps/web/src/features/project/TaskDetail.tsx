@@ -38,7 +38,7 @@ import { SaveStatus } from '../../ui/SaveStatus.js';
 import { DetailSection, focusSection } from '../../ui/DetailSection.js';
 import { Menu, MenuGroups, MenuItem } from '../../ui/Menu.js';
 import { fieldLabel, useTransitions } from './transitions.js';
-import { useApprovals, useConfig, useFollow, useTask, useTaskFiles } from '../../platform/queries.js';
+import { queryClient, useApprovals, useConfig, useFollow, useTask, useTaskFiles } from '../../platform/queries.js';
 import { outbox } from '../../platform/sync.js';
 import { upsertTask } from '../../platform/realtime.js';
 import { classifyStatus, SerialSaver, type SerialState } from '../../platform/serialSave.js';
@@ -903,6 +903,11 @@ function DateFields({ task, onSave }: { task: TaskDto; onSave: (patch: Parameter
   const rights = useRights();
   const [withStart, setWithStart] = useState(!!task.startDate);
   const [error, setError] = useState<string | null>(null);
+  const [draftDueDate, setDraftDueDate] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ dueDate: string; signature: string; moves: { taskId: string; title: string; from: string | null; to: string }[]; impacts: { taskId: string; title: string; from: string | null; to: string | null; startFrom: string | null; startTo: string | null; bufferBefore: number | null; bufferAfter: number | null }[]; conflicts: unknown[]; unresolved: string[] } | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [lastOperation, setLastOperation] = useState<string | null>(null);
+  const previewRequest = useRef(0);
   const showStart = withStart || !!task.startDate;
   // Safari's native date control can exceed its grid cell unless its appearance and minimum width are reset.
   const input = 'task-date-input block box-border min-h-11 w-full min-w-0 max-w-full appearance-none rounded-lg border border-zinc-300 bg-white px-3 py-3 text-sm leading-normal dark:border-zinc-700 dark:bg-zinc-900';
@@ -914,8 +919,52 @@ function DateFields({ task, onSave }: { task: TaskDto; onSave: (patch: Parameter
     const due = key === 'dueDate' ? v : task.dueDate;
     if (start && due && start > due) return setError(t('task.startAfterDue'));
     setError(null);
+    if (key === 'dueDate' && v && v !== task.dueDate && !task.id.startsWith('tmp-')) {
+      const request = ++previewRequest.current;
+      setDraftDueDate(v);
+      setPreview(null);
+      setBusy(true);
+      void api.post<typeof preview>(`/api/projects/${task.projectId}/schedule/preview`, { taskId: task.id, dueDate: v }).then(result => {
+        if (request !== previewRequest.current || !result) return;
+        if (result.impacts.length === 1 && result.conflicts.length === 0 && result.unresolved.length === 0) {
+          onSave({ dueDate: v }, { dueDate: v });
+          setDraftDueDate(null);
+        } else setPreview(result);
+      }).catch(e => {
+        if (request !== previewRequest.current) return;
+        if (e instanceof ApiError && e.status === 403) onSave({ dueDate: v }, { dueDate: v });
+        else setError(e instanceof Error ? e.message : t('error.generic'));
+        setDraftDueDate(null);
+      }).finally(() => { if (request === previewRequest.current) setBusy(false); });
+      return;
+    }
+    setPreview(null);
+    setDraftDueDate(null);
     // ADR 0370: Delete due date also deletes the time
     onSave({ [key]: v }, key === 'dueDate' && !v ? { dueDate: null, dueTime: null } : { [key]: v });
+  };
+  const apply = async () => {
+    if (!preview) return;
+    const opId = newOpId();
+    setBusy(true);
+    try {
+      const result = await api.post<{ changes: unknown[] }>(`/api/projects/${task.projectId}/schedule/apply`, { taskId: task.id, dueDate: preview.dueDate, signature: preview.signature, opId });
+      setLastOperation(result.changes.length ? opId : null);
+      setPreview(null);
+      setDraftDueDate(null);
+      await queryClient.invalidateQueries({ queryKey: ['p', task.projectId] });
+    } catch (e) { setError(e instanceof Error ? e.message : t('error.generic')); }
+    finally { setBusy(false); }
+  };
+  const undo = async () => {
+    if (!lastOperation) return;
+    setBusy(true);
+    try {
+      await api.post(`/api/projects/${task.projectId}/schedule/undo`, { operationId: lastOperation, opId: newOpId() });
+      setLastOperation(null);
+      await queryClient.invalidateQueries({ queryKey: ['p', task.projectId] });
+    } catch (e) { setError(e instanceof Error ? e.message : t('error.generic')); }
+    finally { setBusy(false); }
   };
   const changeTime = (raw: string) => {
     const v = raw === '' ? null : /^\d{2}:\d{2}$/.test(raw) ? raw : undefined;
@@ -928,13 +977,13 @@ function DateFields({ task, onSave }: { task: TaskDto; onSave: (patch: Parameter
         {showStart && (
           <label className="block min-w-0 space-y-2">
             <span className="text-sm font-medium">{t('task.startDate')}</span>
-            <input type="date" min="1900-01-01" max="2999-12-31" value={task.startDate ?? ''} onChange={(e) => change('startDate', e.target.value)} disabled={!rights.edit} className={input} />
+            <input type="date" min="1900-01-01" max="2999-12-31" value={task.startDate ?? ''} onChange={(e) => change('startDate', e.target.value)} disabled={!rights.edit || !!draftDueDate} className={input} />
           </label>
         )}
         <label className="block min-w-0 space-y-2">
           <span className="text-sm font-medium">{t('task.dueDate')}</span>
           <span className="flex min-w-0 gap-2">
-            <input type="date" min="1900-01-01" max="2999-12-31" value={task.dueDate ?? ''} onChange={(e) => change('dueDate', e.target.value)} disabled={!rights.edit} className={input} />
+            <input type="date" min="1900-01-01" max="2999-12-31" value={draftDueDate ?? task.dueDate ?? ''} onChange={(e) => change('dueDate', e.target.value)} disabled={!rights.edit} className={input} />
             {task.dueDate && <input type="time" value={task.dueTime ?? ''} onChange={(e) => changeTime(e.target.value)} disabled={!rights.edit} aria-label={t('due.time')} className={`${input} max-w-32`} />}
           </span>
         </label>
@@ -944,6 +993,19 @@ function DateFields({ task, onSave }: { task: TaskDto; onSave: (patch: Parameter
           {error}
         </p>
       )}
+      {busy && <p className="text-sm text-zinc-500">{t('schedule.checking')}</p>}
+      {preview && <Notice>
+        <p className="font-medium">{t('schedule.preview', { count: preview.moves.length })}</p>
+        {preview.impacts.length > 0 && <ul className="max-h-48 overflow-auto text-sm">{preview.impacts.slice(0, 20).map(impact => <li key={impact.taskId}>{impact.title}: {impact.from ?? '–'} → {impact.to ?? '–'} {impact.startFrom && impact.startTo && impact.startFrom !== impact.startTo && <span> · {t('schedule.start', { before: impact.startFrom, after: impact.startTo })}</span>}{impact.from === impact.to && ` (${t('schedule.unchanged')})`}{impact.bufferBefore !== null && impact.bufferAfter !== null && <span className="text-zinc-500"> · {t('schedule.buffer', { before: impact.bufferBefore, after: impact.bufferAfter })}</span>}</li>)}</ul>}
+        {preview.impacts.length > 20 && <p className="text-sm">{t('schedule.more', { count: preview.impacts.length - 20 })}</p>}
+        {(preview.conflicts.length > 0 || preview.unresolved.length > 0) && <p className="text-sm text-amber-700 dark:text-amber-400">{t('schedule.blocked', { count: preview.conflicts.length + preview.unresolved.length })}</p>}
+        <div className="flex flex-wrap gap-2">
+          <Button variant="ghost" onClick={() => { onSave({ dueDate: preview.dueDate }, { dueDate: preview.dueDate }); setPreview(null); setDraftDueDate(null); }}>{t('schedule.onlyTask')}</Button>
+          {preview.moves.length > 0 && preview.conflicts.length === 0 && preview.unresolved.length === 0 && <Button onClick={() => void apply()} disabled={busy}>{t('schedule.apply')}</Button>}
+          <Button variant="ghost" onClick={() => { setPreview(null); setDraftDueDate(null); }}>{t('common.cancel')}</Button>
+        </div>
+      </Notice>}
+      {lastOperation && <Button variant="ghost" onClick={() => void undo()} disabled={busy}>{t('schedule.undo')}</Button>}
       {!showStart && rights.edit && (
         <button type="button" onClick={() => setWithStart(true)} className="flex min-h-9 items-center gap-1 rounded-lg px-1 text-sm text-zinc-500 hover:text-zinc-800 dark:hover:text-zinc-200">
           <Plus className="size-4" aria-hidden /> {t('task.addStart')}
