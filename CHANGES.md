@@ -1,3 +1,9 @@
+# Werft 0.378.2 · 2026-12-26
+
+The installed app starts much faster on slow connections. It opens the stored version and the last known data at once and loads updates in the background. A notice offers the new version when it is ready.
+
+The whole task title is visible while you edit it in the side panel. The bar below no longer covers it, and browsers without automatic field sizing expand the field as well.
+
 # Werft 0.378.1 · 2026-12-26
 
 The handbook and feature lists now describe the date impact preview, deadline conflicts, predecessor chains and pinned file versions.
