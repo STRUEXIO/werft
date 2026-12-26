@@ -134,6 +134,8 @@ Project leads can enable additional project tools. Your role, area permissions, 
 | **[Event-relative dates](handbook/06.en.md#how-66)** | Shift due dates based on events or remove them from a task. | — |
 | **[Recurrence](handbook/06.en.md#how-66)** | Define rules for recurring tasks and their next occurrence dates. | — |
 | **[Dependencies](handbook/06.en.md#how-69)** | Link predecessor and successor tasks and identify blocked ones. | — |
+| **[Date impact preview](handbook/06.en.md#how-69)** | Review how a new due date affects following tasks, move them together, and undo the change. | — |
+| **[Deadline conflicts](handbook/06.en.md#how-69)** | List tasks that start before their predecessor ends. | — |
 | **[Related items](handbook/06.en.md#how-69)** | Connect related tasks and project content. | — |
 | **[Quotes](handbook/06.en.md#how-71)** | Preserve statements and their context and source within a task. | — |
 | **[Workflow rules](handbook/07.en.md#how-72)** | Set specific states and prerequisites for column transitions in a list. | — |
@@ -414,6 +416,7 @@ Project leads can enable additional project tools. Your role, area permissions, 
 | **[Sharing policy](handbook/21.en.md#how-241)** | Decide who can create links or pause sharing for the project. | — |
 | **[Guest co-editing](handbook/21.en.md#how-241)** | Allow named visitors without accounts to co-edit a page using an edit link. | — |
 | **[File sharing](handbook/21.en.md#how-241)** | Share specific files and folders externally and manage the links. | — |
+| **[Pinned file version](handbook/21.en.md#how-241)** | Let a file link follow the current version or stay with a selected one. | — |
 | **[Task sharing](handbook/21.en.md#how-241)** | Select which properties and files a shared task displays. | — |
 | **[Share preview](handbook/21.en.md#how-241)** | Review who is visible, comments, subtasks, and properties before sharing. | — |
 | **[Link protection](handbook/21.en.md#how-237)** | Set expiration dates and passwords for shared links or remove access. | — |

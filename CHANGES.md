@@ -1,14 +1,20 @@
 # Werft 0.378.0 · 2026-12-26
 
-See the public release comparison for product changes.
+File share links can now either follow the current version or stay pinned to a selected version, including downloads, image previews, and Office previews. The task-link recipient preview states the effective access to the task, files, and linked tasks before a link is created.
+
+The dependency graph now shows how many direct predecessors are known and how many are loaded in the diagram. A single action loads the selected task's entire accessible predecessor chain and centers the selection. Inaccessible or removed tasks remain hidden.
+
+Project deadlines now have a dependency impact preview in task details, the date picker, calendar and timeline, an optional atomic reschedule with version-safe undo, and a project-wide conflict list in the dependency graph. Fixed dates and milestones remain in place.
 
 # Werft 0.377.1 · 2026-12-25
 
-See the public release comparison for product changes.
+The task list below the dependency graph refreshes right after a dependency is added or removed.
 
 # Werft 0.377.0 · 2026-12-25
 
-See the public release comparison for product changes.
+Task attachments open in a preview from Files and from the task list, with a separate download action.
+
+Pasted task lists recognise deadlines and show them before import. An empty task table names its active filters, counts hidden tasks and offers a reset. Help explains where project leads enable tools.
 
 # Werft 0.376.2 · 2026-12-24
 

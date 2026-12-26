@@ -7053,6 +7053,7 @@ export const deLazy = {
   'photos.all': "Alle Themen",
   'photos.results': "{n} Motive",
   'photos.selection': "Mitgelieferte Hintergründe",
+  'photos.item': "Hintergrund {n}",
   'photos.empty': "Keine passenden Motive. Ändere die Suche oder den Themenbereich.",
   'photos.upload': "Eigenes Bild hochladen",
   'photos.category.events': "Veranstaltungen und Musik",

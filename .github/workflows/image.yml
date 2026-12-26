@@ -77,8 +77,44 @@ jobs:
             --label "org.opencontainers.image.version=$VERSION" \
             --build-arg "WERFT_VERSION=$VERSION" -t "$IMAGE:sha-$REVISION-$ARCH" .
 
-  publish:
+  smoke:
     needs: [source, build]
+    strategy:
+      matrix:
+        include:
+          - {runner: ubuntu-24.04, arch: amd64}
+          - {runner: ubuntu-24.04-arm, arch: arm64}
+    runs-on: ${{ matrix.runner }}
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          ref: ${{ needs.source.outputs.revision }}
+          persist-credentials: false
+      - name: Start the new image with an empty database
+        env:
+          WERFT_IMAGE: ${{ env.IMAGE }}:sha-${{ needs.source.outputs.revision }}-${{ matrix.arch }}
+          VERSION: ${{ needs.source.outputs.version }}
+        run: |
+          set -eu
+          sh tools/init-env.sh
+          docker compose up -d
+          for i in $(seq 60); do
+            if curl -fsS http://127.0.0.1:8080/api/health/ready >/dev/null 2>&1; then break; fi
+            sleep 3
+          done
+          curl -fsS http://127.0.0.1:8080/api/health/ready >/dev/null
+          curl -fsS http://127.0.0.1:8080/ | grep -q '<title>Werft</title>'
+          docker compose logs app 2>&1 | grep -q "Werft $VERSION listening"
+      - name: Show container state without the setup key
+        if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs app 2>&1 | grep -vi 'setup key' | tail -50
+
+  publish:
+    needs: [source, build, smoke]
+    # A workflow change on main only rebuilds and tests. It never replaces published versions.
+    if: github.event_name != 'push' || github.ref_type == 'tag'
     runs-on: ubuntu-latest
     permissions:
       packages: write

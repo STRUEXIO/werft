@@ -134,6 +134,8 @@ In der Projektleitung kannst du über **Werkzeuge verwalten** weitere Funktionen
 | **[Terminbindung](handbook/06.md#how-66)** | Fristen relativ zu einem Termin verschieben oder die Bindung lösen. | — |
 | **[Wiederholungen](handbook/06.md#how-66)** | Regeln für wiederkehrende Aufgaben und deren nächste Termine festlegen. | — |
 | **[Abhängigkeiten](handbook/06.md#how-69)** | Vorgänger und Nachfolger verknüpfen und blockierte Aufgaben erkennen. | — |
+| **[Terminvorschau](handbook/06.md#how-69)** | Folgen einer neuen Frist für nachfolgende Aufgaben prüfen, gemeinsam verschieben und rückgängig machen. | — |
+| **[Terminkonflikte](handbook/06.md#how-69)** | Aufgaben auflisten, die vor dem Ende ihres Vorgängers beginnen. | — |
 | **[Zusammenhänge](handbook/06.md#how-69)** | Verwandte Aufgaben und andere Projektinhalte direkt verknüpfen. | — |
 | **[Zitate](handbook/06.md#how-71)** | Aussagen mit Kontext und Herkunft in der Aufgabe sichern. | — |
 | **[Statusregeln](handbook/07.md#how-72)** | Pro Liste eigene Abläufe und Voraussetzungen für Spaltenwechsel festlegen. | — |
@@ -414,6 +416,7 @@ In der Projektleitung kannst du über **Werkzeuge verwalten** weitere Funktionen
 | **[Freigaberegeln](handbook/21.md#how-241)** | Für das Projekt festlegen, wer Links anlegen darf oder das Teilen pausieren. | — |
 | **[Gemeinsame Gastbearbeitung](handbook/21.md#how-241)** | Eine Seite über einen Bearbeitungslink gemeinsam mit namentlich auftretenden Gästen ohne Konto bearbeiten. | — |
 | **[Dateifreigabe](handbook/21.md#how-241)** | Dateien und Ordner extern bereitstellen und Freigaben verwalten. | — |
+| **[Feste Dateifassung](handbook/21.md#how-241)** | Dateilinks der aktuellen Fassung folgen lassen oder auf eine gewählte Fassung festlegen. | — |
 | **[Aufgabenfreigabe](handbook/21.md#how-241)** | Bei geteilten Aufgaben sichtbare Eigenschaften und Dateien auswählen. | — |
 | **[Freigabeumfang](handbook/21.md#how-241)** | Personen, Kommentare, Unteraufgaben und Eigenschaften vor dem Teilen in der Vorschau prüfen. | — |
 | **[Linkschutz](handbook/21.md#how-237)** | Laufzeit und Passwort für unterstützte Links festlegen oder Zugriff widerrufen. | — |
