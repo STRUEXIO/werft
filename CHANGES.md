@@ -1,3 +1,9 @@
+# Werft 0.378.1 · 2026-12-26
+
+The handbook and feature lists now describe the date impact preview, deadline conflicts, predecessor chains and pinned file versions.
+
+Test data and examples no longer refer to real organisations or people.
+
 # Werft 0.378.0 · 2026-12-26
 
 File share links can now either follow the current version or stay pinned to a selected version, including downloads, image previews, and Office previews. The task-link recipient preview states the effective access to the task, files, and linked tasks before a link is created.

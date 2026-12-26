@@ -66,7 +66,7 @@ dbDescribe('Central Personnel Administration', () => {
   expect((await a.put(path() + '/teams/' + teamId, { ...input, opId: op() })).status).toBe(409);
   const [team] = await db.select().from(s.team).where(eq(s.team.id, teamId));
   expect(team!.memberIds.sort()).toEqual([other.id, target.id].sort()); expect(team!.projectIds).toEqual([]);
-  expect((await a.get(path() + '/teams')).data.items.find((x: any) => x.id === teamId)).toMatchObject({ member: true, workspaceId: ws, workspaceName: 'natec' });
+  expect((await a.get(path() + '/teams')).data.items.find((x: any) => x.id === teamId)).toMatchObject({ member: true, workspaceId: ws, workspaceName: 'Beispielverein' });
   expect((await a.put(path() + '/teams/' + teamId, { opId: op(), expectedVersion: 2, member: false })).status).toBe(200);
   const parallel = await Promise.all([
     a.put('/api/workspaces/' + ws + '/teams', { opId: op(), expectedVersion: 3, id: teamId, name: 'Neuer Name', memberIds: [other.id], projectIds: [] }),

@@ -70,13 +70,13 @@ dbDescribe('Management, teams and design', () => {
     // Briefing AF27: Level and Origin by Value
     expect(selected.data.level).toBe('project');
     expect(selected.data.origin.color.level).toBe('team');
-    expect(selected.data.defaultsOrigin.color).toEqual({ level: 'workspace', name: 'natec' });
+    expect(selected.data.defaultsOrigin.color).toEqual({ level: 'workspace', name: 'Beispielverein' });
     const override = await m.put(`/api/appearance/project/${pid}`, { opId: op(), expectedVersion: 1, branding: brand('#444444', tid) });
     expect(override.data.effective.color).toBe('#444444');
     expect((await m.put(`/api/appearance/project/${pid}`, { opId: op(), expectedVersion: 2, branding: brand(null, randomUUID()) })).status).toBe(400);
     const reset = await m.put(`/api/appearance/project/${pid}`, { opId: op(), expectedVersion: 2, branding: brand(null) });
     expect(reset.data.effective.color).toBe('#222222');
-    expect(reset.data.origin.color).toEqual({ level: 'workspace', name: 'natec' });
+    expect(reset.data.origin.color).toEqual({ level: 'workspace', name: 'Beispielverein' });
     expect(reset.data.origin.logo).toEqual({ level: 'standard', name: null });
     expect((await a.get(`/api/appearance/workspace/${ws}`)).data).toMatchObject({ level: 'workspace', origin: { color: { level: 'instance' } } });
   });
@@ -91,7 +91,7 @@ dbDescribe('Management, teams and design', () => {
     expect((await a.put(`/api/appearance/workspace/${ws}`, { opId: op(), expectedVersion: ins.version, branding: { ...ins.branding, insights: 'plain' } })).status).toBe(200);
     const proj = (await m.get(`/api/appearance/project/${p.id}`)).data;
     expect(proj.effective.insights).toBe('plain');
-    expect(proj.origin.insights).toEqual({ level: 'workspace', name: 'natec' });
+    expect(proj.origin.insights).toEqual({ level: 'workspace', name: 'Beispielverein' });
     const own = await m.put(`/api/appearance/project/${p.id}`, { opId: op(), expectedVersion: proj.version, branding: { ...proj.branding, insights: 'accent' } });
     expect(own.data.effective.insights).toBe('accent');
     expect((await m.put(`/api/appearance/project/${p.id}`, { opId: op(), expectedVersion: own.data.version, branding: { ...own.data.branding, insights: 'neon' } })).status).toBe(400);

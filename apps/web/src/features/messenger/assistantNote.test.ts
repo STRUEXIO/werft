@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { AssistantMessageDto } from '@werft/contracts';
 import { answerNoteText, answerNoteTitle } from './AssistantChat.js';
 
-const hit = (n: number, title: string) => ({ n, workspaceName: 'natec', hit: { title } }) as unknown as AssistantMessageDto['sources'][number];
+const hit = (n: number, title: string) => ({ n, workspaceName: 'Beispielverein', hit: { title } }) as unknown as AssistantMessageDto['sources'][number];
 
 describe('Assistant response as a note (0.371.6)', () => {
   it('Title: first heading, otherwise the question (abbreviated)', () => {
@@ -12,7 +12,7 @@ describe('Assistant response as a note (0.371.6)', () => {
   });
 
   it('cited sources come to the end as a list, not cited not cited', () => {
-    const m = { id: 'a', role: 'assistant', text: 'Sicherheit zuerst [2].', createdAt: '', sources: [hit(1, 'Kurzfassung'), hit(2, 'Audit booking-mint.de')] } as AssistantMessageDto;
-    expect(answerNoteText(m)).toBe('Sicherheit zuerst [2].\n\n**Quellen**\n\n- [2] Audit booking-mint.de');
+    const m = { id: 'a', role: 'assistant', text: 'Sicherheit zuerst [2].', createdAt: '', sources: [hit(1, 'Kurzfassung'), hit(2, 'Audit verein.example')] } as AssistantMessageDto;
+    expect(answerNoteText(m)).toBe('Sicherheit zuerst [2].\n\n**Quellen**\n\n- [2] Audit verein.example');
   });
 });

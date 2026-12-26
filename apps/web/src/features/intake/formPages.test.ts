@@ -25,7 +25,7 @@ describe('form pages (ADR 0303)', () => {
 describe('embed origins from the editor (ADR 0304)', () => {
   it('splits by line, comma or space, lowercases, drops trailing slashes and duplicates', async () => {
     const { originsOf } = await import('./FormsSheet.js');
-    expect(originsOf('https://www.Beispiel.de/\n\nhttps://natec.de, https://www.beispiel.de')).toEqual(['https://www.beispiel.de', 'https://natec.de']);
+    expect(originsOf('https://www.Beispiel.de/\n\nhttps://verein.example, https://www.beispiel.de')).toEqual(['https://www.beispiel.de', 'https://verein.example']);
     expect(originsOf('  ')).toEqual([]);
   });
 });

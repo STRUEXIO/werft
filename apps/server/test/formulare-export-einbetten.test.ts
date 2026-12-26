@@ -107,10 +107,10 @@ dbDescribe('Forms: export and embedding', () => {
     expect(await bad('https://www.beispiel.de/seite')).toBe(400);
     expect(await bad('https://*.beispiel.de')).toBe(400);
     expect(await bad("https://a.de 'unsafe-inline'")).toBe(400);
-    const f = await openForm('Eingebettet', { embedOrigins: ['https://www.Beispiel.de', 'https://natec.de:8443'] });
-    expect(f.embedOrigins).toEqual(['https://www.beispiel.de', 'https://natec.de:8443']);
+    const f = await openForm('Eingebettet', { embedOrigins: ['https://www.Beispiel.de', 'https://verein.example:8443'] });
+    expect(f.embedOrigins).toEqual(['https://www.beispiel.de', 'https://verein.example:8443']);
     const { embedOriginsOf } = await import('../src/modules/intake/forms.js');
-    expect(await embedOriginsOf(f.token)).toEqual(['https://www.beispiel.de', 'https://natec.de:8443']);
+    expect(await embedOriginsOf(f.token)).toEqual(['https://www.beispiel.de', 'https://verein.example:8443']);
     expect(await embedOriginsOf('kein-token')).toEqual([]);
     const paused = await as(ana).patch(`/api/forms/${f.id}`, { opId: op(), expectedVersion: f.version, patch: { state: 'paused' } });
     expect(paused.status).toBe(200);

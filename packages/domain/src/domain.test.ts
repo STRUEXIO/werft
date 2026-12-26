@@ -19,7 +19,7 @@ describe('position', () => {
 
 describe('slugify', () => {
   it('Write out the rope and meet the pattern', () => {
-    expect(slugify('natec Landesverband Baden-Württemberg')).toBe('natec-landesverband-baden-wuerttemberg');
+    expect(slugify('Beispiel Landesverband Baden-Württemberg')).toBe('beispiel-landesverband-baden-wuerttemberg');
     expect(SLUG_PATTERN.test(slugify('  Größe & Maß!  '))).toBe(true);
     expect(slugify('***')).toBe('workspace');
   });

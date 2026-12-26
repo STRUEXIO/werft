@@ -70,7 +70,7 @@ dbDescribe('Release links', () => {
       content: [
         { type: 'paragraph', content: [{ type: 'text', text: 'Anreise um 9 Uhr', marks: [{ type: 'comment', attrs: { threadId: 'x' } }] }] },
         { type: 'paragraph', content: [{ type: 'text', text: 'Aufgabe', marks: [{ type: 'link', attrs: { href: `/p/${pid}?aufgabe=${task}` } }] }] },
-        { type: 'paragraph', content: [{ type: 'text', text: 'Website', marks: [{ type: 'link', attrs: { href: 'https://natec.de' } }] }] },
+        { type: 'paragraph', content: [{ type: 'text', text: 'Website', marks: [{ type: 'link', attrs: { href: 'https://verein.example' } }] }] },
         { type: 'image', attrs: { src: `/api/doc-assets/${img}` } },
       ],
     };
@@ -94,7 +94,7 @@ dbDescribe('Release links', () => {
     expect(v.res.headers.get('x-robots-tag')).toContain('noindex');
     expect(v.data).toMatchObject({ kind: 'page', title: 'Infos für Eltern', project: 'Sommercamp' });
     expect(v.data.page.html).toContain('Anreise um 9 Uhr');
-    expect(v.data.page.html).toContain('href="https://natec.de"');
+    expect(v.data.page.html).toContain('href="https://verein.example"');
     expect(v.data.page.html).not.toContain('/p/');
     expect(v.data.page.html).not.toContain('data-thread-id');
     expect(v.data.page.html).not.toContain('/api/doc-assets/');

@@ -50,7 +50,7 @@ dbDescribe('Establishment, registration and invitations', () => {
 
     const token = inv.data.acceptUrl.split('/').pop();
     const preview = await client(app).get(`/api/invitations/${token}`);
-    expect(preview.data).toMatchObject({ workspaceName: 'natec', email: 'neu@werft.test', accountExists: false, invitedByName: 'Ada Admin' });
+    expect(preview.data).toMatchObject({ workspaceName: 'Beispielverein', email: 'neu@werft.test', accountExists: false, invitedByName: 'Ada Admin' });
 
     const short = await client(app).post(`/api/invitations/${token}/accept`, { name: 'Neu', password: 'kurz' });
     expect(short.status).toBe(400);

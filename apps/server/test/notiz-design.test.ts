@@ -15,12 +15,12 @@ describe('Branded notes', () => {
   });
 
   it('Word file with color, logo and footer', async () => {
-    const buf = await jsonToDocx(doc, 'Vorstandssitzung', async () => null, undefined, { color: '#0e7490', logo: brandLogo(png), footer: 'natec · Stand 10.12.2026' });
+    const buf = await jsonToDocx(doc, 'Vorstandssitzung', async () => null, undefined, { color: '#0e7490', logo: brandLogo(png), footer: 'Beispielverein · Stand 10.12.2026' });
     const files = unzipSync(new Uint8Array(buf));
     const styles = strFromU8(files['word/styles.xml']!);
     expect(styles).toContain('0E7490');
     const footer = Object.keys(files).filter((k) => /word\/footer\d*\.xml/.test(k)).map((k) => strFromU8(files[k]!)).join('');
-    expect(footer).toContain('natec · Stand 10.12.2026');
+    expect(footer).toContain('Beispielverein · Stand 10.12.2026');
     expect(footer).toContain('PAGE');
     const header = Object.keys(files).filter((k) => /word\/header\d*\.xml/.test(k)).map((k) => strFromU8(files[k]!)).join('');
     expect(header).toContain('<pic:pic');

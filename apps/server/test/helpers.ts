@@ -73,7 +73,7 @@ export function client(app: App, cookie?: string) {
 }
 
 /** Initial setup: first account (instance admin) + first workspace */
-export async function setupInstance(app: App, email = 'admin@werft.test', workspaceName = 'natec') {
+export async function setupInstance(app: App, email = 'admin@werft.test', workspaceName = 'Beispielverein') {
   const { setSetupKeyForTests } = await import('../src/platform/setup.js');
   setSetupKeyForTests('test-key');
   const r = await client(app).post<{ workspaceId: string }>('/api/setup', {

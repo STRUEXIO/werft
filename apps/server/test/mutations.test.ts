@@ -61,13 +61,13 @@ dbDescribe('Changes: Idempotency, Versions, Rules', () => {
   it('two editors change the same name: the outdated version is rejected', async () => {
     const w = await client(app, admin).get(`/api/workspaces/${ws}`);
     const v = w.data.version;
-    const a = await client(app, admin).patch(`/api/workspaces/${ws}`, { opId: op(), expectedVersion: v, patch: { name: 'natec LV' } });
+    const a = await client(app, admin).patch(`/api/workspaces/${ws}`, { opId: op(), expectedVersion: v, patch: { name: 'Beispielverein LV' } });
     expect(a.status).toBe(200);
     expect(a.data.version).toBe(v + 1);
     const b = await client(app, admin).patch(`/api/workspaces/${ws}`, { opId: op(), expectedVersion: v, patch: { name: 'Veraltet' } });
     expect(b.status).toBe(409);
     expect(b.data.code).toBe('version_conflict');
-    expect(b.data.current.name).toBe('natec LV');
+    expect(b.data.current.name).toBe('Beispielverein LV');
   });
 
   it('PATCH without modification or with unknown field is invalid', async () => {
