@@ -63,3 +63,32 @@ docker compose cp backup:/backups/files ./recovery/
 Pair `werft-TIMESTAMP.dump` and `werft-files-TIMESTAMP.tar.gz`. Skip incomplete `.tmp` files. Also retain the Compose file, image version, secrets, and any external object storage. For a consistent maintenance snapshot, pause writes during backup.
 
 Rehearse recovery in an isolated stack with new volumes and the original keys. Start PostgreSQL alone, restore the dump with `pg_restore` into an empty database, and extract the matching trusted archive into the empty app data volume mounted at `/data`. Restore external storage separately. Start the matching Werft version and verify sign-in, attachments and calendars before switching traffic. Keep the original data until verification succeeds. Avoid `docker compose down -v` on a live installation.
+
+## Werft Agents
+
+Beta from version 0.379.0. For Docker, use the matching source version and Docker Compose v2 on Linux. Save the generated Compose file next to the `tools` directory. Build the runner with the displayed command. For Codex, complete device login before pairing. The runner must reach the Werft HTTPS origin without an extra login page. Codex also needs provider access and can consume account quota.
+
+Werft Agents is off by default. A standard installation needs no model account or runner. The optional Werft Assistant for questions about accessible content and personal MCP access have separate settings.
+
+### Set up a test project
+
+1. Back up the database and files before upgrading. Update the Werft server first. It applies database migrations at startup. Check that you can still open an existing project.
+2. Set `WERFT_AGENTS=1` on your test instance and recreate the Werft container with the new environment. Open **Project actions → Werft Agents**. As an administrator, enable agents in the workspace.
+3. Open **Manage project agents** and choose runner pairing. Name the agent, choose who can start it and set a small daily limit. Start with Mock to try tasks without a model account.
+4. Use the matching Werft source checkout. Codex requires Linux and a signed-in Codex CLI or the Docker setup. Select **Allow Codex chats** before downloading Compose or copying the Node.js command if you want chat support.
+5. Follow the displayed steps. Enter the five-minute code only at the prompt. Compare fingerprints before confirming. Save the command or Compose file for restarts. Protect the device directory and Docker volume.
+6. Assign a fictional task, start it and review the draft. The default requires a manual start. Check which content reaches the model provider before enabling automatic starts.
+
+### Choose a workflow
+
+- **Werft Assistant or @KI** answers questions about accessible Werft content.
+- **Chats inside a project** lists paired Codex agents that support chat. Codex receives the question and up to two previous exchanges. Werft keeps up to 30 exchanges per direct chat. When you create a task, task readers can see its title and description.
+- **Ask a project agent** appears for authorized senders in groups with shared project access. The question and reply become part of group history. Codex receives the individual question and agent profile. Each direct or group question consumes one start.
+
+### Upgrade a paired runner
+
+Stop the old runner. Keep its origin and device directory. Start the updated Codex runner with `WERFT_AGENT_CHAT=1` for chats. For Docker, add `WERFT_AGENT_CHAT: "1"` under the existing service's `environment`, rebuild the image and recreate the service with the same project name and volume. Check the project's Chats menu after the first idle poll. If the runner cannot connect, check the HTTPS origin and access to the Werft API.
+
+To turn agents off, stop the runners, set `WERFT_AGENTS=0` and recreate the Werft container. Existing content remains stored.
+
+[Share beta feedback on GitHub](https://github.com/STRUEXIO/werft/issues/new/choose) in English or German. Use fictional examples. Omit credentials, pairing codes and private content. [Report vulnerabilities privately](../SECURITY.md).

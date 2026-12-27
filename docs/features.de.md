@@ -8,6 +8,8 @@ In der Projektleitung kannst du über **Werkzeuge verwalten** weitere Funktionen
 
 **Schnelleinstieg** · Für Mail kannst du alternativ die Instanzverwaltung nutzen. Richte KI, Jira, Firmenanmeldung und externe Laufwerke direkt in Werft ein. Der KI-Assistent benötigt einen eigenen Anbieter. Prüfe vorab, welche Inhalte an den Anbieter gehen dürfen.
 
+[Werft Agents](operations.de.md#werft-agents) ist ab 0.379.0 optional verfügbar. `WERFT_AGENTS` aktiviert die Funktion. `WERFT_AGENT_DAILY_LIMIT` begrenzt direkte API-Starts pro Projekt und UTC-Tag (Standard 20, 0 sperrt sie). `WERFT_AGENT_LOCAL_URL` und `WERFT_AGENT_LOCAL_MODELS` legen den vertrauenswürdigen lokalen Endpunkt und die erlaubten Modelle fest.
+
 ## Inhalt
 
 1. [Einstieg und persönliche Oberfläche](#section-1)

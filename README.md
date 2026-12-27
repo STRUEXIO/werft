@@ -56,6 +56,8 @@ Open the overview to view the poster decision awaiting your input; jump to the p
 
 Werft is also available as a [hosted subscription from STRUEX](https://werft-app.de/en/pricing).
 
+[Werft Agents (beta from 0.379.0)](docs/operations.md#werft-agents) is off by default. Try the setup with a fictional task.
+
 ## Run locally
 
 Use Docker Compose v2 or later, curl, and OpenSSL. The stack pulls `ghcr.io/struexio/werft:0.378.2` for Linux AMD64 or ARM64. No GitHub account or local build is required.

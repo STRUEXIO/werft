@@ -54,6 +54,8 @@ Hier seht ihr den Projektfortschritt, offene Entscheidungen und Rückmeldungen z
 
 Werft gibt es auch [im Abo bei STRUEX](https://werft-app.de/preise).
 
+[Werft Agents (Beta ab 0.379.0)](docs/operations.de.md#werft-agents) ist standardmäßig ausgeschaltet. Probiere die Einrichtung mit einer Testaufgabe aus.
+
 ## Lokal starten
 
 Du brauchst Docker Compose ab Version 2, curl und OpenSSL. Compose lädt `ghcr.io/struexio/werft:0.378.2` für Linux auf AMD64 oder ARM64. Du brauchst weder ein GitHub-Konto noch einen lokalen Build.

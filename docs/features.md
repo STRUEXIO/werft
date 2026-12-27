@@ -8,6 +8,8 @@ Project leads can enable additional project tools. Your role, area permissions, 
 
 **Getting started** · You can also configure email in instance administration. Set up AI, Jira, identity providers, and external drives in Werft. The AI assistant requires a third-party provider. Review the content you plan to send to the provider before enabling it.
 
+[Werft Agents](operations.md#werft-agents) is optional from 0.379.0. Enable it with `WERFT_AGENTS`. `WERFT_AGENT_DAILY_LIMIT` caps direct API starts per project per UTC day (default 20, zero disables them). `WERFT_AGENT_LOCAL_URL` and `WERFT_AGENT_LOCAL_MODELS` select a trusted local endpoint and allowed models.
+
 ## Contents
 
 1. [Getting started and personal preferences](#section-1)
