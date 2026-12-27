@@ -1,3 +1,4 @@
+import { setTimeout as sleep } from 'node:timers/promises';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { mkdir, lstat, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
@@ -37,19 +38,35 @@ export async function connect(device, directory) {
     }
   }
 
-  async function request(path, body) {
-    const res = await fetch(new URL('/api/agents/v1/' + path, base), {
-      method: 'POST',
-      redirect: 'error',
-      signal: AbortSignal.timeout(10000),
-      headers: { 'content-type': 'application/json', ...(path === 'work' ? { authorization: 'Bearer ' + key } : {}) },
-      body: JSON.stringify(body),
-    }).catch(() => {
-      throw Error('Werft unreachable. Check the URL, network and TLS certificate.');
-    });
-    if (res.status === 409 && path === 'work') return { cancelled: true };
-    if (!res.ok) throw Error('Runner HTTP ' + res.status);
-    return res.json();
+  async function request(path, body, signal) {
+    const payload = JSON.stringify(body);
+    const url = new URL('/api/agents/v1/' + path, base);
+    // Retry transport only, keeping the operation ID and never rerunning the model.
+    for (let delay = 1000; ; delay = Math.min(30000, delay * 2)) {
+      let res;
+      try {
+        res = await fetch(url, {
+          method: 'POST', redirect: 'error', signal: signal ? AbortSignal.any([signal, AbortSignal.timeout(10000)]) : AbortSignal.timeout(10000),
+          headers: { 'content-type': 'application/json', ...(path === 'work' ? { authorization: 'Bearer ' + key } : {}) },
+          body: payload,
+        });
+        if (res.ok) return await res.json();
+      } catch {
+        res = undefined;
+      }
+      await res?.body?.cancel().catch(() => undefined);
+      if (res?.status === 409 && path === 'work') return { cancelled: true };
+      if (res?.status === 403 && path === 'work') {
+        console.error('Runner HTTP 403: access denied. Check device authorization before restarting.');
+        // A clean stop prevents Compose from restarting a revoked device.
+        process.exit(0);
+      }
+      if (res && res.status !== 429 && res.status < 500) throw Error('Runner HTTP ' + res.status);
+      // A pairing code is single-use. Background timers must not queue overlapping retries.
+      if (path !== 'work') throw Error('Pairing not confirmed. Check Werft before trying again.');
+      console.error('Werft temporarily unavailable. Retrying in ' + delay / 1000 + 's.');
+      await sleep(delay, undefined, { signal });
+    }
   }
 
   if (!key) {
@@ -66,5 +83,5 @@ export async function connect(device, directory) {
   }
   if (mode !== 'serve') console.log('Verify in Werft:', hash(key).slice(0, 10));
   if (mode === 'pair') return null;
-  return (action, fields = {}) => request('work', { opId: randomUUID(), action, ...fields });
+  return (action, fields = {}, signal) => request('work', { opId: randomUUID(), action, ...fields }, signal);
 }

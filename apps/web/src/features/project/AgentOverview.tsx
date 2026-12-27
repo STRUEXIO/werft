@@ -34,6 +34,7 @@ export function ProfileFields({ value, onChange }: { value: Look; onChange: (x: 
           value={value.role}
           onChange={(e) => onChange({ ...value, role: e.target.value })}
         />
+        <span className="mt-1 block text-sm opacity-80">{t('agents.roleHelp')}</span>
       </label>
       <label>
         {t('agents.dailyLimit')}

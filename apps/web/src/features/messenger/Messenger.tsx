@@ -51,7 +51,7 @@ export default function Messenger({ userId, inbox, error, initial, onClose }: { 
               <Avatar icon={a.icon} />
               <span className="min-w-0 flex-1">
                 <strong className="block truncate text-sm">{a.name}{a.role && ' · ' + a.role}</strong>
-                <small className="block truncate text-zinc-500">{directory.data?.project}</small>
+                <small className="block truncate text-zinc-500">{directory.data?.project} · {a.provider === undefined ? 'Codex' : t('agents.api')}</small>
               </span>
             </button>
           ))}

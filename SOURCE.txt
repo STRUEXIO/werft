@@ -217,6 +217,7 @@ apps/server/drizzle/0201_agent_document.sql
 apps/server/drizzle/0202_agent_chat.sql
 apps/server/drizzle/0203_chat_task.sql
 apps/server/drizzle/0204_group_agent.sql
+apps/server/drizzle/0205_private_agent_drafts.sql
 apps/server/drizzle/meta/0000_snapshot.json
 apps/server/drizzle/meta/0001_snapshot.json
 apps/server/drizzle/meta/0002_snapshot.json
@@ -422,6 +423,7 @@ apps/server/drizzle/meta/0201_snapshot.json
 apps/server/drizzle/meta/0202_snapshot.json
 apps/server/drizzle/meta/0203_snapshot.json
 apps/server/drizzle/meta/0204_snapshot.json
+apps/server/drizzle/meta/0205_snapshot.json
 apps/server/drizzle/meta/_journal.json
 apps/server/package.json
 apps/server/src/app/app.ts
@@ -449,6 +451,7 @@ apps/server/src/modules/administration/storage.ts
 apps/server/src/modules/administration/storageBackend.ts
 apps/server/src/modules/administration/users.ts
 apps/server/src/modules/administration/vault.ts
+apps/server/src/modules/agents/apiChat.ts
 apps/server/src/modules/agents/chat.ts
 apps/server/src/modules/agents/daily.ts
 apps/server/src/modules/agents/groupChat.ts
@@ -882,6 +885,7 @@ apps/server/test/abnahme058.test.ts
 apps/server/test/abstimmungen-link.test.ts
 apps/server/test/abstimmungen.test.ts
 apps/server/test/admin-benachrichtigungen.test.ts
+apps/server/test/agent-api-chat.test.ts
 apps/server/test/agent-chat.test.ts
 apps/server/test/agent-group.test.ts
 apps/server/test/agents.test.ts
@@ -1645,6 +1649,7 @@ apps/web/src/features/messenger/PrivateChat.test.ts
 apps/web/src/features/messenger/PrivateChat.tsx
 apps/web/src/features/messenger/actions.ts
 apps/web/src/features/messenger/assistantNote.test.ts
+apps/web/src/features/messenger/chatProvider.ts
 apps/web/src/features/myday/DayBlocks.tsx
 apps/web/src/features/myday/DayTask.tsx
 apps/web/src/features/myday/MyDayPage.tsx

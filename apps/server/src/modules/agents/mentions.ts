@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import { db, schema as s, type Tx } from '../../platform/db/index.js';
 import { agentRun as r } from './schema.js';
@@ -45,6 +46,15 @@ export async function readMention(q: Tx | typeof db, scope: Scope, name: string,
 
 export async function scopedDraft(q: Tx | typeof db, scope: Scope, state: 'accepted' | 'rejected', id?: string) {
   const c = s.comment;
+  if (state === 'rejected') {
+    if (!id) return null;
+    const [parent] = await q.select({ body: r.privateBody, digest: r.digest }).from(r).where(and(
+      eq(r.workspaceId, scope.workspaceId), eq(r.projectId, scope.projectId), eq(r.taskId, scope.taskId),
+      eq(r.agentId, scope.agentId), eq(r.requestedBy, scope.requestedBy), eq(r.state, state), eq(r.commentId, id)
+    ));
+    return parent?.body && createHash('sha256').update(parent.body).digest('hex') === parent.digest
+      ? { id, body: parent.body } : null;
+  }
   const [draft] = await q
     .select({ id: c.id, body: c.body })
     .from(r)

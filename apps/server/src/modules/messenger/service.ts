@@ -137,7 +137,7 @@ export async function send(actor: SessionUser, id: string, input: z.infer<typeof
     const attachments = input.attachmentIds.length ? await tx.select().from(s.messengerAttachment).where(and(eq(s.messengerAttachment.workspaceId, c.workspaceId), eq(s.messengerAttachment.conversationId, id), inArray(s.messengerAttachment.id, input.attachmentIds))).for('update') : [];
     if (attachments.length !== new Set(input.attachmentIds).size || attachments.some(a => a.messageId || a.uploaderId !== actor.id)) throw notFound('Dieser Anhang ist nicht verfügbar.');
     if (input.replyToId) { const [reply] = await tx.select().from(s.messengerMessage).where(and(messageWhere(c.workspaceId, id), eq(s.messengerMessage.id, input.replyToId), isNull(s.messengerMessage.deletedAt))); if (!reply) throw notFound(); }
-    const agentFields = input.agent ? await reserveGroup(tx, fresh, actor.id, input.agent.id, input.agent.groupVersion) : {};
+    const agentFields = input.agent ? await reserveGroup(tx, fresh, actor.id, input.agent.id, input.agent.groupVersion, 'target' in input.agent ? input.agent.target : undefined) : {};
     const seq = fresh.lastSeq + 1;
     await tx.insert(s.messengerMessage).values({ ...agentFields, id: input.id, workspaceId: c.workspaceId, conversationId: id, seq, authorId: actor.id, body: input.body, replyToId: input.replyToId });
     if (attachments.length) await tx.update(s.messengerAttachment).set({ messageId: input.id }).where(and(eq(s.messengerAttachment.workspaceId, c.workspaceId), inArray(s.messengerAttachment.id, attachments.map(a => a.id))));

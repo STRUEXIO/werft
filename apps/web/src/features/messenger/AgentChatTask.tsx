@@ -1,3 +1,4 @@
+import { chatProvider } from './chatProvider.js';
 import { useState } from 'react';
 import { TASK_TITLE_MAX } from '@werft/domain';
 import type { AgentChatDto } from '@werft/contracts';
@@ -57,7 +58,8 @@ function TaskForm({ projectId, agent, message, done, close }: Props & { done: (i
         opId, projectId, kind: 'agent.chat.task', method: 'POST', url: '/api/projects/' + projectId + '/agents/chat/task',
         body: { opId, messageId: message.id, agentId: agent.id, listId: list.id, areaId: list.areaId,
           title: title.trim(), description: description.trim(), startOnAssign: automatic,
-          ruleRevision: agent.ruleRevision, allowCodex: automatic && confirmed },
+          ruleRevision: agent.ruleRevision, allowCodex: automatic && confirmed && agent.provider === undefined,
+          target: automatic && confirmed ? agent.provider?.target : undefined },
       });
       done(result.taskId);
     } catch { fail(true); }
@@ -83,7 +85,7 @@ function TaskForm({ projectId, agent, message, done, close }: Props & { done: (i
         {automatic ? (
           <label className="flex items-start gap-2">
             <input type="checkbox" className="mt-1" checked={confirmed} onChange={e => confirm(e.target.checked)} />
-            {t('agents.chatAuto', { name: agent.name })}
+            {t('agents.chatAuto', { name: agent.name, provider: chatProvider(agent.provider) })}
           </label>
         ) : <p>{t('agents.chatManual', { name: agent.name })}</p>}
         {blocked && <p role="status">{t('agents.cantStart', { name: agent.name })}</p>}

@@ -1,8 +1,9 @@
+import { chatProvider, chatConsent } from './chatProvider.js';
 import { AgentChatTask } from './AgentChatTask.js';
 import { useQuery } from '@tanstack/react-query';
 import { useLayoutEffect, useRef, useState } from 'react';
 import type { AgentChatDto } from '@werft/contracts';
-import { api, newOpId } from '../../platform/api.js';
+import { api, ApiError, newOpId } from '../../platform/api.js';
 import { t } from '../../i18n/index.js';
 import { Button } from '../../ui/ui.js';
 import { Avatar } from '../project/AgentOverview.js';
@@ -11,7 +12,7 @@ import { AgentMarkdown } from '../project/AgentMarkdown.js';
 export function useAgentChat(userId: string, projectId?: string, agentId?: string) {
   return useQuery({
     queryKey: ['agent-chat', userId, projectId, agentId],
-    enabled: !!projectId,
+    enabled: q => !!projectId && !(q.state.error instanceof ApiError && [403, 404].includes(q.state.error.status)),
     queryFn: () => api.get<AgentChatDto>('/api/projects/' + projectId + '/agents/chat' + (agentId ? '?agentId=' + agentId : '')),
     gcTime: 0, retry: false,
     refetchInterval: q => q.state.data?.messages.some(m => m.state === 'running' || m.state === 'queued') ? 2000 : 15000,
@@ -25,6 +26,7 @@ export function AgentChat({ userId, projectId, agentId }: { userId: string; proj
   const [error, fail] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
   const agent = q.data?.agents[0];
+  const provider = agent?.provider;
   const messages = q.data?.messages ?? [];
   const last = messages.at(-1);
   const pending = last?.state === 'queued' || last?.state === 'running';
@@ -40,7 +42,7 @@ export function AgentChat({ userId, projectId, agentId }: { userId: string; proj
     fail(false);
     try {
       await api.post('/api/projects/' + projectId + '/agents/chat', {
-        opId: newOpId(), agentId, ...(clear ? { clear: true } : { text: text.trim(), allowCodex: true }),
+        opId: newOpId(), agentId, ...(clear ? { clear: true } : { text: text.trim(), ...chatConsent(provider) }),
       });
       edit('');
     } catch { fail(true); }
@@ -71,7 +73,7 @@ export function AgentChat({ userId, projectId, agentId }: { userId: string; proj
       </div>
       <form className="grid gap-2 border-t p-3" onSubmit={e => { e.preventDefault(); void send(); }}>
         {error && <p role="alert">{t('agents.error')}</p>}
-        <label className="text-xs" htmlFor="agent-message">{t('agents.chatCost')}</label>
+        <label className="text-xs" htmlFor="agent-message">{t('agents.chatCost', { provider: chatProvider(provider) })}{provider && ' ' + t('agents.useApi')}</label>
         <textarea id="agent-message" className="min-w-0 rounded-lg border bg-transparent p-2" rows={2}
           value={text} disabled={busy} maxLength={1000} placeholder={t('agents.chatTo', { name: agent.name })}
           onChange={e => edit(e.target.value)} />

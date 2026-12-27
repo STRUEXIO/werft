@@ -349,6 +349,7 @@ export function TaskAgents(props: { task: TaskDto } | { projectId: string; openT
         <TaskAgentDraft key={run.id + run.state} review={review} url={url + (review ? '/reviews/' : '/history/') + run.id}>
           {canDecide && (
             <div className="grid min-w-0 gap-2">
+              <p>{t('agents.check')}</p>
               <Button type="button" variant="primary" disabled={busy} onClick={() => void send('accept', { runId: run.id })}>{t('agents.take')}</Button>
               {revision}
               <Button type="button" variant="danger" disabled={busy} onClick={() => void send('reject', { runId: run.id })}>{t('agents.decline')}</Button>

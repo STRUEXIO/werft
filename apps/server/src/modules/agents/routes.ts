@@ -1,3 +1,4 @@
+import './apiChat.js';
 import { createChatTask, readChat, writeChat } from './chat.js';
 import { usageRows } from './usage.js';
 import { Hono } from 'hono';
@@ -54,7 +55,7 @@ agentRoutes.post(chats + '/task', async c => {
   const input = await parseJson(c, z.strictObject({
     opId: opIdSchema, agentId: z.uuid(), messageId: z.uuid(), listId: z.uuid(), areaId: z.uuid().nullable(),
     title: createTaskInput.shape.title, description: z.string().trim().max(4000),
-    ruleRevision: z.uuid().nullable(), startOnAssign: z.boolean(), allowCodex: z.boolean(),
+    ruleRevision: z.uuid().nullable(), startOnAssign: z.boolean(), allowCodex: z.boolean(), target: agentAction.shape.target,
   }));
   return c.json((await createChatTask(ctx.actor.id, ctx.workspaceId, ctx.projectId, input)).body);
 });
@@ -64,6 +65,7 @@ agentRoutes.post(chats, async c => {
   const { ctx } = await scope(c);
   const input = await parseJson(c, z.union([
     z.strictObject({ opId: opIdSchema, agentId: z.uuid(), clear: z.literal(true) }),
+    z.strictObject({ opId: opIdSchema, agentId: z.uuid(), text: z.string().trim().min(1).max(1000), target: agentAction.shape.target.unwrap() }),
     z.strictObject({ opId: opIdSchema, agentId: z.uuid(), text: z.string().trim().min(1).max(1000), allowCodex: z.literal(true) }),
   ]));
   await hit('agent-chat:' + ctx.actor.id, 30, 60000);

@@ -9,6 +9,7 @@ import { connect } from './werft-runner-device.mjs';
 const work = await connect('Werft Codex', process.argv[3] ?? join(homedir(), '.werft-codex'));
 
 async function draft(job) {
+  const renewal = new AbortController();
   const cwd = await mkdtemp(join(tmpdir(), 'werft-text-'));
   const fields = { runId: job.runId, attempt: job.attempt };
   let child,
@@ -58,18 +59,24 @@ async function draft(job) {
     });
     child.stdin.end(prompt);
     deadline = setTimeout(stop, 120000);
+    process.once('exit', stop);
+    let renewing = false;
     if (!job.chatId) timer = setInterval(async () => {
+      if (renewing) return;
+      renewing = true;
       try {
-        if (!(await work('renew', fields)).ok) stop();
+        if (!(await work('renew', fields, renewal.signal)).ok) stop();
       } catch {
         stop();
-      }
+      } finally { renewing = false; }
     }, 12000);
     const status = await closed;
     if (stopped || status !== 0 || !text.trim() || text.trim().length > 4000) throw Error('Draft unavailable');
     return text.trim();
   } finally {
+    process.off('exit', stop);
     clearInterval(timer);
+    renewal.abort();
     clearTimeout(deadline);
     await rm(cwd, { recursive: true, force: true });
   }

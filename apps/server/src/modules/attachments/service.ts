@@ -6,6 +6,7 @@ import { forbidden, notFound, unprocessable } from '../../app/errors.js';
 import { db, schema, type Tx } from '../../platform/db/index.js';
 import { emitEvent } from '../../platform/events.js';
 import * as files from '../../platform/files.js';
+import { registerJob } from '../../platform/jobs.js';
 import { runOperation } from '../../platform/ops.js';
 import { follow } from '../notifications/service.js';
 import { touchActivity } from '../projects/repository.js';
@@ -14,6 +15,14 @@ import * as taskRepo from '../tasks/repository.js';
 
 const { attachment, task } = schema;
 const scopeOf = (projectId: string) => ({ type: 'project' as const, id: projectId });
+
+// Migration 0205 removes the public rows before deleting the original draft files.
+registerJob('attachment.cleanupDraft', async payload => {
+  const { key } = payload as { key: string };
+  if (!/^[a-f0-9-]{36}\/[a-f0-9-]{36}$/.test(key)) throw Error('Invalid draft storage key');
+  const [reference] = await db.select({ id: attachment.id }).from(attachment).where(eq(attachment.storageKey, key)).limit(1);
+  if (!reference) await files.remove(key);
+});
 
 export function toDto(r: typeof attachment.$inferSelect): AttachmentDto {
   return { id: r.id, projectId: r.projectId, taskId: r.taskId, uploaderId: r.uploaderId, name: r.name, mime: r.mime, size: r.size, createdAt: r.createdAt.toISOString() };

@@ -1,3 +1,6 @@
+import { storeBuffer, remove } from '../../platform/files.js';
+import { dtoOfComment, emitTaskCounts } from '../comments/service.js';
+import { toDto } from '../attachments/service.js';
 import { getProject, projectSettings, toolViewer } from '../projects/repository.js';
 import { insertPageWithText } from '../docs/service.js';
 import { addLinkTx } from '../links/service.js';
@@ -12,7 +15,7 @@ import { destinations, connectionFor } from './provider.js';
 import { enqueueJob } from '../../platform/jobs.js';
 import { complete } from '../ai/client.js';
 import { gateAiAccess } from '../ai/service.js';
-import { policyAllows } from '../policies/rules.js';
+import { policyAllows, requirePolicy } from '../policies/rules.js';
 import { emitEvent } from '../../platform/events.js';
 import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { notInArray, sql, count, gte, and, eq, inArray, isNull, isNotNull, or, desc } from 'drizzle-orm';
@@ -43,7 +46,7 @@ export async function dailyStarts(q: Tx | typeof db, workspaceId: string, projec
   return new Map(rows.map(row => [row.id, row.used]));
 }
 
-async function usage(q: Tx | typeof db, workspaceId: string, projectId: string) {
+export async function usage(q: Tx | typeof db, workspaceId: string, projectId: string) {
   const log = s.auditLog;
   const [row] = await q
     .select({ used: count() })
@@ -59,7 +62,7 @@ async function usage(q: Tx | typeof db, workspaceId: string, projectId: string) 
   return { used: row?.used ?? 0, limit: config.agentDailyLimit };
 }
 
-async function reserveApi(tx: Tx, ctx: Scope['ctx'], target: string) {
+export async function reserveApi(tx: Tx, ctx: Scope['ctx'], target: string) {
   const { workspaceId, projectId } = ctx;
   const actorId = ctx.actor.id;
   // Serialize budget reservations across profiles and server processes.
@@ -116,8 +119,8 @@ export async function panel({ ctx, taskId, admin }: Scope): Promise<AgentPanel> 
         .where(and(eq(a.workspaceId, workspaceId), eq(a.projectId, projectId), isNull(a.revoked)))
     : [];
   const starts = agents.length ? await dailyStarts(db, workspaceId, projectId) : new Map<string, number>();
-  const providers =
-    on && (await policyAllows(workspaceId, 'ai'))
+  const aiAllowed = on && (await policyAllows(workspaceId, 'ai'));
+  const providers = aiAllowed
       ? destinations().filter((p) => admin || !p.local || agents.some((x) => x.apiTarget === p.target && x.confirmed))
       : [];
   const fields = { agentId: ta.agentId, revision: ta.revision, nextStart: ta.nextStart, schedule: ta.schedule, skipped: ta.skipped };
@@ -140,7 +143,7 @@ export async function panel({ ctx, taskId, admin }: Scope): Promise<AgentPanel> 
       }).from(r)
         .innerJoin(a, eq(a.id, r.agentId))
         .innerJoin(s.task, and(eq(s.task.id, r.taskId), eq(s.task.projectId, r.projectId)))
-        .where(and(eq(r.workspaceId, workspaceId), eq(r.projectId, projectId), eq(r.state, 'review'),
+        .where(and(eq(r.workspaceId, workspaceId), eq(r.projectId, projectId), eq(r.state, 'review'), eq(r.requestedBy, ctx.actor.id),
           isNull(s.task.archivedAt), taskCondition(ctx.access)))
         .orderBy(r.created, r.id)
     : [];
@@ -156,6 +159,7 @@ export async function panel({ ctx, taskId, admin }: Scope): Promise<AgentPanel> 
         eq(r.workspaceId, workspaceId),
         eq(r.projectId, projectId),
         taskId ? eq(r.taskId, taskId) : undefined,
+        or(eq(r.requestedBy, ctx.actor.id), notInArray(r.state, ['review', 'rejected'])),
         isNull(s.task.archivedAt),
         taskCondition(ctx.access)
       )
@@ -195,7 +199,7 @@ export async function panel({ ctx, taskId, admin }: Scope): Promise<AgentPanel> 
         leadOnly: x.leadOnly,
         ruleRevision: x.ruleRevision,
         startOnAssign: x.startOnAssign,
-        canStart: !x.leadOnly || ctx.role === 'lead',
+        canStart: aiAllowed && (!x.leadOnly || ctx.role === 'lead'),
         heartbeat: x.apiTarget ? null : (x.heartbeat?.toISOString() ?? null),
         expired: !x.confirmed && x.expires.getTime() <= Date.now(),
         target: x.apiTarget,
@@ -222,13 +226,17 @@ export async function panel({ ctx, taskId, admin }: Scope): Promise<AgentPanel> 
       revision: !!run.feedback,
       version: run.version,
       name,
-      question: taskId ? run.question : null,
+      question: taskId && run.requestedBy === ctx.actor.id ? run.question : null,
       mine: run.requestedBy === ctx.actor.id,
     })),
   };
 }
 
 async function readResult(tx: Tx, run: typeof r.$inferSelect) {
+  if (run.state !== 'accepted') {
+    return run.privateBody && run.commentId && hash(run.privateBody) === run.digest
+      ? { id: run.commentId, body: run.privateBody } : null;
+  }
   if (!run.attachmentId || !run.commentId || !run.digest) return null;
   const [file] = await tx
     .select()
@@ -287,18 +295,19 @@ export async function draftHistory({ ctx, taskId }: Scope, runId: string): Promi
     const f = s.attachment;
     const rows = await tx.select({
       id: r.id, state: r.state, feedback: r.feedback, created: r.created, draftId: r.draftId,
-      commentId: c.id, body: c.body, digest: r.digest,
+      commentId: r.commentId, body: sql<string | null>`case when ${r.state} = 'accepted' then ${c.body} else ${r.privateBody} end`, digest: r.digest,
     }).from(r)
-      .innerJoin(c, and(eq(c.id, r.commentId), eq(c.taskId, r.taskId), eq(c.projectId, r.projectId),
+      .leftJoin(c, and(eq(c.id, r.commentId), eq(c.taskId, r.taskId), eq(c.projectId, r.projectId),
         eq(c.workspaceId, r.workspaceId), eq(c.version, 1), eq(c.bot, 'assistant'), isNull(c.deletedAt)))
-      .innerJoin(f, and(eq(f.id, r.attachmentId), eq(f.taskId, r.taskId), eq(f.projectId, r.projectId),
+      .leftJoin(f, and(eq(f.id, r.attachmentId), eq(f.taskId, r.taskId), eq(f.projectId, r.projectId),
         eq(f.workspaceId, r.workspaceId), eq(f.sha256, r.digest), isNull(f.deletedAt)))
       .where(and(scope, eq(r.agentId, head.agentId), eq(r.version, head.version),
+        or(notInArray(r.state, ['accepted']), isNotNull(f.id)),
         or(eq(r.id, runId), eq(r.state, 'rejected'))));
     const parents = new Map(rows.map(row => [row.commentId, row]));
     const versions: AgentDraftHistory['versions'] = [];
     let row = rows.find(item => item.id === runId);
-    while (row && hash(row.body) === row.digest) {
+    while (row && row.body && hash(row.body) === row.digest) {
       const { state, body, feedback, created, draftId } = row;
       if (state !== 'rejected' && (versions.length || (state !== 'accepted' && state !== 'review'))) break;
       versions.push({ state, body, feedback, created: created.toISOString() });
@@ -335,13 +344,38 @@ export async function reviewBody({ ctx, taskId }: Scope, runId: string): Promise
   });
 }
 
+async function publish(tx: Tx, run: typeof r.$inferSelect, body: string, area: string | null, opId: string, id: string) {
+  const { workspaceId, projectId, taskId, requestedBy, commentId } = run;
+  if (!commentId) conflict();
+  const storageKey = workspaceId + '/' + id;
+  const file = await storeBuffer(Buffer.from(body), storageKey);
+  await tx.insert(s.comment).values({ id: commentId, workspaceId, projectId, taskId, authorId: null,
+    bot: 'assistant', askedBy: requestedBy, questionId: run.sourceId, body, mentions: [] });
+  const [attachment] = await tx.insert(s.attachment).values({
+    id, workspaceId, projectId, taskId, name: 'werft-agent-' + run.id + '.md', mime: 'text/markdown', storageKey, ...file,
+  }).returning();
+  await tx.update(r).set({ state: 'accepted', privateBody: null, attachmentId: id }).where(eq(r.id, run.id));
+  const event = { scope: { type: 'project' as const, id: projectId }, workspaceId, actorId: requestedBy, opId, area, task: taskId };
+  await emitEvent(tx, { ...event, type: 'comment.changed', entityId: commentId, payload: await dtoOfComment(tx, commentId) });
+  await emitEvent(tx, { ...event, type: 'attachment.changed', entityId: id, payload: toDto(attachment!) });
+  await emitTaskCounts(tx, { workspaceId, projectId, actor: { id: requestedBy } }, opId, taskId);
+}
+
 export async function change(scope: Scope, input: AgentAction, due?: Date) {
-  const { operation, apply } = prepareChange(scope, input, due);
-  return runOperation<{ code?: string; agentId?: string }>(operation, 200, apply, () => ({}));
+  // Only the final transaction attempt can have committed its file.
+  const pending: string[] = [];
+  const { operation, apply } = prepareChange(scope, input, due, pending);
+  try {
+    const result = await runOperation<{ code?: string; agentId?: string }>(operation, 200, apply, () => ({}));
+    if (!result.replayed) pending.pop();
+    return result;
+  } finally {
+    for (const key of pending) await remove(key).catch(() => undefined);
+  }
 }
 
 // A task created from chat must be assigned in the same transaction as its creation.
-export function prepareChange({ ctx, taskId, admin }: Scope, input: AgentAction, due?: Date) {
+export function prepareChange({ ctx, taskId, admin }: Scope, input: AgentAction, due?: Date, pending: string[] = []) {
   const { workspaceId, projectId } = ctx;
   const { action, opId, agentId, runId } = input;
   const actorId = ctx.actor.id;
@@ -435,6 +469,7 @@ export function prepareChange({ ctx, taskId, admin }: Scope, input: AgentAction,
           if (input.paused && !schedule) throw forbidden();
           const nextStart = schedule && !input.paused ? nextAgentStart(schedule) : null;
           if (nextStart) {
+            await requirePolicy(workspaceId, 'ai', tx);
             if (!agent.confirmed || (agent.leadOnly && ctx.role !== 'lead')) throw forbidden();
             if (agent.apiTarget && (agent.apiTarget !== input.target || !destinations().some(d => d.target === agent.apiTarget))) throw forbidden();
             if (agent.device === 'Werft MCP' && !input.allowMcp) throw forbidden();
@@ -488,6 +523,7 @@ export function prepareChange({ ctx, taskId, admin }: Scope, input: AgentAction,
           return {};
         }
         if (action === 'assignmentRule') {
+          if (input.startOnAssign) await requirePolicy(workspaceId, 'ai', tx);
           if (!agent.confirmed || input.startOnAssign === undefined) throw forbidden();
           if (input.ruleRevision !== agent.ruleRevision || input.startOnAssign === agent.startOnAssign) conflict();
           if (
@@ -509,6 +545,7 @@ export function prepareChange({ ctx, taskId, admin }: Scope, input: AgentAction,
           const starting = automatic || action === 'start';
           const dest = starting && agent.apiTarget ? destinations().find((x) => x.target === agent.apiTarget) : null;
           if (starting) {
+            await requirePolicy(workspaceId, 'ai', tx);
             // The profile row is locked until the usage entry commits, even across tasks.
             if (agent.dailyLimit !== null) {
               const used = (await dailyStarts(tx, workspaceId, projectId, agentId)).get(agentId) ?? 0;
@@ -653,14 +690,17 @@ export function prepareChange({ ctx, taskId, admin }: Scope, input: AgentAction,
           .where(and(eq(s.task.id, taskId), eq(s.task.projectId, projectId), isNull(s.task.archivedAt)))
           .for('update');
         if (!task || task.version !== run.version) conflict();
+        if (action === 'answer') await requirePolicy(workspaceId, 'ai', tx);
         if (action === 'answer' && run.state === 'waiting' && input.answer)
           await tx.update(r).set({ state: 'queued', answer: input.answer }).where(match);
         else if ((action === 'accept' || action === 'reject') && run.state === 'review') {
-          await verifyResult(tx, run);
-          await tx
-            .update(r)
-            .set({ state: action === 'accept' ? 'accepted' : 'rejected' })
-            .where(match);
+          const draft = await verifyResult(tx, run);
+          if (action === 'reject') await tx.update(r).set({ state: 'rejected' }).where(match);
+          else {
+            const id = randomUUID();
+            pending.push(workspaceId + '/' + id);
+            await publish(tx, run, draft.body, task.areaId, opId, id);
+          }
         } else conflict();
       }
       return {};

@@ -424,7 +424,7 @@ function DetailBody({ task, snapshot, onOpenTask, tab, goTo, color, tabsId, full
         {rights.edit && !rights.guest && !task.id.startsWith('tmp-') && <TaskAgents key={task.id} task={task} />}
         {/* Description and expected result */}
         <DetailSection id={sec('beschreibung')} title={t('detail.sec.description')} icon={FileText} data-detail-section="beschreibung">
-          <fieldset disabled={!rights.edit} className="space-y-3">
+          <fieldset disabled={!rights.edit} className="min-w-0 space-y-3">
             <Suspense fallback={<p>{t('common.loading')}</p>}><DescriptionField task={task} members={snapshot.members} /></Suspense>
           </fieldset>
         </DetailSection>

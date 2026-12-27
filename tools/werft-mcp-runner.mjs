@@ -45,6 +45,7 @@ const result = (id, value) => write({ id, result: value });
 const protocol = '2025-06-18';
 let initialized = false;
 let heartbeat;
+const lifetime = new AbortController();
 
 async function handle(line) {
   let msg;
@@ -60,10 +61,15 @@ async function handle(line) {
   if (method === 'ping') return result(id, {});
   if (method === 'initialize') {
     if (initialized) return error(id, -32600, 'Already initialized');
-    const status = await work('heartbeat').catch(() => null);
+    const status = await work('heartbeat', {}, lifetime.signal).catch(() => null);
     if (!status?.ok) return error(id, -32001, 'Check the Werft origin, pairing and device confirmation.');
     initialized = true;
-    heartbeat = setInterval(() => work('heartbeat').catch(() => undefined), 20000);
+    let polling = false;
+    heartbeat = setInterval(async () => {
+      if (polling) return;
+      polling = true;
+      try { await work('heartbeat', {}, lifetime.signal).catch(() => null); } finally { polling = false; }
+    }, 20000);
     heartbeat.unref();
     return result(id, {
       protocolVersion: protocol,
@@ -94,7 +100,7 @@ async function handle(line) {
     (keys.includes('text') && (typeof args.text !== 'string' || !args.text.trim() || args.text.length > 4000))
   )
     return error(id, -32602, 'Invalid tool arguments');
-  const out = await work(tool.action, args).catch(() => null);
+  const out = await work(tool.action, args, lifetime.signal).catch(() => null);
   if (!out || out.cancelled || out.pending || out.retry)
     return result(id, {
       isError: true,
@@ -112,5 +118,6 @@ if (work) {
     }
   } finally {
     clearInterval(heartbeat);
+    lifetime.abort();
   }
 }

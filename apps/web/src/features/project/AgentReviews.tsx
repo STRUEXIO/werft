@@ -115,6 +115,7 @@ function ReviewDraft({ history, data, revise, row, load, decide, expanded, show,
           />
           {revisionError && <p role="alert">{t('agents.error')}</p>}
           <div className="flex flex-wrap gap-2">
+            <p className="w-full">{t('agents.check')}</p>
             <Button type="button" variant="primary" disabled={busy} onClick={() => void submit('accept')}>{t('agents.accept')}</Button>
             <Button type="button" disabled={busy} onClick={() => void submit('reject')}>{t('agents.reject')}</Button>
           </div>

@@ -10,9 +10,9 @@ import { notifyInbox } from '../../platform/events.js';
 import { conversationAccess } from '../messenger/policy.js';
 import { memberIds, memberWhere } from '../messenger/repository.js';
 import { policyAllows } from '../policies/rules.js';
-import { agent as a, agentUsage } from './schema.js';
-import { eligible, online } from './chat.js';
-import { conflict, dailyStarts, enabled, hash } from './service.js';
+import { agent as a } from './schema.js';
+import { availability, eligible, online, reserveChat, workerMatch, type ChatWorker } from './chat.js';
+import { conflict, dailyStarts, enabled } from './service.js';
 
 const m = s.messengerMessage;
 type Group = typeof s.conversation.$inferSelect;
@@ -43,19 +43,19 @@ export async function groupDirectory(actor: SessionUser, cid: string): Promise<G
     const shared = await candidates(tx, c, actor.id);
     if (!shared.length) return [];
     const agents = await tx.select().from(a).where(and(eligible, inArray(a.id, shared.map(r => r.id))));
+    const status = await availability(tx, agents);
     const result: GroupAgentDto[] = [];
     for (const agent of agents) {
-      if (!agent.chatHeartbeat) continue;
       const used = agent.dailyLimit === null ? 0 : (await dailyStarts(tx, c.workspaceId, agent.projectId, agent.id)).get(agent.id) ?? 0;
       result.push({ id: agent.id, name: agent.name, role: agent.role, project: shared.find(r => r.id === agent.id)!.project,
-        online: online(agent), remaining: agent.dailyLimit === null ? null : Math.max(0, agent.dailyLimit - used) });
+        ...status(agent, used) });
     }
     return result;
   });
 }
 
 // Called inside the messenger send transaction with the workspace locked.
-export async function reserveGroup(tx: Tx, c: Group, actorId: string, agentId: string, version: number) {
+export async function reserveGroup(tx: Tx, c: Group, actorId: string, agentId: string, version: number, target?: string) {
   const workspaceId = c.workspaceId;
   if (c.version !== version) conflict();
   const [agent] = await tx.select().from(a).where(and(eligible, eq(a.workspaceId, workspaceId), eq(a.id, agentId))).for('update');
@@ -67,21 +67,21 @@ export async function reserveGroup(tx: Tx, c: Group, actorId: string, agentId: s
     inArray(m.agentState, ['queued', 'running']), gt(m.agentDeadline, new Date()), isNull(m.deletedAt))).limit(1);
   if (pending) conflict();
   const agentJob = randomUUID();
-  await tx.insert(agentUsage).values({ id: agentJob, workspaceId, projectId, agentId, channel: 'codex', revision: false });
+  await reserveChat(tx, agent, actorId, agentJob, true, target);
   await audit(tx, { workspaceId, projectId, actorId, action: 'agent.group.send', target: agentId });
   return { agentJob, agentId, agentName: agent.name, groupVersion: version,
     agentState: 'queued' as const, agentDeadline: new Date(Date.now() + 180000) };
 }
 
-export async function groupWork(key: string, agentId: string, finish?: { id: string; answer?: string }) {
-  const match = and(eq(m.agentId, agentId), gt(m.agentDeadline, new Date()), isNull(m.deletedAt),
+export async function groupWork(key: ChatWorker, agentId: string, finish?: { id: string; answer?: string }) {
+  const match = and(eq(m.agentId, agentId), typeof key === 'string' ? undefined : eq(m.agentJob, key.id), gt(m.agentDeadline, new Date()), isNull(m.deletedAt),
     finish ? and(eq(m.agentJob, finish.id), eq(m.agentState, 'running')) : eq(m.agentState, 'queued'));
   const [job] = await db.select({ id: m.id, wid: m.workspaceId }).from(m).where(match).orderBy(asc(m.createdAt)).limit(1);
   if (!job) return;
   return db.transaction(async tx => {
     const wid = job.wid;
     await tx.select({ id: s.workspace.id }).from(s.workspace).where(eq(s.workspace.id, wid)).for('update');
-    const [agent] = await tx.select().from(a).where(and(eligible, eq(a.workspaceId, wid), eq(a.id, agentId), eq(a.credential, hash(key)))).for('update');
+    const [agent] = await tx.select().from(a).where(and(eligible, eq(a.workspaceId, wid), eq(a.id, agentId), workerMatch(key))).for('update');
     if (!agent) throw forbidden();
     const [row] = await tx.select().from(m).where(and(match, eq(m.id, job.id), gt(m.agentDeadline, new Date()))).for('update');
     if (!row) return { cancelled: true };
@@ -92,13 +92,14 @@ export async function groupWork(key: string, agentId: string, finish?: { id: str
       throw e;
     });
     const c = access?.c;
-    const valid = actor && c && c.workspaceId === wid && c.version === row.groupVersion && row.version === 1 &&
+    const valid = actor && c && (!agent.apiTarget || online(agent)) && c.workspaceId === wid && c.version === row.groupVersion && row.version === 1 &&
       row.agentName === agent.name && (await candidates(tx, c, actor.id, agentId)).length > 0;
     const where = eq(m.id, row.id);
     if (valid && !finish) {
       await tx.update(m).set({ agentState: 'running', agentDeadline: new Date(Date.now() + 150000) }).where(where);
       // Group questions never inherit a private thread, another group message, or file contents.
-      return { chatId: row.agentJob!, question: row.body, previous: [], name: agent.name, role: agent.role };
+      return { chatId: row.agentJob!, question: row.body, previous: [], name: agent.name, role: agent.role,
+        ...(typeof key === 'string' ? {} : { instructions: agent.instructions }) };
     }
     const answered = !!(valid && finish?.answer);
     await tx.update(m).set({ agentState: answered ? 'answered' : 'failed' }).where(where);

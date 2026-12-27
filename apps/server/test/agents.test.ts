@@ -101,12 +101,13 @@ dbDescribe('Agent pilot', () => {
       const result = { runId, attempt: 2, text: 'Draft', opId: op() };
       expect((await work('result', result)).status).toBe(200);
       expect((await work('result', result)).status).toBe(200);
-      expect((await admin.get('/api/tasks/' + task.id + '/comments')).data.items[0].agentName).toBe('Writer');
+      expect((await other.get('/api/tasks/' + task.id + '/comments')).data.items).toEqual([]);
+      expect((await other.get(url)).data.runs).toEqual([]);
       const reviewUrl = url + '/reviews/' + runId;
       const reviews = (await admin.get(team)).data.reviews;
       expect(reviews).toMatchObject([{ id: runId, taskId: task.id, title: task.title, name: 'Writer', mine: true, stale: false }]);
       expect(reviews[0]).not.toHaveProperty('body');
-      expect((await other.get(team)).data.reviews[0].mine).toBe(false);
+      expect((await other.get(team)).data.reviews).toEqual([]);
       expect((await other.get(reviewUrl)).status).toBe(404);
       expect((await other.post(url, { action: 'accept', opId: op(), runId })).status).toBe(403);
       expect((await admin.get(reviewUrl)).data).toEqual({
@@ -114,6 +115,45 @@ dbDescribe('Agent pilot', () => {
       });
       const { db, schema } = await import('../src/platform/db/index.js');
       const { eq } = await import('drizzle-orm');
+      const taskUrl = '/api/tasks/' + task.id;
+      const counts = async () => (await other.get(taskUrl)).data;
+      expect(await counts()).toMatchObject({ commentCount: 0, attachmentCount: 0 });
+      const events = () => db.select().from(schema.event).where(eq(schema.event.taskId, task.id));
+      expect((await events()).some(e => ['comment.changed', 'attachment.changed'].includes(e.type))).toBe(false);
+
+      // Reconstruct a pre-upgrade review and replay only the data migration.
+      const { sql } = await import('../src/platform/db/index.js');
+      const { readFile } = await import('node:fs/promises');
+      const migration = await readFile(new URL('../drizzle/0205_private_agent_drafts.sql', import.meta.url), 'utf8');
+      const fileId = crypto.randomUUID();
+      const [legacy] = await db.select().from(schema.agentRun).where(eq(schema.agentRun.id, runId!));
+      const scope = { workspaceId, projectId: pid, taskId: task.id };
+      await db.insert(schema.comment).values({ ...scope, id: legacy!.commentId!, body: legacy!.privateBody!, bot: 'assistant' });
+      await db.insert(schema.attachment).values({ ...scope, id: fileId, name: 'werft-agent-' + runId + '.md',
+        mime: 'text/markdown', size: 20, storageKey: workspaceId + '/' + fileId, sha256: legacy!.digest! });
+      await db.update(schema.agentRun).set({ privateBody: null, attachmentId: fileId }).where(eq(schema.agentRun.id, runId!));
+      await db.insert(schema.event).values({ workspaceId, scopeType: 'project', scopeId: pid, taskId: task.id,
+        entityId: legacy!.commentId, type: 'comment.changed', payload: { body: legacy!.privateBody } });
+      await sql.begin(async tx => {
+        for (const statement of migration.split('--> statement-breakpoint').slice(1)) await tx.unsafe(statement);
+      });
+      expect(await counts()).toMatchObject({ commentCount: 0, attachmentCount: 0 });
+      expect((await other.get(taskUrl + '/attachments')).data.items).toEqual([]);
+      expect((await other.get('/api/attachments/' + fileId)).status).toBe(404);
+      expect(JSON.stringify(await events())).not.toContain('Writer · Mock');
+      expect(JSON.stringify((await other.get('/api/search?q=Writer')).data)).not.toContain('Writer · Mock');
+      const exported = await admin.get('/api/projects/' + pid + '/export.json');
+      expect(exported.status).toBe(200);
+      expect(JSON.stringify(exported.data)).not.toContain('Writer · Mock');
+      expect((await admin.get(reviewUrl)).data.body).toBe(legacy!.privateBody);
+      const visitor = await inviteNewUser(app, cookie, workspaceId, 'visitor@werft.test');
+      await admin.post('/api/projects/' + pid + '/members', { opId: op(), userId: visitor.id });
+      await db.update(schema.projectMember).set({ role: 'guest', guestAccess: 'view', guestWhole: true })
+        .where(eq(schema.projectMember.userId, visitor.id));
+      const guest = client(app, visitor.cookie);
+      expect((await guest.get(taskUrl + '/comments')).data.items).toEqual([]);
+      expect((await guest.get('/api/attachments/' + fileId)).status).toBe(404);
+      expect((await guest.get(reviewUrl)).status).not.toBe(200);
       const taskRow = eq(schema.task.id, task.id);
       await db.update(schema.task).set({ version: task.version + 1 }).where(taskRow);
       expect((await admin.get(team)).data.reviews[0].stale).toBe(true);
@@ -124,10 +164,11 @@ dbDescribe('Agent pilot', () => {
       expect((await admin.get(url + '/history/' + runId)).status).toBe(404);
       await db.update(schema.task).set({ archivedAt: null }).where(taskRow);
       const artifact = eq(schema.attachment.taskId, task.id);
-      await db.update(schema.attachment).set({ deletedAt: new Date() }).where(artifact);
+      const draft = eq(schema.agentRun.id, runId!);
+      await db.update(schema.agentRun).set({ privateBody: 'changed' }).where(draft);
       expect((await admin.get(reviewUrl)).status).toBe(409);
       expect((await action('accept', { runId })).status).toBe(409);
-      await db.update(schema.attachment).set({ deletedAt: null }).where(artifact);
+      await db.update(schema.agentRun).set({ privateBody: 'Writer · Mock\nDraft' }).where(draft);
       const notices = async (viewer: typeof admin) => {
         const { items } = (await viewer.get('/api/notifications')).data;
         return items.filter((n: { kind: string }) => n.kind.startsWith('agent_'));
@@ -150,7 +191,11 @@ dbDescribe('Agent pilot', () => {
         opId: op(), expectedVersion: project.version, patch: { tools: ['docs'] },
       })).status).toBe(200);
       expect((await action('document', doc)).status).toBe(409);
-      expect((await action('accept', { runId })).status).toBe(200);
+      const acceptance = { runId, opId: op() };
+      expect((await action('accept', acceptance)).status).toBe(200);
+      expect((await action('accept', acceptance)).status).toBe(200);
+      expect(await counts()).toMatchObject({ commentCount: 1, attachmentCount: 1 });
+      expect((await other.get(taskUrl + '/comments')).data.items[0].agentName).toBe('Writer');
       expect((await admin.get(url)).data.runs[0].state).toBe('accepted');
       expect((await other.post(url, { action: 'document', opId: op(), ...doc })).status).toBe(404);
       expect((await action('document', { ...doc, documentArea: crypto.randomUUID() })).status).toBe(409);
@@ -220,9 +265,16 @@ dbDescribe('Agent pilot', () => {
       const ruleRevision = (await admin.get(url)).data.agents[0].ruleRevision;
       const automatic = { ...request, assignmentRevision:null, ruleRevision, startOnAssign:true };
       expect((await action('assign', automatic)).status).toBe(403);
+      await setAi(workspaceId, false);
+      expect((await action('start', { ...request, allowCodex: true })).status).toBe(403);
+      expect((await action('assign', {...automatic,allowCodex:true})).status).toBe(403);
+      await setAi(workspaceId, true);
       expect((await action('assign', {...automatic,allowCodex:true})).status).toBe(200);
       const first = (await admin.get(url)).data.runs[0];
       expect(first.automatic).toBe(true);
+      await setAi(workspaceId, false);
+      expect(await work('claim')).toEqual({ status: 200, idle: true });
+      await setAi(workspaceId, true);
       const muted = await work('claim');
       expect(muted.runId).toBe(first.id);
       expect((await work('result', { runId: first.id, attempt: 1, text: 'Muted draft' })).status).toBe(200);
@@ -249,6 +301,19 @@ dbDescribe('Agent pilot', () => {
       expect((await admin.get(url + '/history/' + first.id)).data.versions).toHaveLength(1);
       expect((await action('assignmentRule',{agentId:codexId,startOnAssign:false,ruleRevision})).status).toBe(200);
       expect((await work('claim')).idle).toBe(true);
+      const schedule = { ...request, allowCodex: true, assignmentRevision, dailyAt: '08:30' };
+      await setAi(workspaceId, false);
+      expect((await action('schedule', schedule)).status).toBe(403);
+      await setAi(workspaceId, true);
+      expect((await action('schedule', schedule)).status).toBe(200);
+      await db.update(schema.taskAgent).set({ nextStart: new Date(Date.now() - 1000) }).where(eq(schema.taskAgent.taskId, task.id));
+      await setAi(workspaceId, false);
+      const { sweepAgentSchedules } = await import('../src/modules/agents/schedules.js');
+      await sweepAgentSchedules();
+      const skipped = (await admin.get(url)).data;
+      expect(skipped.assignment.skipped).toBe(true);
+      expect(skipped.runs[0].state).toBe('rejected');
+      await setAi(workspaceId, true);
       for (const lost of [true, false]) {
         expect((await action('start', { ...request, allowCodex: true })).status).toBe(200);
         const job = await work('claim');
@@ -363,11 +428,8 @@ dbDescribe('Agent pilot', () => {
       const { db, schema } = await import('../src/platform/db/index.js');
       const { eq } = await import('drizzle-orm');
       const [parent] = await db.select().from(schema.agentRun).where(eq(schema.agentRun.id, run.id));
-      if (kind === 'anthropic') {
-        await db.update(schema.attachment).set({ deletedAt: new Date() }).where(eq(schema.attachment.id, parent!.attachmentId!));
-      } else {
-        await db.update(schema.comment).set({ body: 'Altered source' }).where(eq(schema.comment.id, parent!.commentId!));
-      }
+      await db.update(schema.agentRun).set({ privateBody: kind === 'anthropic' ? null : 'Altered source' })
+        .where(eq(schema.agentRun.id, parent!.id));
       expect(await compare()).toMatchObject({ body: 'Editor · API\nSimpler draft', previousBody: null });
       expect((await action('accept', { runId: history[0].id })).status).toBe(200);
       const partial = (await admin.get(url + '/history/' + history[0].id)).data;
@@ -512,11 +574,21 @@ dbDescribe('Agent pilot', () => {
       const other = await device('Reviewer');
       const start = { agentId, version: task.version };
       expect((await action('start', start)).status).toBe(403);
+      await setAi(workspaceId, false);
+      expect((await action('start', { ...start, allowMcp: true })).status).toBe(403);
+      await setAi(workspaceId, true);
       expect((await action('start', { ...start, allowMcp: true })).status).toBe(200);
+      await setAi(workspaceId, false);
+      expect(await (await work('claim')).json()).toEqual({ idle: true });
+      await setAi(workspaceId, true);
       expect(await (await work('heartbeat')).json()).toEqual({ ok: true });
       expect((await admin.get(url)).data.runs[0].state).toBe('queued');
       const { runId, attempt } = (await (await work('claim')).json()) as { runId: string; attempt: number };
       const read = { runId, attempt, opId: op() };
+      await setAi(workspaceId, false);
+      expect(await (await work('context', read)).json()).toEqual({ cancelled: true });
+      expect(await (await work('renew', { runId, attempt })).json()).toEqual({ cancelled: true });
+      await setAi(workspaceId, true);
       expect((await other.work('context', read)).status).toBe(404);
       expect((await work('context', { runId, attempt: attempt + 1 })).status).toBe(409);
       expect(await (await work('context', read)).json()).toMatchObject({ title: 'Private draft', runId, attempt });
@@ -525,6 +597,8 @@ dbDescribe('Agent pilot', () => {
       expect((await work('context', { runId, attempt })).status).toBe(409);
       expect((await admin.get(url)).data.runs[0].state).toBe('review');
       await action('reject', { runId });
+      expect((await admin.get('/api/tasks/' + task.id + '/comments')).data.items).toEqual([]);
+      expect((await admin.get('/api/tasks/' + task.id + '/attachments')).data.items).toEqual([]);
       await action('start', { ...start, allowMcp: true });
       const next = (await (await work('claim')).json()) as { runId: string; attempt: number };
       const { db, schema } = await import('../src/platform/db/index.js');
@@ -677,6 +751,11 @@ dbDescribe('Agent pilot', () => {
       expect((await panel()).assignment.skipped).toBe(true);
       expect((await panel()).runs).toHaveLength(0);
       await owner(saved!.scheduledBy);
+      await setAi(workspaceId, false);
+      await due(1000);
+      await sweepAgentSchedules();
+      expect((await panel()).runs).toHaveLength(0);
+      await setAi(workspaceId, true);
       await due(3600000);
       await sweepAgentSchedules();
       expect((await panel()).assignment.skipped).toBe(true);
@@ -740,3 +819,9 @@ dbDescribe('Agent pilot', () => {
     }
   });
 });
+
+async function setAi(workspaceId: string, ai: boolean) {
+  const { db, schema } = await import('../src/platform/db/index.js');
+  const { eq } = await import('drizzle-orm');
+  await db.update(schema.workspace).set({ settings: { policies: { ai } } }).where(eq(schema.workspace.id, workspaceId));
+}

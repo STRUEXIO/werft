@@ -1,0 +1,102 @@
+import { expect, it, vi } from 'vitest';
+import { client, dbDescribe, makeApp, op, resetDatabase, setupInstance, inviteNewUser } from './helpers.js';
+
+dbDescribe('API agent chats', () => {
+  it.each(['openai', 'anthropic'] as const)('uses the pinned %s profile, isolates chats and shares limits with tasks', async kind => {
+    await resetDatabase();
+    const { config } = await import('../src/app/config.js');
+    const { applyAi } = await import('../src/modules/ai/client.js');
+    const { runOneJob } = await import('../src/platform/jobs.js');
+    const previous = { agents: config.agents, agentDailyLimit: config.agentDailyLimit };
+    config.agents = true;
+    config.agentDailyLimit = 7;
+    const connection = { kind, baseUrl: 'https://draft.test', model: 'fixture', keySealed: null };
+    const drain = async () => { for (let i = 0; i < 30 && await runOneJob(); i++) {} };
+    try {
+      const app = await makeApp();
+      const { cookie, workspaceId } = await setupInstance(app);
+      const admin = client(app, cookie);
+      const member = await inviteNewUser(app, cookie, workspaceId, 'member@werft.test');
+      const other = client(app, member.cookie);
+      const pid = (await admin.post('/api/workspaces/' + workspaceId + '/projects', { opId: op(), name: 'Chat' })).data.id;
+      const project = '/api/projects/' + pid;
+      await admin.post(project + '/members', { userId: member.id, opId: op() });
+      const url = project + '/agents', chat = url + '/chat';
+      await admin.post(url, { action: 'enable', opId: op() });
+      applyAi(connection);
+      const { target } = (await admin.get(url)).data.provider;
+      const instructions = 'Always write concisely';
+      expect((await admin.post(url, { action: 'createApi', name: 'Mina', role: 'Editor', instructions, target, opId: op() })).status).toBe(200);
+      const agent = (await admin.get(chat)).data.agents[0];
+      expect(agent).toMatchObject({ name: 'Mina', online: true, remaining: 7, provider: { target, host: 'draft.test', model: 'fixture' } });
+      expect(JSON.stringify(agent)).not.toContain(instructions);
+      const agentId = agent.id;
+      const thread = chat + '?agentId=' + agentId;
+      const ask = { opId: op(), agentId, text: 'Private question', target };
+      const send = vi.fn(async (_url: unknown, _opts?: RequestInit) => Response.json(kind === 'anthropic'
+        ? { usage: { input_tokens: 11, output_tokens: 3 }, content: [{ type: 'text', text: 'Example answer' }] }
+        : { usage: { prompt_tokens: 11, completion_tokens: 3 }, choices: [{ message: { content: 'Example answer' } }] }));
+      vi.stubGlobal('fetch', send);
+      expect((await admin.post(chat, { ...ask, opId: op(), target: '0'.repeat(64) })).status).toBe(403);
+      expect((await admin.post(chat, { ...ask, opId: op(), target: undefined, allowCodex: true })).status).toBe(403);
+      expect((await admin.post(chat, ask)).status).toBe(200);
+      expect((await admin.post(chat, ask)).status).toBe(200);
+      expect((await admin.post(chat, { ...ask, opId: op() })).status).toBe(409);
+      await drain();
+      expect(send).toHaveBeenCalledTimes(1);
+      const content = send.mock.calls[0]![1]!.body;
+      for (const text of [instructions, 'Editor', ask.text]) expect(content).toContain(text);
+      expect((await other.get(thread)).data.messages).toEqual([]);
+      const answer = (await admin.get(thread)).data.messages[0];
+      expect(answer).toMatchObject({ state: 'answered', answer: 'Example answer' });
+      const listId = (await admin.get(project + '/snapshot')).data.lists[0].id;
+      const task = { opId: op(), agentId, messageId: answer.id, title: 'Reviewed', description: 'Public copy',
+        listId, areaId: null, startOnAssign: false, ruleRevision: null, allowCodex: false };
+      expect((await admin.post(chat + '/task', task)).status).toBe(200);
+      expect((await admin.post(chat, { ...ask, opId: op(), text: 'Shorten' })).status).toBe(200);
+      await drain();
+      expect(send.mock.calls[1]![1]!.body).toContain('Private question');
+      const cid = crypto.randomUUID();
+      await admin.post('/api/messenger', { opId: op(), id: cid, workspaceId, kind: 'group', name: 'Team', userIds: [member.id] });
+      const group = '/api/messenger/' + cid;
+      expect((await other.get(group + '/agents')).data[0]).toMatchObject({ id: agentId, provider: { target } });
+      const question = { opId: op(), id: crypto.randomUUID(), body: 'Group question', agent: { id: agentId, groupVersion: 1, target } };
+      expect((await other.post(group + '/messages', question)).status).toBe(201);
+      await drain();
+      expect(send.mock.calls[2]![1]!.body).toContain(question.body);
+      expect(send.mock.calls[2]![1]!.body).not.toContain(ask.text);
+      expect((await admin.get(group + '/messages')).data.items[1]).toMatchObject({ body: 'Example answer', agentName: 'Mina' });
+      expect((await admin.get(url + '/usage')).data[0]).toMatchObject({ starts: 3, input: 33, output: 9 });
+      expect((await admin.post(chat, { ...ask, opId: op() })).status).toBe(200);
+      send.mockRejectedValueOnce(new Error('Private provider error'));
+      await drain();
+      const failed = (await admin.get(thread)).data.messages.at(-1);
+      expect(failed).toMatchObject({ state: 'failed', answer: null });
+      expect(JSON.stringify(failed)).not.toContain('Private provider error');
+      expect((await admin.post(url, { opId: op(), action: 'assignmentRule', agentId, target, startOnAssign: true, ruleRevision: null })).status).toBe(200);
+      const history = (await admin.get(thread)).data;
+      const auto = { ...task, messageId: history.messages[1].id, startOnAssign: true, ruleRevision: history.agents[0].ruleRevision };
+      expect((await admin.post(chat + '/task', { ...auto, opId: op(), allowCodex: true })).status).toBe(403);
+      expect((await admin.post(chat + '/task', { ...auto, opId: op(), target })).status).toBe(200);
+      await drain();
+      expect(send.mock.calls[4]![1]!.body).toContain('Public copy');
+      expect(send.mock.calls[4]![1]!.body).not.toContain(ask.text);
+      expect((await admin.post(chat, { ...ask, opId: op() })).status).toBe(200);
+      applyAi({ ...connection, model: 'changed' });
+      await drain();
+      expect((await admin.get(thread)).data.messages.at(-1).state).toBe('failed');
+      expect((await admin.get(thread)).data.agents[0].online).toBe(false);
+      applyAi(connection);
+      expect((await admin.post(chat, { ...ask, opId: op() })).status).toBe(200);
+      await admin.post(chat, { agentId, opId: op(), clear: true });
+      await drain();
+      expect(send).toHaveBeenCalledTimes(5);
+      expect((await admin.get(thread)).data.agents[0].remaining).toBe(0);
+      expect((await admin.post(chat, { ...ask, opId: op() })).status).toBe(403);
+    } finally {
+      vi.unstubAllGlobals();
+      applyAi(null);
+      Object.assign(config, previous);
+    }
+  });
+});

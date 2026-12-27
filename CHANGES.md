@@ -1,3 +1,11 @@
+# Werft 0.380.0 · 2026-12-27
+
+Workspace AI restrictions now cover manual, automatic and scheduled agent work, including queued jobs. Drafts remain private to the requester until acceptance publishes a comment and Markdown file. The upgrade also hides previous unaccepted drafts. Copies already downloaded cannot be recalled.
+
+Runners retry temporary connection failures without repeating model calls. Agent chat stops polling after access is denied, and the task description toolbar wraps on narrow phones.
+
+Existing API agents can answer direct and group questions in their project. The chat shows the configured provider, model and remaining starts. Chat and task requests share the same daily limits.
+
 # Werft 0.379.0 · 2026-12-27
 
 ### Werft Agents beta

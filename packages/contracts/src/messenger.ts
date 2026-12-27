@@ -1,3 +1,4 @@
+import type { AgentProvider } from './agents.js';
 import { z } from 'zod';
 import { opIdSchema, patchOf, uuidSchema } from './common.js';
 import type { AssistantSourceDto } from './ai.js';
@@ -9,6 +10,7 @@ export interface ChatContactDto { id: string; name: string; image: string | null
 export interface ChatAccessDto { workspaceId: string; userId: string; mode: ChatContactScope; userIds: string[]; teamIds: string[]; version: number }
 export interface MessengerFileDto { id: string; name: string; mime: string; size: number; createdAt: string }
 export interface GroupAgentDto {
+  provider?: AgentProvider | null;
   id: string; name: string; project: string; role: string; online: boolean; remaining: number | null;
 }
 export interface MessengerMessageDto {
@@ -47,7 +49,10 @@ export const conversationInput = /* @__PURE__ */ (() => z.object({ opId: opIdSch
 export const conversationPatch = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, expectedVersion: z.number().int().nonnegative(), patch: patchOf({ name: z.string().trim().min(1).max(120), userIds: z.array(personId).min(1).max(50) }) }))();
 export const conversationPrefs = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, patch: patchOf({ pinned: z.boolean(), muted: z.boolean(), archived: z.boolean() }) }))();
 export const messengerMessageInput = /* @__PURE__ */ (() => z.object({
-  agent: z.strictObject({ id: uuidSchema, groupVersion: z.number().int().positive(), allowCodex: z.literal(true) }).optional(),
+  agent: z.union([
+    z.strictObject({ id: uuidSchema, groupVersion: z.number().int().positive(), allowCodex: z.literal(true) }),
+    z.strictObject({ id: uuidSchema, groupVersion: z.number().int().positive(), target: z.string().regex(/^[0-9a-f]{64}$/) }),
+  ]).optional(),
   opId: opIdSchema, id: uuidSchema, body: z.string().trim().max(10000), replyToId: uuidSchema.nullable().optional(), attachmentIds: z.array(uuidSchema).max(30).default([]) }))();
 export const messengerEditInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, expectedVersion: z.number().int().positive(), body: z.string().trim().max(10000) }))();
 export const messengerReadInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, seq: z.number().int().nonnegative() }))();

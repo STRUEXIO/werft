@@ -19,6 +19,7 @@ test('stdio exposes only job tools and never forwards arbitrary fields or expose
     if (req.url !== '/api/agents/v1/work' || req.headers.authorization !== 'Bearer ' + key) return res.writeHead(403).end();
     const { action } = JSON.parse(raw);
     actions.push(action);
+    if (actions.length === 1) return res.writeHead(503).end();
     if (action === 'heartbeat') return res.end(JSON.stringify({ ok: true }));
     if (action === 'claim') return res.end(JSON.stringify({ idle: true }));
     res.writeHead(409).end();
@@ -71,5 +72,5 @@ test('stdio exposes only job tools and never forwards arbitrary fields or expose
   for (const response of responses.slice(3, 6)) assert.equal(response.error.code, -32602);
   assert.equal(responses[6].result.isError, true);
   assert.deepEqual(responses[7].result.structuredContent, { idle: true });
-  assert.deepEqual(actions, ['heartbeat', 'context', 'claim']);
+  assert.deepEqual(actions, ['heartbeat', 'heartbeat', 'context', 'claim']);
 });

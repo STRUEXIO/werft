@@ -173,6 +173,6 @@ export interface AgentUsageRow {
 
 export interface AgentChatDto {
   project: string;
-  agents: { id: string; name: string; role: string; icon: AgentIcon; startOnAssign: boolean; ruleRevision: string | null; online: boolean; remaining: number | null }[];
+  agents: { provider?: AgentProvider | null; id: string; name: string; role: string; icon: AgentIcon; startOnAssign: boolean; ruleRevision: string | null; online: boolean; remaining: number | null }[];
   messages: { id: string; createdTask: boolean; taskId: string | null; question: string; answer: string | null; state: 'queued' | 'running' | 'answered' | 'failed' }[];
 }

@@ -1,15 +1,17 @@
+import { chatProvider, chatConsent } from './chatProvider.js';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Sparkles } from 'lucide-react';
 import type { ConversationDto, GroupAgentDto } from '@werft/contracts';
 import { t } from '../../i18n/index.js';
-import { api, newUuid } from '../../platform/api.js';
+import { api, ApiError, newUuid } from '../../platform/api.js';
 import { Sheet } from '../../ui/Sheet.js';
 import { Button, Field, Select } from '../../ui/ui.js';
 import { change } from './actions.js';
 
 export function GroupAgentQuestion({ conversation: c, userId }: { conversation: ConversationDto; userId: string }) {
   const { data = [], isError } = useQuery({
+    enabled: q => !(q.state.error instanceof ApiError && [403, 404].includes(q.state.error.status)),
     queryKey: ['messenger', userId, c.workspaceId, c.id, 'agents', c.version],
     queryFn: () => api.get<GroupAgentDto[]>('/api/messenger/' + c.id + '/agents'),
     gcTime: 0, retry: false, refetchInterval: 15000,
@@ -32,7 +34,7 @@ export function GroupAgentQuestion({ conversation: c, userId }: { conversation: 
         setBusy(true);
         try {
           await change('/' + c.id + '/messages', 'POST', { id: newUuid(), body: text.trim(),
-            agent: { id: agent.id, groupVersion: c.version, allowCodex: true } }, c.id);
+            agent: { id: agent.id, groupVersion: c.version, ...chatConsent(agent.provider) } }, c.id);
           write('');
           select('');
         } catch { /* The messenger outbox reports errors. */ }
@@ -45,7 +47,7 @@ export function GroupAgentQuestion({ conversation: c, userId }: { conversation: 
           </Select>
         </Field>
         {agent && <p>{agent.role} · {!agent.online || isError ? t('agents.offline') : agent.remaining === null ? t('agents.ai') : t('agents.chatLeft', { n: agent.remaining })}</p>}
-        <p>{t('agents.groupScope', { name: c.name ?? '' })}</p>
+        <p className="break-words">{t('agents.groupScope', { name: c.name, provider: chatProvider(agent?.provider) })}{agent?.provider && ' ' + t('agents.useApi')}</p>
         <Field label={t('agents.groupQuestion')}>
           <textarea className="w-full rounded-lg border bg-transparent p-3" rows={4} maxLength={1000} disabled={busy} value={text} onChange={e => write(e.target.value)} />
         </Field>

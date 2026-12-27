@@ -73,6 +73,7 @@ export const agentRun = pgTable(
     attachmentId: uuid('attachment_id'),
     documentId: uuid('document_id'),
     digest: text('digest'),
+    privateBody: text('private_body'),
     created: ts('created').notNull().defaultNow(),
   },
   (t) => [
