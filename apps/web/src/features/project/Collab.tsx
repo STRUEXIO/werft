@@ -145,6 +145,44 @@ export function Attachments({ projectId, taskId, members, isLead }: Ctx) {
     );
   }
 
+  const regular: AttachmentDto[] = [];
+  const drafts: AttachmentDto[] = [];
+  for (const a of items) {
+    const generated = a.uploaderId === null && a.mime === 'text/markdown' && /^werft-agent-[0-9a-f-]{36}\.md$/.test(a.name);
+    (generated ? drafts : regular).push(a);
+  }
+  drafts.sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+
+  function attachment(a: AttachmentDto, label = a.name) {
+    const image = (INLINE_IMAGE_TYPES as readonly string[]).includes(a.mime);
+    const mine = a.uploaderId === me;
+    return (
+      <li key={a.id} data-attachment-id={a.id} className="group flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-zinc-50 dark:hover:bg-zinc-900">
+        <button type="button" onClick={() => setPreviewId(a.id)} aria-label={t('attach.preview', { name: label })} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-left">
+        {image ? (
+          <img src={imagePreviewUrl(`/api/attachments/${a.id}`, 320)} alt="" loading="lazy" className="size-10 shrink-0 rounded-md border border-zinc-200 object-cover dark:border-zinc-800" />
+        ) : (
+          <span className="grid size-10 shrink-0 place-items-center rounded-md bg-zinc-100 text-zinc-500 dark:bg-zinc-800">
+            <FileText className="size-5" aria-hidden />
+          </span>
+        )}
+        <span className="min-w-0 flex-1">
+          <span className="block truncate text-sm">{label}</span>
+          <span className="block text-xs text-zinc-500">{t('attach.meta', { size: formatBytes(a.size), name: label === a.name ? nameOr(names, a.uploaderId) : formatWhen(a.createdAt) })}</span>
+        </span>
+        </button>
+        <a href={`/api/attachments/${a.id}`} download={a.name} aria-label={t('attach.download', { name: label })} className="grid size-11 shrink-0 place-items-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+          <Download className="size-4" aria-hidden />
+        </a>
+        {(mine || isLead) && rights.remove && (
+          <button type="button" onClick={() => remove(a)} aria-label={t('attach.delete', { name: label })} className="grid size-9 place-items-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+            <Trash2 className="size-4" aria-hidden />
+          </button>
+        )}
+      </li>
+    );
+  }
+
   // Rule R2: without attachments, no empty heading – only the button (guests without “edit”: nothing)
   if (items.length === 0 && uploads.length === 0) {
     if (!rights.edit) return null;
@@ -190,35 +228,15 @@ export function Attachments({ projectId, taskId, members, isLead }: Ctx) {
         />
       </div>
       <ul className="space-y-1">
-        {items.map((a) => {
-          const image = (INLINE_IMAGE_TYPES as readonly string[]).includes(a.mime);
-          const mine = a.uploaderId === me;
-          return (
-            <li key={a.id} data-attachment-id={a.id} className="group flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-zinc-50 dark:hover:bg-zinc-900">
-              <button type="button" onClick={() => setPreviewId(a.id)} aria-label={t('attach.preview', { name: a.name })} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-left">
-              {image ? (
-                <img src={imagePreviewUrl(`/api/attachments/${a.id}`, 320)} alt="" loading="lazy" className="size-10 shrink-0 rounded-md border border-zinc-200 object-cover dark:border-zinc-800" />
-              ) : (
-                <span className="grid size-10 shrink-0 place-items-center rounded-md bg-zinc-100 text-zinc-500 dark:bg-zinc-800">
-                  <FileText className="size-5" aria-hidden />
-                </span>
-              )}
-              <span className="min-w-0 flex-1">
-                <span className="block truncate text-sm">{a.name}</span>
-                <span className="block text-xs text-zinc-500">{t('attach.meta', { size: formatBytes(a.size), name: nameOr(names, a.uploaderId) })}</span>
-              </span>
-              </button>
-              <a href={`/api/attachments/${a.id}`} download={a.name} aria-label={t('attach.download', { name: a.name })} className="grid size-11 shrink-0 place-items-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
-                <Download className="size-4" aria-hidden />
-              </a>
-              {(mine || isLead) && rights.remove && (
-                <button type="button" onClick={() => remove(a)} aria-label={t('attach.delete', { name: a.name })} className="grid size-9 place-items-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
-                  <Trash2 className="size-4" aria-hidden />
-                </button>
-              )}
-            </li>
-          );
-        })}
+        {regular.map(a => attachment(a))}
+        {drafts.length > 0 && (
+          <li>
+            <details className="rounded-lg border p-3 text-sm">
+              <summary className="cursor-pointer font-medium">{t('agents.files', { count: drafts.length })}</summary>
+              <ul>{drafts.map((a, i) => attachment(a, t('agents.file', { n: drafts.length - i })))}</ul>
+            </details>
+          </li>
+        )}
         {uploads.map((u) => (
           <li key={u.key} role="status" className="flex items-center gap-2 rounded-lg px-1 py-1 text-sm">
             <span className="grid size-10 shrink-0 place-items-center rounded-md bg-zinc-100 text-zinc-500 dark:bg-zinc-800">

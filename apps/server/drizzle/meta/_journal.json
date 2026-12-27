@@ -1324,6 +1324,118 @@
       "when": 1798235375315,
       "tag": "0188_file-share-version",
       "breakpoints": true
+    },
+    {
+      "idx": 189,
+      "version": "7",
+      "when": 1798322080488,
+      "tag": "0189_agents",
+      "breakpoints": true
+    },
+    {
+      "idx": 190,
+      "version": "7",
+      "when": 1798344987504,
+      "tag": "0190_agent_profiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 191,
+      "version": "7",
+      "when": 1798345438815,
+      "tag": "0191_agent_roles",
+      "breakpoints": true
+    },
+    {
+      "idx": 192,
+      "version": "7",
+      "when": 1798346101135,
+      "tag": "0192_task_agent",
+      "breakpoints": true
+    },
+    {
+      "idx": 193,
+      "version": "7",
+      "when": 1798346553614,
+      "tag": "0193_agent_mentions",
+      "breakpoints": true
+    },
+    {
+      "idx": 194,
+      "version": "7",
+      "when": 1798347803985,
+      "tag": "0194_agent_revisions",
+      "breakpoints": true
+    },
+    {
+      "idx": 195,
+      "version": "7",
+      "when": 1798348383399,
+      "tag": "0195_agent_usage",
+      "breakpoints": true
+    },
+    {
+      "idx": 196,
+      "version": "7",
+      "when": 1798359797090,
+      "tag": "0196_agent_assignment_rule",
+      "breakpoints": true
+    },
+    {
+      "idx": 197,
+      "version": "7",
+      "when": 1798360239083,
+      "tag": "0197_agent_usage_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 198,
+      "version": "7",
+      "when": 1798361267141,
+      "tag": "0198_agent_daily_limit",
+      "breakpoints": true
+    },
+    {
+      "idx": 199,
+      "version": "7",
+      "when": 1798361568126,
+      "tag": "0199_agent_schedule",
+      "breakpoints": true
+    },
+    {
+      "idx": 200,
+      "version": "7",
+      "when": 1798361878408,
+      "tag": "0200_agent_weekdays",
+      "breakpoints": true
+    },
+    {
+      "idx": 201,
+      "version": "7",
+      "when": 1798366345980,
+      "tag": "0201_agent_document",
+      "breakpoints": true
+    },
+    {
+      "idx": 202,
+      "version": "7",
+      "when": 1798369229599,
+      "tag": "0202_agent_chat",
+      "breakpoints": true
+    },
+    {
+      "idx": 203,
+      "version": "7",
+      "when": 1798369712687,
+      "tag": "0203_chat_task",
+      "breakpoints": true
+    },
+    {
+      "idx": 204,
+      "version": "7",
+      "when": 1798370114984,
+      "tag": "0204_group_agent",
+      "breakpoints": true
     }
   ]
 }

@@ -1,3 +1,4 @@
+import { agentRoutes, runnerRoutes } from '../modules/agents/routes.js';
 import { identity } from '../modules/identity/routes.js';
 import { identityAuthHandler } from '../modules/identity/authHandler.js';
 import { planning } from '../modules/planning/routes.js';
@@ -177,6 +178,7 @@ export function createApp() {
     return identityAuthHandler(new Request(c.req.raw, { headers }));
   });
 
+  if (config.agents) app.route('/api/agents/v1', runnerRoutes);
   app.use('/api/*', sessionMiddleware);
   // Request context for the guest examination (P15)
   app.use('/api/*', (c, next) => {
@@ -251,6 +253,7 @@ export function createApp() {
   app.route('/api', capacityRoutes);
   app.route('/api', jiraRoutes);
   app.route('/api', aiRoutes);
+  app.route('/api', agentRoutes);
   app.route('/api', reportRoutes);
   app.route('/api', integrationRoutes);
   app.route('/api', caldavRoutes);

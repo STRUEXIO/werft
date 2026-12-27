@@ -1,0 +1,18 @@
+FROM node:22-bookworm-slim AS base
+WORKDIR /opt/werft
+RUN mkdir -p /state/device /state/codex && chown -R node:node /state && chmod 0700 /state /state/device /state/codex
+COPY werft-runner-device.mjs runner-entrypoint.sh ./
+USER node
+ENTRYPOINT ["/bin/sh", "/opt/werft/runner-entrypoint.sh"]
+CMD ["serve"]
+
+FROM base AS codex
+USER root
+RUN npm install -g @openai/codex@0.180.0 && codex --version && npm cache clean --force
+COPY werft-codex-runner.mjs ./
+ENV RUNNER_KIND=codex CODEX_HOME=/state/codex
+USER node
+
+FROM base AS mock
+COPY werft-mock-runner.mjs ./
+ENV RUNNER_KIND=mock

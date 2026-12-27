@@ -494,6 +494,8 @@ export const en: Record<string, string> = {
   "Entscheidungen anfragen Projektleitung und Mitglieder.": "Decisions are requested by the project lead and members.",
   "Ergebnis ohne Text.": "Result without text.",
   "Erinnerung": "Reminder",
+  "Agentenergebnis bereit zur Prüfung": "Agent result ready for review",
+  "Agentenlauf fehlgeschlagen": "Agent run failed",
   "Erinnerung aus einer Projektregel": "Reminder from a project rule",
   "Erledigt wird der ganze Thread am ersten Kommentar.": "The whole thread is resolved at the first comment.",
   "Es gibt hier keine Seite für die Sammelausgabe.": "There is no page here for the combined export.",

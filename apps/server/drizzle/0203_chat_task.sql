@@ -1,0 +1,1 @@
+ALTER TABLE "agent_chat" ADD COLUMN "task_id" uuid;

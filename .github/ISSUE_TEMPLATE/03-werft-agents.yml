@@ -1,0 +1,39 @@
+name: Werft Agents beta feedback
+description: Share feedback on setup, chats, tasks and reviews. English or German welcome.
+title: "[Agents] "
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use fictional examples. Leave out personal data, private task content, pairing codes, keys and logs.
+        Report vulnerabilities privately using SECURITY.md.
+  - type: input
+    id: version
+    attributes:
+      label: Werft version and device
+      placeholder: Version, browser, desktop or mobile
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did this happen?
+      options:
+        - Setup and pairing
+        - Choosing between the assistant and an agent
+        - Private agent chat or creating a task from a reply
+        - Group question or visibility
+        - Upgrade or runner restart
+        - Assignment or start
+        - Comments and mentions
+        - Draft, revision or approval
+        - Other
+  - type: textarea
+    id: workflow
+    attributes:
+      label: What did you try and what happened?
+      description: Include the steps where you felt uncertain and who you expected to respond.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What would have made this easier?

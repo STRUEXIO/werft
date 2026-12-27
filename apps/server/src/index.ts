@@ -1,3 +1,4 @@
+import { sweepAgentSchedules } from './modules/agents/schedules.js';
 import { startPlanningWorker } from './modules/planning/worker.js';
 import { loadRuntimeSettings } from './modules/administration/runtime.js';
 import { drainSeconds, startDraining } from './platform/lifecycle.js';
@@ -99,6 +100,9 @@ async function main() {
   // ADR 0066: Time Rules (A08) – every 15 minutes; each run is unique for each occasion and person
   // ADR 0095: Webhooks – delivering the next events per webhook every 10 seconds
   const webhooks = setInterval(() => void deliverWebhooks().catch((e) => console.error('Webhooks', e)), 10_000);
+  const agentSchedules = config.agents
+    ? setInterval(() => void singleton('agent-schedules', sweepAgentSchedules).catch(() => console.error('Agent schedule sweep failed')), 60_000)
+    : undefined;
   const timeRules = setInterval(() => void sweepTimeRules().catch((e) => console.error('Scheduled rules', e)), 15 * 60_000);
   // F15 (ADR 0296): weekly AI status report drafts by mail
   const aiWeekly = setInterval(() => void runWeekly().catch((e) => console.error('Weekly AI report', e)), 15 * 60_000);
@@ -158,6 +162,7 @@ async function main() {
     clearInterval(guests);
     clearInterval(storageMove);
     if (mailIntake) clearInterval(mailIntake);
+    clearInterval(agentSchedules);
     clearInterval(timeRules);
     clearInterval(aiWeekly);
     clearInterval(aiJournal);

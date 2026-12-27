@@ -148,6 +148,7 @@ const AreaBar = lazy(() => loadAreas().then((m) => ({ default: m.AreaBar })));
 const loadAreaDialogs = () => import('../areas/AreaDialogs.js');
 const AreaPickerSheet = lazy(() => loadAreaDialogs().then((m) => ({ default: m.AreaPickerSheet })));
 const CreateArea = lazy(() => loadAreaDialogs().then((m) => ({ default: m.CreateArea })));
+const ProjectAgents=lazy(()=>import('./TaskAgents.js').then(m=>({default:m.ProjectAgents})));
 const ProjectMenuItems = lazy(() => loadMenus().then((m) => ({ default: m.ProjectMenuItems })));
 const TasksToolItems = lazy(() => loadMenus().then((m) => ({ default: m.TasksToolItems })));
 const StructureGuide = lazy(() => import('./StructureGuide.js').then((m) => ({ default: m.StructureGuide })));
@@ -273,6 +274,7 @@ export function ProjectPage({
   const [planOpen, setPlanOpen] = useState(false);
   const [reportOpen, setReportOpen] = useState(false);
   const [hooksOpen, setHooksOpen] = useState(false);
+  const [agentsOpen,setAgentsOpen]=useState(false);
   const [aiOpen, setAiOpen] = useState(false);
   // F15 (ADR 0294): AI assistant only when the instance has an endpoint and the policy allows it (guests: never)
   const ai = useAiStatus(projectId, true);
@@ -667,7 +669,7 @@ export function ProjectPage({
                   hasPrivate={areas.some((a) => a.visibility === 'private' && a.ownerId === me.data?.user.id)}
                   edit={rights.edit && !rights.guest}
                   onAi={ai.data?.enabled ? () => setAiOpen(true) : undefined}
-                  open={{ mine: () => void import('../areas/areaCommands.js').then((m) => setAreaFilter(projectId, m.createPrivateArea(projectId, areas, me.data?.user.id ?? ''))), settings: () => setSettingsOpen(true), people: () => setPeople(true), sharing: () => setSharingOpen(true), external: () => void navigate({ to: '/externe-zugriffe', search: { projekt: projectId } }), tools: () => setToolsOpen(true), area: () => setCreatingArea(true), plan: () => setPlanOpen(true), auto: () => setAutoOpen(true), hooks: () => setHooksOpen(true), dup: () => setDupOpen(true), report: () => setReportOpen(true), activity: () => setActivity(true), help: () => setHelpOpen(true), archive: () => setArchiveOpen(true), unarchive: () => setArchived(project, false), trash: () => setTrashOpen(true), workspace: () => setWorkspaceMoveOpen(true) }}
+                  open={{ agents:()=>setAgentsOpen(true), mine: () => void import('../areas/areaCommands.js').then((m) => setAreaFilter(projectId, m.createPrivateArea(projectId, areas, me.data?.user.id ?? ''))), settings: () => setSettingsOpen(true), people: () => setPeople(true), sharing: () => setSharingOpen(true), external: () => void navigate({ to: '/externe-zugriffe', search: { projekt: projectId } }), tools: () => setToolsOpen(true), area: () => setCreatingArea(true), plan: () => setPlanOpen(true), auto: () => setAutoOpen(true), hooks: () => setHooksOpen(true), dup: () => setDupOpen(true), report: () => setReportOpen(true), activity: () => setActivity(true), help: () => setHelpOpen(true), archive: () => setArchiveOpen(true), unarchive: () => setArchived(project, false), trash: () => setTrashOpen(true), workspace: () => setWorkspaceMoveOpen(true) }}
                 />
               </Suspense>
             )}
@@ -941,6 +943,7 @@ export function ProjectPage({
           <AutomationsSheet snapshot={snap.data} initialListId={activeList?.id ?? (lists.length === 1 ? lists[0]?.id : undefined)} onClose={() => setAutoOpen(false)} />
         </Suspense>
       )}
+      {agentsOpen && <Suspense fallback={null}><ProjectAgents key={projectId} projectId={projectId} onClose={()=>setAgentsOpen(false)} openTask={id=>{setAgentsOpen(false);openTask(id,'details')}}/></Suspense>}
       {aiOpen && ai.data?.enabled && (
         <Suspense fallback={null}>
           <AiSheet projectId={projectId} status={ai.data} canCreate={rights.edit && !rights.guest} project={snap.data?.project ?? null} onClose={() => setAiOpen(false)} />

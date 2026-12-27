@@ -210,6 +210,8 @@ export async function transferTasks(ctx: TransferCtx, input: { opId: string; tas
     if (p.preview.blocked.length) throw unprocessable('Nicht alle Aufgaben lassen sich verschieben – siehe Vorschau.', { taskIds: p.preview.blocked.map((b) => `${b.title}: ${b.reason}`) });
     if (p.preview.wider && !input.allowWider) throw unprocessable('Das Ziel ist für mehr Personen sichtbar als die Quelle. Bitte ausdrücklich bestätigen.', { allowWider: ['bestätigen'] });
     const ids = p.all.map((r) => r.id);
+    await tx.delete(schema.taskAgent).where(and(eq(schema.taskAgent.projectId, ctx.projectId), inArray(schema.taskAgent.taskId, ids)));
+    await tx.update(schema.agentRun).set({ state: 'cancelled' }).where(and(eq(schema.agentRun.projectId, ctx.projectId), inArray(schema.agentRun.taskId, ids), inArray(schema.agentRun.state, ['queued', 'running', 'waiting', 'review'])));
     const topIds = p.top.map((r) => r.id);
     // What does not apply in the target, solve before (lines relating to source content or people)
     await tx.delete(taskLabel).where(inArray(taskLabel.taskId, ids));

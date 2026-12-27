@@ -1,0 +1,1 @@
+ALTER TABLE "agent" ADD COLUMN "daily_limit" integer;

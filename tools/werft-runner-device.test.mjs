@@ -1,0 +1,58 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
+import { createHash, randomBytes } from 'node:crypto';
+import { once } from 'node:events';
+import { spawn } from 'node:child_process';
+import { mkdtemp, readdir, stat, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+for (const kind of ['mock', 'codex']) {
+  test(kind + ' pairs once, persists a private key and stops when revoked', async (t) => {
+    const dir = await mkdtemp(join(tmpdir(), 'werft-runner-'));
+    const code = randomBytes(8).toString('hex');
+    let paired = 0, claims = 0, credential;
+    const server = createServer(async (req, res) => {
+      let body = '';
+      for await (const chunk of req) body += chunk;
+      const data = JSON.parse(body);
+      if (req.url === '/api/agents/v1/redeem' && data.code === code && !req.headers.authorization) {
+        paired++;
+        credential = data.credential;
+        res.end(JSON.stringify({ pending: true }));
+        return;
+      }
+      const digest = createHash('sha256').update((req.headers.authorization ?? '').slice(7)).digest('hex');
+      if (digest === credential && data.action === 'claim') claims++;
+      res.writeHead(403).end();
+    });
+    server.listen(0, '127.0.0.1');
+    await once(server, 'listening');
+    t.after(async () => { server.close(); await rm(dir, { recursive: true, force: true }); });
+    const origin = 'http://127.0.0.1:' + server.address().port;
+    async function run(mode, url = origin) {
+      const file = fileURLToPath(new URL('./werft-' + kind + '-runner.mjs', import.meta.url));
+      const child = spawn(process.execPath, [file, url, dir], { env: { WERFT_RUNNER_MODE: mode }, timeout: 5000 });
+      let log = '';
+      for (const stream of [child.stdout, child.stderr]) stream.on('data', (data) => { log += data; });
+      const closed = once(child, 'close');
+      child.stdin.end(mode === 'pair' ? code + '\n' : '');
+      const [status] = await closed;
+      assert.ok(!log.includes(code));
+      assert.ok(!/[a-f0-9]{64}/.test(log));
+      return { status, log };
+    }
+    assert.notEqual((await run('serve')).status, 0);
+    assert.equal((await run('pair')).status, 0);
+    assert.equal((await run('pair')).status, 0);
+    assert.equal(paired, 1);
+    const files = await readdir(dir);
+    assert.equal(files.length, 1);
+    assert.equal((await stat(join(dir, files[0]))).mode & 0o777, 0o600);
+    assert.match((await run('serve', 'https://other.invalid')).log, /No device/);
+    for (let i = 0; i < 2; i++) assert.match((await run('serve')).log, /HTTP 403/);
+    assert.equal(claims, 2);
+  });
+}

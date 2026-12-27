@@ -1,3 +1,4 @@
+import { useAgentAssignment } from './AgentPicker.js';
 import { completionAfterStatus } from './taskActions.js';
 import { listStatuses } from './listWorkflow.js';
 import '../../i18n/deLazy.js';
@@ -29,6 +30,7 @@ const PickerPanel = lazy(() => import('./PickerPanels.js'));
 export function TaskWorkState({ task, snapshot, onOpenTask, onSave }: { task: TaskDto; snapshot: ProjectSnapshotDto; onOpenTask: (id: string) => void; onSave: (patch: Parameters<typeof updateTask>[1], fields: Partial<TaskDto>) => void }) {
   snapshot = { ...snapshot, statuses: listStatuses(snapshot.statuses, snapshot.lists.find(l => l.id === task.listId)) };
   const rights = useRights();
+  const { selected } = useAgentAssignment(task);
   const [picker, setPicker] = useState<'people' | 'due' | null>(null);
   const done = !!task.completedAt;
   const names = new Map(snapshot.members.map((m) => [m.userId, m.name]));
@@ -117,7 +119,7 @@ export function TaskWorkState({ task, snapshot, onOpenTask, onSave }: { task: Ta
       {rights.edit
         ? pop(
             'people',
-            <button type="button" onClick={() => setPicker('people')} className={item} aria-label={people.length ? t('work.peopleEdit', { names: people.map((p) => p.name).join(', ') }) : t('work.nobody')}>
+            <button type="button" onClick={() => setPicker('people')} className={item} aria-label={people.length || selected ? t('work.peopleEdit', { names: [...people.map((p) => p.name), ...(selected ? [t('agents.ai') + ' · ' + selected.name] : [])].join(', ') }) : t('work.nobody')}>
               {people.length ? (
                 <>
                   <span className="flex shrink-0 -space-x-1">
@@ -127,11 +129,12 @@ export function TaskWorkState({ task, snapshot, onOpenTask, onSave }: { task: Ta
                   </span>
                   <span className="max-w-44 truncate">{peopleText}</span>
                 </>
-              ) : (
+              ) : selected ? null : (
                 <span className="inline-flex items-center gap-1 text-zinc-500">
                   <UserPlus className="size-4" aria-hidden /> {t('work.nobody')}
                 </span>
               )}
+              {selected && <span className="max-w-40 truncate rounded-md bg-orange-50 px-2 py-1 text-xs font-medium text-orange-900">{t('agents.ai')} · {selected.name}</span>}
             </button>,
           )
         : <span className={item}><span className="flex shrink-0 -space-x-1">{people.slice(0, 3).map(p => <Avatar key={p.id} name={p.name} image={p.image} />)}</span>{peopleText ?? <span className="text-zinc-500">{t('work.nobody')}</span>}</span>}

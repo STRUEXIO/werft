@@ -57,3 +57,4 @@ export * from './ai.js';
 export * from './aiCatalog.js';
 export * from './lobby.js';
 export * from './drives.js';
+export * from './agents.js';

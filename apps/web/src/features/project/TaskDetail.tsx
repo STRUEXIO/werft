@@ -1,3 +1,4 @@
+import { TaskAgents } from './TaskAgents.js';
 import { ContentGroup } from '../../ui/ContentGroup.js';
 import { JournalCapture } from '../journal/JournalCapture.js';
 import '../../i18n/deLazy.js';
@@ -420,6 +421,7 @@ function DetailBody({ task, snapshot, onOpenTask, tab, goTo, color, tabsId, full
           </button>}
         </DetailSection>
         </>)}
+        {rights.edit && !rights.guest && !task.id.startsWith('tmp-') && <TaskAgents key={task.id} task={task} />}
         {/* Description and expected result */}
         <DetailSection id={sec('beschreibung')} title={t('detail.sec.description')} icon={FileText} data-detail-section="beschreibung">
           <fieldset disabled={!rights.edit} className="space-y-3">

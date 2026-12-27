@@ -8,7 +8,12 @@ export type ChatContactScope = 'default' | 'workspace' | 'selected' | 'none';
 export interface ChatContactDto { id: string; name: string; image: string | null; kind: 'member' | 'guest' | 'link_guest'; status: ChatStatus; active: boolean }
 export interface ChatAccessDto { workspaceId: string; userId: string; mode: ChatContactScope; userIds: string[]; teamIds: string[]; version: number }
 export interface MessengerFileDto { id: string; name: string; mime: string; size: number; createdAt: string }
+export interface GroupAgentDto {
+  id: string; name: string; project: string; role: string; online: boolean; remaining: number | null;
+}
 export interface MessengerMessageDto {
+  agentName?: string;
+  agentState?: 'queued' | 'running' | 'answered' | 'failed';
   id: string; conversationId: string; seq: number; authorId: string | null; body: string;
   replyTo: { id: string; authorId: string | null; body: string } | null;
   files: MessengerFileDto[]; reactions: { emoji: string; userIds: string[] }[];
@@ -19,7 +24,7 @@ export interface MessengerMessageDto {
 export interface ConversationDto {
   id: string; workspaceId: string; workspaceName: string; kind: 'direct' | 'group'; name: string;
   participants: ChatContactDto[]; ownerId: string | null; unread: number; lastSeq: number;
-  lastMessage: { body: string; authorId: string | null; at: string; bot?: boolean } | null;
+  lastMessage: { body: string; authorId: string | null; at: string; bot?: boolean; agentName?: string } | null;
   pinned: boolean; muted: boolean; archived: boolean; canSend: boolean; version: number;
   /** ADR 0364: where the others have read – only if you share your own read confirmations, and only from people who share them */
   reads?: { userId: string; seq: number }[];
@@ -41,7 +46,9 @@ export const chatStatusInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchem
 export const conversationInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, id: uuidSchema, workspaceId: uuidSchema, kind: z.enum(['direct', 'group']), name: z.string().trim().max(120).optional(), userIds: z.array(personId).min(1).max(49) }))();
 export const conversationPatch = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, expectedVersion: z.number().int().nonnegative(), patch: patchOf({ name: z.string().trim().min(1).max(120), userIds: z.array(personId).min(1).max(50) }) }))();
 export const conversationPrefs = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, patch: patchOf({ pinned: z.boolean(), muted: z.boolean(), archived: z.boolean() }) }))();
-export const messengerMessageInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, id: uuidSchema, body: z.string().trim().max(10000), replyToId: uuidSchema.nullable().optional(), attachmentIds: z.array(uuidSchema).max(30).default([]) }))();
+export const messengerMessageInput = /* @__PURE__ */ (() => z.object({
+  agent: z.strictObject({ id: uuidSchema, groupVersion: z.number().int().positive(), allowCodex: z.literal(true) }).optional(),
+  opId: opIdSchema, id: uuidSchema, body: z.string().trim().max(10000), replyToId: uuidSchema.nullable().optional(), attachmentIds: z.array(uuidSchema).max(30).default([]) }))();
 export const messengerEditInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, expectedVersion: z.number().int().positive(), body: z.string().trim().max(10000) }))();
 export const messengerReadInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, seq: z.number().int().nonnegative() }))();
 export const messengerReactionInput = /* @__PURE__ */ (() => z.object({ opId: opIdSchema, emoji: z.enum(['👍', '❤️', '🎉', '😊', '👀', '✅']), on: z.boolean() }))();

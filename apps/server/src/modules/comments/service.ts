@@ -70,6 +70,10 @@ export async function commentDetail(q: Q, projectId: string, body: string, proto
 
 async function toDtos(q: Q, rows: (typeof comment.$inferSelect)[]): Promise<CommentDto[]> {
   const ids = rows.map((r) => r.id);
+  const botIds = rows.filter(r => r.bot).map(r => r.id);
+  const run = schema.agentRun;
+  const agentReplies = new Set(botIds.length ? (await q.select({ id: run.commentId }).from(run)
+    .where(inArray(run.commentId, botIds))).map(r => r.id) : []);
   const reactions = ids.length
     ? await q.select().from(commentReaction).where(inArray(commentReaction.commentId, ids)).orderBy(asc(commentReaction.createdAt))
     : [];
@@ -88,6 +92,7 @@ async function toDtos(q: Q, rows: (typeof comment.$inferSelect)[]): Promise<Comm
       createdAt: r.createdAt.toISOString(),
       editedAt: r.editedAt?.toISOString() ?? null,
       version: r.version,
+      ...(agentReplies.has(r.id) ? { agentName: r.body.match(/^(.+) · (?:API|Codex|MCP|Mock)\n/)?.[1] } : {}),
       ...(r.bot ? { bot: r.bot, sources: r.sources ?? [], askedBy: r.askedBy, questionId: r.questionId, actions: r.actions ?? [] } : {}),
     };
   });

@@ -1,7 +1,7 @@
 import '../../i18n/deLazy.js';
 import { useState } from 'react';
 import { useNavigate } from '@tanstack/react-router';
-import { AlarmClock, Check, CheckSquare, ChevronLeft, Settings } from 'lucide-react';
+import { Bot, CircleAlert, AlarmClock, Check, CheckSquare, ChevronLeft, Settings } from 'lucide-react';
 import type { NotificationDto } from '@werft/contracts';
 import { formatWhen, t, type MessageKey } from '../../i18n/index.js';
 import { useNotifications } from '../../platform/queries.js';
@@ -82,7 +82,11 @@ function InboxList({ onClose, onSettings }: { onClose: () => void; onSettings: (
               onClick={() => go(n)}
               className="flex w-full gap-3 rounded-xl p-2 text-left hover:bg-zinc-100 dark:hover:bg-zinc-900"
             >
-              {n.kind === 'reminder' ? (
+              {n.kind === 'agent_review' ? (
+                <Bot aria-hidden className="size-6 shrink-0 text-violet-600 dark:text-violet-300" />
+              ) : n.kind === 'agent_failed' ? (
+                <CircleAlert aria-hidden className="size-6 shrink-0 text-red-600 dark:text-red-300" />
+              ) : n.kind === 'reminder' ? (
                 <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-amber-100 text-amber-800 dark:bg-amber-900 dark:text-amber-100">
                   <AlarmClock className="size-3.5" />
                 </span>

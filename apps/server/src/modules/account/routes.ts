@@ -86,6 +86,7 @@ account.get('/me', async (c) => {
     ...((await availableFor(user)) ? { assistant: true } : {}),
     ...((await chatAvailableFor(user)) ? { assistantChat: true } : {}),
     ...((await commentsAvailableFor(user)) ? { assistantComments: true } : {}),
+    ...(config.agents ? { agents: true } : {}),
     ...((await talkAvailableFor(user)) ? { assistantTalk: true } : {}),
     display: await (async () => {
       const [d] = await db.select().from(schema.userDisplay).where(eq(schema.userDisplay.userId, user.id));

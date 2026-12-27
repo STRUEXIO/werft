@@ -34,6 +34,9 @@ export async function messages(q: Q, wid: string, cid: string, before?: number, 
     return { id: r.id, conversationId: cid, seq: r.seq, authorId: r.authorId, body: r.deletedAt ? '' : r.body, replyTo: reply ? { id: reply.id, authorId: reply.authorId, body: reply.body.slice(0, 280) } : null,
       files: r.deletedAt ? [] : attachments.filter(a => a.messageId === r.id).map(a => ({ id: a.id, name: a.name, mime: a.mime, size: a.size, createdAt: a.createdAt.toISOString() })),
       reactions: r.deletedAt ? [] : [...byEmoji].map(([emoji, userIds]) => ({ emoji, userIds })), createdAt: r.createdAt.toISOString(), editedAt: r.editedAt?.toISOString() ?? null, deleted: !!r.deletedAt, version: r.version,
+      ...(!r.deletedAt && r.agentName ? { agentName: r.agentName } : {}),
+      ...(!r.deletedAt && r.agentState ? { agentState: (r.agentState === 'queued' || r.agentState === 'running') &&
+        r.agentDeadline && r.agentDeadline.getTime() <= Date.now() ? 'failed' as const : r.agentState } : {}),
       ...(r.bot ? { bot: r.bot, sources: r.deletedAt ? [] : r.sources ?? [], askedBy: r.askedBy } : {}) };
   }) };
 }
@@ -63,7 +66,7 @@ export async function inbox(actor: SessionUser): Promise<MessengerInboxDto> {
         // ADR 0364: Read status mutually – only those who share see it, and only those who share it
         const reads = mine ? people.filter(p => p.id !== actor.id && (profiles.find(x => x.userId === p.id)?.receipts ?? true)).map(p => ({ userId: p.id, seq: p.readSeq })) : undefined;
         conversations.push({ id: c.id, workspaceId: ws.id, workspaceName: ws.name, kind: c.kind, name: c.kind === 'direct' ? participants.filter(p => p.id !== actor.id).map(p => p.name).join(', ') : c.name ?? '', participants, ownerId: c.ownerId,
-          unread: unread?.n ?? 0, lastSeq: c.lastSeq, lastMessage: last ? { body: last.body.slice(0, 180), authorId: last.authorId, at: last.createdAt.toISOString(), ...(last.bot ? { bot: true } : {}) } : null,
+          unread: unread?.n ?? 0, lastSeq: c.lastSeq, lastMessage: last ? { body: last.body.slice(0, 180), authorId: last.authorId, at: last.createdAt.toISOString(), ...(last.bot ? { bot: true, agentName: last.agentName ?? undefined } : {}) } : null,
           pinned: own.pinned, muted: own.muted, archived: own.archived, canSend: ids.some(id => d.pair(actor.id, id)) && ids.every(id => id === actor.id || !d.people.some(p => p.id === id) || d.pair(actor.id, id)), version: c.version, ...(reads ? { reads } : {}) });
       }
     }

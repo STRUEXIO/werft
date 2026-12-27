@@ -1,3 +1,5 @@
+import { GroupAgentQuestion } from './GroupAgentQuestion.js';
+import { AgentMarkdown } from '../project/AgentMarkdown.js';
 import { imagePreviewUrl } from '../../platform/imagePreview.js';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -33,7 +35,8 @@ export function waitingForKi(messages: MessengerMessageDto[], now = Date.now()) 
   return !!asked && now - Date.parse(asked.createdAt) < 180_000 && !messages.some((m) => m.bot && m.replyTo?.id === asked.id);
 }
 export function PrivateChat({ conversation: c, userId, onClose, onNavigate, onBack }: { conversation: ConversationDto; userId: string; onClose: () => void; onNavigate?: () => void; onBack?: () => void }) {
-  const kiOn = !!useMe().data?.assistantChat;
+  const me = useMe().data;
+  const kiOn = !!me?.assistantChat;
   const navigate = useNavigate();
   const [search, setSearch] = useState(''), [error, setError] = useState(''), [busy, setBusy] = useState(false), [uploading, setUploading] = useState(0), [failed, setFailed] = useState<{ file: File; opId: string }[]>([]), [managing, setManaging] = useState(false), [searching, setSearching] = useState(false), [hint, setHint] = useState(false), [active, setActive] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -42,7 +45,7 @@ export function PrivateChat({ conversation: c, userId, onClose, onNavigate, onBa
   const pending = useOutboxEntries(outbox, c.id), pendingSend = pending.filter(e => e.overlay?.type === 'messengerMessage');
   const members: ProjectMemberDto[] = useMemo(() => c.participants.map(p => ({ userId: p.id, name: p.name, email: '', role: 'member', version: 1, image: p.image })), [c.participants]);
   const q = useInfiniteQuery({ queryKey: ['messenger', userId, c.workspaceId, c.id, 'messages', search], initialPageParam: undefined as number | undefined,
-    queryFn: ({ pageParam }) => api.get<{ items: MessengerMessageDto[]; before: number | null }>(`/api/messenger/${c.id}/messages?${new URLSearchParams({ ...(pageParam ? { before: String(pageParam) } : {}), ...(search ? { q: search } : {}) })}`), getNextPageParam: last => last.before ?? undefined, refetchInterval: query => (waitingForKi((query.state.data?.pages ?? []).flatMap(p => p.items)) ? 3000 : 30_000), gcTime: 0, retry: false });
+    queryFn: ({ pageParam }) => api.get<{ items: MessengerMessageDto[]; before: number | null }>(`/api/messenger/${c.id}/messages?${new URLSearchParams({ ...(pageParam ? { before: String(pageParam) } : {}), ...(search ? { q: search } : {}) })}`), getNextPageParam: last => last.before ?? undefined, refetchInterval: query => (query.state.data?.pages.some(p => p.items.some(m => m.agentState === 'queued' || m.agentState === 'running')) || waitingForKi((query.state.data?.pages ?? []).flatMap(p => p.items)) ? 3000 : 30_000), gcTime: 0, retry: false });
   const messages = [...q.data?.pages ?? []].reverse().flatMap(p => p.items);
   for (const e of pendingSend) if (e.overlay?.type === 'messengerMessage') {
     const m = e.overlay.message; if (!messages.some(x => x.id === m.id)) messages.push(m);
@@ -107,6 +110,7 @@ export function PrivateChat({ conversation: c, userId, onClose, onNavigate, onBa
       {typing.length > 0 && <p className="mb-1 text-xs text-zinc-500" data-chat-typing="">{t(typing.length === 1 ? 'messenger.typingOne' : 'messenger.typingMany', { names: typing.join(', ') })}</p>}
       <span className="sr-only" aria-live="polite">{typing.length ? t(typing.length === 1 ? 'messenger.typingOne' : 'messenger.typingMany', { names: typing.join(', ') }) : ''}</span>
       {!c.canSend ? <Notice>{t('messenger.readOnly')}</Notice> : <div className="space-y-1" onDragOver={e => { if (e.dataTransfer.types.includes('Files')) e.preventDefault(); }} onDrop={e => { if (e.dataTransfer.files.length) { e.preventDefault(); addFiles([...e.dataTransfer.files]); } }}>
+        {me?.agents && c.kind === 'group' && <GroupAgentQuestion key={c.id + c.version} userId={userId} conversation={c} />}
         {draft.reply && <div className="flex items-center gap-2 rounded-lg border-l-2 border-accent bg-zinc-100 p-2 text-xs dark:bg-zinc-800"><Reply className="size-4 shrink-0" /><span className="min-w-0 flex-1 truncate">{draft.reply.body}</span><Button variant="ghost" aria-label={t('common.cancel')} onClick={() => update({ reply: null })}><X className="size-4" /></Button></div>}
         {/* Compact input: attachment button, text field, send; notes behind (i) */}
         <div className="flex items-center gap-1" data-chat-composer="">
@@ -145,6 +149,10 @@ function Message({ workspaceId, message: m, members, person, own, group, canSend
   // Actions hover over the message: on the computer when driving over / Focus, on the mobile phone after tapping – no space in the course
   const tap = (e: React.MouseEvent) => { if (!(e.target as HTMLElement).closest('a,button,input,textarea,[role=button]')) onActivate(); };
   return <article className={`flex gap-2 ${own ? 'flex-row-reverse' : ''}`} data-message-id={m.id}>{person && !own && <span className="hidden sm:inline-flex"><Person person={person} /></span>}<div onClick={tap} className={`group relative min-w-0 max-w-[85%] rounded-xl border px-3 py-2 ${own ? 'border-teal-200 bg-teal-50 dark:border-teal-900 dark:bg-teal-950' : 'border-zinc-200 bg-white dark:border-zinc-700 dark:bg-zinc-950'}`}><div className="mb-0.5 flex flex-wrap items-baseline gap-x-2 text-xs">{/* Name only where he says something: foreign messages in groups */}<strong className={own || !group ? 'sr-only' : ''}>{person?.name ?? t('messenger.former')}</strong><time className="text-zinc-500" dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}{m.editedAt ? ` · ${t('messenger.edited')}` : ''}{m.version === 0 ? ` · ${t('messenger.pending')}` : ''}</time></div>
+    {m.agentName && !m.deleted && <p className="mb-1 text-xs font-medium" aria-live="polite">
+      {t('agents.chatTo', { name: m.agentName })}
+      {m.agentState === 'queued' ? ' · ' + t('agents.queued') : m.agentState === 'running' ? ' · ' + t('agents.running') : m.agentState === 'failed' ? ' · ' + t('agents.chatFailed') : ''}
+    </p>}
     {m.replyTo && <blockquote className="mb-2 border-l-2 border-zinc-300 pl-2 text-xs text-zinc-500"><RichText body={m.replyTo.body} members={members} /></blockquote>}
     {m.deleted ? <p className="text-sm italic text-zinc-500">{t('messenger.deleted')}</p> : editing ? <div className="space-y-2"><MentionArea value={text} onChange={setText} members={members} label={t('messenger.edit')} onSubmit={() => action('PATCH', text)} /><Button busy={busy} onClick={() => action('PATCH', text)}>{t('common.save')}</Button><Button variant="ghost" onClick={() => setEditing(false)}>{t('common.cancel')}</Button></div> : <><div className="text-sm"><RichText body={m.body} members={members} /></div><Files files={m.files} cid={m.conversationId} /></>}
     {error && <Notice kind="error">{error}</Notice>}
@@ -164,8 +172,8 @@ function Participants({ conversation: c, userId, onClose }: { conversation: Conv
 
 /** ADR 0323: answer of the AI assistant to „@KI“ – everyone in the chat sees it, with sources they may all open */
 function BotMessage({ message: m, members, askedBy, onOpen }: { message: MessengerMessageDto; members: ProjectMemberDto[]; askedBy?: string; onOpen: (s: AssistantSourceDto) => void }) {
-  return <article className="flex gap-2" data-message-id={m.id} data-ki-answer=""><span className="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-sm" aria-hidden><Sparkles className="size-4" /></span><div className="min-w-0 max-w-[88%] rounded-xl border border-violet-200 bg-white p-3 text-sm dark:border-violet-900/70 dark:bg-zinc-950"><div className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs"><strong>{t('assistant.botName')}</strong>{askedBy && <span className="text-zinc-500">{t('assistant.askedBy', { name: askedBy })}</span>}<time className="text-zinc-500" dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</time></div>
+  return <article className="flex gap-2" data-message-id={m.id} data-ki-answer=""><span className="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-sm" aria-hidden><Sparkles className="size-4" /></span><div className="min-w-0 max-w-[88%] rounded-xl border border-violet-200 bg-white p-3 text-sm dark:border-violet-900/70 dark:bg-zinc-950"><div className="mb-1 flex flex-wrap items-baseline gap-x-2 text-xs"><strong>{m.agentName ? m.agentName + ' · ' + t('agents.ai') : t('assistant.botName')}</strong>{askedBy && <span className="text-zinc-500">{t('assistant.askedBy', { name: askedBy })}</span>}<time className="text-zinc-500" dateTime={m.createdAt}>{new Date(m.createdAt).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit' })}</time></div>
     {m.replyTo && <blockquote className="mb-2 line-clamp-2 border-l-2 border-zinc-300 pl-2 text-xs text-zinc-500"><RichText body={m.replyTo.body} members={members} /></blockquote>}
-    {m.deleted ? <p className="italic text-zinc-500">{t('messenger.deleted')}</p> : <AnswerBody text={m.body} sources={m.sources ?? []} onOpen={onOpen} />}
+    {m.deleted ? <p className="italic text-zinc-500">{t('messenger.deleted')}</p> : m.agentName ? <AgentMarkdown body={m.body} /> : <AnswerBody text={m.body} sources={m.sources ?? []} onOpen={onOpen} />}
   </div></article>;
 }

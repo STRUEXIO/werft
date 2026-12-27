@@ -27,6 +27,7 @@ export interface MeDto {
   assistantChat?: boolean;
   /** ADR 0324: „@KI“ answers in task comments for this person */
   assistantComments?: boolean;
+  agents?: boolean;
   /** ADR 0327: „@KI“ in the project chat and in topic replies */
   assistantTalk?: boolean;
 }

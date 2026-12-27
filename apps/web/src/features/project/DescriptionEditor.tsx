@@ -1,3 +1,4 @@
+import { agentMatches, startsRequest } from './agentMention.js';
 import '../../i18n/deLazy.js';
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useAiStatus } from '../ai/useAi.js';
@@ -27,7 +28,7 @@ const ProtectedImage = Image.extend({
 });
 
 /** Selection, draft and conflicts remain with the higher-level SerialSaver; the editor only manages the document. */
-export function DescriptionEditor(p: { task: Pick<TaskDto, 'id' | 'projectId'>; /** ADR 0230: false = no images (e.g. note comments) */ images?: boolean; uploadImages?: (files: File[]) => Promise<{ src: string; name: string }[]>; editable?: boolean; label?: string; hint?: string; onSubmit?: () => void; members: ProjectMemberDto[]; value: string; onChange: (value: string) => void; onBlur: () => void; /** 0.307 (ADR 0312): writing help – only task descriptions */ aiWrite?: boolean }) {
+export function DescriptionEditor(p: { agentName?: string; task: Pick<TaskDto, 'id' | 'projectId'>; /** ADR 0230: false = no images (e.g. note comments) */ images?: boolean; uploadImages?: (files: File[]) => Promise<{ src: string; name: string }[]>; editable?: boolean; label?: string; hint?: string; onSubmit?: () => void; members: ProjectMemberDto[]; value: string; onChange: (value: string) => void; onBlur: () => void; /** 0.307 (ADR 0312): writing help – only task descriptions */ aiWrite?: boolean }) {
   const rights = useRights();
   const editable = p.editable ?? rights.edit;
   const ai = useAiStatus(p.task.projectId, !!p.aiWrite && editable);
@@ -108,7 +109,8 @@ export function DescriptionEditor(p: { task: Pick<TaskDto, 'id' | 'projectId'>; 
       const { $from, empty, from } = editor.state.selection;
       // In the code block are @ and # code (e.g. #include) – no selection open
       const match = empty && $from.parent.type.name !== 'codeBlock' && /(?:^|\s)([@#])([^@#\n]{0,50})$/.exec($from.parent.textBetween(0, $from.parentOffset, '\n', '\ufffc'));
-      setTrigger(match ? { from: from - match[2]!.length - 1, to: from, kind: match[1] === '@' ? 'mention' : 'task', query: match[2]! } : null);
+      const addressed = match && match[1] === '@' && from === match[2]!.length + 2 && startsRequest(current.current.agentName, match[2]!);
+      setTrigger(match && !addressed ? { from: from - match[2]!.length - 1, to: from, kind: match[1] === '@' ? 'mention' : 'task', query: match[2]! } : null);
       setSelected(0);
     },
     onBlur: () => current.current.onBlur(),
@@ -118,12 +120,15 @@ export function DescriptionEditor(p: { task: Pick<TaskDto, 'id' | 'projectId'>; 
   useEffect(() => { if (editor && !editor.isDestroyed) editor.view.dom.setAttribute('aria-label', p.label ?? t('task.description')); }, [editor, p.label]);
   if (!editor) return null;
   const close = () => { setPanel(null); setTrigger(null); setSearch(''); setError(''); };
-  const choices = kind === 'mention' ? p.members.filter(m => m.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).slice(0, 8).map(m => ({ id: m.userId, label: m.name })) : kind === 'task' ? (tasks.data?.tasks ?? []).filter(t => t.id !== p.task.id).slice(0, 8).map(t => ({ id: t.key, label: `${t.key} · ${t.title}` })) : [];
+  const choices: { id: string; label: string; agent?: string }[] = kind === 'mention' ? p.members.filter(m => m.name.toLocaleLowerCase().includes(query.toLocaleLowerCase())).slice(0, 8).map(m => ({ id: m.userId, label: m.name })) : kind === 'task' ? (tasks.data?.tasks ?? []).filter(t => t.id !== p.task.id).slice(0, 8).map(t => ({ id: t.key, label: `${t.key} · ${t.title}` })) : [];
+  if (kind === 'mention' && agentMatches(p.agentName, query, (panel ? savedSelection.current : trigger)?.from)) {
+    choices.unshift({ id: 'assigned-agent', label: p.agentName, agent: p.agentName });
+  }
   const pick = (index: number) => {
     const c = choices[index]; if (!c) return;
     const range = panel ? savedSelection.current : trigger;
     const chain = editor.chain().focus(); if (range) chain.setTextSelection({ from: range.from, to: range.to });
-    chain.insertContent(kind === 'mention' ? [{ type: 'mention', attrs: { id: c.id } }, { type: 'text', text: ' ' }] : [{ type: 'text', text: c.id, marks: [{ type: 'link', attrs: { href: `/a/${c.id}` } }] }, { type: 'text', text: ' ' }]).run(); close();
+    chain.insertContent(c.agent ? [{ type: 'text', text: '@' + c.agent + ' ' }] : kind === 'mention' ? [{ type: 'mention', attrs: { id: c.id } }, { type: 'text', text: ' ' }] : [{ type: 'text', text: c.id, marks: [{ type: 'link', attrs: { href: `/a/${c.id}` } }] }, { type: 'text', text: ' ' }]).run(); close();
   };
   choicesRef.current = { pick, length: !panel && trigger ? choices.length : 0, selected, close };
   const open = (next: typeof panel) => {
@@ -167,7 +172,7 @@ export function DescriptionEditor(p: { task: Pick<TaskDto, 'id' | 'projectId'>; 
       </form>}
       {(panel === 'mention' || panel === 'task') && <div className="p-2"><Input autoFocus aria-label={t(panel === 'mention' ? 'desc.mention' : 'desc.task')} placeholder={t('desc.search')} value={search} onChange={e => setSearch(e.target.value)} className="w-full" /></div>}
       {(panel === 'mention' || panel === 'task' || trigger) && <div className="max-h-48 overflow-y-auto" role="listbox" aria-label={t(kind === 'mention' ? 'desc.mention' : 'desc.task')}>
-        {choices.map((c, i) => <button type="button" role="option" aria-selected={i === selected} key={c.id} onMouseDown={e => e.preventDefault()} onClick={() => pick(i)} className="block min-h-11 w-full truncate rounded px-2 text-left text-sm hover:bg-zinc-200 dark:hover:bg-zinc-800">{c.label}</button>)}
+        {choices.map((c, i) => <button type="button" role="option" aria-selected={i === selected} key={c.id} onMouseDown={e => e.preventDefault()} onClick={() => pick(i)} className="block min-h-11 w-full truncate rounded px-2 text-left text-sm hover:bg-zinc-200 dark:hover:bg-zinc-800">{c.label}{c.agent && <span className="ml-2 text-xs font-medium text-violet-700 dark:text-violet-300">{t('agents.assignedMention')}</span>}</button>)}
         {!choices.length && <p className="p-2 text-sm text-zinc-500">{t(kind === 'task' && query.length < 2 ? 'desc.searchHint' : 'desc.noMatches')}</p>}
         {panel && <Button type="button" variant="ghost" onClick={close}>{t('common.cancel')}</Button>}
       </div>}

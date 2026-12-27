@@ -1,3 +1,4 @@
+import { AgentMarkdown } from './AgentMarkdown.js';
 import { KI_MEMBER, waitingForKiIn } from '../ai/kiMention.js';
 import '../../i18n/deLazy.js';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
@@ -253,21 +254,22 @@ function CommentReferences({ projectId, id }: { projectId: string; id: string })
 
 /** ADR 0324: answer of the AI assistant to „@KI“ – marked as AI, with sources every reader of the task may open */
 function BotComment({ c, members, names, askedBy, canDelete, canApply }: { c: CommentDto; members: ProjectMemberDto[]; names: Map<string, string>; askedBy: string; canDelete: boolean; canApply: boolean }) {
+  const sender = c.agentName ? c.agentName + ' · ' + t('agents.ai') : t('assistant.botName');
   const navigate = useNavigate();
   return (
-    <li data-comment-id={c.id} data-ki-answer="" className="rounded-xl border border-violet-200 bg-gradient-to-br from-violet-50/70 to-white p-4 dark:border-violet-900/70 dark:from-violet-950/40 dark:to-zinc-950" aria-label={`${t('assistant.botName')}, ${formatWhen(c.createdAt)}`}>
+    <li data-comment-id={c.id} data-ki-answer="" className="rounded-xl border border-violet-200 bg-gradient-to-br from-violet-50/70 to-white p-4 dark:border-violet-900/70 dark:from-violet-950/40 dark:to-zinc-950" aria-label={`${sender}, ${formatWhen(c.createdAt)}`}>
       <div className="mb-3 flex items-center gap-2">
         <span className="grid size-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-violet-500 to-indigo-600 text-white shadow-sm" aria-hidden><Sparkles className="size-4" /></span>
         <div className="min-w-0 flex-1">
           <div className="flex flex-wrap items-baseline gap-x-2">
-            <span className="text-sm font-medium">{t('assistant.botName')}</span>
+            <span className="text-sm font-medium">{sender}</span>
             <span className="text-xs text-zinc-500">{t('assistant.askedBy', { name: askedBy })} · {formatWhen(c.createdAt)}</span>
           </div>
           <p className="text-[11px] text-zinc-500">{t('assistant.commentNote')}</p>
         </div>
         {canDelete && <Button variant="ghost" className="px-2" aria-label={t('comment.delete')} title={t('comment.delete')} onClick={() => deleteComment(c)}><Trash2 className="size-4" /></Button>}
       </div>
-      <div className="text-sm"><AnswerBody text={c.body.replace(/<@([^>]{1,100})>/g, (_, id: string) => `@${members.find(m => m.userId === id)?.name ?? '?'}`)} sources={c.sources ?? []} onOpen={(src) => void navigate({ href: resultHref(src.hit) })} /></div>
+      {c.agentName ? <AgentMarkdown body={c.body.slice(c.body.indexOf('\n') + 1)} /> : <div className="text-sm"><AnswerBody text={c.body.replace(/<@([^>]{1,100})>/g, (_, id: string) => `@${members.find(m => m.userId === id)?.name ?? '?'}`)} sources={c.sources ?? []} onOpen={(src) => void navigate({ href: resultHref(src.hit) })} /></div>}
       <AiSuggestions actions={c.actions} target={commentTarget(c)} canApply={canApply} names={names} />
     </li>
   );

@@ -419,6 +419,7 @@ function applyProjectEvent(e: EventDto) {
   if (e.type === 'poll.changed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'polls'], refetchType: 'active' });
   if (e.type === 'time.changed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'time'], refetchType: 'active' });
   // F11 (ADR 0289)
+  if (e.type === 'task.agents') void queryClient.invalidateQueries({ queryKey: ['agents', e.entityId] });
   if (e.type === 'task.jira') void queryClient.invalidateQueries({ queryKey: ['task-jira', e.entityId] });
   if (e.type === 'task.effort') {
     void queryClient.invalidateQueries({ queryKey: ['task-effort', e.entityId] });

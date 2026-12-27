@@ -1,0 +1,15 @@
+# Optional overlay. Use with docker-compose.yml and a Werft build supporting local agent models.
+services:
+  app:
+    environment:
+      WERFT_AGENT_LOCAL_URL: http://ollama:11434/v1
+      WERFT_AGENT_LOCAL_MODELS: ${WERFT_AGENT_LOCAL_MODELS:?Choose installed Ollama models}
+  ollama:
+    image: ollama/ollama:${OLLAMA_TAG:?Choose a tested Ollama image tag}
+    restart: unless-stopped
+    environment:
+      OLLAMA_NO_CLOUD: "1"
+    volumes:
+      - ollama-models:/root/.ollama
+volumes:
+  ollama-models:

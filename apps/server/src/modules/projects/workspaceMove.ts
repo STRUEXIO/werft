@@ -79,6 +79,10 @@ export async function moveWorkspace(actor: SessionUser, projectId: string, input
     await tx.delete(schema.projectInvitation).where(and(eq(schema.projectInvitation.workspaceId, input.sourceId), eq(schema.projectInvitation.projectId, projectId)));
     const [p] = await tx.select().from(project).where(eq(project.id, projectId));
     const settings = { ...p!.settings, teamSeen: {}, teamTaken: {}, roles: p!.settings.roles?.map(r => ({ ...r, teamId: null })) };
+    // Never carry runner permissions into a different workspace.
+    await tx.update(schema.agent).set({ revoked: new Date(), credential: null, codeHash: null }).where(eq(schema.agent.projectId, projectId));
+    await tx.delete(schema.taskAgent).where(eq(schema.taskAgent.projectId, projectId));
+    await tx.update(schema.agentRun).set({ state: 'cancelled', answer: null, question: null }).where(and(eq(schema.agentRun.projectId, projectId), inArray(schema.agentRun.state, ['queued', 'running', 'waiting', 'review'])));
     // Composite FCs transmit workspace_id atomically (migration 0090).
     const [moved] = await tx.update(project).set({ workspaceId: input.targetId, settings, version: p!.version + 1 }).where(eq(project.id, projectId)).returning();
     // These tables only reference the stable project ID, not the composite key.

@@ -1,3 +1,4 @@
+import { reserveGroup } from '../agents/groupChat.js';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { mentionsIn } from '@werft/domain';
 import type { z } from 'zod';
@@ -10,7 +11,7 @@ import { notifyInbox } from '../../platform/events.js';
 import { notify } from '../notifications/service.js';
 import { accessRule, conversationAccess, directory, requireChatAdmin, requireChatWorkspace } from './policy.js';
 import { memberIds, memberWhere, messageWhere, messages } from './repository.js';
-import { afterSend } from '../ai/chatMention.js';
+import { afterSend, MENTION } from '../ai/chatMention.js';
 
 export async function wake(tx: Tx, wid: string, cid: string, extra: string[] = []) {
   for (const uid of new Set([...await memberIds(tx, wid, cid), ...extra])) await notifyInbox(tx, uid);
@@ -129,13 +130,16 @@ export async function read(actor: SessionUser, id: string, input: { opId: string
 export async function send(actor: SessionUser, id: string, input: z.infer<typeof messengerMessageInput>) {
   const { c } = await conversationAccess(actor, id, db, true);
   if (!input.body && !input.attachmentIds.length) throw badRequest('Bitte eine Nachricht schreiben oder eine Datei anhängen.');
+  if (input.agent && (c.kind !== 'group' || input.body.length > 1000 || input.attachmentIds.length ||
+      input.replyToId || MENTION.test(input.body) || input.body.includes('<@'))) throw forbidden();
   const sent = await runOperation({ scope: c.workspaceId, actorId: actor.id, opId: input.opId, kind: 'messenger.send', request: { conversationId: id, ...input } }, 201, async tx => {
     await lock(tx, c.workspaceId); const fresh = (await conversationAccess(actor, id, tx, true)).c;
     const attachments = input.attachmentIds.length ? await tx.select().from(s.messengerAttachment).where(and(eq(s.messengerAttachment.workspaceId, c.workspaceId), eq(s.messengerAttachment.conversationId, id), inArray(s.messengerAttachment.id, input.attachmentIds))).for('update') : [];
     if (attachments.length !== new Set(input.attachmentIds).size || attachments.some(a => a.messageId || a.uploaderId !== actor.id)) throw notFound('Dieser Anhang ist nicht verfügbar.');
     if (input.replyToId) { const [reply] = await tx.select().from(s.messengerMessage).where(and(messageWhere(c.workspaceId, id), eq(s.messengerMessage.id, input.replyToId), isNull(s.messengerMessage.deletedAt))); if (!reply) throw notFound(); }
+    const agentFields = input.agent ? await reserveGroup(tx, fresh, actor.id, input.agent.id, input.agent.groupVersion) : {};
     const seq = fresh.lastSeq + 1;
-    await tx.insert(s.messengerMessage).values({ id: input.id, workspaceId: c.workspaceId, conversationId: id, seq, authorId: actor.id, body: input.body, replyToId: input.replyToId });
+    await tx.insert(s.messengerMessage).values({ ...agentFields, id: input.id, workspaceId: c.workspaceId, conversationId: id, seq, authorId: actor.id, body: input.body, replyToId: input.replyToId });
     if (attachments.length) await tx.update(s.messengerAttachment).set({ messageId: input.id }).where(and(eq(s.messengerAttachment.workspaceId, c.workspaceId), inArray(s.messengerAttachment.id, attachments.map(a => a.id))));
     await tx.update(s.conversation).set({ lastSeq: seq, updatedAt: new Date() }).where(and(eq(s.conversation.workspaceId, c.workspaceId), eq(s.conversation.id, id)));
     await tx.update(s.conversationMember).set({ archived: false }).where(memberWhere(c.workspaceId, id));
@@ -145,7 +149,7 @@ export async function send(actor: SessionUser, id: string, input: z.infer<typeof
     await wake(tx, c.workspaceId, id); return (await messages(tx, c.workspaceId, id)).items.find(m => m.id === input.id)!;
   });
   // ADR 0323: „@KI“ – the assistant answers in the background (only once per message)
-  afterSend(actor, id, input.id, input.body);
+  if (!input.agent) afterSend(actor, id, input.id, input.body);
   return sent;
 }
 export async function changeMessage(actor: SessionUser, cid: string, mid: string, input: z.infer<typeof messengerEditInput>, remove = false) {
@@ -155,7 +159,7 @@ export async function changeMessage(actor: SessionUser, cid: string, mid: string
     const [m] = await tx.select().from(s.messengerMessage).where(and(messageWhere(c.workspaceId, cid), eq(s.messengerMessage.id, mid)));
     if (!m || m.deletedAt) throw notFound(); if (m.authorId !== actor.id) throw forbidden(); if (m.version !== input.expectedVersion) throw versionConflict(m);
     if (!remove && !input.body) throw badRequest('Der Nachrichtentext darf nicht leer sein.');
-    await tx.update(s.messengerMessage).set({ body: remove ? '' : input.body, editedAt: new Date(), deletedAt: remove ? new Date() : null, version: m.version + 1 }).where(and(messageWhere(c.workspaceId, cid), eq(s.messengerMessage.id, mid)));
+    await tx.update(s.messengerMessage).set({ ...((m.agentState === 'queued' || m.agentState === 'running') ? { agentState: 'failed' as const, agentDeadline: null } : {}), body: remove ? '' : input.body, editedAt: new Date(), deletedAt: remove ? new Date() : null, version: m.version + 1 }).where(and(messageWhere(c.workspaceId, cid), eq(s.messengerMessage.id, mid)));
     await wake(tx, c.workspaceId, cid); return { version: m.version + 1 };
   });
 }

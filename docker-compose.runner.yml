@@ -1,0 +1,27 @@
+name: werft-runner-${WERFT_RUNNER_KIND:-mock}
+services:
+  runner:
+    image: werft-runner-${WERFT_RUNNER_KIND:-mock}:0.1.0
+    pull_policy: never
+    build:
+      context: ./tools
+      dockerfile: Dockerfile.runner
+      target: ${WERFT_RUNNER_KIND:-mock}
+    environment:
+      WERFT_AGENT_CHAT: "${WERFT_AGENT_CHAT:-0}"
+      WERFT_RUNNER_URL: "${WERFT_RUNNER_URL:?Set the trusted Werft HTTPS origin}"
+    init: true
+    user: "1000:1000"
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: ["no-new-privileges:true"]
+    pids_limit: 128
+    mem_limit: 768m
+    cpus: 1.0
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=128m,mode=1777
+    volumes:
+      - state:/state
+    restart: "on-failure:5"
+volumes:
+  state:

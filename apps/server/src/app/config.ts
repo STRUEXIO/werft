@@ -44,6 +44,14 @@ const schema = z.object({
   publicDir: z.string(),
   version: z.string(),
   timeZone: z.string(),
+  agents: z.boolean(),
+  agentLocalUrl: z.string().refine(value => {
+    if (!value) return true;
+    const url = URL.parse(value);
+    return !!url && ['http:', 'https:'].includes(url.protocol) && !url.username && !url.password && !url.search && !url.hash;
+  }, 'Expected an HTTP(S) model API base URL without credentials'),
+  agentLocalModels: z.array(z.string().min(1).max(120).regex(/^[a-zA-Z0-9_][a-zA-Z0-9_.:/-]*$/).refine(m => !/[:_-]cloud$/i.test(m))).max(32),
+  agentDailyLimit: z.coerce.number().int().min(0).max(100000),
   instanceName: z.string().min(1).max(80),
   /** ADR 0244: language for people without a personal choice (mails) and for requests without one */
   defaultLanguage: z.enum(['en', 'de']),
@@ -117,6 +125,10 @@ function load() {
     publicDir: path.resolve(env('WERFT_PUBLIC_DIR') ?? './public'),
     version: env('WERFT_VERSION') ?? '0.1.0-dev',
     timeZone: process.env.TZ,
+    agents: env('WERFT_AGENTS') === '1',
+    agentLocalUrl: env('WERFT_AGENTS') === '1' ? env('WERFT_AGENT_LOCAL_URL')?.trim().replace(/\/+$/, '') ?? '' : '',
+    agentLocalModels: env('WERFT_AGENTS') === '1' ? [...new Set((env('WERFT_AGENT_LOCAL_MODELS') ?? '').split(',').map(m => m.trim()).filter(Boolean))] : [],
+    agentDailyLimit: env('WERFT_AGENT_DAILY_LIMIT') ?? '20',
     instanceName: env('WERFT_INSTANCE_NAME') ?? 'Werft',
     defaultLanguage: env('WERFT_LANGUAGE') ?? 'en',
     trashDays: env('WERFT_TRASH_DAYS') ?? '30',

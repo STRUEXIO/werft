@@ -11,7 +11,7 @@ import { toast } from '../../platform/toast.js';
  * 0.150 (ADR 0152): Contents of the project menu and the tool menu “Set up tasks” – loaded separately (only
  * when opening or when idling) to keep the starter package small (F13).
  */
-type Open = Record<'settings' | 'people' | 'sharing' | 'external' | 'tools' | 'area' | 'mine' | 'plan' | 'auto' | 'hooks' | 'dup' | 'report' | 'activity' | 'help' | 'archive' | 'unarchive' | 'trash' | 'workspace', () => void>;
+type Open = Record<'agents' | 'settings' | 'people' | 'sharing' | 'external' | 'tools' | 'area' | 'mine' | 'plan' | 'auto' | 'hooks' | 'dup' | 'report' | 'activity' | 'help' | 'archive' | 'unarchive' | 'trash' | 'workspace', () => void>;
 
 export function ProjectMenuItems({ project, members, hasAreas, hasPrivate = false, edit, open, onAi }: { project: ProjectDto; members: number; hasAreas: boolean; hasPrivate?: boolean; edit: boolean; open: Open; onAi?: () => void }) {
   const me = useMe();
@@ -36,6 +36,7 @@ export function ProjectMenuItems({ project, members, hasAreas, hasPrivate = fals
                               <Settings2 className="size-4" aria-hidden /> {t('settings.menu')}
                             </MenuItem>
                           )}
+                          {edit&&me.data?.agents&&<MenuItem onSelect={()=>setTimeout(open.agents,0)}><Sparkles className="size-4" aria-hidden/>{t('agents.title')}</MenuItem>}
                           <MenuItem onSelect={() => open.people()}>
                             <Users className="size-4" aria-hidden /> {t('project.people')} ({members})
                           </MenuItem>

@@ -50,6 +50,7 @@ export interface CommentDto {
   version: number;
   /** ADR 0324: answer of the AI assistant to „@KI“ in a comment – who asked, which comment, sources all readers may see */
   bot?: 'assistant';
+  agentName?: string;
   sources?: AssistantSourceDto[];
   askedBy?: string | null;
   questionId?: string | null;
@@ -113,7 +114,7 @@ export interface FollowDto {
   count: number;
 }
 
-export const NOTIFICATION_KINDS = ['mention', 'comment', 'assigned', 'completed', 'emergency', 'topic', 'reply', 'reminder', 'unblocked', 'approval', 'approved', 'changes', 'intake', 'intake_assigned', 'automation', 'decision', 'decided', 'shift', 'event', 'member_joined', 'chat', 'poll', 'quota'] as const;
+export const NOTIFICATION_KINDS = ['mention', 'comment', 'assigned', 'completed', 'emergency', 'topic', 'reply', 'reminder', 'unblocked', 'approval', 'approved', 'changes', 'intake', 'intake_assigned', 'automation', 'decision', 'decided', 'shift', 'event', 'member_joined', 'chat', 'poll', 'quota', 'agent_review', 'agent_failed'] as const;
 export type NotificationKind = (typeof NOTIFICATION_KINDS)[number];
 
 export const NOTIFY_EMAIL_MODES = ['off', 'instant', 'digest'] as const;
@@ -123,7 +124,10 @@ export type NotifyRules = Record<NotificationKind, NotifyRule>;
 export const notifyOverridesSchema = /* @__PURE__ */ (() => z.partialRecord(z.enum(NOTIFICATION_KINDS), z.object({ inbox: z.boolean().optional(), email: z.enum(NOTIFY_EMAIL_MODES).optional(), push: z.boolean().optional() }).strict()))();
 export type NotifyOverrides = z.infer<typeof notifyOverridesSchema>;
 export const notifyRulesSchema = /* @__PURE__ */ (() => z.record(z.enum(NOTIFICATION_KINDS), notifyRuleSchema))();
-export const DEFAULT_NOTIFY_RULES = /* @__PURE__ */ (() => Object.fromEntries(NOTIFICATION_KINDS.map(kind => [kind, { inbox: true, email: kind === 'member_joined' ? 'instant' : 'digest', push: kind !== 'member_joined' }])) as NotifyRules)();
+export const DEFAULT_NOTIFY_RULES = /* @__PURE__ */ (() => Object.fromEntries(NOTIFICATION_KINDS.map(kind => {
+  if (kind === 'agent_review' || kind === 'agent_failed') return [kind, { inbox: true, email: 'off', push: false }];
+  return [kind, { inbox: true, email: kind === 'member_joined' ? 'instant' : 'digest', push: kind !== 'member_joined' }];
+})) as NotifyRules)();
 export function resolveNotifyRules(defaults: NotifyRules, overrides: NotifyOverrides): NotifyRules {
   return Object.fromEntries(NOTIFICATION_KINDS.map(kind => [kind, { ...defaults[kind], ...overrides[kind] }])) as NotifyRules;
 }

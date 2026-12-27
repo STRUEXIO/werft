@@ -1,3 +1,5 @@
+import { groupDirectory } from '../agents/groupChat.js';
+import { config } from '../../app/config.js';
 import { Hono } from 'hono';
 import { z } from 'zod';
 import { and, eq } from 'drizzle-orm';
@@ -47,7 +49,17 @@ messengerRoutes.get('/messenger/:id/messages', async c => {
   const before = z.coerce.number().int().positive().safeParse(c.req.query('before'));
   return c.json(await repo.messages(db, conversation.workspaceId, conversation.id, before.success ? before.data : undefined, c.req.query('q')?.trim().slice(0, 200)));
 });
-messengerRoutes.post('/messenger/:id/messages', async c => { const r = await service.send(requireUser(c), c.req.param('id'), await parseJson(c, messengerMessageInput)); return c.json(r.body, r.status); });
+messengerRoutes.get('/messenger/:id/agents', async c => {
+  c.header('Cache-Control', 'private, no-store');
+  if (c.get('token') || !config.agents) throw notFound();
+  return c.json(await groupDirectory(requireUser(c), c.req.param('id')));
+});
+messengerRoutes.post('/messenger/:id/messages', async c => {
+  const input = await parseJson(c, messengerMessageInput);
+  if (input.agent && (c.get('token') || !config.agents)) throw notFound();
+  const r = await service.send(requireUser(c), c.req.param('id'), input);
+  return c.json(r.body, r.status);
+});
 messengerRoutes.patch('/messenger/:id/messages/:mid', async c => { const r = await service.changeMessage(requireUser(c), c.req.param('id'), c.req.param('mid'), await parseJson(c, messengerEditInput)); return c.json(r.body, r.status); });
 messengerRoutes.delete('/messenger/:id/messages/:mid', async c => { const r = await service.changeMessage(requireUser(c), c.req.param('id'), c.req.param('mid'), await parseJson(c, messengerEditInput), true); return c.json(r.body, r.status); });
 messengerRoutes.put('/messenger/:id/messages/:mid/reactions', async c => { const r = await service.react(requireUser(c), c.req.param('id'), c.req.param('mid'), await parseJson(c, messengerReactionInput)); return c.json(r.body, r.status); });

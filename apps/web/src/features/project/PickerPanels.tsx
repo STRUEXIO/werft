@@ -1,3 +1,4 @@
+import { AgentPicker } from './AgentPicker.js';
 import '../../i18n/deLazy.js';
 import { useState } from 'react';
 import { Check, Flag, Plus, Trash2 } from 'lucide-react';
@@ -137,7 +138,7 @@ function PeoplePicker({ task, members }: { task: TaskDto; members: ProjectMember
         );
       })}
       {members.length < 2 && <li className="px-2 py-1 text-xs text-zinc-500">{t('task.noMembers')}</li>}
-    </ul></>
+    </ul><AgentPicker task={task} query={query}/></>
   );
 }
 

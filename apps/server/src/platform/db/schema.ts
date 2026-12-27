@@ -59,3 +59,4 @@ export * from '../../modules/capacity/schema.js';
 export * from '../../modules/jira/schema.js';
 export * from '../../modules/ai/schema.js';
 export * from '../../modules/drives/schema.js';
+export * from '../../modules/agents/schema.js';

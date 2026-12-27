@@ -45,7 +45,7 @@ export const normalizeAiBase = (raw: string) => {
 };
 
 export class AiError extends AppError {
-  constructor(status: 409 | 502 | 504, message: string) {
+  constructor(status: 409 | 502 | 504, message: string, readonly upstreamStatus?: number) {
     super(status, 'ai', message);
   }
 }
@@ -93,7 +93,7 @@ export async function listModels(c: Omit<AiConn, 'model'>): Promise<string[] | n
   } catch (e) {
     throw new AiError((e as Error).name === 'TimeoutError' ? 504 : 502, 'Die KI-Schnittstelle ist nicht erreichbar.');
   }
-  if (res.status === 401 || res.status === 403) throw new AiError(502, 'Die KI-Schnittstelle lehnt den Zugang ab – bitte Schlüssel in der Verwaltung prüfen.');
+  if (res.status === 401 || res.status === 403) throw new AiError(502, 'Die KI-Schnittstelle lehnt den Zugang ab – bitte Schlüssel in der Verwaltung prüfen.', res.status);
   if (!res.ok) {
     const reason = providerReason(await res.text().catch(() => ''));
     throw new AiError(502, reason ? `Die KI-Schnittstelle antwortet mit Fehler ${res.status}: ${reason}` : `Die KI-Schnittstelle antwortet mit Fehler ${res.status}.`);
@@ -138,11 +138,11 @@ async function request(c: AiConn, body: Record<string, unknown>, maxTokens: numb
     const reason = providerReason(await res.clone().text().catch(() => ''));
     if (/tool|function/i.test(reason)) throw new AiNoTools(reason);
   }
-  if (res.status === 401 || res.status === 403) throw new AiError(502, 'Die KI-Schnittstelle lehnt den Zugang ab – bitte Schlüssel in der Verwaltung prüfen.');
+  if (res.status === 401 || res.status === 403) throw new AiError(502, 'Die KI-Schnittstelle lehnt den Zugang ab – bitte Schlüssel in der Verwaltung prüfen.', res.status);
   if (res.status === 429) {
     const reason = providerReason(await res.text().catch(() => ''));
-    if (/quota|billing|credit/i.test(reason)) throw new AiError(502, `Beim KI-Dienst ist das Guthaben bzw. Kontingent aufgebraucht: ${reason}`);
-    throw new AiError(502, 'Die KI-Schnittstelle ist gerade ausgelastet – bitte später noch einmal.');
+    if (/quota|billing|credit/i.test(reason)) throw new AiError(502, `Beim KI-Dienst ist das Guthaben bzw. Kontingent aufgebraucht: ${reason}`, res.status);
+    throw new AiError(502, 'Die KI-Schnittstelle ist gerade ausgelastet – bitte später noch einmal.', res.status);
   }
   if (!res.ok) {
     const reason = providerReason(await res.text().catch(() => ''));
@@ -152,13 +152,21 @@ async function request(c: AiConn, body: Record<string, unknown>, maxTokens: numb
 }
 
 /** One completion: system + user message → text. Low temperature, bounded length, 120 s. */
-export async function complete(system: string, userText: string, maxTokens = 900, c: AiConn | null = conn): Promise<string> {
+export async function complete(system: string, userText: string, maxTokens = 900, c: AiConn | null = conn,
+  onUsage?: (input: number, output: number) => Promise<void>): Promise<string> {
   if (!c) throw new AiError(409, 'Keine KI-Schnittstelle eingerichtet.');
   const body =
     c.kind === 'anthropic'
       ? { model: c.model, max_tokens: maxTokens, temperature: 0.2, system, messages: [{ role: 'user', content: userText }] }
       : { model: c.model, max_tokens: maxTokens, temperature: 0.2, messages: [{ role: 'system', content: system }, { role: 'user', content: userText }] };
   const data = (await request(c, body, maxTokens)) as { content?: { type: string; text?: string }[]; choices?: { message?: { content?: string } }[] } | null;
+  if (onUsage) {
+    const usage = (data as { usage?: Record<string, unknown> } | null)?.usage;
+    const valid = (value: unknown): value is number => typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 2147483647;
+    const input = c.kind === 'anthropic' ? usage?.input_tokens : usage?.prompt_tokens;
+    const output = c.kind === 'anthropic' ? usage?.output_tokens : usage?.completion_tokens;
+    if (valid(input) && valid(output)) await onUsage(input, output);
+  }
   const text = c.kind === 'anthropic' ? (data?.content ?? []).filter((b) => b.type === 'text').map((b) => b.text ?? '').join('') : (data?.choices?.[0]?.message?.content ?? '');
   if (!text.trim()) throw new AiError(502, 'Die KI-Schnittstelle hat keine Antwort geliefert.');
   // callers cut their own results; task lists from long notes need room (ADR 0369)

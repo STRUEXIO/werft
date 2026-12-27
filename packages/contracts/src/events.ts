@@ -116,6 +116,7 @@ export const EVENT_TYPES = [
   /** F11 (ADR 0289): effort of a task changed */
   'task.effort',
   /** F10 (ADR 0293): Jira links of a task changed */
+  'task.agents',
   'task.jira',
   'intake.form.changed',
   // ADR 0066: Rules Run (only lead/members with "Edit")

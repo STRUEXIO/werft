@@ -4,7 +4,7 @@
 # Required variables: WERFT_URL, WERFT_SECRET and DB_PASSWORD
 services:
   app:
-    image: ${WERFT_IMAGE:-ghcr.io/struexio/werft:0.378.2}
+    image: ${WERFT_IMAGE:-ghcr.io/struexio/werft:0.379.0}
     restart: unless-stopped
     environment:
       # Public URL used for sign-in cookies, passkeys and links in email.
@@ -65,6 +65,10 @@ services:
       # Trusted proxies for client IP detection. If blank, use the admin setting (default private).
       WERFT_TRUSTED_PROXIES: ${WERFT_TRUSTED_PROXIES:-}
       WERFT_CLIENT_IP_HEADER: ${WERFT_CLIENT_IP_HEADER:-}
+      WERFT_AGENTS: ${WERFT_AGENTS:-0}
+      WERFT_AGENT_DAILY_LIMIT: ${WERFT_AGENT_DAILY_LIMIT:-20}
+      WERFT_AGENT_LOCAL_URL: ${WERFT_AGENT_LOCAL_URL:-}
+      WERFT_AGENT_LOCAL_MODELS: ${WERFT_AGENT_LOCAL_MODELS:-}
       WERFT_DB_POOL: ${WERFT_DB_POOL:-10}
       # Audit log retention in days. Administrators can change this setting.
       WERFT_AUDIT_DAYS: ${WERFT_AUDIT_DAYS:-365}

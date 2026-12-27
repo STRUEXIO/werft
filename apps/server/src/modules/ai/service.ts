@@ -113,10 +113,15 @@ export async function status(ctx: AiCtx): Promise<AiStatusDto> {
 
 export async function gate(ctx: AiCtx, use: AiUse, opts: { skipRateLimit?: boolean } = {}) {
   const c = aiConn(use);
-  if (!c || ctx.role === 'guest') throw notFound();
+  if (!c) throw notFound();
+  await gateAiAccess(ctx, opts);
+  return c;
+}
+
+export async function gateAiAccess(ctx: AiCtx, opts: { skipRateLimit?: boolean } = {}) {
+  if (ctx.role === 'guest') throw notFound();
   if (!(await policyAllows(ctx.workspaceId, 'ai'))) throw forbidden(policyMessage('ai'));
   if (!opts.skipRateLimit) await hit(`ai:${ctx.actor.id}`, 20, 10 * 60_000);
-  return c;
 }
 
 /** What the person sees of the project: titles, states, dates, assignee names */

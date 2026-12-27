@@ -1,3 +1,17 @@
+# Werft 0.379.0 · 2026-12-27
+
+### Werft Agents beta
+
+Project teams can assign tasks to an agent, request a draft and review the result before publishing it. Compare revisions, ask for changes or cancel an active run. Project leads can limit who starts work, set daily limits and schedule recurring assignments.
+
+Chat with a paired Codex agent inside a project and turn a reply into a task after reviewing the title and description. In a group, choose **Ask a project agent** to share a question and its answer. Everyone must have access to the project. The agent receives the question and its profile without group history or attachments.
+
+### Upgrading
+
+Werft Agents is off by default. Existing installations can keep using the Werft Assistant independently. Back up your database and files before upgrading. To try the beta with fictional tasks, set `WERFT_AGENTS=1`, recreate the server container and enable agents in the workspace. Chat requires a compatible Codex runner with `WERFT_AGENT_CHAT=1`. Each question counts toward the daily start limit.
+
+Please share setup and workflow feedback in GitHub Issues. Use fictional examples and omit private messages, credentials and pairing codes.
+
 # Werft 0.378.2 · 2026-12-26
 
 The installed app starts much faster on slow connections. It opens the stored version and the last known data at once and loads updates in the background. A notice offers the new version when it is ready.

@@ -6,6 +6,8 @@ import { useUploads } from '../../platform/uploads.js';
 import { useRights } from '../../platform/rights.js';
 import { t } from '../../i18n/index.js';
 import { Button, Field, Select } from '../../ui/ui.js';
+import { useAgentAssignment } from './AgentPicker.js';
+import { mentionName } from './agentMention.js';
 import { DescriptionEditor } from './DescriptionEditor.js';
 import { commentDraftKey } from './collabActions.js';
 import { addComment, editComment } from './commentActions.js';
@@ -14,6 +16,7 @@ import { QuoteFields } from './QuoteFields.js';
 import { commentDocument, commentDraft } from './commentDocuments.js';
 
 export default function CommentEditor(p: { projectId: string; taskId: string; members: ProjectMemberDto[]; me: string; comment?: CommentDto; onDone?: () => void }) {
+  const agentName = mentionName(useAgentAssignment({ id: p.taskId }).selected);
   const key = p.comment ? `comment-edit.${p.comment.id}` : commentDraftKey(p.taskId);
   const initial = p.comment ? commentDraft(p.comment.bodyDoc ?? commentDocument(p.comment.body)) : '';
   const [text, setText] = useDraftText(key, initial);
@@ -50,13 +53,15 @@ export default function CommentEditor(p: { projectId: string; taskId: string; me
     <div className="space-y-3">
     {protocol.kind === 'quote' && <h4 className="text-sm font-semibold">{t('quote.original')}</h4>}
     {protocol.kind === 'test' && <h4 className="text-sm font-semibold">{t('protocol.steps')}</h4>}
-    <DescriptionEditor task={{ id: p.taskId, projectId: p.projectId }} members={p.members} value={serializeDescription(doc)} editable={rights.comment} label={t(protocol.kind === 'quote' ? 'quote.original' : p.comment ? 'comment.editLabel' : 'comment.placeholder')} hint={t('comment.richHint')} onChange={value => setText(commentDraft(JSON.parse(value)))} onBlur={() => {}} onSubmit={send} />
+    <DescriptionEditor agentName={agentName} task={{ id: p.taskId, projectId: p.projectId }} members={p.members} value={serializeDescription(doc)} editable={rights.comment} label={t(protocol.kind === 'quote' ? 'quote.original' : p.comment ? 'comment.editLabel' : 'comment.placeholder')} hint={t('comment.richHint')} onChange={value => setText(commentDraft(JSON.parse(value)))} onBlur={() => {}} onSubmit={send} />
     </div>
     {protocol.kind === 'test' && <>{(['expectation', 'result'] as const).map(field => <div key={field} className="space-y-3 border-t border-zinc-200 pt-4 dark:border-zinc-700">
       <h4 className="text-sm font-semibold">{t(`protocol.${field}` as const)}</h4>
       <DescriptionEditor task={{ id: p.taskId, projectId: p.projectId }} members={p.members} value={serializeDescription(field === 'expectation' ? expectationDoc : resultDoc)} editable={rights.comment} label={t(`protocol.${field}` as const)} hint={t('comment.richHint')} onChange={value => { const next = JSON.parse(value); setProtocol({ [field]: descriptionText(next).trim(), [field + 'Doc']: next }); }} onBlur={() => {}} onSubmit={send} />
     </div>)}</>}
     {protocol.kind === 'quote' && <QuoteFields projectId={p.projectId} taskId={p.taskId} members={p.members} quote={quote} onChange={quote => setProtocol({ quote })} onSubmit={send} />}
+    {agentName && body.toLowerCase().startsWith('@' + agentName.toLowerCase() + ' ') &&
+      <p className="text-sm text-violet-700 dark:text-violet-300">{t('agents.afterComment')}</p>}
     {tooLong && <p role="alert" className="text-sm text-red-600">{t('comment.tooLong')}</p>}
     <div className="flex justify-end gap-2">
       {p.comment && <Button type="button" variant="ghost" onClick={() => { drafts.clear(key); drafts.clear(key + ':protocol'); p.onDone?.(); }}>{t('common.cancel')}</Button>}

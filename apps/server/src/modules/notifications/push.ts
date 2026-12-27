@@ -75,6 +75,8 @@ const KIND_TEXT: Record<NotificationKind, string> = {
   approved: trs('{actor} hat abgenommen'),
   changes: trs('{actor} bittet um Änderungen'),
   intake: trs('Neuer Vorgang im Eingang'),
+  agent_review: trs('Agentenergebnis bereit zur Prüfung'),
+  agent_failed: trs('Agentenlauf fehlgeschlagen'),
   automation: trs('Erinnerung aus einer Projektregel'),
   intake_assigned: trs('{actor} hat dir einen Vorgang im Eingang übertragen'),
   decision: trs('{actor} bittet dich um eine Entscheidung'),

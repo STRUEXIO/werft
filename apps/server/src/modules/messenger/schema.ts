@@ -43,10 +43,19 @@ export const messengerMessage = pgTable('messenger_message', {
   id: uuid('id').primaryKey(), workspaceId: uuid('workspace_id').notNull(), conversationId: uuid('conversation_id').notNull(),
   seq: integer('seq').notNull(), authorId: text('author_id').references(() => user.id, { onDelete: 'set null' }),
   body: text('body').notNull(), replyToId: uuid('reply_to_id'), version: integer('version').notNull().default(1),
+  agentName: text('agent_name'),
+  agentId: uuid('agent_id'),
+  agentJob: uuid('agent_job'),
+  agentState: text('agent_state').$type<'queued' | 'running' | 'answered' | 'failed'>(),
+  agentDeadline: ts('agent_deadline'),
+  groupVersion: integer('group_version'),
   /** ADR 0323: answer of the AI assistant („@KI“) – author is empty, `askedBy` the asking person, sources visible to all */
   bot: text('bot').$type<'assistant'>(), sources: jsonb('sources').$type<AssistantSourceDto[]>(), askedBy: text('asked_by').references(() => user.id, { onDelete: 'set null' }),
   createdAt: ts('created_at').notNull().defaultNow(), editedAt: ts('edited_at'), deletedAt: ts('deleted_at'),
-}, t => [uniqueIndex('messenger_message_seq').on(t.conversationId, t.seq), index('messenger_message_workspace').on(t.workspaceId, t.conversationId), foreignKey({ columns: [t.workspaceId, t.conversationId], foreignColumns: [conversation.workspaceId, conversation.id] }).onDelete('cascade')]);
+}, t => [
+  index('messenger_agent_queue').on(t.agentId, t.agentState, t.createdAt).where(sql`${t.agentId} is not null`),
+  uniqueIndex('messenger_agent_job').on(t.agentJob).where(sql`${t.agentJob} is not null`),
+  uniqueIndex('messenger_message_seq').on(t.conversationId, t.seq), index('messenger_message_workspace').on(t.workspaceId, t.conversationId), foreignKey({ columns: [t.workspaceId, t.conversationId], foreignColumns: [conversation.workspaceId, conversation.id] }).onDelete('cascade')]);
 
 export const messengerAttachment = pgTable('messenger_attachment', {
   id: uuid('id').primaryKey(), workspaceId: uuid('workspace_id').notNull(), conversationId: uuid('conversation_id').notNull(),
