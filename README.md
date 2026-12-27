@@ -14,6 +14,7 @@
 </p>
 
 <p align="center">
+  <a href="https://demo.werft-app.de/"><strong>Try the live demo</strong></a> &nbsp;
   <a href="#run-locally">Docker Compose</a> &nbsp;
   <a href="docs/features.md">All features</a> &nbsp;
   <a href="docs/index.md">Handbook</a>
@@ -25,6 +26,8 @@
   <a href="SECURITY.md">Security</a> &nbsp;
   <a href="README.de.md">Deutsch</a>
 </p>
+
+<p align="center">Choose the English or German account on the sign-in page. Everyone shares the same data, which resets nightly. Please use fictional data only.</p>
 
 ![Harbour exhibition board with open tasks and an exhibition text awaiting proofreading](docs/images/en-board.png)
 

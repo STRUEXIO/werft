@@ -14,6 +14,7 @@
 </p>
 
 <p align="center">
+  <a href="https://demo.werft-app.de/"><strong>Live-Demo öffnen</strong></a> &nbsp;
   <a href="#lokal-starten">Docker Compose</a> &nbsp;
   <a href="docs/features.de.md">Funktionen</a> &nbsp;
   <a href="docs/index.de.md">Handbuch</a>
@@ -25,6 +26,8 @@
   <a href="SECURITY.md">Sicherheit</a> &nbsp;
   <a href="README.md">English</a>
 </p>
+
+<p align="center">Auf der Anmeldeseite findet ihr die deutschen und englischen Zugangsdaten. Alle teilen sich die Demo. Sie wird jede Nacht zurückgesetzt. Bitte verwendet nur fiktive Daten.</p>
 
 ![Werft-Board zum Website-Relaunch des Hafenmuseums mit offenen Aufgaben, laufenden Arbeiten, Prüfungen und erledigten Aufgaben](.github/screenshots/board.png)
 
