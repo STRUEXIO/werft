@@ -465,13 +465,18 @@ export async function overview(q: Q, projectId: string, today: string, access?: 
 export async function taskTable(q: Q, projectId: string, query: TableQuery, access?: Access, area?: AreaScope): Promise<TaskTablePageDto> {
   const today = query.today ?? new Date().toISOString().slice(0, 10);
   const like = query.q ? `%${query.q.replace(/[\\%_]/g, (m) => `\\${m}`)}%` : null;
+  const includeChildren = query.assignee && query.subtasks === '1';
+  const visibleParent = and(eq(task.projectId, projectId), isNull(task.archivedAt),
+    isNull(task.parentId), access ? taskCondition(access) : undefined);
   // P25: "42", "#42" or "course-42" also finds the task with this number
   const num = query.q ? /^(?:#|[A-Za-z][A-Za-z0-9]{1,5}-)?(\d{1,7})$/.exec(query.q)?.[1] : undefined;
   const where = and(
     eq(task.projectId, projectId),
     scopeCondition(area, task.areaId),
     isNull(task.archivedAt),
-    isNull(task.parentId),
+    includeChildren
+      ? or(isNull(task.parentId), inArray(task.parentId, q.select({ id: task.id }).from(task).where(visibleParent)))
+      : isNull(task.parentId),
     access ? taskCondition(access) : undefined,
     query.state === 'open' ? isNull(task.completedAt) : query.state === 'done' ? isNotNull(task.completedAt) : undefined,
     like ? (num ? dsql`(${task.title} ilike ${like} or ${task.number} = ${Number(num)})` : dsql`${task.title} ilike ${like}`) : undefined,
@@ -539,7 +544,18 @@ export async function taskTable(q: Q, projectId: string, query: TableQuery, acce
     .offset(query.offset);
   const [c] = await q.select({ n: dsql<number>`count(*)::int` }).from(task).where(filtered);
   const listCounts = query.assignee ? await q.select({listId:task.listId,total:dsql<number>`count(*)::int`}).from(task).where(filtered).groupBy(task.listId) : undefined;
-  return { items: await taskDtos(q, rows.map((r) => r.t)), total: Number(c?.n ?? 0), ...(listCounts?{listCounts}:{} ) };
+  const items = await taskDtos(q, rows.map((r) => r.t));
+  const parentIds = [...new Set(items.flatMap(item => item.parentId ? [item.parentId] : []))];
+  if (parentIds.length) {
+    const parents = await q.select({ id: task.id, title: task.title }).from(task)
+      .where(and(visibleParent, inArray(task.id, parentIds)));
+    const titles = new Map(parents.map(parent => [parent.id, parent.title]));
+    for (const item of items) {
+      const title = item.parentId && titles.get(item.parentId);
+      if (title) item.parentTitle = title;
+    }
+  }
+  return { items, total: Number(c?.n ?? 0), ...(listCounts ? { listCounts } : {}) };
 }
 
 /** Sort by field (P18) by species; last empty values. Unknown field → List order. */

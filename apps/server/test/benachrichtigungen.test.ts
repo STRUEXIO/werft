@@ -62,6 +62,12 @@ dbDescribe('Notifications by email and push', () => {
     await as(ana).post('/api/me/push', sub('ana-laptop'));
     const sent = await pushes();
     sent.length = 0;
+    const endpoint = sub('ana-handy').endpoint;
+    expect((await as(ben).post('/api/me/push/test', { endpoint })).data.result).toBe('missing');
+    expect((await as(ana).post('/api/me/push/test', { endpoint })).data.result).toBe('accepted');
+    expect(sent.map(item => item.endpoint)).toEqual([endpoint]);
+    expect(sent[0]!.message.tag).toBe('werft-test');
+    sent.length = 0;
     await as(ben).post(`/api/tasks/${taskId}/comments`, { opId: op(), body: 'Geheimer Kommentartext' });
     await drain();
     expect(sent.map((s) => s.endpoint).sort()).toEqual(['https://push.example/ana-handy', 'https://push.example/ana-laptop']);

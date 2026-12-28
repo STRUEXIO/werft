@@ -926,6 +926,7 @@ const RowBody = memo(function RowBody(p: Omit<RowProps, 'tabbable'> & { touch: b
             data-task-title=""
             className={`min-h-11 min-w-0 text-left break-words ${compact ? 'pointer-fine:min-h-9' : ''} ${shown.wrap ? 'py-2 sm:py-2' : 'max-sm:line-clamp-2 max-sm:my-2 max-sm:min-h-0 sm:truncate'} max-sm:order-0 max-sm:basis-full ${done ? 'text-zinc-500 line-through dark:text-zinc-400' : ''} ${pending ? 'opacity-60' : ''}`}
           >
+            {task.parentTitle && <span data-parent-title="" className="block truncate text-xs font-normal text-zinc-500">{task.parentTitle}</span>}
             {task.title}
           </button>
         )}

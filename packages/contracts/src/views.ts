@@ -26,6 +26,7 @@ export const tableQuery = z.object({
   status: idList,
   lists: idList,
   label: uuidSchema.optional(),
+  subtasks: z.literal('1').optional(),
   /** Person (User ID) or “none” = without responsible */
   assignee: z.string().min(1).max(100).optional(),
   /** ADR 0227: Involved contact (ID) or “none” = without participants – only with personal data right, otherwise ignored */

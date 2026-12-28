@@ -1199,6 +1199,7 @@ export const de = {
   'taskArea.undoFailed': "Die Aufgabe konnte nicht zurückverschoben werden. Bitte prüfe ihren aktuellen Ort.",
   'taskPerson.label': "Nach Zuständigkeit filtern",
   'taskPerson.all': "Alle Personen",
+  'taskPerson.subtasks': "Unteraufgaben einbeziehen",
   'taskPerson.me': "Mir zugewiesen",
   'taskPerson.none': "Ohne Zuständigkeit",
   'taskPerson.unknown': "Gewählte Person",

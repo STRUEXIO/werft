@@ -466,6 +466,7 @@ export const taskBindingInput = /* @__PURE__ */ (() => z.object({
 }))();
 
 export interface TaskDto {
+  parentTitle?: string | null;
   id: string;
   /**
    * W-R06 (ADR 0173): only in the response of a status change – text of the target's guidance rules

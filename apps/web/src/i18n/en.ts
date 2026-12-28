@@ -1165,6 +1165,7 @@ export const en = {
   'taskPerson.noAssignee': "Unassigned",
   'taskPerson.label': "Filter by responsibility",
   'taskPerson.all': "All people",
+  'taskPerson.subtasks': "Include subtasks",
   'taskPerson.me': "Assigned to me",
   'taskPerson.none': "Unassigned",
   'taskPerson.unknown': "Selected person",

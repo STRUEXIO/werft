@@ -375,11 +375,18 @@ export function ProjectPage({
   const ordering = sortValues[sortKey] ?? listOrder(storage.get(sortKey));
   const sorted = tool === 'tasks' && view === 'liste' && ordering.sort !== 'position';
   const personActive = tool === 'tasks' && (view === 'liste' || view === 'board') && !!personFilter;
+  const subtaskKey = `werft.personFilter.subtasks.${me.data?.user.id}`;
+  const [subtaskPreferences, setSubtaskPreferences] = useState<Record<string, boolean>>({});
+  const includeSubtasks = subtaskPreferences[subtaskKey] ?? (storage.get(subtaskKey) !== false);
+  const changeSubtasks = useCallback((value: boolean) => {
+    setSubtaskPreferences(old => ({ ...old, [subtaskKey]: value }));
+    storage.set(subtaskKey, value);
+  }, [subtaskKey]);
   const serverOrdered = sorted || personActive;
   const serverPaged=serverOrdered || (tool==='tasks' && (view==='liste' || view==='board') && (!!chosenList || areaFilter!=='alle'));
   const sortCandidates = (snap.data?.lists ?? []).filter(l => areaMatcher(areas, areaFilter)(l.areaId));
   const sortLists = (sortCandidates.some(l => l.id === chosenList) ? sortCandidates.filter(l => l.id === chosenList) : sortCandidates).map(l => l.id);
-  const sortScope = (sortLists.length <= 200 ? `&lists=${sortLists.join(',') || '00000000-0000-0000-0000-000000000000'}` : '') + (areaFilter !== 'alle' ? `&area=${encodeURIComponent(areaFilter)}` : '') + (personActive ? `&assignee=${encodeURIComponent(personFilter)}` : '');
+  const sortScope = (sortLists.length <= 200 ? `&lists=${sortLists.join(',') || '00000000-0000-0000-0000-000000000000'}` : '') + (areaFilter !== 'alle' ? `&area=${encodeURIComponent(areaFilter)}` : '') + (personActive ? `${includeSubtasks ? '&subtasks=1' : ''}&assignee=${encodeURIComponent(personFilter)}` : '');
   const orderedOpen = useTaskTable(projectId, `state=open&sort=${sorted ? ordering.sort : 'position'}&dir=${sorted ? ordering.dir : 'asc'}${sortScope}`, serverPaged, !personActive);
   const orderedDone = useTaskTable(projectId, `state=done&sort=${sorted ? ordering.sort : 'position'}&dir=${sorted ? ordering.dir : 'asc'}${sortScope}`, serverPaged, !personActive);
   const changeOrder = useCallback((value: ListOrder) => { setSortValues(old => ({ ...old, [sortKey]: value })); storage.set(sortKey, value); },[sortKey]);
@@ -625,7 +632,7 @@ export function ProjectPage({
   const counts = new Map(snap.data.lists.map((l) => [l.id, l]));
   const sortedSource = serverPaged ? orderedOpen.data?.pages.flatMap(p => p.items) ?? [] : flatten(open.data);
   const sortedDoneSource = serverPaged ? orderedDone.data?.pages.flatMap(p => p.items) ?? [] : flatten(done.data);
-  const mergedTasks = withPending(sortedSource, sortedDoneSource, pending, serverPaged ? [...flatten(open.data), ...flatten(done.data)] : undefined);
+  const mergedTasks = withPending(sortedSource, sortedDoneSource, pending, serverPaged ? [...flatten(open.data), ...flatten(done.data)] : undefined, personActive && includeSubtasks);
   const matchingPerson = (task: TaskDto) => !personActive || (personFilter === 'none' ? task.assigneeIds.length === 0 : task.assigneeIds.includes(personFilter === 'me' ? me.data?.user.id ?? '' : personFilter));
   const filteredTasks = personActive ? {openTasks:mergedTasks.openTasks.filter(matchingPerson),doneTasks:mergedTasks.doneTasks.filter(matchingPerson)} : mergedTasks;
   const pendingTasks = sorted ? { openTasks: orderListTasks(filteredTasks.openTasks, ordering, statuses), doneTasks: orderListTasks(filteredTasks.doneTasks, ordering, statuses) } : filteredTasks;
@@ -638,6 +645,10 @@ export function ProjectPage({
   // Selectable: in the list the open cards, on the board also the completed cards
   const selectable = view === 'board' ? [...openTasks, ...doneTasks] : openTasks;
   const visible = full ? byList : firstRows(byList, lists, firstRowCount());
+  // Completed matches appear together below the open lists.
+  const renderedLists = personActive
+    ? lists.filter(list => visible.get(list.id)?.length)
+    : full ? lists : lists.filter((list, i) => i === 0 || visible.get(list.id)?.length);
   exportList.current = async () => {
     const m = await import('../export/taskExport.js');
     const scope = [m.areaScopeText(areas, areaFilter), personActive ? t('taskPerson.export',{person:personFilter==='me'?t('taskPerson.me'):personFilter==='none'?t('taskPerson.noAssignee'):members.find(m=>m.userId===personFilter)?.name ?? t('taskPerson.unknown')}) : null, t('export.scopeView', { name: t(view === 'board' ? 'view.board' : 'view.list') }), activeList ? t('export.scopeList', { name: m.listLabel(activeList) }) : null, view === 'liste' && showDone && doneTasks.length ? t('export.scopeDone') : null].filter((x): x is string => !!x);
@@ -763,7 +774,7 @@ export function ProjectPage({
         </Select>
         {rights.manage && <Button variant="ghost" className="max-sm:size-11 max-sm:shrink-0 max-sm:p-0" aria-label={t('listWorkflow.configure')} title={t('listWorkflow.configure')} disabled={!activeList && lists.length !== 1} onClick={() => setWorkflowOpen(true)}><Settings2 className="size-4" aria-hidden /><span className="hidden sm:inline">{t('listWorkflow.configure')}</span></Button>}
       </div>}
-        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1 sm:gap-2" data-task-controls="">{/* Task control in the white content header, to the right of list selection and list settings. */}<div className="flex items-center gap-0.5 rounded-lg bg-zinc-100 px-0.5 max-sm:order-last dark:bg-zinc-800/70" role="group" aria-label={t('tasks.viewTools')} data-task-view-tools="">{(view === 'liste' || view === 'board') && openTasks.length > 0 && !rights.guest && <SelectModeButton on={selectionMode} />}{(view === 'liste' || view === 'board') && (openTasks.length > 0 || doneTasks.length > 0) && <DisplayButton project={snap.data.project} list={activeList} view={view === 'board' ? 'board' : 'list'} />}{/* 0.150 (ADR 0152): Tasks tool menu – structure, labels, fields, import, select; no longer in the project menu */}{/* Start small (P5): in the empty project it remains with input field and “Add list” – inserting several lines imported directly there */}{(openTasks.length > 0 || doneTasks.length > 0 || allLists.length > 1) && <TasksToolMenu canManage={rights.manage} canEdit={rights.manage || rights.edit} onExport={() => openViewExport()} canSelect={openTasks.length > 0 && !rights.guest} singleList={lists.length === 1} onStructure={() => setStructureOpen(true)} onSection={() => (view !== 'liste' && setView('liste'), setTimeout(() => setSectionFor(lists[0]!.id), 0))} onLabels={() => setLabelsOpen(true)} onFields={() => setFieldsOpen(true)} onImport={() => openTaskImport({ projectId, areaFilter, listId: activeList?.id ?? lists[0]?.id })} onSelect={() => (view !== 'liste' && view !== 'board' && setView('liste'), selection.enter())} />}</div>{(view === 'liste' || view === 'board') && <TaskFilters person={personFilter} onPerson={changePerson} members={members} order={ordering} onOrder={changeOrder} canSort={view === 'liste' && (openTasks.length > 0 || doneTasks.length > 0 || sorted)} />}<TaskViewSwitch projectId={projectId} view={view} onChange={setView} tableFiltered={tableFiltered} /></div>
+        <div className="ml-auto flex min-w-0 max-w-full flex-wrap items-center justify-end gap-1 sm:gap-2" data-task-controls="">{/* Task control in the white content header, to the right of list selection and list settings. */}<div className="flex items-center gap-0.5 rounded-lg bg-zinc-100 px-0.5 max-sm:order-last dark:bg-zinc-800/70" role="group" aria-label={t('tasks.viewTools')} data-task-view-tools="">{(view === 'liste' || view === 'board') && openTasks.length > 0 && !rights.guest && <SelectModeButton on={selectionMode} />}{(view === 'liste' || view === 'board') && (openTasks.length > 0 || doneTasks.length > 0) && <DisplayButton project={snap.data.project} list={activeList} view={view === 'board' ? 'board' : 'list'} />}{/* 0.150 (ADR 0152): Tasks tool menu – structure, labels, fields, import, select; no longer in the project menu */}{/* Start small (P5): in the empty project it remains with input field and “Add list” – inserting several lines imported directly there */}{(openTasks.length > 0 || doneTasks.length > 0 || allLists.length > 1) && <TasksToolMenu canManage={rights.manage} canEdit={rights.manage || rights.edit} onExport={() => openViewExport()} canSelect={openTasks.length > 0 && !rights.guest} singleList={lists.length === 1} onStructure={() => setStructureOpen(true)} onSection={() => (view !== 'liste' && setView('liste'), setTimeout(() => setSectionFor(lists[0]!.id), 0))} onLabels={() => setLabelsOpen(true)} onFields={() => setFieldsOpen(true)} onImport={() => openTaskImport({ projectId, areaFilter, listId: activeList?.id ?? lists[0]?.id })} onSelect={() => (view !== 'liste' && view !== 'board' && setView('liste'), selection.enter())} />}</div>{(view === 'liste' || view === 'board') && <TaskFilters includeSubtasks={includeSubtasks} onSubtasks={changeSubtasks} person={personFilter} onPerson={changePerson} members={members} order={ordering} onOrder={changeOrder} canSort={view === 'liste' && (openTasks.length > 0 || doneTasks.length > 0 || sorted)} />}<TaskViewSwitch projectId={projectId} view={view} onChange={setView} tableFiltered={tableFiltered} /></div>
       </div>}
       {/* ADR 0248: tool heading with icon tile (lively style); tasks have their own toolbar, overview/journal their own head */}
       {tool !== 'tasks' && tool !== 'overview' && tool !== 'journal' && <ToolBanner tool={tool} />}
@@ -864,7 +875,7 @@ export function ProjectPage({
           <DndContext sensors={sensors} collisionDetection={listAreaCollision} onDragEnd={(e) => { if (!dropTaskInArea(e, openTasks) && !serverOrdered) handleListDragEnd(e, openTasks, snap.data.sections); }}>
             <TaskAreaDropTargets tasks={openTasks} lists={allLists} preview />
             {/* Stage D: first stage only lists with visible lines – 20 list headers including input field cost noticeable on mobile phone */}
-            {(full ? lists : lists.filter((l, i) => i === 0 || (visible.get(l.id)?.length ?? 0) > 0)).map((list) => (
+            {renderedLists.map((list) => (
               <DisplayScope key={list.id} project={displayForList(snap.data.project, list)} view="list"><ListSection
                 projectId={projectId}
                 list={list}
@@ -1219,14 +1230,14 @@ function AddList({ projectId, lists, areaId, onGuide }: { projectId: string; lis
  * Display = server status + open changes from the outgoing basket (even after reloading). What is done or
  * reopened by an open change immediately changes the section.
  */
-function withPending(open: TaskDto[], done: TaskDto[], pending: OutboxEntry[], confirmed?: TaskDto[]) {
+function withPending(open: TaskDto[], done: TaskDto[], pending: OutboxEntry[], confirmed?: TaskDto[], includeChildren = false) {
   if (!pending.length && !confirmed) return { openTasks: open, doneTasks: done };
   const doneIds = new Set(done.map((x) => x.id));
-  // Subtasks (also provisional) are in their task, not in the list
+  // Only responsibility filters show matching children as individual rows.
   const openIds = new Set(open.map((o) => o.id));
   // Paged views refetch after a live event; confirmed replies must remain visible after their overlay disappears.
   const latest = new Map(confirmed?.map(x => [x.id, x]));
-  const all = applyOverlays([...open, ...done.filter((x) => !openIds.has(x.id))].map(x => { const newer=latest.get(x.id); return newer && newer.version>x.version ? newer : x; }), pending).filter((x) => !x.parentId);
+  const all = applyOverlays([...open, ...done.filter((x) => !openIds.has(x.id))].map(x => { const newer=latest.get(x.id); return newer && newer.version>x.version ? newer : x; }), pending).filter((x) => includeChildren || !x.parentId);
   const openTasks = all.filter((x) => !x.completedAt).sort(compareTasks);
   // Done: Order of the server; freshly done above
   const order = new Map(done.map((x, i) => [x.id, i]));

@@ -117,6 +117,23 @@ export function Shell({
   useEffect(() => { if (island?.id && !island.pending && me.data?.user.id) recordProject(me.data.user.id, island.id); }, [island?.id, island?.pending, me.data?.user.id]);
   useEffect(() => { document.title = island ? `${island.name} · ${config.data?.instanceName ?? t('app.name')}` : config.data?.instanceName ?? t('app.name'); }, [island?.name, config.data?.instanceName]);
   const status = useConnectionStatus();
+  const connected = status === 'online';
+  const [showDisconnect, setShowDisconnect] = useState(false);
+  useEffect(() => {
+    // Restart the grace period on foregrounding, not on every reconnect attempt.
+    let timer: ReturnType<typeof setTimeout>;
+    function reset() {
+      clearTimeout(timer);
+      setShowDisconnect(false);
+      if (!connected && !document.hidden) timer = setTimeout(() => setShowDisconnect(true), 3000);
+    }
+    reset();
+    document.addEventListener('visibilitychange', reset);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', reset);
+    };
+  }, [connected]);
   const box = useOutboxStatus(outbox);
   const navigate = useNavigate();
   const [profile, setProfile] = useState(() => new URLSearchParams(location.search).has('loginMethods'));
@@ -234,7 +251,7 @@ export function Shell({
           </form>
           <div className="flex items-center justify-end gap-1 sm:gap-2">
             <div data-shell-sync="" className="hidden items-center gap-2 border-r border-zinc-200 pr-3 xl:flex dark:border-zinc-800">
-              <SyncStatus status={status} pending={box.pending} waiting={box.waiting} />
+              <SyncStatus status={status} showDisconnect={showDisconnect} pending={box.pending} waiting={box.waiting} />
               <span aria-hidden title={status} className={`size-2 rounded-full ${status === 'online' && !box.waiting ? 'bg-emerald-500' : 'bg-amber-500'}`} />
             </div>
             <UnsavedButton />
@@ -321,7 +338,7 @@ export function Shell({
           </div>
         </div>
         <div className="min-h-5 px-4 pb-1 text-xs xl:hidden">
-          <SyncStatus status={status} pending={box.pending} waiting={box.waiting} />
+          <SyncStatus status={status} showDisconnect={showDisconnect} pending={box.pending} waiting={box.waiting} />
         </div>
         {island && (
           <div className="border-t border-zinc-200 bg-zinc-50/80 dark:border-zinc-800 dark:bg-zinc-900/50">
@@ -380,7 +397,7 @@ function UnsavedButton() {
   return problems.length ? <Suspense fallback={null}><UnsavedPanel /></Suspense> : null;
 }
 
-function SyncStatus({ status, pending, waiting }: { status: string; pending: number; waiting: boolean }) {
+function SyncStatus({ status, pending, waiting, showDisconnect }: { showDisconnect: boolean; status: string; pending: number; waiting: boolean }) {
   const [slow, setSlow] = useState(false);
   useEffect(() => {
     if (!pending) return setSlow(false);
@@ -390,13 +407,13 @@ function SyncStatus({ status, pending, waiting }: { status: string; pending: num
   let text: string | null = null;
   if (pending && (waiting || status !== 'online')) text = pending === 1 ? t('sync.waitingOne') : t('sync.waiting', { n: pending });
   else if (pending && slow) text = pending === 1 ? t('sync.pendingOne') : t('sync.pending', { n: pending });
-  else if (status === 'offline') text = t('common.offline');
-  else if (status === 'connecting') text = t('common.reconnecting');
+  else if (showDisconnect && status === 'offline') text = t('common.offline');
+  else if (showDisconnect && status === 'connecting') text = t('common.reconnecting');
   return (
     <span
       role="status"
       data-testid="sync-status"
-      title={status === 'offline' ? t('offline.reading') : undefined}
+      title={showDisconnect && status === 'offline' ? t('offline.reading') : undefined}
       className="max-w-[45vw] truncate text-xs text-amber-700 dark:text-amber-400"
     >
       {text}

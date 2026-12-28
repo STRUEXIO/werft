@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import { BellRing, Smartphone, X } from 'lucide-react';
 import { DIGEST_MODES, type NotifyPrefsDto } from '@werft/contracts';
 import { formatWhen, t, type MessageKey } from '../../i18n/index.js';
-import { api, newOpId } from '../../platform/api.js';
+import { api, ApiError, newOpId } from '../../platform/api.js';
 import { keys, queryClient, useNotifyPrefs } from '../../platform/queries.js';
 import { currentSubscription, disablePush, enablePush, permission, pushSupport } from '../../platform/push.js';
 import { toast } from '../../platform/toast.js';
@@ -52,6 +52,7 @@ export function NotifySettings() {
 function ThisDevice({ prefs }: { prefs: NotifyPrefsDto }) {
   const support = pushSupport();
   const [endpoint, setEndpoint] = useState<string | null | undefined>(undefined);
+  const [testing, setTesting] = useState(false);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     void currentSubscription()
@@ -62,7 +63,26 @@ function ThisDevice({ prefs }: { prefs: NotifyPrefsDto }) {
   if (support === 'unsupported') return <p className="text-sm text-zinc-500">{t('notify.unsupported')}</p>;
   if (endpoint === undefined) return null;
   // On this device if the subscription is in place (the server knows the endpoint; we do not show it)
-  const on = !!endpoint && prefs.devices.length > 0;
+  const on = !!endpoint && permission() === 'granted' && prefs.devices.length > 0;
+  async function sendTest() {
+    setTesting(true);
+    try {
+      const current = await currentSubscription();
+      const result = current && current.endpoint === endpoint
+        ? (await api.post<{ result: 'accepted' | 'missing' | 'failed' }>('/api/me/push/test', { endpoint })).result
+        : 'missing';
+      if (result === 'accepted') toast(t('notify.testAccepted'), { ms: 8000 });
+      else if (result === 'missing') {
+        setEndpoint(null);
+        void queryClient.invalidateQueries({ queryKey: keys.notifyPrefs });
+        toast(t('notify.testMissing'), { kind: 'error' });
+      } else toast(t('notify.testFailed'), { kind: 'error' });
+    } catch (e) {
+      toast(e instanceof ApiError && e.status === 429 ? e.message : t('notify.testFailed'), { kind: 'error' });
+    } finally {
+      setTesting(false);
+    }
+  }
   async function enable() {
     setBusy(true);
     try {
@@ -87,8 +107,11 @@ function ThisDevice({ prefs }: { prefs: NotifyPrefsDto }) {
   return on ? (
     <div className="flex flex-wrap items-center gap-3 rounded-xl bg-emerald-50 p-3 text-sm text-emerald-900 dark:bg-emerald-950/50 dark:text-emerald-100">
       <BellRing className="size-4 shrink-0" aria-hidden />
-      <span className="min-w-0 flex-1">{t('notify.enabledHere')}</span>
-      <Button variant="secondary" onClick={() => void disable()} busy={busy}>
+      <span className="min-w-0 flex-1 basis-44">{t('notify.enabledHere')}</span>
+      <Button variant="secondary" onClick={() => void sendTest()} busy={testing} disabled={busy}>
+        {t('notify.test')}
+      </Button>
+      <Button variant="secondary" onClick={() => void disable()} busy={busy} disabled={testing}>
         {t('notify.disable')}
       </Button>
     </div>

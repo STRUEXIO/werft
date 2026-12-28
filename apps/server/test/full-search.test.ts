@@ -69,6 +69,23 @@ dbDescribe('Unified search and responsibility filters', () => {
     const closedSearch=await search(`state=done&person=${member.id}`);expect(closedSearch.status,JSON.stringify(closedSearch.data)).toBe(200);expect(closedSearch.data.items).toHaveLength(1);
     expect((await search(`state=open&person=${member.id}`)).data.items).toHaveLength(20);
   });
+  it('counts matching children independently of their parent and excludes archived families', async () => {
+    const { db, schema: s } = await import('../src/platform/db/index.js');
+    const create = (title: string, parentId?: string) => api().post(`/api/projects/${pid}/tasks`, {
+      opId: op(), title, listId: list, parentId, assigneeIds: [parentId ? me : member.id],
+    });
+    const parent = (await create('Launch plan')).data;
+    const child = (await create('Prepare copy', parent.id)).data;
+    const url = `/api/projects/${pid}/table?assignee=me&q=Prepare`;
+    expect((await api().get(url)).data.total).toBe(0);
+    const filtered = () => api().get(url + '&subtasks=1');
+    expect((await filtered()).data).toMatchObject({
+      total: 1, listCounts: [{ listId: list, total: 1 }],
+      items: [{ id: child.id, parentTitle: 'Launch plan' }],
+    });
+    await db.update(s.task).set({ archivedAt: new Date() }).where(eq(s.task.id, parent.id));
+    expect((await filtered()).data.total).toBe(0);
+  });
   it('returns comment excerpts only for readable tasks', async () => {
     const hidden = (await api().post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Restricted', areaId: secret })).data.id;
     for (const [listId, body] of [[list, 'Reviewmarker public'], [hidden, 'Reviewmarker confidential']]) {

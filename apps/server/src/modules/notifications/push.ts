@@ -1,3 +1,5 @@
+import { Agent } from 'node:https';
+import { checkTarget, safeLookup } from '../../platform/fetchPublic.js';
 import { createECDH, createHash } from 'node:crypto';
 import { and, eq, inArray, isNull, sql } from 'drizzle-orm';
 import webpush from 'web-push';
@@ -122,28 +124,49 @@ export function targetUrl(n: { projectId: string | null; targetPath?: string | n
   return n.taskId ? `/p/${n.projectId}?aufgabe=${n.taskId}` : `/p/${n.projectId}`;
 }
 
-async function send(sub: { id: string; endpoint: string; p256dh: string; auth: string }, message: PushMessage) {
+async function send(sub: { id: string; endpoint: string; p256dh: string; auth: string }, message: PushMessage, test = false) {
   if (process.env.WERFT_PUSH_CAPTURE === '1') {
     sentPushes.push({ endpoint: sub.endpoint, message });
-    return;
+    return true;
   }
+  const target = checkTarget(sub.endpoint);
   const k = (keys ??= vapid());
   try {
-    await webpush.sendNotification({ endpoint: sub.endpoint, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify(message), {
-      TTL: 24 * 3600,
+    await webpush.sendNotification({ endpoint: target.href, keys: { p256dh: sub.p256dh, auth: sub.auth } }, JSON.stringify(message), {
+      agent: new Agent({ lookup: safeLookup }),
+      timeout: 10000,
+      TTL: test ? 60 : 24 * 3600,
       urgency: 'normal',
       topic: message.tag.slice(0, 32).replace(/[^A-Za-z0-9_-]/g, ''),
       vapidDetails: { subject: subject(), publicKey: k.publicKey, privateKey: k.privateKey },
     });
     await db.update(pushSubscription).set({ lastUsedAt: new Date() }).where(eq(pushSubscription.id, sub.id));
+    return true;
   } catch (e) {
     const status = (e as { statusCode?: number }).statusCode;
     // Subscription expired or logged out: Forgot device, no re-try
     if (status === 404 || status === 410) {
       await db.delete(pushSubscription).where(eq(pushSubscription.id, sub.id));
-      return;
+      return false;
     }
     throw e;
+  }
+}
+
+export async function testPush(userId: string, endpoint: string, lang: Language) {
+  const [sub] = await db.select().from(pushSubscription).where(and(
+    eq(pushSubscription.userId, userId), eq(pushSubscription.endpoint, endpoint),
+  ));
+  if (!sub) return 'missing';
+  try {
+    const accepted = await send(sub, {
+      title: 'Werft',
+      body: lang === 'de' ? 'Test erfolgreich. Dieses Gerät empfängt Push-Nachrichten.' : 'Test successful. This device receives push notifications.',
+      url: '/?eingang=1', tag: 'werft-test',
+    }, true);
+    return accepted ? 'accepted' : 'missing';
+  } catch {
+    return 'failed';
   }
 }
 

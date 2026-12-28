@@ -12,5 +12,5 @@ export default function MarkdownPreview({ content }: { content: string }) {
     content, contentType: 'markdown', editable: false,
     editorProps: { attributes: { class: 'werft-doc min-w-0 p-4 break-words outline-none' } },
   }, [content]);
-  return <div className="min-w-0 overflow-x-auto rounded-xl bg-zinc-50 dark:bg-zinc-900" data-markdown-preview=""><EditorContent editor={editor} /></div>;
+  return <div className="min-w-0 overflow-x-auto rounded-xl bg-zinc-50 text-zinc-900 dark:bg-zinc-900 dark:text-zinc-100" data-markdown-preview=""><EditorContent editor={editor} /></div>;
 }

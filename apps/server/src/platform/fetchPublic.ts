@@ -23,7 +23,7 @@ export class FetchRefused extends Error {}
 const PORTS = new Set(['', '80', '443', '8080', '8443']);
 const allowPrivate = () => process.env.WERFT_LINK_ALLOW_PRIVATE === '1';
 
-const safeLookup = ((hostname: string, options: { all?: boolean }, cb: (err: Error | null, address: string | LookupAddress[], family?: number) => void) => {
+export const safeLookup = ((hostname: string, options: { all?: boolean }, cb: (err: Error | null, address: string | LookupAddress[], family?: number) => void) => {
   dnsLookup(hostname, { all: true }, (err, list) => {
     if (err) return cb(err, '');
     const addrs = list as LookupAddress[];

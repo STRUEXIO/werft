@@ -731,6 +731,7 @@ const Card = memo(function Card(p: {
           disabled={pending}
           className={`min-h-11 min-w-0 flex-1 text-left text-sm leading-snug break-words ${done ? 'text-zinc-500 line-through dark:text-zinc-400' : ''}`}
         >
+          {task.parentTitle && <span data-parent-title="" className="block truncate text-xs font-normal text-zinc-500">{task.parentTitle}</span>}
           {task.title}
         </button>
         {!pending && (

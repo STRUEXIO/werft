@@ -1,3 +1,11 @@
+# Werft 0.382.0 · 2026-12-28
+
+Markdown previews now keep headings, paragraphs and lists readable in both light and dark mode.
+
+Werft waits three seconds before showing connection warnings on startup or resume. Pending changes still show immediately. Send a test notification to your current device from notification settings.
+
+Person filters in task lists and boards now show and count matching subtasks with their parent titles and hide empty lists. You can turn off “Include subtasks” in the person menu. Each browser remembers this choice separately for each user.
+
 # Werft 0.381.0 · 2026-12-28
 
 Mobile task views keep tabs clear of notices and make room for short comment threads. Search now shows more project results and comment excerpts. Lobby counts refresh after task changes. New projects offer a guided start and an optional rule that restores the previous board column on reopening. Project leads can delegate tool management, and workspace administrators can invite people directly into a project.

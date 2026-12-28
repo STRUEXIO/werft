@@ -2,7 +2,9 @@ import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import { markReadInput, notifyPrefsPatch, opIdSchema, pushSubscribeInput, reminderInput } from '@werft/contracts';
 import { requireUser, type AppEnv } from '../../app/context.js';
-import { notFound, parseJson } from '../../app/errors.js';
+import { hit } from '../../platform/ratelimit.js';
+import { testPush } from './push.js';
+import { notFound, parseJson, requestLanguage } from '../../app/errors.js';
 import { eq } from 'drizzle-orm';
 import { db, schema } from '../../platform/db/index.js';
 import { requireEntity } from '../projects/policy.js';
@@ -89,6 +91,13 @@ notifications.patch('/me/notify', async (c) => {
 notifications.post('/me/push', async (c) => {
   const r = await personal.subscribe(requireUser(c), await parseJson(c, pushSubscribeInput));
   return c.json(r.body, r.status);
+});
+
+notifications.post('/me/push/test', async (c) => {
+  const user = requireUser(c);
+  const { endpoint } = await parseJson(c, pushSubscribeInput.pick({ endpoint: true }));
+  await hit(`push-test:${user.id}`, 5, 60_000);
+  return c.json({ result: await testPush(user.id, endpoint, requestLanguage(c)) });
 });
 
 notifications.post('/me/push/remove', async (c) => {
