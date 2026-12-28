@@ -1,13 +1,11 @@
-<h1 align="center">
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/werft-dark.svg">
-    <img src="docs/images/werft-light.svg" width="246" alt="Werft">
+    <img src="docs/images/werft-light.svg" width="246" alt="">
   </picture>
-</h1>
-
-<p align="center">
-  <strong>Selbst gehostetes Projektmanagement für Teams und Kunden</strong>
 </p>
+
+<h1 align="center">Werft – Projektmanagement zum Selbsthosten</h1>
 
 <p align="center">
   Plant Aufgaben, schreibt gemeinsam und prüft Entwürfe an einem Ort.<br>Eure Kunden sehen nur, was ihr mit ihnen teilt.

@@ -1,13 +1,11 @@
-<h1 align="center">
+<p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/werft-dark.svg">
-    <img src="docs/images/werft-light.svg" width="246" alt="Werft">
+    <img src="docs/images/werft-light.svg" width="246" alt="">
   </picture>
-</h1>
-
-<p align="center">
-  <strong>Self-hosted project management for teams and clients</strong>
 </p>
+
+<h1 align="center">Werft – self-hosted project management</h1>
 
 <p align="center">
   Plan tasks, write together and review files in one place.<br>Invite clients to see only the work you choose to share.
@@ -28,6 +26,8 @@
 </p>
 
 <p align="center">Choose the English or German account on the sign-in page. Everyone shares the same data, which resets nightly. Please use fictional data only.</p>
+
+<p align="center">Werft is German for shipyard: the place where big things get built.<br>Say it ‘verft’ or ‘werft’, we answer to both.</p>
 
 ![Harbour exhibition board with open tasks and an exhibition text awaiting proofreading](docs/images/en-board.png)
 
