@@ -209,6 +209,14 @@ export async function projectCards(q: Q, workspaceId: string, userId: string, ar
   }));
 }
 
+export function hasMemberRestrictions(m: typeof projectMember.$inferSelect) {
+  return !!m.guestAccess || m.guestOnlyAssigned || !m.scopeMaterial || m.scopeIntake === 'assigned' || !!normalizeMemberTools(m.guestTools);
+}
+
+export function delegatedTools(m: typeof projectMember.$inferSelect | null) {
+  return !!m && m.role === 'member' && m.manageTools && !hasMemberRestrictions(m);
+}
+
 export async function listMembers(q: Q, projectId: string): Promise<ProjectMemberDto[]> {
   const rows = await q
     .select({ m: projectMember, name: user.name, email: user.email, image: user.image, updatedAt: user.updatedAt })
@@ -221,7 +229,7 @@ export async function listMembers(q: Q, projectId: string): Promise<ProjectMembe
     if (isLinkGuestEmail(r.email)) return { userId: r.m.userId, name: r.name, email: '', role: r.m.role, version: r.m.version, viaLink: true };
     // ADR 0063: Member's access profile (only if restricted)
     const m = r.m;
-    const profiled = m.role === 'member' && (!!m.guestAccess || m.guestOnlyAssigned || !m.scopeMaterial || m.scopeIntake === 'assigned' || !!normalizeMemberTools(m.guestTools));
+    const profiled = m.role === 'member' && hasMemberRestrictions(m);
     return {
       userId: m.userId,
       name: r.name,
@@ -229,6 +237,7 @@ export async function listMembers(q: Q, projectId: string): Promise<ProjectMembe
       email: r.email,
       role: m.role,
       version: m.version,
+      ...(delegatedTools(m) ? { manageTools: true } : {}),
       ...(profiled ? { profile: { access: m.guestAccess ?? 'edit', onlyAssigned: m.guestOnlyAssigned, ownCreated: m.scopeCreated, material: m.scopeMaterial, intake: m.scopeIntake === 'assigned' ? ('assigned' as const) : ('all' as const), ...(normalizeMemberTools(m.guestTools) ? { tools: normalizeMemberTools(m.guestTools) } : {}) } } : {}),
     };
   });

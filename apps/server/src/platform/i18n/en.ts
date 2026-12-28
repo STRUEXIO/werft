@@ -657,6 +657,7 @@ export const en: Record<string, string> = {
   "Nichts zu ändern.": "Nothing to change.",
   "Notiz": "Note",
   "Nur Auswahlfelder haben Auswahlwerte.": "Only choice fields have choice values.",
+  "Nur Mitglieder ohne Einschränkungen können Werkzeuge verwalten.": "Only members without restrictions can manage tools.",
   "Nur Ordner der obersten Ebene gehören zu einem Bereich.": "Only top-level folders belong to an area.",
   "Nur Seiten der obersten Ebene gehören zu einem Bereich.": "Only top-level pages belong to an area.",
   "Nur aktive Mitglieder können einem aktiven Team ihrer Arbeitsgruppe hinzugefügt werden.": "Only active members can be added to an active team of their workspace.",

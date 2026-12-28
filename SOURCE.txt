@@ -218,6 +218,8 @@ apps/server/drizzle/0202_agent_chat.sql
 apps/server/drizzle/0203_chat_task.sql
 apps/server/drizzle/0204_group_agent.sql
 apps/server/drizzle/0205_private_agent_drafts.sql
+apps/server/drizzle/0206_restore_completion_column.sql
+apps/server/drizzle/0207_delegate_project_tools.sql
 apps/server/drizzle/meta/0000_snapshot.json
 apps/server/drizzle/meta/0001_snapshot.json
 apps/server/drizzle/meta/0002_snapshot.json
@@ -424,6 +426,8 @@ apps/server/drizzle/meta/0202_snapshot.json
 apps/server/drizzle/meta/0203_snapshot.json
 apps/server/drizzle/meta/0204_snapshot.json
 apps/server/drizzle/meta/0205_snapshot.json
+apps/server/drizzle/meta/0206_snapshot.json
+apps/server/drizzle/meta/0207_snapshot.json
 apps/server/drizzle/meta/_journal.json
 apps/server/package.json
 apps/server/src/app/app.ts
@@ -1928,6 +1932,7 @@ apps/web/src/features/workspace/CreateWorkspaceForm.tsx
 apps/web/src/features/workspace/DesignProjects.tsx
 apps/web/src/features/workspace/EmergencyCard.tsx
 apps/web/src/features/workspace/IndustryCard.tsx
+apps/web/src/features/workspace/InvitationForm.tsx
 apps/web/src/features/workspace/Lifecycle.tsx
 apps/web/src/features/workspace/ScimCard.tsx
 apps/web/src/features/workspace/SharedResources.tsx

@@ -52,7 +52,7 @@ export function SaveStatus({ contentKey, onReview, dense }: { contentKey: string
     prev.current = s.state;
   }, [s.state]);
   const body = (
-    <span className={`inline-flex min-w-[9.5rem] items-center gap-1 text-xs ${dense ? 'min-h-5' : 'min-h-11 sm:min-h-9'} ${tone}`} data-save-status={s.state}>
+    <span className={`inline-flex items-center gap-1 text-xs ${dense ? 'min-w-0 min-h-5 sm:min-w-[9.5rem]' : 'min-w-[9.5rem] min-h-11 sm:min-h-9'} ${tone}`} data-save-status={s.state}>
       <span className={`grid size-4 shrink-0 place-items-center ${dense && !Icon ? 'hidden' : ''}`} aria-hidden>
         {Icon && <Icon className={`size-4 ${s.state === 'saving' ? 'motion-safe:animate-spin' : ''} ${flash ? 'motion-safe:scale-125 transition-transform' : ''}`} />}
       </span>

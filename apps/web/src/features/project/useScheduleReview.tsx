@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { addDays } from '@werft/domain';
 import type { TaskDto } from '@werft/contracts';
 import { t } from '../../i18n/index.js';
 import { api, ApiError, newOpId } from '../../platform/api.js';
@@ -15,6 +16,15 @@ export function useScheduleReview(projectId: string) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastOperation, setLastOperation] = useState<string | null>(null);
+  const preview = useRef<{ id: string; day: string } | null>(null);
+  const shift = (task: TaskDto, days: number) => {
+    if (!task.dueDate) return;
+    if (preview.current?.id === task.id) {
+      preview.current.day = addDays(preview.current.day, days);
+      return;
+    }
+    void request(task, { startDate: task.startDate, dueDate: addDays(task.dueDate, days) });
+  };
   const busyRef = useRef(false);
   const reviewOpen = useRef(false);
   const queued = useRef<{ task: TaskDto; next: DateChange } | null>(null);
@@ -31,7 +41,16 @@ export function useScheduleReview(projectId: string) {
     try {
       if (!next.dueDate) { await saveSingle(task, next); return true; }
       const startDate = next.startDate && next.startDate !== task.startDate ? next.startDate : undefined;
-      const data = await api.post<SchedulePreview>(`/api/projects/${projectId}/schedule/preview`, { taskId: task.id, dueDate: next.dueDate, startDate });
+      // Combine relative keyboard steps and review only the final destination.
+      const target = { id: task.id, day: next.dueDate };
+      preview.current = target;
+      let data: SchedulePreview;
+      do {
+        next = { ...next, dueDate: target.day };
+        if (next.dueDate === task.dueDate && next.startDate === task.startDate) return false;
+        data = await api.post<SchedulePreview>(`/api/projects/${projectId}/schedule/preview`, { taskId: task.id, dueDate: next.dueDate, startDate });
+      } while (target.day !== next.dueDate);
+      preview.current = null;
       if (data.impacts.length === 1 && data.conflicts.length === 0 && data.unresolved.length === 0) {
         await saveSingle(task, next);
         return true;
@@ -41,12 +60,15 @@ export function useScheduleReview(projectId: string) {
       setReview({ task, next, data });
       return false;
     } catch (reason) {
+      if (preview.current) next = { ...next, dueDate: preview.current.day };
+      preview.current = null;
       if (reason instanceof ApiError && reason.status === 403) {
         try { await saveSingle(task, next); return true; }
         catch (saveError) { setError(saveError instanceof Error ? saveError.message : t('error.generic')); }
       } else setError(reason instanceof Error ? reason.message : t('error.generic'));
       return false;
     } finally {
+      preview.current = null;
       busyRef.current = false;
       setBusy(false);
       if (!reviewOpen.current && queued.current) {
@@ -104,5 +126,5 @@ export function useScheduleReview(projectId: string) {
     </Notice>}
     {lastOperation && <Button variant="ghost" onClick={() => void undo()} disabled={busy}>{t('schedule.undo')}</Button>}
   </>;
-  return { request, panel, busy, active: !!review };
+  return { request, shift, panel, busy, active: !!review };
 }

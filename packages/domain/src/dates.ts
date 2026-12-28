@@ -19,7 +19,9 @@ const formatters = new Map<string, Intl.DateTimeFormat>();
 export function todayIn(timeZone: string, now = new Date()): string {
   let f = formatters.get(timeZone);
   if (!f) formatters.set(timeZone, (f = new Intl.DateTimeFormat('en-CA', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' })));
-  return f.format(now);
+  // Locale data can order en-CA as MM/DD/YYYY in WebKit.
+  const parts = Object.fromEntries(f.formatToParts(now).map(p => [p.type, p.value]));
+  return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
 /** Calendar day + n days (UTC bill, no DST traps) */

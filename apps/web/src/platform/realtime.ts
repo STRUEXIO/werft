@@ -1030,7 +1030,24 @@ type TaskPages = InfiniteData<TaskPageDto, string>;
  * Sort your task into the cache (own answer or live event – same way). Older versions are never written about
  * newer ones; completed tasks wander from the open list.
  */
+// Batch bulk changes and echoed live events. Keep cached cards visible during refresh.
+const dirtyCards = new Set<string>();
+let cardsTimer: ReturnType<typeof setTimeout> | undefined;
+function refreshProjectCards(pid: string) {
+  dirtyCards.add(pid);
+  if (cardsTimer) return;
+  cardsTimer = setTimeout(() => {
+    cardsTimer = undefined;
+    const ids = new Set(dirtyCards);
+    dirtyCards.clear();
+    void queryClient.invalidateQueries({ queryKey: ['ws'], predicate: q =>
+      q.queryKey[2] === 'projects' && q.queryKey[3] === 'active' &&
+      !!(q.state.data as { items?: { id: string }[] } | undefined)?.items?.some(p => ids.has(p.id)) });
+  }, 120);
+}
+
 export function upsertTask(pid: string, t: TaskDto) {
+  if (!t.id.startsWith('tmp-')) refreshProjectCards(pid);
   patchMyDay(t);
   // Stage D (a2 once red): a current query of the details would come with older status – then reload
   if (!t.id.startsWith('tmp-')) patchLive<TaskDto>(keys.task(pid, t.id), (old) => (old && old.version > t.version ? old : t));
@@ -1087,6 +1104,7 @@ export function compareTasks(a: TaskDto, b: TaskDto): number {
 }
 
 export function removeTask(pid: string, id: string) {
+  if (!id.startsWith('tmp-')) refreshProjectCards(pid);
   queryClient.removeQueries({ queryKey: keys.task(pid, id), exact: true });
   queryClient.setQueriesData<{ items: TaskDto[] }>({ queryKey: ['p', pid, 'subtasks'] }, (old) => (old?.items.some((x) => x.id === id) ? { items: old.items.filter((x) => x.id !== id) } : old));
   for (const state of ['open', 'done'] as const) {

@@ -1,3 +1,4 @@
+import { useBottomBar } from '../../platform/bottomBars.js';
 import { TaskAgents } from './TaskAgents.js';
 import { ContentGroup } from '../../ui/ContentGroup.js';
 import { JournalCapture } from '../journal/JournalCapture.js';
@@ -156,7 +157,9 @@ const TAB_ICONS = { uebersicht: FileText, details: SlidersHorizontal, kommentare
  * designation).
  */
 function TaskNavigation({ tabsId, tab, onTabChange, color, commentCount }: { tabsId: string; tab: TaskDetailTab; onTabChange: (tab: TaskDetailTab) => void; color?: string | null; commentCount: number }) {
+  const bar = useRef<HTMLDivElement>(null);
   const [vertical, setVertical] = useState(() => window.matchMedia('(min-width: 640px)').matches);
+  useBottomBar(bar, !vertical);
   useEffect(() => {
     const media = window.matchMedia('(min-width: 640px)');
     const update = () => setVertical(media.matches);
@@ -165,8 +168,8 @@ function TaskNavigation({ tabsId, tab, onTabChange, color, commentCount }: { tab
     return () => media.removeEventListener('change', update);
   }, []);
   return (
-    <div role="tablist" aria-label={t('detail.tabs')} aria-orientation={vertical ? 'vertical' : 'horizontal'} style={accentStyle(color)}
-      className="grid grid-cols-5 gap-1 p-1 sm:flex sm:flex-col"
+    <div ref={bar} role="tablist" aria-label={t('detail.tabs')} aria-orientation={vertical ? 'vertical' : 'horizontal'} style={accentStyle(color)}
+      className="grid grid-cols-[1fr_1fr_auto_1fr_1fr] gap-0.5 p-1 sm:flex sm:flex-col sm:gap-1"
       onKeyDown={(e) => {
         const index = TASK_DETAIL_TABS.indexOf(tab);
         const forward = vertical ? 'ArrowDown' : 'ArrowRight';
@@ -182,7 +185,7 @@ function TaskNavigation({ tabsId, tab, onTabChange, color, commentCount }: { tab
         return (
           <button key={id} id={`${tabsId}-${id}`} type="button" role="tab" aria-selected={tab === id} aria-controls={`${tabsId}-${id}-panel`} tabIndex={tab === id ? 0 : -1}
             aria-label={id === 'kommentare' && commentCount > 0 ? `${t(`detail.tab.${id}`)} (${commentCount})` : t(`detail.tab.${id}`)}
-            onClick={() => onTabChange(id)} className={`relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-1 py-2 text-[11px] text-zinc-600 hover:bg-zinc-200/60 aria-selected:bg-[var(--color-accent)]/10 aria-selected:font-semibold aria-selected:text-[var(--color-accent-text)] dark:text-zinc-400 dark:hover:bg-zinc-800 ${id === 'gestaltung' ? 'sm:mt-auto' : ''}`}>
+            onClick={() => onTabChange(id)} className={`relative flex min-h-14 min-w-0 flex-col items-center justify-center gap-1 rounded-lg px-0.5 py-2 text-[11px] text-zinc-600 hover:bg-zinc-200/60 aria-selected:bg-[var(--color-accent)]/10 aria-selected:font-semibold aria-selected:text-[var(--color-accent-text)] dark:text-zinc-400 dark:hover:bg-zinc-800 ${id === 'gestaltung' ? 'sm:mt-auto' : ''}`}>
             <span className="relative"><Icon className="size-5" aria-hidden />
               {id === 'kommentare' && commentCount > 0 && <span aria-hidden className="absolute -top-2 -right-3 rounded-full bg-zinc-200 px-1 text-[10px] leading-4 dark:bg-zinc-700">{commentCount > 99 ? '99+' : commentCount}</span>}
             </span>
@@ -211,17 +214,17 @@ function TaskHead({ task, snapshot, onClose, onOpenTask, goTo, extra }: { task: 
     void copyText(url).then((ok) => toast(ok ? t('key.copied', { key }) : url));
   };
   return (
-    // ADR 0223: one line – title left (wraps if needed), key and memory status small stacked, right
-    // Sheets and menu; only when the title fell below 12rem, they slide into a second line
-    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0 py-1" data-task-head="">
-      <fieldset disabled={!rights.edit} className={`min-w-0 grow basis-48 ${sheetFull ? 'max-w-3xl' : ''}`}>
+    // On phones the key, save state and menu share one row below the title.
+    // On wider screens they stay next to the title when space allows.
+    <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0 sm:py-1" data-task-head="">
+      <fieldset disabled={!rights.edit} className={`min-w-0 grow basis-full sm:basis-48 ${sheetFull ? 'max-w-3xl' : ''}`}>
         <TitleField key={task.id} task={task} />
       </fieldset>
       {/* ADR 0232: full range path of the list – own line under title and menu */}
       <AreaPath areaId={snapshot.lists.find((l) => l.id === task.listId)?.areaId ?? null} className="order-last basis-full pb-1" />
-      <div className="ms-auto flex shrink-0 items-center gap-1">
-        <div className="flex min-w-0 flex-col justify-center leading-tight">
-          {key && <span className="font-mono text-xs text-zinc-500" data-task-key="">{key}</span>}
+      <div className="ms-auto flex min-w-0 items-center gap-1 sm:shrink-0 max-sm:w-full">
+        <div className="flex min-w-0 items-center gap-x-2 leading-tight max-sm:me-auto sm:flex-col sm:items-start sm:justify-center">
+          {key && <span className="shrink-0 font-mono text-xs text-zinc-500" data-task-key="">{key}</span>}
           <SaveStatus dense contentKey={`task:${task.id}`} onReview={() => goTo('details')} />
         </div>
         {extra}
@@ -863,7 +866,7 @@ function TitleField({ task }: { task: TaskDto }) {
     return () => ro?.disconnect();
   }, [value, focused]);
   return (
-    <label className="relative block h-[3.375rem]" title={clipped ? value : undefined} data-task-title-box="">
+    <label className="relative block h-11 sm:h-[3.375rem]" title={clipped ? value : undefined} data-task-title-box="">
       <span className="sr-only">{t('task.title')}</span>
       <textarea
         ref={field}
@@ -890,7 +893,7 @@ function TitleField({ task }: { task: TaskDto }) {
         }}
         data-task-title-input=""
         data-expanded={focused ? '' : undefined}
-        className={`absolute inset-x-0 top-0 w-full resize-none rounded-sm border-0 px-2 py-1 text-base leading-snug font-semibold break-words outline-none focus:outline-none focus-visible:outline-none ${focused ? 'field-sizing-content z-30 min-h-full max-h-60 overflow-y-auto bg-zinc-50 shadow-[0_1px_0_var(--color-zinc-300)] dark:bg-zinc-900 dark:shadow-[0_1px_0_var(--color-zinc-700)]' : 'field-sizing-fixed h-full overflow-hidden bg-transparent hover:bg-zinc-50 dark:hover:bg-zinc-900'} ${task.completedAt ? 'text-zinc-400 line-through' : ''}`}
+        className={`absolute inset-x-0 top-0 w-full resize-none rounded-sm border-0 px-2 py-1 text-base leading-[18px] sm:leading-snug font-semibold break-words outline-none focus:outline-none focus-visible:outline-none ${focused ? 'field-sizing-content z-30 min-h-full max-h-60 overflow-y-auto bg-zinc-50 shadow-[0_1px_0_var(--color-zinc-300)] dark:bg-zinc-900 dark:shadow-[0_1px_0_var(--color-zinc-700)]' : 'field-sizing-fixed h-full overflow-hidden bg-transparent hover:bg-zinc-50 dark:hover:bg-zinc-900'} ${task.completedAt ? 'text-zinc-400 line-through' : ''}`}
       />
       {clipped && <span aria-hidden className="pointer-events-none absolute right-1 bottom-1 bg-gradient-to-r from-transparent via-white to-white pl-6 pr-1 text-base leading-snug font-semibold text-zinc-500 dark:via-zinc-950 dark:to-zinc-950" data-title-more="">…</span>}
     </label>

@@ -481,17 +481,31 @@ export async function createTasksBulk(ctx: ProjectCtx, input: { opId: string; ti
   });
 }
 
-export async function updateTask(ctx: ProjectCtx, taskId: string, input: UpdateTaskInput) {
+// A delayed undo can cross exactly one automatic move, never a user edit.
+function canUndoMove(row: typeof task.$inferSelect, expectedVersion: number) {
+  return row.completedAt && row.completionMove?.to === row.statusId &&
+    row.completionMove.version === row.version && expectedVersion + 1 === row.version;
+}
+
+async function previousColumn(tx: Tx, row: typeof task.$inferSelect) {
+  if (!row.completedAt || row.completionMove?.to !== row.statusId) return null;
+  const columns = await repo.statusesForList(tx, row.projectId, row.listId);
+  return columns.find(c => c.id === row.completionMove?.from && c.category !== 'done')
+    ?? columns.find(c => c.category === 'open') ?? columns.find(c => c.category !== 'done') ?? null;
+}
+
+export async function updateTask(ctx: ProjectCtx, taskId: string, input: UpdateTaskInput, completionRule = false) {
   const { opId, ...request } = input;
-  return runOperation<TaskDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'task.update', request: { taskId, ...request } }, 200, (tx) => updateTaskTx(tx, ctx, taskId, input, opId));
+  return runOperation<TaskDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'task.update', request: { taskId, ...request } }, 200, (tx) => updateTaskTx(tx, ctx, taskId, input, opId, { completionRule }));
 }
 
 /** Change of a task in an ongoing operation (also for compound paths such as “next step”) */
-export async function updateTaskTx(tx: Tx, ctx: ProjectCtx, taskId: string, input: Omit<UpdateTaskInput, 'opId'>, opId: string, extra?: { boardPosition?: string }) {
+export async function updateTaskTx(tx: Tx, ctx: ProjectCtx, taskId: string, input: Omit<UpdateTaskInput, 'opId'>, opId: string, extra?: { boardPosition?: string; completionRule?: boolean }) {
   {
     const row = await repo.getTaskRow(tx, ctx.projectId, taskId, true);
     if (!row) throw notFound('Diese Aufgabe gibt es nicht mehr.');
-    if (row.version !== input.expectedVersion) throw versionConflict(await reload(tx, ctx, taskId));
+    if (row.version !== input.expectedVersion && !(input.patch.completed === false &&
+      Object.keys(input.patch).length === 1 && canUndoMove(row, input.expectedVersion))) throw versionConflict(await reload(tx, ctx, taskId));
     const p = input.patch;
     const next: Partial<typeof task.$inferInsert> = { version: row.version + 1, updatedAt: new Date() };
     if (p.title !== undefined) next.title = p.title;
@@ -528,6 +542,11 @@ export async function updateTaskTx(tx: Tx, ctx: ProjectCtx, taskId: string, inpu
     if (p.statusId !== undefined) {
       status = (await repo.statusesForList(tx, ctx.projectId, row.listId)).find(s => s.id === p.statusId) ?? null;
       if (!status) throw unprocessable('Diesen Status gibt es in dieser Liste nicht.', { statusId: ['unbekannt'] });
+    }
+    if (!status && p.completed === false) status = await previousColumn(tx, row);
+    if (p.completed === false || (status && status.id !== row.statusId)) next.completionMove = null;
+    if (extra?.completionRule && row.completedAt && status?.category === 'done' && currentStatus?.category !== 'done') {
+      next.completionMove = { from: row.statusId, to: status.id, version: row.version + 1 };
     }
     if (p.completed !== undefined) next.completedAt = p.completed ? (row.completedAt ?? new Date()) : null;
     // Closure rules also apply to the hook; the column remains independent of this.
@@ -612,7 +631,7 @@ export async function reopenTask(ctx: ProjectCtx, taskId: string, input: { opId:
   return runOperation<{ task: TaskDto; successor: 'removed' | 'kept' | null }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'task.reopen', request: { taskId, ...request } }, 200, async (tx) => {
     const row = await repo.getTaskRow(tx, ctx.projectId, taskId, true);
     if (!row) throw notFound('Diese Aufgabe gibt es nicht mehr.');
-    if (row.version !== input.expectedVersion) throw versionConflict(await reload(tx, ctx, taskId));
+    if (row.version !== input.expectedVersion && !canUndoMove(row, input.expectedVersion)) throw versionConflict(await reload(tx, ctx, taskId));
     if (!row.completedAt) return { task: await reload(tx, ctx, taskId), successor: null };
     let successor: 'removed' | 'kept' | null = null;
     let repeatSpawned = row.repeatSpawned;
@@ -625,7 +644,10 @@ export async function reopenTask(ctx: ProjectCtx, taskId: string, input: { opId:
         repeatSpawned = false;
       } else if (next) successor = 'kept';
     }
-    await tx.update(task).set({ completedAt: null, repeatSpawned, version: row.version + 1, updatedAt: new Date() }).where(eq(task.id, taskId));
+    const column = await previousColumn(tx, row);
+    if (column) await guardTransition(tx, ctx, { taskId, dueDate: row.dueDate, description: row.description, priority: row.priority, fields: row.fields ?? {} }, column.id, column.name, undefined);
+    await tx.update(task).set({ completedAt: null, completionMove: null, repeatSpawned,
+      ...(column && { statusId: column.id, boardPosition: row.parentId ? row.boardPosition : await endOfColumn(tx, ctx.projectId, column.id) }), version: row.version + 1, updatedAt: new Date() }).where(eq(task.id, taskId));
     const dto = await reload(tx, ctx, taskId);
     await emitTask(tx, ctx, opId, dto, { action: 'reopened' });
     if (row.parentId) await emitParentCounts(tx, ctx, opId, row.parentId);

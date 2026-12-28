@@ -251,7 +251,20 @@ export async function invite(actor: SessionUser, workspaceId: string, input: Cre
         const m = await repo.membership(tx, workspaceId, existing.id);
         if (m) throw unprocessable(m.suspended ? 'Diese Person ist Mitglied, aber gesperrt.' : 'Diese Person ist bereits Mitglied.', { email: ['bereits Mitglied'] });
       }
-      return createInvitation(tx, workspaceId, ws.name, input.email, input.role, actor, opId, null, undefined, input.sendEmail);
+      const { projectId } = input;
+      if (projectId) {
+        const { project: p, projectMember: m } = schema;
+        const [lead] = await tx.select({ id: p.id }).from(p).innerJoin(m, eq(m.projectId, p.id))
+          .where(and(eq(p.id, projectId), eq(p.workspaceId, workspaceId), isNull(p.archivedAt), isNull(p.trashedAt),
+            eq(m.userId, actor.id), eq(m.role, 'lead'))).for('share');
+        if (!lead || input.role !== 'member') throw forbidden();
+      }
+      const result = await createInvitation(tx, workspaceId, ws.name, input.email, input.role, actor, opId, null, undefined, input.sendEmail);
+      if (projectId) {
+        await tx.insert(schema.projectInvitation).values({ workspaceId, projectId, invitationId: result.invitation.id, createdBy: actor.id }).onConflictDoNothing();
+        await emitEvent(tx, { scope: { type: 'project', id: projectId }, workspaceId, type: 'project.invitation.changed', actorId: actor.id, opId });
+      }
+      return result;
     },
     ({ acceptUrl: _secret, ...rest }) => rest,
   );

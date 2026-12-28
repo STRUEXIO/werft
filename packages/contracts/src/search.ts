@@ -27,6 +27,7 @@ export type FullSearchQuery = z.infer<typeof fullSearchQuery>;
 export interface SearchContentHit {
   id: string; kind: SearchKind; tool: SearchTool; projectId: string; projectName: string;
   title: string; areaId: string | null; at: string; completed: boolean | null;
+  excerpt?: string;
   taskKey: string | null; containerId: string | null;
 }
 export interface SearchActivityHit extends ActivityDto {

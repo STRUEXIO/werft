@@ -22,6 +22,7 @@ import { guestToolChoices, memberToolChoices, toolChoiceOf, toolsPreview, toolsT
 import { Activity, Eye, Users } from 'lucide-react';
 import { Avatar } from '../../ui/ViewSwitch.js';
 import { TeamHints, TeamImport } from './TeamImport.js';
+import { InvitationForm } from '../workspace/InvitationForm.js';
 import { PendingMembers } from './PendingMembers.js';
 
 /**
@@ -62,6 +63,16 @@ export function MembersDialog({ open, onClose, snapshot, request }: { open: bool
       await refresh();
     } catch (e) {
       fail(e);
+    }
+  }
+
+  async function setToolPermission(m: ProjectMemberDto, manageTools: boolean) {
+    try {
+      await api.patch(`/api/projects/${project.id}/members/${m.userId}`, { opId: newOpId(), expectedVersion: m.version, patch: { manageTools } });
+    } catch (e) {
+      fail(e);
+    } finally {
+      await refresh();
     }
   }
 
@@ -128,6 +139,10 @@ export function MembersDialog({ open, onClose, snapshot, request }: { open: bool
               )}
             </div>
           )}
+          {me.data?.workspaces.find(w => w.id === project.workspaceId)?.role === 'admin'
+            ? <details className="space-y-3"><summary className="cursor-pointer py-2 font-medium">{t('members.newInvite')}</summary>
+              <InvitationForm workspaceId={project.workspaceId} projectId={project.id} /></details>
+            : <p className="text-sm">{t('members.inviteAdmins', { names: wsMembers.data?.items.filter(m => !m.suspended && m.role === 'admin').map(m => m.name).join(', ') || t('ws.role.admin') })}</p>}
           {isLead && importing !== false && <TeamImport key={importing} snapshot={snapshot} initialTeam={importing || undefined} onClose={() => setImporting(false)} />}
         </DetailSection>}
         {isLead && open && <PendingMembers projectId={project.id} />}
@@ -173,6 +188,16 @@ export function MembersDialog({ open, onClose, snapshot, request }: { open: bool
                       <option value="lead">{t('project.role.lead')}</option>
                     </Select>
                   ) : null}
+                  {isLead && m.role === 'member' && (
+                    <label className="flex min-h-11 max-w-full items-center gap-2 text-sm">
+                      <input type="checkbox" checked={!!m.manageTools} disabled={!!m.profile}
+                        aria-label={t('members.manageToolsFor', { name: m.name })}
+                        onChange={e => void setToolPermission(m, e.target.checked)} />
+                      <span>{t('members.manageTools')}
+                        <span className="block text-xs text-zinc-500">{t(m.profile ? 'members.manageToolsLimited' : 'members.manageToolsHint')}</span>
+                      </span>
+                    </label>
+                  )}
                   {isLead && m.role === 'member' && (
                     <Button variant="ghost" onClick={() => setProfiling(profiling === m.userId ? null : m.userId)} aria-expanded={profiling === m.userId} aria-label={t('profile.of', { name: m.name })}>
                       {t('profile.open')}

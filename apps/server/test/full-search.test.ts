@@ -69,6 +69,17 @@ dbDescribe('Unified search and responsibility filters', () => {
     const closedSearch=await search(`state=done&person=${member.id}`);expect(closedSearch.status,JSON.stringify(closedSearch.data)).toBe(200);expect(closedSearch.data.items).toHaveLength(1);
     expect((await search(`state=open&person=${member.id}`)).data.items).toHaveLength(20);
   });
+  it('returns comment excerpts only for readable tasks', async () => {
+    const hidden = (await api().post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Restricted', areaId: secret })).data.id;
+    for (const [listId, body] of [[list, 'Reviewmarker public'], [hidden, 'Reviewmarker confidential']]) {
+      const task = await api().post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Review', listId });
+      expect(task.status).toBe(201);
+      expect((await api().post(`/api/tasks/${task.data.id}/comments`, { opId: op(), body })).status).toBe(201);
+    }
+    const query = 'q=Reviewmarker';
+    expect((await search(query)).data.items).toHaveLength(2);
+    expect((await search(query, member.cookie)).data.items).toMatchObject([{ kind: 'comment', excerpt: 'Reviewmarker public' }]);
+  });
   it('resolves current locations after moves and never discloses a private destination', async () => {
     const page = (await api().post(`/api/projects/${pid}/pages`, { opId: op(), title: 'Moved note', areaId: nested })).data;
     const location = (kind: string, id: string, as = cookie) => client(app, as).get(`/api/search/location?project=${pid}&kind=${kind}&id=${id}`);

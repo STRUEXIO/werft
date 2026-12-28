@@ -123,6 +123,7 @@ export const projectMember = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     role: text('role').$type<ProjectRole>().notNull(),
+    manageTools: boolean('manage_tools').notNull().default(false),
     /**
      * Guests (P15): Level and whether the whole project is released (other than areas only) `project_grant`. ADR
      * 0063: for members, a set level is their access profile (zero = unrestricted).

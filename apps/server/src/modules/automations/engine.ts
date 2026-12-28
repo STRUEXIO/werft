@@ -619,7 +619,7 @@ async function planA14(p: RecipeParams['A14'], s: Signal, ctx: ProjectCtx & { ac
       if (column.id !== t.statusId) effects.push({ text: `Nach „${column.name}“ verschieben`, run: async opId => {
         const [fresh] = await db.select().from(task).where(and(eq(task.id, t.id), eq(task.projectId, ctx.projectId)));
         if (!fresh || (p.when.kind === 'completed' && !fresh.completedAt) || (p.when.kind === 'reopened' && fresh.completedAt)) return;
-        return updateTask(ctx, t.id, { opId, expectedVersion: fresh.version, patch: { statusId: column.id, completed: !!fresh.completedAt } });
+        return updateTask(ctx, t.id, { opId, expectedVersion: fresh.version, patch: { statusId: column.id, completed: !!fresh.completedAt } }, p.when.kind === 'completed');
       } });
     } else if (a.kind === 'column') {
       // ADR 0299: in each list the column of this type – lists with their own process are often called differently (“played out” instead of “done”)
@@ -629,7 +629,7 @@ async function planA14(p: RecipeParams['A14'], s: Signal, ctx: ProjectCtx & { ac
       if (column.id !== t.statusId) effects.push({ text: `Nach „${column.name}“ verschieben`, run: async opId => {
         const [fresh] = await db.select().from(task).where(and(eq(task.id, t.id), eq(task.projectId, ctx.projectId)));
         if (!fresh || (p.when.kind === 'completed' && !fresh.completedAt) || (p.when.kind === 'reopened' && fresh.completedAt)) return;
-        return updateTask(ctx, t.id, { opId, expectedVersion: fresh.version, patch: { statusId: column.id, completed: !!fresh.completedAt } });
+        return updateTask(ctx, t.id, { opId, expectedVersion: fresh.version, patch: { statusId: column.id, completed: !!fresh.completedAt } }, p.when.kind === 'completed');
       } });
     } else if (a.kind === 'due') {
       if (a.onlyIfEmpty && t.dueDate) continue;

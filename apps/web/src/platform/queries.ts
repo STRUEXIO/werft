@@ -161,8 +161,10 @@ export const useAdminWorkspaces = (enabled: boolean) =>
 export const usePortfolio = (wsId: string, enabled: boolean) =>
   useQuery({ queryKey: ['ws', wsId, 'portfolio'] as const, queryFn: () => api.get<PortfolioDto>(`/api/workspaces/${wsId}/portfolio`), enabled, staleTime: 15_000 });
 
-export const useProjectCards = (wsId: string, archived = false) =>
-  useQuery({ queryKey: keys.projectCards(wsId, archived), queryFn: () => api.get<{ items: ProjectCardDto[] }>(`/api/workspaces/${wsId}/projects${archived ? '?archived=1' : ''}`) });
+export const useProjectCards = (wsId: string, archived = false, lobby = false) =>
+  useQuery({ queryKey: keys.projectCards(wsId, archived),
+    // A lobby has no subscription to individual (possibly private) project streams.
+    refetchOnMount: lobby ? 'always' : true, refetchInterval: lobby ? 15000 : false, queryFn: () => api.get<{ items: ProjectCardDto[] }>(`/api/workspaces/${wsId}/projects${archived ? '?archived=1' : ''}`) });
 
 /** P17: Templates in the workspace (keys under “projects” → Live comparison reloads with the cards) */
 export const useTemplates = (wsId: string, enabled = true) =>

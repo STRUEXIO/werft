@@ -13,7 +13,7 @@ import { toast } from '../../platform/toast.js';
  */
 type Open = Record<'agents' | 'settings' | 'people' | 'sharing' | 'external' | 'tools' | 'area' | 'mine' | 'plan' | 'auto' | 'hooks' | 'dup' | 'report' | 'activity' | 'help' | 'archive' | 'unarchive' | 'trash' | 'workspace', () => void>;
 
-export function ProjectMenuItems({ project, members, hasAreas, hasPrivate = false, edit, open, onAi }: { project: ProjectDto; members: number; hasAreas: boolean; hasPrivate?: boolean; edit: boolean; open: Open; onAi?: () => void }) {
+export function ProjectMenuItems({ project, canManageTools, members, hasAreas, hasPrivate = false, edit, open, onAi }: { project: ProjectDto; canManageTools: boolean; members: number; hasAreas: boolean; hasPrivate?: boolean; edit: boolean; open: Open; onAi?: () => void }) {
   const me = useMe();
   const canMove = me.data?.workspaces.some(w => w.id === project.workspaceId && w.role === 'admin');
   const fullWidth = useDisplayPrefs().width === 'full';
@@ -59,7 +59,7 @@ export function ProjectMenuItems({ project, members, hasAreas, hasPrivate = fals
                       label: t('pmenu.setup'),
                       items: (
                         <>
-                          {lead && (
+                          {canManageTools && (
                             <MenuItem onSelect={() => setTimeout(open.tools, 0)}>
                               <LayoutGrid className="size-4" aria-hidden /> {t('tools.manage')}
                             </MenuItem>

@@ -1,3 +1,4 @@
+import { excerptOf } from '../comments/service.js';
 import { and, eq, inArray, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import type { ActivityMeta, FullSearchQuery, SearchContentHit, SearchKind, SearchTool } from '@werft/contracts';
 import { config } from '../../app/config.js';
@@ -44,11 +45,14 @@ export async function contentRows(ctx: SearchContext, q: FullSearchQuery, after?
       person && q.relation === 'created' ? sql`${d.creator}=${person}` : responsible,
       period(date, q), q.state !== 'all' ? sql`${d.completed}=${q.state === 'done'}` : undefined,
       after ? sql`(${at}<${after.at}::timestamptz or (${at}=${after.at}::timestamptz and (${d.kind}::text>${after.kind}::text or (${d.kind}::text=${after.kind}::text and ${d.id}::text>${after.id}))))` : undefined);
-    branches.push(sql`select ${d.id}::text as id,${d.kind}::text as kind,${d.tool}::text as tool,${d.project}::text as "projectId",${s.project.name} as "projectName",${d.title} as title,${d.area}::text as "areaId",${at} as at,${d.completed ?? sql`null::boolean`} as completed,${d.key ?? nullText} as "taskKey",${d.container ?? nullText}::text as "containerId" from ${d.table} join ${s.project} on ${s.project.id}=${d.project} where ${where}`);
+    branches.push(sql`select ${d.id}::text as id,${d.kind}::text as kind,${d.tool}::text as tool,${d.project}::text as "projectId",${s.project.name} as "projectName",${d.title} as title,${d.area}::text as "areaId",${at} as at,${d.completed ?? sql`null::boolean`} as completed,${d.key ?? nullText} as "taskKey",${d.container ?? nullText}::text as "containerId",${d.kind === 'comment' ? s.comment.body : nullText} as "commentBody" from ${d.table} join ${s.project} on ${s.project.id}=${d.project} where ${where}`);
   }
   if (!branches.length || ids?.length === 0) return [];
-  const rows = await db.execute(sql`select * from (${sql.join(branches, sql` union all `)}) hits order by at desc,kind collate "C",id collate "C" limit ${ids ? Math.max(100, ids.length * 2) : q.limit + 1}`) as unknown as SearchContentHit[];
-  return rows.map(r => ({ ...r, at: new Date(r.at).toISOString() }));
+  const rows = await db.execute(sql`select * from (${sql.join(branches, sql` union all `)}) hits order by at desc,kind collate "C",id collate "C" limit ${ids ? Math.max(100, ids.length * 2) : q.limit + 1}`) as unknown as (SearchContentHit & { commentBody: string | null })[];
+  return Promise.all(rows.map(async ({ commentBody, ...r }) => ({
+    ...r, at: new Date(r.at).toISOString(),
+    ...(commentBody ? { excerpt: await excerptOf(db, r.projectId, commentBody) } : {}),
+  })));
 }
 
 const e = s.event;

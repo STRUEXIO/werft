@@ -18,6 +18,18 @@ dbDescribe('Project access before acceptance of the invitation', () => {
     outsider = await inviteNewUser(app, setup.cookie, ws, 'member@werft.test');
     pid = (await admin.post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Vorbereiteter Zugang' })).data.id;
   });
+  it('requires workspace administration and grants project membership on acceptance', async () => {
+    const path = `/api/workspaces/${ws}/invitations`;
+    const body = { projectId: pid, email: 'participant@werft.test', sendEmail: false };
+    expect((await client(app, outsider.cookie).post(path, { ...body, opId: op() })).status).toBe(403);
+    expect((await admin.post(path, { ...body, opId: op(), role: 'admin' })).status).toBe(403);
+    expect((await admin.get(`/api/projects/${pid}/pending-members`)).data.items).toEqual([]);
+    const r = await admin.post(path, { ...body, opId: op() });
+    expect(r.status).toBe(201);
+    const accepted = await join(r.data.acceptUrl.split('/').pop());
+    const snapshot = await client(app, cookieFrom(accepted.res)).get(`/api/projects/${pid}/snapshot`);
+    expect(snapshot.data.project.role).toBe('member');
+  });
   it('assigns in advance, takes over only upon acceptance and confirms exactly once to the administration', async () => {
     const i = await invite('new@werft.test');
     const body = { opId: op() };

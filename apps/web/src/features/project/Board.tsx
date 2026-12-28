@@ -444,6 +444,10 @@ function Column(
     const id = requestAnimationFrame(() => startTransition(() => setLimit((l) => Math.max(l, PAGE))));
     return () => cancelAnimationFrame(id);
   }, []);
+  const splitCount = t('board.splitCount', {
+    open: String(activeCount) + (p.hasMoreOpen ? '+' : ''),
+    done: String(tasks.length - activeCount) + (p.hasMoreDone ? '+' : ''),
+  });
   const shown = tasks.length > limit ? tasks.slice(0, limit) : tasks;
   const idKey = shown.map((x) => x.id).join(',');
   const itemIds = useMemo(() => (idKey ? idKey.split(',') : []), [idKey]);
@@ -522,11 +526,10 @@ function Column(
         ) : (
           <span
             className={`rounded-md px-1 text-xs ${over ? 'bg-red-100 font-semibold text-red-800 dark:bg-red-950 dark:text-red-300' : 'text-zinc-500'}`}
-            aria-label={status.wipLimit && !isDone ? t(over ? 'board.wipOver' : 'board.wipCount', { n: activeCount, limit: status.wipLimit }) : t('board.cards', { n: tasks.length })}
+            aria-label={status.wipLimit && !isDone ? t(over ? 'board.wipOver' : 'board.wipCount', { n: activeCount, limit: status.wipLimit }) : splitCount}
           >
-            {status.wipLimit && !isDone ? activeCount : tasks.length}
-            {(isDone ? p.hasMoreDone : p.hasMoreOpen) ? '+' : ''}
-            {status.wipLimit && !isDone ? ` / ${status.wipLimit}` : ''}
+            {status.wipLimit && !isDone && <span className="block">{activeCount} / {status.wipLimit}</span>}
+            {splitCount}
           </span>
         )}
         {/* ADR 0246: WIP fill – red beyond the limit */}

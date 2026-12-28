@@ -1443,6 +1443,20 @@
       "when": 1798384413918,
       "tag": "0205_private_agent_drafts",
       "breakpoints": true
+    },
+    {
+      "idx": 206,
+      "version": "7",
+      "when": 1798402115959,
+      "tag": "0206_restore_completion_column",
+      "breakpoints": true
+    },
+    {
+      "idx": 207,
+      "version": "7",
+      "when": 1798404529029,
+      "tag": "0207_delegate_project_tools",
+      "breakpoints": true
     }
   ]
 }

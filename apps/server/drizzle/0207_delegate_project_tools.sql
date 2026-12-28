@@ -1,0 +1,1 @@
+ALTER TABLE "project_member" ADD COLUMN "manage_tools" boolean DEFAULT false NOT NULL;

@@ -93,6 +93,26 @@ export function PaletteBody({ onClose, onHelp, initialQuery }: { onClose: () => 
       run: go(() => void navigate({ to: '/p/$projectId', params: { projectId: x.projectId }, search: { aufgabe: x.id } })),
     }));
     if (taskItems.length) out.push({ group: t('palette.tasks'), items: taskItems });
+    if (found.data?.comments?.length) out.push({ group: t('fullSearch.kind.comment'), items: found.data.comments.map(x => ({
+      id: 'comments:' + x.id, label: x.title, detail: x.taskTitle, icon: <TOOL_ICONS.tasks className="size-4" />,
+      run: go(() => void navigate({ to: '/p/$projectId', params: { projectId: x.projectId }, search: { aufgabe: x.taskId, aufgabenbereich: 'kommentare' } })),
+    })) });
+    if (found.data?.decisions?.length) out.push({ group: t('fullSearch.kind.decision'), items: found.data.decisions.map(x => ({
+      id: 'decisions:' + x.id, label: x.title, detail: hereName, icon: <TOOL_ICONS.approvals className="size-4" />,
+      run: go(() => void navigate({ to: '/p/$projectId/freigaben', params: { projectId: x.projectId }, search: { entscheidung: x.id } })),
+    })) });
+    if (found.data?.approvals?.length) out.push({ group: t('tools.approvals'), items: found.data.approvals.map(x => ({
+      id: 'approvals:' + x.id, label: x.title, detail: hereName, icon: <TOOL_ICONS.approvals className="size-4" />,
+      run: go(() => void navigate({ to: '/p/$projectId/freigaben', params: { projectId: x.projectId }, search: {}, hash: 'abnahme-' + x.id })),
+    })) });
+    if (found.data?.events?.length) out.push({ group: t('tools.events'), items: found.data.events.map(x => ({
+      id: 'events:' + x.id, label: x.title, detail: x.projectName, icon: <TOOL_ICONS.events className="size-4" />,
+      run: go(() => void navigate({ to: '/p/$projectId/termine', params: { projectId: x.projectId }, search: { termin: x.id } })),
+    })) });
+    if (found.data?.contacts?.length) out.push({ group: t('fullSearch.kind.contact'), items: found.data.contacts.map(x => ({
+      id: 'contacts:' + x.id, label: x.title, detail: x.projectName, icon: <TOOL_ICONS.people className="size-4" />,
+      run: go(() => void navigate({ to: '/p/$projectId/personen', params: { projectId: x.projectId }, search: { kontakt: x.id } })),
+    })) });
     // Files of the project filing (P11): opens the preview in the correct folder
     const fileItems = (found.data?.files ?? []).map((x) => ({
       id: `f:${x.id}`,
@@ -214,7 +234,7 @@ export function PaletteBody({ onClose, onHelp, initialQuery }: { onClose: () => 
           </div>
         ))}
       </div>
-      <button type="button" data-open-full-search="" onClick={openFullSearch} className="flex min-h-11 w-full items-center gap-2 border-t border-zinc-200 px-4 py-3 text-left text-sm hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-800"><Search className="size-4" aria-hidden />{t('fullSearch.openPage')}</button>
+      <button type="button" data-open-full-search="" onClick={openFullSearch} className="flex min-h-11 w-full items-center gap-2 border-t border-zinc-200 px-4 py-3 text-left text-sm hover:bg-zinc-100 dark:border-zinc-800 dark:hover:bg-zinc-800"><Search className="size-4" aria-hidden />{!scoped && q.trim() && !flat.length ? t('fullSearch.moreContents') : t('fullSearch.openPage')}</button>
     </div>
   );
 }

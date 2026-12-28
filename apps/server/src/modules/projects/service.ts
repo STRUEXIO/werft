@@ -15,8 +15,8 @@ import { areas as areasOf } from '../areas/service.js';
 import { visibleFields } from '../fields/repository.js';
 import type { Access } from '../access/service.js';
 import { stopProjectTimers } from '../time/service.js';
-import { createHash } from 'node:crypto';
-import { isProjectPhotoUrl } from '@werft/contracts';
+import { createHash, randomUUID } from 'node:crypto';
+import { isProjectPhotoUrl, recipeParams, triggerOf } from '@werft/contracts';
 import { validateImage } from '../administration/service.js';
 
 const { project, projectMember } = schema;
@@ -34,9 +34,19 @@ export async function createProject(actor: SessionUser, workspaceId: string, inp
   const { opId, ...request } = input;
   return runOperation<ProjectDto>({ scope: workspaceId, actorId: actor.id, opId, kind: 'project.create', request }, 201, async (tx) => {
     const key = await repo.newProjectKey(tx, workspaceId, input.name);
-    const [row] = await tx.insert(project).values({ workspaceId, name: input.name, key, color: input.color ?? null, createdBy: actor.id }).returning();
+    const [row] = await tx.insert(project).values({ workspaceId, name: input.name, key, settings: input.starter ? { tools: ['docs', 'files'] } : {}, color: input.color ?? null, createdBy: actor.id }).returning();
     await tx.insert(projectMember).values({ workspaceId, projectId: row!.id, userId: actor.id, role: 'lead' });
     await initProjectStructure(tx, workspaceId, row!.id);
+    if (input.starter?.moveCompleted) {
+      const params = recipeParams.A14.parse({
+        when: { kind: 'completed' }, if: { openOnly: false }, then: [{ kind: 'column', role: 'done' }],
+      });
+      await tx.insert(schema.automationRule).values({
+        id: randomUUID(), workspaceId, projectId: row!.id, ownerId: actor.id, recipe: 'A14',
+        trigger: triggerOf('A14', params), params, state: 'active',
+        name: actor.language === 'en' ? 'Move completed tasks to Done' : 'Abgehakte Aufgaben nach „Erledigt“ verschieben',
+      });
+    }
     const dto = repo.toProjectDto(row!, 'lead');
     await emitEvent(tx, { scope: scopeOf(row!.id), workspaceId, type: 'project.updated', actorId: actor.id, opId, entityId: row!.id, payload: publicProject(row!) });
     await notifyMeChanged(tx, actor.id);
@@ -61,6 +71,11 @@ export async function updateProject(actor: SessionUser, projectId: string, role:
   return runOperation<ProjectDto>({ scope: current!.workspaceId, actorId: actor.id, opId, kind: 'project.update', request: { projectId, ...request } }, 200, async (tx) => {
     const row = await repo.getProject(tx, projectId, true);
     if (!row) throw notFound();
+    // Membership changes use the same project lock. Recheck before returning any settings.
+    const member = await repo.membership(tx, projectId, actor.id);
+    if (!member || member.role !== role) throw forbidden();
+    if (role !== 'lead' && (!repo.delegatedTools(member) ||
+        Object.keys(input.patch).some(key => !['tools', 'order', 'home'].includes(key)))) throw forbidden();
     if (row.version !== input.expectedVersion) throw versionConflict(repo.toProjectDto(row, role));
     const p = input.patch;
     // ADR 0122: archived = read only – as long as archived, only the restore is allowed
@@ -220,7 +235,7 @@ export async function updateMember(
   workspaceId: string,
   projectId: string,
   userId: string,
-  input: { opId: string; expectedVersion: number; patch: { role?: ProjectRole; profile?: MemberProfile | null } },
+  input: { opId: string; expectedVersion: number; patch: { role?: ProjectRole; manageTools?: boolean; profile?: MemberProfile | null } },
 ) {
   const { opId, ...request } = input;
   return runOperation<ProjectMemberDto>({ scope: workspaceId, actorId: actor.id, opId, kind: 'project.member.update', request: { projectId, userId, ...request } }, 200, async (tx) => {
@@ -244,9 +259,12 @@ export async function updateMember(
       : reset && role !== 'guest'
         ? { guestAccess: null, guestOnlyAssigned: false, scopeCreated: false, scopeMaterial: true, scopeIntake: null, guestTools: null }
         : {};
+    const eligible = role === 'member' && !repo.hasMemberRestrictions({ ...m, ...limits });
+    if (input.patch.manageTools && !eligible) throw unprocessable('Nur Mitglieder ohne Einschränkungen können Werkzeuge verwalten.');
+    const manageTools = eligible && (input.patch.manageTools ?? (role === m.role && m.manageTools));
     await tx
       .update(projectMember)
-      .set({ role, version: m.version + 1, ...(fromGuest ? { guestWhole: false } : {}), ...limits })
+      .set({ role, manageTools, version: m.version + 1, ...(fromGuest ? { guestWhole: false } : {}), ...limits })
       .where(and(eq(projectMember.projectId, projectId), eq(projectMember.userId, userId)));
     if (fromGuest) await tx.delete(schema.projectGrant).where(and(eq(schema.projectGrant.projectId, projectId), eq(schema.projectGrant.userId, userId)));
     const dto = (await repo.getMemberDto(tx, projectId, userId))!;

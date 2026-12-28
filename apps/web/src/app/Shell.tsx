@@ -10,7 +10,7 @@ import { clearPersisted } from '../platform/persist.js';
 import { clearDocDrafts } from '../features/docs/localDrafts.js';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Building2, ArrowLeftRight, ChevronDown, Clock3, Home, LogOut, Search, Shield, Sun, SunMoon, UserRound } from 'lucide-react';
-import { t } from '../i18n/index.js';
+import { language, t } from '../i18n/index.js';
 import { queryClient, useConfig, useMe } from '../platform/queries.js';
 import { syncDisplay, syncLanguage, useDisplayPrefs, useResolvedTheme } from '../platform/display.js';
 import { useOutboxStatus } from '../platform/outbox.js';
@@ -295,6 +295,13 @@ export function Shell({
                     <MenuItem onSelect={() => void navigate({ to: '/arbeitsgruppen' })}>
                       <WorkspaceSymbol />
                       {t('shell.workspaces')}
+                    </MenuItem>
+                  )}
+                  {!linkGuest && !me.data.user.isInstanceAdmin && !me.data.user.adminScopes?.length &&
+                    document.querySelector('meta[name="werft-demo-admin"][content="preview"]') && (
+                    <MenuItem onSelect={() => window.location.assign('/demo-admin/index.html?lang=' + language)}>
+                      <Shield className="size-4" aria-hidden />
+                      {t('shell.admin')}
                     </MenuItem>
                   )}
                   {(me.data.user.isInstanceAdmin || !!me.data.user.adminScopes?.length) && (

@@ -28,7 +28,7 @@ export const toolLabel = (x: Tool) => t(`tools.${x}` as MessageKey);
  * Fixed project tools: Changes of view and technical actions belong in the head of the respective content. On
  * the mobile phone, the project bar scrolls within itself, never the page.
  */
-export function ToolNav({ snapshot, current, onManage }: { snapshot: ProjectSnapshotDto; current: Tool; onManage: () => void }) {
+export function ToolNav({ snapshot, current, onManage }: { snapshot: ProjectSnapshotDto; current: Tool; onManage: (() => void) | undefined }) {
   const { project } = snapshot;
   const nav = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
@@ -96,7 +96,7 @@ export function ToolNav({ snapshot, current, onManage }: { snapshot: ProjectSnap
             <span className="flex min-h-11 items-center px-3 text-sm font-semibold">{toolLabel('tasks')}</span>
           )}
         </div>
-        {project.role === 'lead' && project.tools.length > 0 && (
+        {onManage && (
           <div className="shrink-0 border-l border-zinc-200 pl-1 dark:border-zinc-700" data-tools-end="">
             <button type="button" onClick={onManage} aria-label={t('tools.manage')} title={t('tools.manage')} className="grid size-11 shrink-0 place-items-center rounded-lg text-zinc-500 hover:bg-white dark:hover:bg-zinc-800">
               <Plus className="size-4" aria-hidden />

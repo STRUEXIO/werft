@@ -82,6 +82,7 @@ export const createInvitationInput = z.object({
   role: z.enum(MEMBER_ROLES).default('member'),
   /** Existing API callers keep the mailing; the interface creates only the link first. */
   sendEmail: z.boolean().optional(),
+  projectId: z.string().uuid().optional(),
 });
 export type CreateInvitationInput = z.infer<typeof createInvitationInput>;
 

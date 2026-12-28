@@ -14,6 +14,7 @@ import { Button, Input, Notice, Select } from '../../ui/ui.js';
 import { LoadError, ViewSkeleton } from '../../ui/Skeleton.js';
 import { FilterChip } from '../../ui/Tool.js';
 import { applyFilter, byPhase, leadsOf, teamsOf, type LobbyFilter } from './portfolio.js';
+import { storage } from '../../platform/storage.js';
 import { lobbyWorkspace, useRememberWorkspace } from '../../platform/lobbyWorkspace.js';
 import { AttentionLane, LobbyGreeting, ProjectCard, WorkspaceSwitcher } from './LobbyParts.js';
 import { inZone, useLobbyGreeting, useLobbyLayout } from './widgets/lobbyLayout.js';
@@ -73,8 +74,10 @@ function WorkspaceLobby({ id, guest, meName, heading, cover, coverFocus, arrangi
   const above = inZone(lobby.data?.layout, 'above');
   const below = inZone(lobby.data?.layout, 'below');
   const members = useMembers(id, !guest);
+  const me = useMe();
+  const [moveCompleted, setMoveCompleted] = useState(true);
   useWorkspaceLive(id, guest ? undefined : members.data?.cursor);
-  const cards = useProjectCards(id);
+  const cards = useProjectCards(id, false, true);
   const templates = useTemplates(id, !guest);
   const [using, setUsing] = useState<{ id: string; name: string } | null>(null);
   const [catalog, setCatalog] = useState(false);
@@ -91,7 +94,8 @@ function WorkspaceLobby({ id, guest, meName, heading, cover, coverFocus, arrangi
     setBusy(true);
     setError(null);
     try {
-      const p = await api.post<ProjectDto>(`/api/workspaces/${id}/projects`, { opId: newOpId(), name: name.trim() });
+      const p = await api.post<ProjectDto>(`/api/workspaces/${id}/projects`, { opId: newOpId(), name: name.trim(), starter: { moveCompleted } });
+      storage.set(`werft.start.${me.data?.user.id}.${p.id}`, true);
       void queryClient.invalidateQueries({ queryKey: keys.projectCards(id) });
       await navigate({ to: '/p/$projectId', params: { projectId: p.id } });
     } catch (err) {
@@ -113,7 +117,8 @@ function WorkspaceLobby({ id, guest, meName, heading, cover, coverFocus, arrangi
       <div className="flex flex-wrap items-center gap-3">
         <div className="min-w-0 flex-1 basis-64">{projects && meName && <LobbyGreeting name={meName} projects={projects} today={todayLocal()} onCover={!!cover} line={greeting.data?.text} />}</div>
         {!guest && (
-          <form onSubmit={create} className="flex w-full items-center gap-2 sm:w-auto" data-new-project-form="">
+          <form onSubmit={create} className="min-w-0 w-full sm:w-auto" data-new-project-form="">
+            <div className="flex items-center gap-2">
             <label className="relative min-w-0 flex-1 sm:w-72 sm:flex-none">
               <Plus className="pointer-events-none absolute top-1/2 left-3 size-4 -translate-y-1/2 text-zinc-400" aria-hidden />
               <Input value={name} onChange={(e) => setName(e.target.value)} placeholder={t('project.new')} aria-label={t('project.name')} maxLength={120} className="rounded-full pl-8" style={cover ? { background: "white", color: "#18181b" } : undefined} />
@@ -128,6 +133,11 @@ function WorkspaceLobby({ id, guest, meName, heading, cover, coverFocus, arrangi
               <LayoutTemplate className="size-4" aria-hidden />
               <span className="hidden lg:inline">{t('template.catalog')}</span>
             </Button>
+            </div>
+            {name.trim() && <label className="mt-2 flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={moveCompleted} onChange={e => setMoveCompleted(e.target.checked)} />
+              {t('start.move')}
+            </label>}
           </form>
         )}
       </div>

@@ -11,7 +11,7 @@ import type { InfiniteData } from '@tanstack/react-query';
 import { Archive, ArchiveRestore, Trash2, ArrowLeft, CalendarDays, CircleHelp, ListChecks, ClipboardList, Columns3, Copy, SlidersHorizontal, History, Layers, GanttChart, Keyboard, LayoutGrid, List, Rows3, MoreHorizontal, Plus, Search, Settings2, Share2, ShieldCheck, Sun, Table2, Tag, Upload, Users, Webhook, Workflow, Wrench } from 'lucide-react';
 import { openPalette, openShortcuts, usePaletteActions } from '../palette/CommandPalette.js';
 import { touchOnly } from '../../platform/pointer.js';
-import { PEOPLE_EVENT, type PeopleRequest } from '../share/shareIntent.js';
+import { openPeople, PEOPLE_EVENT, type PeopleRequest } from '../share/shareIntent.js';
 import { Menu } from '../../ui/Menu.js';
 import type { TasksToolProps } from './ProjectMenus.js';
 import { DndContext, closestCorners } from '@dnd-kit/core';
@@ -263,6 +263,8 @@ export function ProjectPage({
   const nextStep = useNextStep();
   const navigate = useNavigate();
   const me = useMe();
+  const startKey = `werft.start.${me.data?.user.id}.${projectId}`;
+  const [dismissedStart, setDismissedStart] = useState('');
   const journalCapture = useJournalCapture();
   useEffect(() => () => captureJournal(null), [projectId]);
   // Incorporate details only when a task has been opened (start package, check R4)
@@ -609,6 +611,8 @@ export function ProjectPage({
     );
   }
   const { project, members, labels } = snap.data;
+  const canManageTools = !project.archived && (project.role === 'lead' || (project.role === 'member' &&
+    members.some(m => m.userId === me.data?.user.id && m.manageTools && !m.profile)));
   const statuses = applyStatusOverlays(snap.data.statuses, pending);
   // Counter (progress) separate from structure: new counters re-create only the list headers, not all rows
   const allLists = stableLists.current.update(applyListOverlays(snap.data.lists, pending));
@@ -663,6 +667,7 @@ export function ProjectPage({
             {() => (
               <Suspense fallback={<p className="px-3 py-2 text-sm text-zinc-500">{t('common.loading')}</p>}>
                 <ProjectMenuItems
+                  canManageTools={canManageTools}
                   project={project}
                   members={members.length}
                   hasAreas={hasAreas}
@@ -697,6 +702,14 @@ export function ProjectPage({
           )}
         </div>
       )}
+      {tool === 'tasks' && project.role === 'lead' && !project.archived && dismissedStart !== startKey && storage.get<boolean>(startKey) &&
+        <aside data-project-start="" className="mb-3 flex flex-wrap items-center gap-x-4 gap-y-1 rounded-xl bg-zinc-100 p-3 text-sm dark:bg-zinc-800">
+          <span>✓ {t('start.created')}</span>
+          {members.length > 1 ? <span>✓ {t('start.invite')}</span> :
+            <button type="button" className="py-1 underline" onClick={() => openPeople({ projectId, focus: 'members' })}>{t('start.invite')}</button>}
+          <span>{[...mergedTasks.openTasks, ...mergedTasks.doneTasks].some(task => task.assigneeIds.length) ? '✓ ' : '○ '}{t('start.assign')}</span>
+          <button type="button" className="ml-auto py-1 underline" onClick={() => { storage.remove(startKey); setDismissedStart(startKey); }}>{t('start.hide')}</button>
+        </aside>}
       {/* W13 (Basic): Guests see purpose, rights, duration and their next steps */}
       {snap.data.project.guest && (
         // F05: Hold the separately loaded guest entry space – the list below does not jump
@@ -726,7 +739,7 @@ export function ProjectPage({
       <ReturnChip projectId={projectId} />
       <PrivateCrossingHost /><ContentAreaMoveHost projectId={projectId} />
       <TaskAreaMoveHost projectId={projectId} />
-      <ToolNav snapshot={snap.data} current={tool} onManage={() => setToolsOpen(true)} />
+      <ToolNav snapshot={snap.data} current={tool} onManage={canManageTools ? () => setToolsOpen(true) : undefined} />
       <div className={hasAreas ? `lg:grid lg:gap-6 ${areaBarCollapsed ? 'lg:grid-cols-[3.5rem_minmax(0,1fr)]' : 'lg:grid-cols-[13rem_minmax(0,1fr)]'}` : ''}>
       {hasAreas && (
         <Suspense fallback={<AreaBarSkeleton />}>
@@ -1003,7 +1016,7 @@ export function ProjectPage({
       {(taskId || pageId || files?.fileId || files?.folderId || talk?.topicId || journal?.entryId || events?.eventId || persons?.contactId || intake?.itemId || register?.decisionId || goals?.goalId || goals?.riskId || budget?.lineId || shifts?.shiftId) && <Suspense fallback={null}><ContentLocation projectId={projectId} tool={tool} ids={{task:taskId,page:pageId,file:files?.fileId,folder:files?.folderId ?? undefined,topic:talk?.topicId,journal:journal?.entryId,event:events?.eventId,contact:persons?.contactId,intake:intake?.itemId,decision:register?.decisionId,goal:goals?.goalId,risk:goals?.riskId,budget:budget?.lineId,shift:shifts?.shiftId}} onLocate={hit=>{if(!matchArea(hit.areaId))setAreaFilter(projectId,hit.areaId ?? 'allgemein');if(tool==='tasks' && hit.kind==='task' && hit.containerId && chosenList && chosenList!==hit.containerId){setChosenList(hit.containerId);storage.set(`werft.list.${projectId}`,hit.containerId);}}}/></Suspense>}
       {(toolsOpen || settingsOpen) && (
         <Suspense fallback={null}>
-          <ToolsDialog open={toolsOpen} onClose={() => setToolsOpen(false)} snapshot={snap.data} />
+          <ToolsDialog open={toolsOpen && canManageTools} onClose={() => setToolsOpen(false)} snapshot={snap.data} />
           <ProjectSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} snapshot={snap.data} />
         </Suspense>
       )}

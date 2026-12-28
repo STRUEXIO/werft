@@ -89,7 +89,7 @@ export function TaskWorkState({ task, snapshot, onOpenTask, onSave }: { task: Ta
       )}
       {/* Status: specific workflow level; “completed” category and check marks are the same state */}
       <label className={`${item} relative`}>
-        <span className="sr-only">{t('task.status')}</span>
+        <span className="text-xs opacity-75">{t('task.boardColumn')}</span>
         <span className="truncate font-medium">{status?.name ?? '–'}</span>
         {rights.execute && <ChevronDown className="size-3.5 shrink-0 text-zinc-500" aria-hidden />}
         {rights.execute && (

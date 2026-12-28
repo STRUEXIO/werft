@@ -41,6 +41,7 @@ export default function Comments({ projectId, taskId, taskTitle, members, isLead
   const navigate = useNavigate();
   const focusId = /^kommentar-([0-9a-f-]{36})$/.exec(hash)?.[1];
   const snapshot = useProjectSnapshot(projectId);
+  const [filtersExpanded, setFiltersExpanded] = useState(false);
   const [search, setSearch] = useState('');
   const [debounced, setDebounced] = useState('');
   const [kind, setKind] = useState(''); const [status, setStatus] = useState(''); const [author, setAuthor] = useState('');
@@ -58,6 +59,8 @@ export default function Comments({ projectId, taskId, taskTitle, members, isLead
     const p = c.protocol ?? emptyProtocol;
     return (!kind || p.kind === kind) && (!status || (p.kind === 'test' && p.status === status)) && (!author || c.authorId === author) && (!debounced || [c.body, p.expectation, p.result, quoteSearchText(p.quote)].join(' ').toLocaleLowerCase().includes(debounced.toLocaleLowerCase()));
   });
+  // Keep the controls reachable during filtering, even when the result set shrinks.
+  const compact = !q.hasNextPage && comments.length <= 5 && !(search || debounced || kind || status || author);
   const names = memberNames(members);
   // ADR 0324: „@KI“ – shown as a name in comments; offered in the editor for people who may ask it
   const kiOn = !!useMe().data?.assistantComments;
@@ -74,7 +77,12 @@ export default function Comments({ projectId, taskId, taskTitle, members, isLead
     <section aria-label={t('comment.title')} className="space-y-3">
       {taskFor && snapshot.data && <Suspense fallback={null}><CommentTaskSheet snapshot={snapshot.data} comment={taskFor.c} quote={taskFor.quote} authorName={nameOr(names, taskFor.c.authorId)} taskTitle={taskTitle ?? ''} canSubtask={!isSubtask} onClose={() => setTaskFor(null)} /></Suspense>}
       <h3 className="text-sm font-semibold">{t('protocol.title')}</h3>
-      {focusId ? <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 dark:border-teal-800 dark:bg-teal-950"><p className="text-sm font-medium">{t('reference.focus')}</p><Button variant="ghost" onClick={() => { setSearch(''); setDebounced(''); setKind(''); setStatus(''); setAuthor(''); void navigate({ to: '.', hash: '', search: (prev: Record<string, unknown>) => prev } as never); }}>{t('reference.showAll')}</Button></div> : <div className="space-y-3 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-950">
+      {focusId ? <div className="rounded-xl border border-teal-200 bg-teal-50 p-3 dark:border-teal-800 dark:bg-teal-950"><p className="text-sm font-medium">{t('reference.focus')}</p><Button variant="ghost" onClick={() => { setSearch(''); setDebounced(''); setKind(''); setStatus(''); setAuthor(''); void navigate({ to: '.', hash: '', search: (prev: Record<string, unknown>) => prev } as never); }}>{t('reference.showAll')}</Button></div> : <>
+        {compact && <button type="button" className="min-h-11 text-sm font-medium underline underline-offset-4 sm:hidden"
+          aria-expanded={filtersExpanded} onClick={() => setFiltersExpanded(open => !open)}>
+          {t('protocol.searchAndFilter')}
+        </button>}
+        <div className={`space-y-3 rounded-xl border border-zinc-200 bg-white p-3 dark:border-zinc-700 dark:bg-zinc-950 ${compact && !filtersExpanded ? 'hidden sm:block' : ''}`}>
         <Input type="search" aria-label={t('protocol.search')} placeholder={t('protocol.search')} value={search} maxLength={200} onChange={e => setSearch(e.target.value)} />
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
           <Field label={t('protocol.kind')}><Select aria-label={t('protocol.kind')} className="w-full" value={kind} onChange={e => { setKind(e.target.value); if (e.target.value && e.target.value !== 'test') setStatus(''); }}><option value="">{t('protocol.allKinds')}</option>{COMMENT_KINDS.map(k => <option key={k} value={k}>{t(('protocol.kind.' + k) as MessageKey)}</option>)}</Select></Field>
@@ -82,7 +90,7 @@ export default function Comments({ projectId, taskId, taskTitle, members, isLead
           {(!kind || kind === 'test') && <Field label={t('protocol.status')}><Select aria-label={t('protocol.status')} className="w-full" value={status} onChange={e => setStatus(e.target.value)}><option value="">{t('protocol.allStatuses')}</option>{TEST_STATUSES.map(k => <option key={k} value={k}>{t(('protocol.status.' + k) as MessageKey)}</option>)}</Select></Field>}
         </div>
         {(search || kind || status || author) && <div><p className="text-xs text-zinc-500">{t('protocol.filtered')}</p><Button variant="ghost" onClick={() => { setSearch(''); setDebounced(''); setKind(''); setStatus(''); setAuthor(''); }}>{t('protocol.reset')}</Button></div>}
-      </div>}
+      </div></>}
       {q.isPending && <p role="status">{t('common.loading')}</p>}
       {q.isError && <Button onClick={() => void q.refetch()}>{t('common.retry')}</Button>}
       {!q.isPending && !q.isError && !comments.length && <p className="rounded-xl border border-dashed border-zinc-300 p-4 text-sm text-zinc-500">{t(focusId ? 'reference.unavailable' : search || kind || status || author ? 'protocol.noResults' : 'protocol.empty')}</p>}

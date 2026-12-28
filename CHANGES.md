@@ -1,3 +1,7 @@
+# Werft 0.381.0 · 2026-12-28
+
+Mobile task views keep tabs clear of notices and make room for short comment threads. Search now shows more project results and comment excerpts. Lobby counts refresh after task changes. New projects offer a guided start and an optional rule that restores the previous board column on reopening. Project leads can delegate tool management, and workspace administrators can invite people directly into a project.
+
 # Werft 0.380.0 · 2026-12-27
 
 Workspace AI restrictions now cover manual, automatic and scheduled agent work, including queued jobs. Drafts remain private to the requester until acceptance publishes a comment and Markdown file. The upgrade also hides previous unaccepted drafts. Copies already downloaded cannot be recalled.

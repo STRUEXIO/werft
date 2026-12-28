@@ -5,7 +5,7 @@ import { z } from 'zod';
 import { addProjectMemberInput, addProjectMembersInput, createProjectInput, grantTaskInput, inviteGuestInput, opIdSchema, updateGuestInput, type ForMeDto, type NextStepsDto, type ProjectSignalsDto, OVERVIEW_CARDS, type OverviewCard,
   restoreGuestInput, updateProjectInput, updateProjectMemberInput, favoriteInput, createLobbyFolderInput, updateLobbyFolderInput, placeProjectInput, trashProjectInput, purgeProjectInput } from '@werft/contracts';
 import { requireUser, type AppEnv } from '../../app/context.js';
-import { parseJson } from '../../app/errors.js';
+import { forbidden, parseJson } from '../../app/errors.js';
 import { db, schema } from '../../platform/db/index.js';
 import { and, eq, sql } from 'drizzle-orm';
 import { requireWorkspace } from '../workspaces/policy.js';
@@ -117,12 +117,17 @@ projects.get('/projects/:pid', async (c) => {
   return c.json(repo.toProjectDto(project, role, access));
 });
 
-/** W1 (ADR 0070): Preview when a tool is switched on – read-only, project management only */
+async function requireToolManager(user: ReturnType<typeof requireUser>, projectId: string) {
+  const ctx = await requireProject(user, projectId);
+  if (ctx.role !== 'lead' && (ctx.role !== 'member' || !repo.delegatedTools(await repo.membership(db, projectId, user.id)))) throw forbidden();
+  return ctx;
+}
 projects.get('/projects/:pid/tools/:tool/audience', async (c) => {
-  const { project } = await requireProject(requireUser(c), c.req.param('pid'), 'lead');
+  const { project, role } = await requireToolManager(requireUser(c), c.req.param('pid'));
   const tool = c.req.param('tool') as ProjectTool;
   if (!(PROJECT_TOOLS as readonly string[]).includes(tool)) throw notFound();
-  return c.json(await toolAudience(project.id, tool));
+  const audience = await toolAudience(project.id, tool);
+  return c.json(role === 'lead' ? audience : { ...audience, hiddenNames: [] });
 });
 
 projects.get('/projects/:pid/snapshot', async (c) => {
@@ -139,7 +144,7 @@ projects.get('/projects/:pid/members/:uid/avatar', async c => {
 
 projects.patch('/projects/:pid', async (c) => {
   const user = requireUser(c);
-  const { role } = await requireProject(user, c.req.param('pid'), 'lead');
+  const { role } = await requireToolManager(user, c.req.param('pid'));
   const input = await parseJson(c, updateProjectInput);
   const r = await service.updateProject(user, c.req.param('pid'), role, input);
   return c.json(r.body, r.status);

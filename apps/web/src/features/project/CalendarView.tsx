@@ -95,8 +95,8 @@ export function CalendarView({ projectId, lists, listFilter, onOpen, showEvents 
   const [adding, setAdding] = useState<string | null>(null);
   const [feedOpen, setFeedOpen] = useState(false);
   const defaultList = lists.find((l) => !l.id.startsWith('tmp-'))?.id ?? '';
-  const actions = useRef({ onOpen, move, edit: rights.edit });
-  actions.current = { onOpen, move, edit: rights.edit };
+  const actions = useRef({ onOpen, move, shift: schedule.shift, edit: rights.edit });
+  actions.current = { onOpen, move, shift: schedule.shift, edit: rights.edit };
 
   function move(task: TaskDto, day: string | null) {
     if (task.dueDate === day) return;
@@ -284,7 +284,7 @@ function EventChip({ event: e, day, onOpen }: { event: ProjectEventDto; day: str
     </button>
   );
 }
-type Actions = { current: { onOpen: (id: string) => void; move: (t: TaskDto, day: string | null) => void; edit: boolean } };
+type Actions = { current: { onOpen: (id: string) => void; move: (t: TaskDto, day: string | null) => void; shift: (t: TaskDto, days: number) => void; edit: boolean } };
 
 /** ADR 0248: weekends and today tinted in the lively style (CSS) */
 const isWeekend = (d: string) => { const w = new Date(`${d}T12:00:00Z`).getUTCDay(); return w === 0 || w === 6; };
@@ -340,7 +340,7 @@ const Chip = memo(function Chip({ task, actions, draggable }: { task: TaskDto; a
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 }[e.key];
     if (!step) return;
     e.preventDefault();
-    a.move(task, addDays(task.dueDate, step));
+    a.shift(task, step);
   };
   return (
     <div ref={drag.setNodeRef} {...drag.listeners} {...drag.attributes} role={undefined} tabIndex={-1} data-dragging={drag.isDragging || undefined} className={`flex items-center rounded-md bg-zinc-100 text-xs dark:bg-zinc-800 ${drag.isDragging ? 'opacity-40 outline-1 outline-dashed outline-zinc-400' : ''}`}>

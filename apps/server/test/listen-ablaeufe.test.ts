@@ -15,6 +15,16 @@ dbDescribe('Own list processes and independent financial statements', () => {
   });
   beforeEach(async () => { pid = (await api.post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Planung' })).data.id; });
 
+  it('enables starter tools and respects the completion rule choice', async () => {
+    for (const moveCompleted of [true, false]) {
+      const created = await api.post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Starter', starter: { moveCompleted } });
+      expect(created.status).toBe(201);
+      expect(created.data.tools).toEqual(['docs', 'files']);
+      const rules = await api.get(`/api/projects/${created.data.id}/automations`);
+      expect(rules.data.items).toHaveLength(moveCompleted ? 1 : 0);
+    }
+  });
+
   it('Tick off without automation gets the column; reopening as well', async () => {
     const task = await create();
     const done = await update(task, { completed: true });
@@ -89,6 +99,28 @@ dbDescribe('Own list processes and independent financial statements', () => {
     expect((await api.get(`/api/tasks/${task.id}`)).data).toMatchObject({ statusId: task.statusId, completedAt: null });
     expect((await api.get(`/api/automations/${reopenRule.data.id}/runs`)).data.items[0].state).toBe('done');
   });
+  it('restores the previous column on undo before or after a completion rule runs', async () => {
+    const active = (await snapshot()).statuses.find((s: any) => s.category === 'active');
+    expect((await api.post(`/api/projects/${pid}/automations`, { opId: op(), id: randomUUID(), recipe: 'A14', name: 'Move completed', state: 'active', params: {
+      when: { kind: 'completed' }, if: { openOnly: false }, then: [{ kind: 'column', role: 'done' }],
+    } })).status).toBe(201);
+    const { runOneJob } = await import('../src/platform/jobs.js');
+    const drain = async () => { for (let i = 0; i < 50 && await runOneJob(); i++) { /* drain */ } };
+    for (const mode of ['early', 'late', 'patch']) {
+      const current = (await update(await create(), { statusId: active.id })).data;
+      const done = (await update(current, { completed: true })).data;
+      if (mode !== 'early') {
+        await drain();
+        expect((await api.get(`/api/tasks/${current.id}`)).data.statusId).not.toBe(active.id);
+      }
+      const result = mode === 'patch' ? await update(done, { completed: false }) :
+        await api.post(`/api/tasks/${current.id}/reopen`, { opId: op(), expectedVersion: done.version });
+      expect(result.status).toBe(200);
+      await drain();
+      expect((await api.get(`/api/tasks/${current.id}`)).data).toMatchObject({ statusId: active.id, completedAt: null });
+    }
+  });
+
   it('Final Column by type: appears in each list, even if the column is called differently (ADR 0299)', async () => {
     const snap = await snapshot(), first = snap.lists[0];
     const second = (await api.post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Redaktion' })).data;

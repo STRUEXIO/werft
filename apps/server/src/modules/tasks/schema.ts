@@ -130,6 +130,7 @@ export const task = pgTable(
     description: text('description'),
     descriptionDoc: jsonb('description_doc').$type<DescriptionNode>(),
     statusId: uuid('status_id').notNull(),
+    completionMove: jsonb("completion_move").$type<{ from: string; to: string; version: number }>(),
     completedAt: ts('completed_at'),
     startDate: date('start_date', { mode: 'string' }),
     dueDate: date('due_date', { mode: 'string' }),

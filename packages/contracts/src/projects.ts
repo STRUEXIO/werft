@@ -184,6 +184,7 @@ export const createProjectInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
   name: nameSchema,
   color: colorSchema.optional(),
+  starter: z.object({ moveCompleted: z.boolean() }).optional(),
 }))();
 export type CreateProjectInput = z.infer<typeof createProjectInput>;
 
@@ -240,6 +241,7 @@ export const updateProjectInput = /* @__PURE__ */ (() => z.object({
 export type UpdateProjectInput = z.infer<typeof updateProjectInput>;
 
 export interface ProjectMemberDto {
+  manageTools?: boolean;
   userId: string;
   name: string;
   /** Protected image address; missing in older offline data or without profile photo. */
@@ -320,7 +322,7 @@ export const addProjectMemberInput = /* @__PURE__ */ (() => z.object({
 export const updateProjectMemberInput = /* @__PURE__ */ (() => z.object({
   opId: opIdSchema,
   expectedVersion: z.number().int().nonnegative(),
-  patch: patchOf({ role: z.enum(PROJECT_MEMBER_ROLES), profile: memberProfileSchema.nullable() }),
+  patch: patchOf({ role: z.enum(PROJECT_MEMBER_ROLES), manageTools: z.boolean(), profile: memberProfileSchema.nullable() }),
 }))();
 
 /* ---------- Lists and statuses ---------- */

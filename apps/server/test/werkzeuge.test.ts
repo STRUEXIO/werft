@@ -84,4 +84,33 @@ dbDescribe('Tools (W1)', () => {
     const act = (await as(ana).get(`/api/projects/${pid}/activity?limit=20`)).data.items as { meta: { action?: string; name?: string } }[];
     expect(act.map((x) => `${x.meta.action}:${x.meta.name}`)).toEqual(expect.arrayContaining(['tool-off:talk', 'tool-on:overview']));
   });
+
+  it('delegates only tool settings to unrestricted members and supports immediate revocation', async () => {
+    const path = `/api/projects/${pid}`;
+    const grant = async (target: User, manageTools: boolean, actor = ana) =>
+      as(actor).patch(`${path}/members/${target.id}`, { opId: op(), expectedVersion: await memberVersion(target), patch: { manageTools } });
+    const change = async (patch: object) => as(ben).patch(path, {
+      opId: op(), expectedVersion: (await as(ana).get(path)).data.version, patch,
+    });
+    expect((await grant(ben, true, ben)).status).toBe(403);
+    expect((await grant(cleo, true)).status).toBe(422);
+    expect((await grant(gast, true)).status).toBe(422);
+    expect((await change({ tools: [] })).status).toBe(403);
+    expect((await grant(ben, true)).data).toMatchObject({ role: 'member', manageTools: true });
+    const audience = await as(ben).get(path + '/tools/docs/audience');
+    expect(audience.data.hiddenNames).toEqual([]);
+    expect((await change({ tools: ['files'], home: 'files' })).status).toBe(200);
+    expect((await change({ order: ['files','tasks'] })).status).toBe(200);
+    for (const patch of [{ name: 'Changed', tools: [] }, { archived: true }, { tools: [], sharing: 'off' }]) {
+      expect((await change(patch)).status).toBe(403);
+    }
+    expect((await grant(ben, false)).status).toBe(200);
+    expect((await change({ tools: [] })).status).toBe(403);
+    expect((await grant(ben, true)).status).toBe(200);
+    const limited = await as(ana).patch(`${path}/members/${ben.id}`, { opId: op(), expectedVersion: await memberVersion(ben),
+      patch: { profile: { access: 'edit', onlyAssigned: false, ownCreated: false, material: false } } });
+    expect(limited.status).toBe(200);
+    expect(limited.data.manageTools).toBeFalsy();
+    expect((await as(ben).get(path + '/tools/docs/audience')).status).toBe(403);
+  });
 });

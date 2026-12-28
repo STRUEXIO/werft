@@ -1,3 +1,4 @@
+import { openPeople } from '../share/shareIntent.js';
 import { AgentPicker } from './AgentPicker.js';
 import '../../i18n/deLazy.js';
 import { useState } from 'react';
@@ -20,7 +21,7 @@ import { useScheduleReview } from './useScheduleReview.js';
  * separately, only on first opening (start package, briefing “Jobby”: loading building blocks if necessary).
  */
 export default function PickerPanel({ kind, task, members, labels, onDone }: { kind: string; task: TaskDto; members: ProjectMemberDto[]; labels: LabelDto[]; onDone: () => void }) {
-  if (kind === 'people') return <PeoplePicker task={task} members={members} />;
+  if (kind === 'people') return <PeoplePicker task={task} members={members} onDone={onDone} />;
   if (kind === 'priority') return <PriorityPicker task={task} onDone={onDone} />;
   if (kind === 'labels') return <LabelPicker task={task} labels={labels} />;
   return <DuePicker task={task} onDone={onDone} />;
@@ -113,7 +114,7 @@ function DuePicker({ task, onDone }: { task: TaskDto; onDone: () => void }) {
   );
 }
 
-function PeoplePicker({ task, members }: { task: TaskDto; members: ProjectMemberDto[] }) {
+function PeoplePicker({ task, members, onDone }: { onDone: () => void; task: TaskDto; members: ProjectMemberDto[] }) {
   const [query, setQuery] = useState('');
   return (<>
     <p className="mb-2 text-xs text-zinc-500">{t('people.multiple')}</p>
@@ -138,7 +139,10 @@ function PeoplePicker({ task, members }: { task: TaskDto; members: ProjectMember
         );
       })}
       {members.length < 2 && <li className="px-2 py-1 text-xs text-zinc-500">{t('task.noMembers')}</li>}
-    </ul><AgentPicker task={task} query={query}/></>
+    </ul>
+    <Button variant="ghost" onClick={() => { onDone(); openPeople({ projectId: task.projectId, focus: 'members' }); }}>
+      <Plus className="size-4" aria-hidden />{t('members.addFromTask')}
+    </Button><AgentPicker task={task} query={query}/></>
   );
 }
 
