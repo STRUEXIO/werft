@@ -77,7 +77,10 @@ export function TaskMeta({
 }) {
   const rights = useRights();
   const on = (p: DisplayProp) => !show || show.has(p);
-  const names = new Map(members.map((m) => [m.userId, m.name]));
+  // Unassigned rows do not need a member index, even in large projects.
+  const assignees = task.assigneeIds.length > 0 && !hidePeople && on('people')
+    ? new Map(members.map(m => [m.userId, m]))
+    : null;
   const done = !!task.completedAt;
   const state = task.dueDate && !done ? dueState(task.dueDate, today()) : null;
   const dueColor = state === 'overdue' ? 'text-red-700 dark:text-red-400 font-medium' : state === 'today' ? 'text-[var(--color-accent-text)] font-medium' : 'text-zinc-500';
@@ -152,16 +155,16 @@ export function TaskMeta({
           {formatDueAt(task.dueDate, task.dueTime)}
         </button>
       )}
-      {task.assigneeIds.length > 0 && !hidePeople && on('people') && (
+      {assignees && (
         <button
           type="button"
           tabIndex={-1}
           onClick={() => onPicker('people')}
-          aria-label={t('people.label', { names: task.assigneeIds.map((id) => names.get(id) ?? '?').join(', ') })}
+          aria-label={t('people.label', { names: task.assigneeIds.map((id) => assignees.get(id)?.name ?? '?').join(', ') })}
           className="flex min-h-9 items-center -space-x-1 rounded-lg px-1 hover:bg-zinc-100 dark:hover:bg-zinc-800"
         >
           {task.assigneeIds.slice(0, compact ? 2 : 3).map((id) => (
-            <Avatar key={id} name={names.get(id) ?? '?'} image={members.find(m => m.userId === id)?.image} />
+            <Avatar key={id} name={assignees.get(id)?.name ?? '?'} image={assignees.get(id)?.image} />
           ))}
           {task.assigneeIds.length > (compact ? 2 : 3) && <span className="pl-2 text-[10px] text-zinc-500">+{task.assigneeIds.length - (compact ? 2 : 3)}</span>}
         </button>

@@ -173,6 +173,7 @@ export const teamInput = z.object({
   archived: z.boolean().default(false),
 });
 export interface TeamDto {
+  scimManaged?: boolean;
   id: string;
   workspaceId: string;
   name: string;
@@ -189,7 +190,9 @@ export interface AdminUserDto {
   updatedAt: string;
 }
 export interface AdminUserDetailDto extends AdminUserDto {
+  loginBlocked: boolean;
   image: string | null; createdAt: string; emailVerified: boolean; linkGuest: boolean;
+  eligibleProviders: { label: string; protocol: 'oidc' | 'saml' }[];
   sessionCount: number; passkeyCount: number; providerCount: number; hasPassword: boolean;
   /** F7, ADR 0282 */
   adminScopes: ('users' | 'audit' | 'workspaces')[];

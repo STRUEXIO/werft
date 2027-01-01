@@ -2,7 +2,7 @@ import { useContactNames } from './contactNames.js';
 import { completionAfterStatus } from './taskActions.js';
 import { viewportHeight } from '../../platform/pointer.js';
 import { FilterBar } from '../../ui/Tool.js';
-import { memo, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { memo, Suspense, useEffect, useId, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ArrowDown, ArrowUp, Check, Columns3, Plus, Search, X } from 'lucide-react';
 import { DoneToggle } from './DoneControl.js';
 import { TableAdd, type TablePreset } from './TableAdd.js';
@@ -253,6 +253,14 @@ export function TableView({
     update({ widths: next });
   };
   const colName = (k: string) => (k.startsWith('f:') ? (fields.find((f) => `f:${f.id}` === k)?.name ?? '') : t(`table.col.${k}` as MessageKey));
+  const sortKey = (Object.entries(SORT_OF).find(([, v]) => v === prefs.sort)?.[0] ?? (prefs.sort.startsWith('f:') ? prefs.sort : null));
+  const sortDescriptionId = useId();
+  const sortLabel = sortKey && colName(sortKey);
+  const tieLabel = prefs.sort === 'number' ? null
+    : prefs.sort === 'list' ? t('table.tiePosition')
+    : prefs.sort === 'status' || prefs.sort.startsWith('f:') ? t('table.tieList')
+    : t('table.tieNumber');
+  const emptyLast = ['due', 'start', 'priority'].includes(prefs.sort) || prefs.sort.startsWith('f:');
   // 0.201.0: “Export view” – visible columns in their own order, same filter/search/sorting; all
   // Corresponding lines (not just the already loaded pages)
   const areaCtx = useContext(AreaOriginContext);
@@ -289,7 +297,6 @@ export function TableView({
     }
     const ctx = { projectKey, statuses, members, labels, lists: allLists, sections: [], fields, ...(await m.fieldNames(projectId, fields)) };
     const keys = [...(shownColumns.includes('key') ? ['key'] : []), 'title', ...colKeys];
-    const sortKey = (Object.entries(SORT_OF).find(([, v]) => v === prefs.sort)?.[0] ?? (prefs.sort.startsWith('f:') ? prefs.sort : null));
     const scope = [
       areaCtx ? m.areaScopeText(areaCtx.areas, areaCtx.selected) : null,
       t('export.scopeView', { name: t('view.table') }),
@@ -326,7 +333,7 @@ export function TableView({
     const pin = col === 'title' && prefs.pinTitle;
     return (
       <th key={col} scope="col" aria-sort={active ? (prefs.dir === 'asc' ? 'ascending' : 'descending') : undefined} data-col={col} style={w ? { width: w, minWidth: w, maxWidth: w } : undefined} className={`group/th relative px-2 py-1 text-left font-medium whitespace-nowrap ${pin ? PIN_CLS + ' bg-zinc-50 dark:bg-zinc-900' : ''} ${cls}`}>
-        <button type="button" onClick={() => sortBy(col)} className="inline-flex min-h-9 max-w-full items-center gap-1 rounded px-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+        <button type="button" aria-describedby={active ? sortDescriptionId : undefined} onClick={() => sortBy(col)} className="inline-flex min-h-9 max-w-full items-center gap-1 rounded px-1 hover:bg-zinc-100 dark:hover:bg-zinc-800">
           <span className="truncate">{label}</span>
           {active && (prefs.dir === 'asc' ? <ArrowUp className="size-3.5" aria-hidden /> : <ArrowDown className="size-3.5" aria-hidden />)}
         </button>
@@ -504,6 +511,13 @@ export function TableView({
           <input type="checkbox" checked={prefs.done} onChange={(e) => update({ done: e.target.checked })} /> {t('table.showDone')}
         </label>
         </FilterBar>
+      </div>
+      <div id={sortDescriptionId} role="status" aria-atomic="true" className="text-sm text-zinc-600 empty:sr-only dark:text-zinc-400">
+        {sortLabel && [
+          t(prefs.dir === 'asc' ? 'table.orderAsc' : 'table.orderDesc', { name: sortLabel }),
+          emptyLast && t('table.emptyLast'),
+          tieLabel,
+        ].filter(Boolean).join(' ')}
       </div>
       <div className="relative overflow-x-auto rounded-xl border border-zinc-200 dark:border-zinc-800">
         <table className="w-full min-w-max border-collapse text-sm">
@@ -937,6 +951,7 @@ const TableRow = memo(function TableRow({
   };
   return (
     <tr
+      data-task-number={task.number}
       aria-selected={selected || undefined}
       data-left-filter={left || undefined}
       // AF18: active line (focus on it) clearly, but different from selection and error

@@ -1,3 +1,4 @@
+import { backchannel } from '../modules/identity/logout.js';
 import { agentRoutes, runnerRoutes } from '../modules/agents/routes.js';
 import { identity } from '../modules/identity/routes.js';
 import { identityAuthHandler } from '../modules/identity/authHandler.js';
@@ -179,6 +180,7 @@ export function createApp() {
   });
 
   if (config.agents) app.route('/api/agents/v1', runnerRoutes);
+  app.route('/', backchannel);
   app.use('/api/*', sessionMiddleware);
   // Request context for the guest examination (P15)
   app.use('/api/*', (c, next) => {

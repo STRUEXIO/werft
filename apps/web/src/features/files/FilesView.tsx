@@ -1,3 +1,4 @@
+import { attachmentLabels } from '../project/attachmentLabels.js';
 import { AttachmentActions } from '../project/AttachmentActions.js';
 import { useContentDrag } from '../areas/ContentAreaDrag.js';
 import { FileFolderDrag, FolderDropFrame, useFolderDrop, useFolderMoves } from './FileFolderMove.js';
@@ -990,6 +991,7 @@ function TrashList({ projectId }: { projectId: string }) {
 export function AttachmentList({ projectId, onOpenTask }: { projectId: string; onOpenTask: (id: string) => void }) {
   const q = useFileAttachments(projectId, true);
   const items = q.data?.items ?? [];
+  const labels = attachmentLabels(items);
   if (q.isPending)
     return (
       <Loading>
@@ -1002,7 +1004,7 @@ export function AttachmentList({ projectId, onOpenTask }: { projectId: string; o
       <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
         {items.map((a) => (
           <li key={a.id} className="flex items-center gap-2 px-2 py-2" aria-label={a.name}>
-            <AttachmentActions attachment={a} projectId={projectId}>
+            <AttachmentActions position={labels.get(a.id)} attachment={a} projectId={projectId}>
               <Paperclip className="size-4 shrink-0 text-zinc-500" aria-hidden />
               <span className="min-w-0 flex-1">
                 <span className="block truncate">{a.name}</span>

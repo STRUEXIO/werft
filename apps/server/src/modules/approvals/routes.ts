@@ -30,6 +30,8 @@ approvalRoutes.get('/projects/:pid/approvals', async (c) => {
   if (!(APPROVAL_KINDS as readonly string[]).includes(kind) || !uuid.test(id)) throw badRequest('Bitte Art und ID angeben.');
   const items = await service.forTarget(ctx.projectId, { kind, id }, ctx.access);
   if (!items) throw notFound();
+  if (ctx.role !== 'guest' && !items.some(a => a.runId) && await runs.hasProcedure(ctx.projectId, kind, id))
+    return c.json({ items, hasRun: true });
   return c.json({ items });
 });
 

@@ -29,6 +29,8 @@ export interface ImportCard {
   priority?: number;
   /** 0.71: waiting for these cards (keys in the plan; Asana/Jira) */
   dependsOn?: string[];
+  externalId?: string;
+  parentKey?: string;
 }
 
 export interface ImportPlan {

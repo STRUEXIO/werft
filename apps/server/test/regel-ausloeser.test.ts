@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { beforeAll, expect, it } from 'vitest';
-import { addDays, todayIn } from '@werft/domain';
+import { addDays, pastedTasks, todayIn } from '@werft/domain';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 type User = { cookie: string; id: string };
@@ -30,7 +30,7 @@ dbDescribe('Further triggers of own rules (ADR 0377)', () => {
   const rule = async (pid: string, when: object, then: object[]) => {
     const r = await as(ana).post(`/api/projects/${pid}/automations`, { opId: op(), id: randomUUID(), recipe: 'A14', name: 'Test', params: { when, then }, state: 'active' });
     if (r.status !== 201) throw new Error(JSON.stringify(r.data));
-    return r.data as { id: string; params: { when: Record<string, unknown> } };
+    return r.data as { id: string; version: number; params: { when: Record<string, unknown> } };
   };
   const task = async (pid: string, title: string, extra: object = {}) => (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title, ...extra })).data as { id: string; version: number };
   const get = async (id: string) => (await as(ana).get(`/api/tasks/${id}`)).data as { id: string; version: number; dueDate: string | null; assigneeIds: string[]; labelIds: string[]; statusId: string };
@@ -42,6 +42,38 @@ dbDescribe('Further triggers of own rules (ADR 0377)', () => {
     ({ cookie: admin, workspaceId: ws } = await setupInstance(app));
     ana = await inviteNewUser(app, admin, ws, 'ana@werft.test');
     ben = await inviteNewUser(app, admin, ws, 'ben@werft.test');
+  });
+
+  it('only considers matching active rules on unarchived projects', async () => {
+    const { db } = await import('../src/platform/db/index.js');
+    const { hasActiveSignalRule } = await import('../src/modules/automations/signal.js');
+    const { pid } = await project('Archived rules');
+    const active = () => db.transaction(tx => hasActiveSignalRule(tx, pid, 'task.created'));
+    expect(await active()).toBe(false);
+    await rule(pid, { kind: 'created', from: ['manual'] }, [{ kind: 'due', inWorkdays: 0, onlyIfEmpty: true }]);
+    expect(await active()).toBe(true);
+    const path = `/api/projects/${pid}`;
+    const current = (await as(ana).get(path)).data;
+    const result = await as(ana).patch(path, { opId: op(), expectedVersion: current.version, patch: { archived: true } });
+    expect(result.data.archived).toBe(true);
+    expect(await active()).toBe(false);
+  });
+
+  it('runs an active creation rule for each pasted title exactly once on replay', async () => {
+    const { pid } = await project('Pasted titles');
+    await rule(pid, { kind: 'created', from: ['manual'] }, [{ kind: 'due', inWorkdays: 0, onlyIfEmpty: true }]);
+    const body = { opId: op(), source: 'paste', plan: pastedTasks('First item\nSecond item')!.plan };
+    const path = `/api/projects/${pid}/tasks/import`;
+    const result = await as(ana).post(path, body);
+    expect(result.status).toBe(201);
+    expect((await as(ana).post(path, body)).data).toEqual(result.data);
+    await drain();
+    expect(result.data.items).toHaveLength(2);
+    for (const item of result.data.items) {
+      const current = await get(item.id);
+      expect(current.dueDate).not.toBeNull();
+      expect(current.version).toBe(item.version + 1);
+    }
   });
 
   it('Task created: origin by hand yes, via API only when hooked; standard without template and repetition', async () => {
@@ -148,5 +180,70 @@ dbDescribe('Further triggers of own rules (ADR 0377)', () => {
     expect((await get(done.id)).labelIds).not.toContain(mark);
     const runs = (await as(ana).get(`/api/automations/${r.id}/runs`)).data.items as { state: string }[];
     expect(runs.filter((x) => x.state === 'done')).toHaveLength(1);
+  });
+
+  it('previews, moves and catches up timed deadlines only once, with completed and date-only controls', async () => {
+    const { pid, mark } = await project('Timed deadlines');
+    const dueDate = addDays(todayIn('Europe/Berlin'), 2);
+    const r = await rule(pid, { kind: 'dueReached', offsetMinutes: -60 }, [{ kind: 'label', labelId: mark }]);
+    const a = await task(pid, 'Scheduled', { dueDate, dueTime: '12:00' });
+    const done = await task(pid, 'Completed', { dueDate, dueTime: '12:00' });
+    const dateOnly = await task(pid, 'Date only', { dueDate });
+    const moved = await task(pid, 'Moved', { dueDate, dueTime: '12:00' });
+    const pv = (await as(ana).post(`/api/projects/${pid}/automations/preview`, { recipe: 'A14', params: r.params })).data;
+    expect(pv.wouldRun).toBe(true);
+    const at = Date.parse(pv.schedule.at);
+    const { utcToZoned } = await import('@werft/domain');
+    expect(utcToZoned(new Date(at), pv.schedule.zone)).toEqual({ day: dueDate, time: '11:00' });
+    for (const [t, patch] of [[done, { completed: true }], [moved, { dueTime: '13:00' }]] as const) {
+      expect((await as(ana).patch('/api/tasks/' + t.id, { opId: op(), expectedVersion: t.version, patch })).status).toBe(200);
+    }
+    const { sweepTimedRules, sweepTimeRules } = await import('../src/modules/automations/engine.js');
+    await sweepTimeRules(dueDate);
+    await sweepTimedRules(new Date(at - 1));
+    expect((await get(a.id)).labelIds).not.toContain(mark);
+    await Promise.all([sweepTimedRules(new Date(at)), sweepTimedRules(new Date(at))]);
+    expect((await get(a.id)).labelIds).toContain(mark);
+    expect((await get(moved.id)).labelIds).not.toContain(mark);
+    await sweepTimedRules(new Date(at + 7200000));
+    expect((await get(moved.id)).labelIds).toContain(mark);
+    for (const t of [done, dateOnly]) expect((await get(t.id)).labelIds).not.toContain(mark);
+    const runs = (await as(ana).get('/api/automations/' + r.id + '/runs')).data.items;
+    expect(runs).toHaveLength(3);
+    expect(runs).toContainEqual(expect.objectContaining({ state: 'done', schedule: { ...pv.schedule, finishedAt: expect.any(String) } }));
+    expect(runs).toContainEqual(expect.objectContaining({ state: 'skipped', reason: expect.stringMatching(/erledigt|completed/i) }));
+  });
+
+  it('resolves Berlin gaps and overlaps before applying elapsed minutes', async () => {
+    const { db, schema } = await import('../src/platform/db/index.js');
+    const { eq } = await import('drizzle-orm');
+    const { scheduledMs } = await import('../src/modules/automations/timed.js');
+    const { pid } = await project('DST');
+    for (const [dueDate, dueTime, minutes] of [['2030-03-31', '02:30', 0], ['2030-10-27', '02:30', 0], ['2030-03-31', '01:30', 60]] as const) {
+      const t = await task(pid, 'Transition', { dueDate, dueTime });
+      const [row] = await db.select({ at: scheduledMs(minutes, 'Europe/Berlin') }).from(schema.task).where(eq(schema.task.id, t.id));
+      expect(row?.at).toBe(Date.parse(dueDate + 'T01:30:00Z'));
+    }
+  });
+
+  it('respects pausing and lost project leadership before a timed run', async () => {
+    const { db, schema } = await import('../src/platform/db/index.js');
+    const { eq, and } = await import('drizzle-orm');
+    const { sweepTimedRules } = await import('../src/modules/automations/engine.js');
+    for (const pause of [true, false]) {
+      const { pid, mark } = await project(pause ? 'Pause' : 'Revoke');
+      const r = await rule(pid, { kind: 'dueReached', offsetMinutes: 5 }, [{ kind: 'label', labelId: mark }]);
+      const t = await task(pid, 'Control', { dueDate: addDays(todayIn('Europe/Berlin'), 1), dueTime: '12:00' });
+      if (pause) {
+        expect((await as(ana).patch('/api/automations/' + r.id, { opId: op(), expectedVersion: r.version, patch: { state: 'paused' } })).status).toBe(200);
+      } else {
+        const m = schema.projectMember;
+        await db.update(m).set({ role: 'member' }).where(and(eq(m.projectId, pid), eq(m.userId, ana.id)));
+      }
+      await sweepTimedRules(new Date(Date.now() + 2 * 86400000));
+      expect((await get(t.id)).labelIds).not.toContain(mark);
+      const [row] = await db.select().from(schema.automationRule).where(eq(schema.automationRule.id, r.id));
+      expect(row?.state).toBe(pause ? 'paused' : 'error');
+    }
   });
 });

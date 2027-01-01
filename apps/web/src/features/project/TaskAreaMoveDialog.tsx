@@ -1,3 +1,4 @@
+import { loadedPanels } from '../../platform/loadedPanels.js';
 import '../../i18n/deLazy.js';
 import { useEffect, useRef, useState } from 'react';
 import type { TaskDto, TaskListDto } from '@werft/contracts';
@@ -57,3 +58,5 @@ export function TaskAreaMoveDialog({ request }: { request: TaskAreaRequest }) {
   ]} closeOnPick={false} onPick={id => { started.current = false; setArea(id === 'general' ? null : id); }} onClose={closeTaskAreaMove} />;
   return <TargetPicker key={`lists:${area}`} title={t('taskArea.chooseList')} options={lists.map(list => ({ id: list.id, label: list.name ?? t('list.default') }))} onPick={id => go(area, lists.find(list => list.id === id))} onClose={closeTaskAreaMove} />;
 }
+
+loadedPanels.add('TaskAreaMoveDialog');

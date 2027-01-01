@@ -17,6 +17,9 @@ const STATUS_NAME_MAX = 60;
 
 export interface ImportTask {
   key: string;
+  externalId?: string;
+  parentKey?: string;
+  dependsOn?: string[];
   /** Column (= Status) in the plan */
   columnKey: string;
   title: string;
@@ -42,6 +45,7 @@ export interface TaskImportPlan {
 export interface ParsedTaskImport {
   plan: TaskImportPlan;
   warnings: string[];
+  rows?: ParsedImport['rows'];
   /** Table: recognized columns (“Title”) */
   mapping?: ParsedImport['mapping'];
   source?: ParsedImport['source'];
@@ -82,6 +86,9 @@ export function toTaskPlan(parsed: ParsedImport): ParsedTaskImport {
       const startDate = start.day && due.day && start.day > due.day ? null : start.day;
       return {
         key: c.key,
+        externalId: c.externalId,
+        parentKey: c.parentKey,
+        dependsOn: c.dependsOn,
         columnKey: c.columnKey,
         title: c.title.slice(0, TASK_TITLE_MAX),
         description: c.description,
@@ -99,6 +106,7 @@ export function toTaskPlan(parsed: ParsedImport): ParsedTaskImport {
   return {
     plan: { columns: p.columns, labels: p.labels, members: p.members.map((m) => ({ key: m.key, name: m.name })), tasks },
     warnings,
+    rows: parsed.rows,
     mapping: parsed.mapping,
     source: parsed.source,
     hasColumns: sourceHasColumns(parsed),

@@ -1,7 +1,7 @@
 import '../../i18n/deLazy.js';
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from '@tanstack/react-router';
+import { Link, useSearch } from '@tanstack/react-router';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import type { CapacityDto, CapacityPersonDto } from '@werft/contracts';
 import { addDays, todayIn } from '@werft/domain';
@@ -53,8 +53,9 @@ function Remaining({ p }: { p: CapacityPersonDto }) {
 export function CapacityView() {
   const me = useMe().data;
   const workspaces = (me?.workspaces ?? []).filter((w) => w.role && w.role !== 'guest');
-  const [ws, setWs] = useState(workspaces[0]?.id ?? '');
-  const [from, setFrom] = useState(() => monday(todayIn(ZONE)));
+  const { arbeitsgruppe, plantag } = useSearch({ from: '/zeiten' });
+  const [ws, setWs] = useState(() => workspaces.find(w => w.id === arbeitsgruppe)?.id ?? workspaces[0]?.id ?? '');
+  const [from, setFrom] = useState(() => monday(plantag && Number.isFinite(Date.parse(plantag)) ? plantag : todayIn(ZONE)));
   const [span, setSpan] = useState<1 | 4>(1);
   const [teamId, setTeamId] = useState('');
   const to = addDays(from, span * 7 - 1);

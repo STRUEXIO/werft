@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { beforeAll, expect, it } from 'vitest';
 import { addDays, todayIn } from '@werft/domain';
 import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
@@ -44,6 +45,16 @@ dbDescribe('Portfolio: phase, period, timeline', () => {
     const done = await add('Kickoff', { dueDate: addDays(today, -30), milestone: true });
     const statuses = (await as(ana).get(`/api/projects/${pid}/snapshot`)).data.statuses as { id: string; category: string }[];
     await as(ana).patch(`/api/tasks/${done.id}`, { opId: op(), expectedVersion: done.version, patch: { statusId: statuses.find((s) => s.category === 'done')!.id } });
+  });
+
+  it('keeps task totals and milestones separate for populated, empty and inaccessible projects', async () => {
+    expect(await card(ben, pid)).toMatchObject({
+      openTasks: 4, doneTasks: 1, overdueTasks: 1, nextMilestone: { id: ids['Programm steht'] },
+    });
+    expect(await card(ben, other)).toMatchObject({
+      openTasks: 0, doneTasks: 0, overdueTasks: 0, nextMilestone: null,
+    });
+    expect(await card(ana, other)).toBeUndefined();
   });
 
   it('Phase and period: only the line, end not before beginning, course calls the phase', async () => {
@@ -103,5 +114,65 @@ dbDescribe('Portfolio: phase, period, timeline', () => {
     expect(copy).toMatchObject({ phase: 'planned', startDate: '2026-07-31', endDate: '2026-08-30' });
     const plain = (await as(ana).post(`/api/projects/${pid}/duplicate`, { opId: op(), name: 'Ohne Termin' })).data;
     expect(plain).toMatchObject({ phase: 'planned', startDate: null, endDate: null });
+  });
+
+  it('counts subtasks but excludes archived tasks and private milestones of other members', async () => {
+    const project = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Card visibility' })).data.id;
+    await as(ana).post(`/api/projects/${project}/members`, { opId: op(), userId: ben.id });
+    const create = async (title: string, extra: Record<string, string> = {}) =>
+      (await as(ana).post(`/api/projects/${project}/tasks`, { opId: op(), title, ...extra })).data;
+    const root = await create('Public parent');
+    await create('Public child', { parentId: root.id });
+    const removed = await create('Archived task');
+    expect(await card(ben, project)).toMatchObject({ openTasks: 3 });
+    await as(ana).del(`/api/tasks/${removed.id}`, { opId: op() });
+    expect(await card(ben, project)).toMatchObject({ openTasks: 2 });
+    const area = (await as(ana).post(`/api/projects/${project}/areas`, { opId: op(), name: 'Personal', private: true })).data;
+    const list = (await as(ana).post(`/api/projects/${project}/lists`, { opId: op(), name: 'Private list', areaId: area.id })).data;
+    const hidden = await create('Private deadline', { listId: list.id });
+    await as(ana).patch(`/api/tasks/${hidden.id}`, {
+      opId: op(), expectedVersion: hidden.version, patch: { milestone: true, dueDate: addDays(today, -1) },
+    });
+    expect(await card(ana, project)).toMatchObject({ openTasks: 3, overdueTasks: 1, nextMilestone: { id: hidden.id } });
+    expect(await card(ben, project)).toMatchObject({ openTasks: 2, overdueTasks: 0, nextMilestone: null });
+  });
+  it('limits lobby alerts to visible tools and areas and accounts for partial invoices', async () => {
+    const lead = as(ana);
+    const p = (await lead.post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Attention' })).data;
+    const root = '/api/projects/' + p.id;
+    expect((await lead.patch(root, { opId: op(), expectedVersion: p.version, patch: { tools: ['budget', 'goals'] } })).status).toBe(200);
+    const area = (await lead.post(root + '/areas', { opId: op(), name: 'Restricted', private: true })).data;
+    expect(area.id).toBeTruthy();
+    const add = async (path: string, data: object) => {
+      const r = await lead.post(root + path, { opId: op(), id: randomUUID(), ...data });
+      expect(r.status).toBe(201);
+      return r.data;
+    };
+    const line = await add('/budget/lines', { title: 'Private', planCents: 0, areaId: area.id });
+    await add('/budget/lines/' + line.id + '/expenses', { title: 'Expense', amountCents: 5000, date: today });
+    await add('/risks', { title: 'Private', probability: 2, severity: 3, areaId: area.id });
+    expect(await card(ana, p.id)).toMatchObject({ highRisk: true, budgetDeficit: true });
+    expect(await card(ben, p.id)).toBeUndefined();
+    await lead.post(root + '/members', { opId: op(), userId: ben.id });
+    const checkHidden = async () => {
+      const visible = await card(ben, p.id);
+      expect(visible).not.toHaveProperty('highRisk');
+      expect(visible).not.toHaveProperty('budgetDeficit');
+    };
+    await checkHidden();
+    const shared = await add('/budget/lines', { title: 'Visible', planCents: 6000 });
+    const path = '/budget/lines/' + shared.id;
+    const order = await add(path + '/commitments', { title: 'Order', amountCents: 6000, date: today });
+    await add(path + '/expenses', { title: 'Invoice', commitmentId: order.commitments[0].id, amountCents: 4000, date: today });
+    await add('/risks', { title: 'Medium', probability: 2, severity: 2 });
+    await checkHidden();
+    await add(path + '/expenses', { title: 'Extra', amountCents: 1, date: today });
+    await add('/risks', { title: 'High', probability: 3, severity: 3 });
+    expect(await card(ben, p.id)).toMatchObject({ highRisk: true, budgetDeficit: true });
+    const members = (await lead.get(root + '/snapshot')).data.members as { userId: string; version: number }[];
+    const version = members.find(m => m.userId === ben.id)!.version;
+    const profile = { access: 'view', onlyAssigned: false, ownCreated: false, material: true, tools: ['docs'] };
+    expect((await lead.patch(root + '/members/' + ben.id, { opId: op(), expectedVersion: version, patch: { profile } })).status).toBe(200);
+    await checkHidden();
   });
 });

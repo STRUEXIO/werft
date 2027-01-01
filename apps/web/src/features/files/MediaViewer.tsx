@@ -26,7 +26,7 @@ export function mediaKind(mime: string, name: string): MediaKind | null {
 
 const STEPS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
-export function MediaViewer({ file, kind, src, downloadHref, onClose, children }: { file: Pick<FileDto, 'name'>; kind: MediaKind | 'document'; src: string; downloadHref?: string | null; onClose: () => void; children?: ReactNode }) {
+export function MediaViewer({ file, kind, src, downloadHref, onClose, children, position }: { position?: string | undefined; file: Pick<FileDto, 'name'>; kind: MediaKind | 'document'; src: string; downloadHref?: string | null; onClose: () => void; children?: ReactNode }) {
   const trigger = useRef(captureTrigger());
   // Zoom: zero = fit, otherwise factor to the natural size (image) or to the window width (PDF)
   const [zoom, setZoom] = useState<number | null>(null);
@@ -57,7 +57,7 @@ export function MediaViewer({ file, kind, src, downloadHref, onClose, children }
           onEscapeKeyDown={e => { e.preventDefault(); e.stopImmediatePropagation(); onClose(); }}
           onCloseAutoFocus={e => { if (returnFocus(trigger.current)) e.preventDefault(); }} className="fixed inset-0 z-50 flex flex-col text-zinc-100 outline-none" data-media-viewer={kind}>
           <div className="flex items-center gap-1 px-2 py-1 pt-[max(0.25rem,env(safe-area-inset-top))]">
-            <Dialog.Title className="min-w-0 flex-1 truncate px-2 text-sm font-medium">{file.name}</Dialog.Title>
+            <Dialog.Title className="min-w-0 flex-1 truncate px-2 text-sm font-medium">{file.name}{position && <span className="block whitespace-normal text-xs">{position}</span>}</Dialog.Title>
             {zoomable && (
               <div className="flex items-center gap-1" role="group" aria-label={t('media.zoom')}>
                 <button type="button" className={btn} onClick={() => step(-1)} aria-label={t('media.zoomOut')} data-media-zoom-out="">
@@ -71,7 +71,7 @@ export function MediaViewer({ file, kind, src, downloadHref, onClose, children }
                 </button>
               </div>
             )}
-            {downloadHref && <a href={downloadHref} download={file.name} className={btn} aria-label={t('files.download')}>
+            {downloadHref && <a href={downloadHref} download={file.name} className={btn} aria-label={position ? t('attach.download', { name: file.name + ' · ' + position }) : t('files.download')}>
               <Download className="size-5" aria-hidden />
             </a>}
             <Dialog.Close className={btn} aria-label={t('common.close')} data-dialog-close="">

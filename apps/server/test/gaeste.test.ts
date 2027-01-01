@@ -259,6 +259,12 @@ dbDescribe('Guests', () => {
   it('Approval Writing: Stairs work; guests delete, hire and never invite', async () => {
     const t = C('tech');
     const task = (await as(ana).get(`/api/tasks/${t.task}`)).data;
+    for (const guest of [gerd, gina]) {
+      const result = await as(guest).post(`/api/tasks/${t.task}/comments/complete`, {
+        opId: op(), body: 'No permission to complete', expectedVersion: task.version,
+      });
+      expect(result.status).toBe(403);
+    }
     // View: not writing anything (personal things already)
     expect((await as(gerd).post(`/api/tasks/${t.task}/comments`, { opId: op(), body: 'x' })).status).toBe(403);
     expect((await as(gerd).put(`/api/tasks/${t.task}/follow`, { opId: op(), on: true })).status).toBe(200);

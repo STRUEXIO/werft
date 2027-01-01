@@ -32,9 +32,18 @@ export const isContentEvent = (type: string) => CONTENT.test(type);
  * per stream and shipped NOTIFY (Migration 0000). Without an event, the change in the live matching is missing.
  */
 export async function emitEvent(tx: Tx, e: EmitInput): Promise<void> {
+  await emitEvents(tx, [e]);
+}
+
+/** Keep one event per change, with the same scope checks and metadata as single writes. */
+export async function emitEvents(tx: Tx, events: EmitInput[]): Promise<void> {
+  if (events.length) await tx.insert(schema.event).values(events.map(eventRow));
+}
+
+function eventRow(e: EmitInput): typeof schema.event.$inferInsert {
   const scoped = e.scope.type === 'project' && (isContentEvent(e.type) || e.area !== undefined);
   if (scoped && e.area === undefined) throw new Error(`Ereignis ${e.type} ohne Bereich`);
-  await tx.insert(schema.event).values({
+  return {
     scoped,
     areaId: scoped ? (e.area ?? null) : null,
     taskId: scoped ? (e.task ?? (/^task\./.test(e.type) ? (e.entityId ?? null) : null)) : null,
@@ -48,7 +57,7 @@ export async function emitEvent(tx: Tx, e: EmitInput): Promise<void> {
     payload: (e.payload ?? null) as never,
     // ADR 0066: History specifies the rule on whose order was changed
     meta: (e.meta && automationScope.getStore() ? { ...e.meta, via: automationScope.getStore()!.ruleName } : (e.meta ?? null)) as never,
-  });
+  };
 }
 
 /** Personal note “your receipt has changed” – only delivered when committing (package P6) */

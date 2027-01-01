@@ -165,6 +165,20 @@ dbDescribe('Management, teams and design', () => {
     const target = (await client(app, other.cookie).get('/api/me')).data.user;
     expect((await a.put(`/api/admin/users/${target.id}`, { opId: op(), expectedVersion: target.updatedAt, isInstanceAdmin: true })).status).toBe(200);
     expect((await client(app, other.cookie).get('/api/admin/settings')).status).toBe(200);
+    const { db, schema } = await import('../src/platform/db/index.js');
+    const { eq } = await import('drizzle-orm');
+    const [credential] = await db.select().from(schema.account).where(eq(schema.account.userId, target.id));
+    if (!credential) throw new Error('Missing local credential fixture');
+    expect(credential.password).toBeTruthy();
+    await db.update(schema.account).set({ password: null }).where(eq(schema.account.id, credential.id));
+    try {
+      const result = await a.put('/api/admin/users/' + me.id, { opId: op(), expectedVersion: me.updatedAt, isInstanceAdmin: false });
+      expect(result.status).toBe(400);
+      expect(JSON.stringify(result.data)).toContain('lokalem Passwort');
+      expect((await a.get('/api/admin/settings')).status).toBe(200);
+    } finally {
+      await db.update(schema.account).set({ password: credential.password }).where(eq(schema.account.id, credential.id));
+    }
     const updated = (await client(app, other.cookie).get('/api/me')).data.user;
     expect((await a.put(`/api/admin/users/${target.id}`, { opId: op(), expectedVersion: updated.updatedAt, isInstanceAdmin: false })).status).toBe(200);
     expect((await client(app, other.cookie).get('/api/admin/settings')).status).toBe(403);

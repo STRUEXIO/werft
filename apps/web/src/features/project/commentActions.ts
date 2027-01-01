@@ -10,12 +10,17 @@ import { outbox } from '../../platform/sync.js';
 import { toast } from '../../platform/toast.js';
 import './collabActions.js';
 
-export function addComment(projectId: string, taskId: string, authorId: string, body: string, bodyDoc?: DescriptionNode, protocol?: CommentProtocol) {
+export function addComment(projectId: string, taskId: string, authorId: string, body: string, bodyDoc?: DescriptionNode, protocol?: CommentProtocol, completionVersion?: number | null) {
   const opId = newOpId();
   const now = new Date().toISOString();
   const temp: CommentDto = { id: `tmp-${opId}`, projectId, taskId, authorId, body, protocol, bodyDoc: bodyDoc ?? null, reactions: [], createdAt: now, editedAt: null, version: 0 };
   void outbox
-    .enqueue({ opId, kind: 'comment.create', projectId, method: 'POST', url: `/api/tasks/${taskId}/comments`, body: { opId, body, protocol, ...(bodyDoc ? { bodyDoc } : {}) }, overlay: { type: 'comment', comment: temp }, meta: { taskId } })
+    .enqueue({
+      opId, kind: completionVersion == null ? 'comment.create' : 'comment.complete', projectId, method: 'POST',
+      url: `/api/tasks/${taskId}/comments${completionVersion == null ? '' : '/complete'}`,
+      body: { opId, body, protocol, ...(bodyDoc ? { bodyDoc } : {}), ...(completionVersion == null ? {} : { expectedVersion: completionVersion }) },
+      overlay: { type: 'comment', comment: temp }, meta: { taskId },
+    })
     .catch(() => {});
 }
 

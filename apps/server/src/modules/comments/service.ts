@@ -11,7 +11,7 @@ import { runOperation } from '../../platform/ops.js';
 import { follow, followersOf, notify } from '../notifications/service.js';
 import { touchActivity } from '../projects/repository.js';
 import * as taskRepo from '../tasks/repository.js';
-import { areaOfTask, type ProjectCtx } from '../tasks/service.js';
+import { areaOfTask, updateTaskTx, type ProjectCtx } from '../tasks/service.js';
 import { afterComment } from '../ai/commentMention.js';
 
 const { comment, commentReaction, projectMember } = schema;
@@ -200,10 +200,27 @@ export async function create(ctx: ProjectCtx & { role: string }, taskId: string,
   return r;
 }
 
+export async function commentAndComplete(ctx: ProjectCtx & { role: string }, taskId: string,
+  input: Parameters<typeof create>[2] & { expectedVersion: number }) {
+  const { opId, expectedVersion, ...content } = input;
+  const r = await runOperation({
+    scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'comment.complete',
+    request: { taskId, expectedVersion, ...content },
+  }, 201, async tx => {
+    // The task writer checks the version and emits the final counts in the same transaction.
+    const comment = await insertComment(tx, ctx, opId, taskId, content, { completing: true });
+    const task = await updateTaskTx(tx, ctx, taskId, { expectedVersion, patch: { completed: true } }, opId);
+    return { comment, task };
+  });
+  if (!r.replayed) afterComment(ctx.actor, ctx.projectId, r.body.comment.id, r.body.comment.body);
+  return r;
+}
+
 /** Create a comment within an ongoing operation (also for “task from comment” with response, ADR 0215). */
-export async function insertComment(tx: Tx, ctx: ProjectCtx & { role: string }, opId: string, taskId: string, input: { body: string; bodyDoc?: DescriptionNode | null; protocol?: CommentProtocol }): Promise<CommentDto> {
+export async function insertComment(tx: Tx, ctx: ProjectCtx & { role: string }, opId: string, taskId: string, input: { body: string; bodyDoc?: DescriptionNode | null; protocol?: CommentProtocol }, options?: { completing: boolean }): Promise<CommentDto> {
     const t = await taskRepo.getTaskRow(tx, ctx.projectId, taskId, true);
     if (!t) throw notFound('Diese Aufgabe gibt es nicht mehr.');
+    if (options?.completing && t.completedAt) throw unprocessable('Die Aufgabe ist bereits erledigt.');
     await validateDescriptionImages(tx, ctx, taskId, input.bodyDoc ?? null);
     const body = input.bodyDoc ? descriptionText(input.bodyDoc).trim() : input.body;
     const protocol = await prepareProtocol(tx, ctx, taskId, input.protocol);
@@ -231,7 +248,7 @@ export async function insertComment(tx: Tx, ctx: ProjectCtx & { role: string }, 
       meta: { action: 'commented', taskId, title: t.title, excerpt },
       area: await areaOfTask(tx, taskId), task: taskId,
     });
-    await emitTaskCounts(tx, ctx, opId, taskId);
+    if (!options?.completing) await emitTaskCounts(tx, ctx, opId, taskId);
     await touchActivity(tx, ctx.projectId);
     return dto;
 }

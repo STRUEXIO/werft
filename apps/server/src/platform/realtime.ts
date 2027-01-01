@@ -20,6 +20,7 @@ import { publish, subscribe } from './cluster.js';
 const BATCH = 500;
 
 interface Feed {
+  taskBatches: boolean;
   scope: Scope;
   cursor: number;
   chain: Promise<void>;
@@ -57,18 +58,44 @@ function send(ws: WSContext, msg: ServerMessage) {
 }
 
 /** F4 (ADR 0284): one serialization per event for all recipients without adjustments */
-const serialized = new WeakMap<object, string>();
-function sendEvent(ws: WSContext, event: StoredEvent['event']) {
-  let text = serialized.get(event);
-  if (!text) {
-    text = JSON.stringify({ type: 'event', event } satisfies ServerMessage);
-    serialized.set(event, text);
+const serialized = new WeakMap<object, { text: string; bytes: number }>();
+function eventFrame(event: StoredEvent['event']) {
+  let frame = serialized.get(event);
+  if (!frame) {
+    const text = JSON.stringify({ type: 'event', event } satisfies ServerMessage);
+    frame = { text, bytes: Buffer.byteLength(text) };
+    serialized.set(event, frame);
   }
+  return frame;
+}
+
+function sendFrame(ws: WSContext, text: string) {
   try {
     ws.send(text);
   } catch {
-    /* Connection already to */
+    // A disconnected client resumes from its own cursor.
   }
+}
+
+// Only group adjacent, already authorized events in this read. Never queue across an
+// access check or wait for more events. Leave oversized individual frames unchanged.
+function taskFrames(ws: WSContext) {
+  const pending: string[] = [];
+  let bytes = 0;
+  function flush() {
+    if (!pending.length) return;
+    sendFrame(ws, pending.length === 1 ? pending[0]! : `{"type":"task-batch","items":[${pending.join(',')}]}`);
+    pending.length = 0;
+    bytes = 0;
+  }
+  return {
+    flush,
+    add(frame: { text: string; bytes: number }) {
+      if (pending.length === 50 || bytes + frame.bytes + 64 > 128 * 1024) flush();
+      pending.push(frame.text);
+      bytes += frame.bytes + 1;
+    },
+  };
 }
 
 /**
@@ -202,7 +229,16 @@ function leaveProject(conn: Conn, projectId: string) {
   broadcastPresence(projectId);
 }
 
-function pump(conn: Conn, feed: Feed) {
+// Probe only on subscription. Keep the normal batch check for changes arriving during this query.
+async function exceedsReplayLimit(scope: Scope, cursor: number) {
+  const e = schema.event;
+  const rows = await db.select({ seq: e.seq }).from(e)
+    .where(and(eq(e.scopeType, scope.type), eq(e.scopeId, scope.id), gt(e.seq, cursor)))
+    .offset(BATCH).limit(1);
+  return rows.length > 0;
+}
+
+function pump(conn: Conn, feed: Feed, initial = false) {
   if (feed.queued) return;
   feed.queued = true;
   feed.chain = feed.chain
@@ -211,14 +247,18 @@ function pump(conn: Conn, feed: Feed) {
       const key = scopeKey(feed.scope);
       if (conn.feeds.get(key) !== feed) return;
       for (;;) {
-        const batch = await sharedEventsAfter(feed.scope, feed.cursor, BATCH + 1);
-        if (batch.length > BATCH) {
+        const overflow = initial && await exceedsReplayLimit(feed.scope, feed.cursor);
+        const batch = overflow ? null : await sharedEventsAfter(feed.scope, feed.cursor, BATCH + 1);
+        if (conn.feeds.get(key) !== feed) return;
+        if (!batch || batch.length > BATCH) {
           // Too far back: Client reloads the status and subscribes again
           conn.feeds.delete(key);
           send(conn.ws, { type: 'resync', scope: feed.scope });
           return;
         }
+        const frames = feed.taskBatches && batch.length > 1 ? taskFrames(conn.ws) : null;
         for (const { event, scoped, areaId, taskId } of batch) {
+          if (event.type !== 'task.changed') frames?.flush();
           if (event.type === 'workspace.deleted') return revoke(conn, feed);
           // Membership of the connected person changed: re-check access before delivery
           if (
@@ -247,8 +287,11 @@ function pump(conn: Conn, feed: Feed) {
               continue;
             }
           }
-          sendEvent(conn.ws, event);
+          const frame = eventFrame(event);
+          if (frames && event.type === 'task.changed') frames.add(frame);
+          else sendFrame(conn.ws, frame.text);
         }
+        frames?.flush();
         if (batch.length <= BATCH) return;
       }
     })
@@ -388,9 +431,9 @@ export function wsHandlers(headers: Headers) {
         if (!(await canRead(conn.userId, msg.scope))) return send(ws, { type: 'revoked', scope: msg.scope });
         const access = msg.scope.type === 'project' ? await projectAccess(conn.userId, msg.scope.id) : null;
         if (msg.scope.type === 'project' && !access) return send(ws, { type: 'revoked', scope: msg.scope });
-        const feed: Feed = { scope: msg.scope, cursor: Math.max(0, Number(msg.after) || 0), chain: Promise.resolve(), queued: false, access };
+        const feed: Feed = { taskBatches: msg.taskBatches === true, scope: msg.scope, cursor: Math.max(0, Number(msg.after) || 0), chain: Promise.resolve(), queued: false, access };
         conn.feeds.set(scopeKey(msg.scope), feed);
-        pump(conn, feed);
+        pump(conn, feed, true);
         await feed.chain;
         if (conn.feeds.get(scopeKey(msg.scope)) === feed) {
           send(ws, { type: 'subscribed', scope: msg.scope, lastSeq: feed.cursor });
@@ -409,13 +452,3 @@ export function wsHandlers(headers: Headers) {
 }
 
 export const connectionCount = () => conns.size;
-/** ADR 0283: on shutdown – clients reconnect (to another process behind the load balancer) */
-export function closeAllSockets(code: number, reason: string) {
-  for (const c of conns) {
-    try {
-      c.ws.close(code, reason);
-    } catch {
-      /* already gone */
-    }
-  }
-}

@@ -143,11 +143,11 @@ function WorkspaceLobby({ id, guest, meName, heading, cover, coverFocus, arrangi
       </div>
         </div>
       </div>
-      {guest && <Notice>{t('lobby.guestHint')}</Notice>}
+      {guest && <Notice>{projects?.length === 0 ? t('lobby.guestEmpty') : t('lobby.guestHint')}</Notice>}
       {error && <Notice kind="error">{error}</Notice>}
       <ContinueWorking workspaceId={id} />
       {/* ADR 0248: what needs attention first */}
-      {projects && projects.length > 1 && <AttentionLane projects={projects} today={todayLocal()} />}
+      {projects && (projects.length > 1 || projects[0]?.budgetDeficit || projects[0]?.highRisk) && <AttentionLane projects={projects} today={todayLocal()} />}
       {above.length > 0 && (
         <Suspense fallback={null}>
           <LobbyZone workspaceId={id} widgets={above} zone="above" ai={!!lobby.data?.ai} />
@@ -155,7 +155,7 @@ function WorkspaceLobby({ id, guest, meName, heading, cover, coverFocus, arrangi
       )}
       {/* 0.159 (ADR 0165): Project cards in their dimensions as long as they load; error with repetition */}
       {!projects && (cards.isError ? <LoadError onRetry={() => void cards.refetch()} /> : <ViewSkeleton kind="cards" />)}
-      {projects && projects.length === 0 && !templates.data?.items.length && <Notice>{t('project.empty')}</Notice>}
+      {!guest && projects && projects.length === 0 && !templates.data?.items.length && <Notice>{t('project.empty')}</Notice>}
       {projects && projects.length > 0 && <Portfolio workspaceId={id} projects={projects} />}
       {below.length > 0 && (
         <Suspense fallback={null}>

@@ -1,3 +1,4 @@
+import { nextTimedTask } from './timed.js';
 import { and, asc, desc, eq, inArray, isNotNull, sql } from 'drizzle-orm';
 import { addDays, todayIn } from '@werft/domain';
 import { recipeParams, RECIPE_TRIGGER, triggerOf, type AutomationPreviewDto, type AutomationRuleDto, type AutomationRunDto, type ManualRuleDto, type RecipeKey } from '@werft/contracts';
@@ -31,7 +32,9 @@ function runDto(r: typeof automationRun.$inferSelect): AutomationRunDto {
     reason: r.state === 'running' ? 'Läuft gerade …' : r.reason,
     target: r.targetKind ? { kind: r.targetKind, id: r.targetId ?? '', title: r.targetTitle } : null,
     effects: r.effects,
+    ...(r.missingAssignment && { assignment: { intended: r.missingAssignment.userId, repaired: !!r.missingAssignment.repairedBy, replacement: r.missingAssignment.replacement } }),
     createdAt: r.createdAt.toISOString(),
+    ...(r.scheduledAt && r.scheduleZone ? { schedule: { at: r.scheduledAt.toISOString(), zone: r.scheduleZone, finishedAt: r.finishedAt?.toISOString() ?? null } } : {}),
   };
 }
 
@@ -46,7 +49,14 @@ export async function listRules(projectId: string): Promise<AutomationRuleDto[]>
 }
 
 export async function runs(ruleId: string): Promise<AutomationRunDto[]> {
-  return (await db.select().from(automationRun).where(eq(automationRun.ruleId, ruleId)).orderBy(desc(automationRun.createdAt)).limit(30)).map(runDto);
+  const rule = eq(automationRun.ruleId, ruleId);
+  const recent = await db.select().from(automationRun).where(rule).orderBy(desc(automationRun.createdAt)).limit(30);
+  if (recent.length < 30) return recent.map(runDto);
+  // A busy rule must not hide a missed assignment as soon as the next runs arrive.
+  const pending = await db.select().from(automationRun).where(and(rule, isNotNull(automationRun.missingAssignment),
+    sql`${automationRun.missingAssignment}->>'repairedBy' IS NULL`)).orderBy(asc(automationRun.createdAt)).limit(100);
+  const seen = new Set(recent.map(r => r.id));
+  return [...recent, ...pending.filter(r => !seen.has(r.id))].map(runDto);
 }
 
 function parseParams(recipe: RecipeKey, params: unknown) {
@@ -146,11 +156,12 @@ export async function runManual(ctx: Ctx, ruleId: string, input: { opId: string;
 export async function retry(ctx: Ctx, runId: string): Promise<AutomationRunDto> {
   const [run] = await db.select().from(automationRun).where(and(eq(automationRun.id, runId), eq(automationRun.projectId, ctx.projectId)));
   if (!run) throw notFound();
-  if (run.state !== 'failed') throw unprocessable('Nur fehlgeschlagene Läufe lassen sich wiederholen.');
+  if (run.missingAssignment || run.state !== 'failed') throw unprocessable('Nur fehlgeschlagene Läufe lassen sich wiederholen.');
   const [r] = await db.select().from(automationRule).where(eq(automationRule.id, run.ruleId));
   if (!r || r.version !== run.ruleVersion) throw unprocessable('Die Regel wurde inzwischen geändert – der alte Lauf wird nicht wiederholt.');
   const [, , ...rest] = run.runKey.split(':');
   const s: Signal = { workspaceId: r.workspaceId, projectId: r.projectId, trigger: r.trigger as Signal['trigger'], target: { kind: (run.targetKind ?? 'project') as Signal['target']['kind'], id: run.targetId ?? r.projectId }, key: rest.join(':'), actorId: ctx.actor.id, day: todayIn(config.timeZone) };
+  if (run.scheduledAt && run.scheduleZone) s.schedule = { at: run.scheduledAt.toISOString(), zone: run.scheduleZone };
   await execute(r, s, run.depth, [], { force: true });
   const [after] = await db.select().from(automationRun).where(eq(automationRun.id, runId));
   return runDto(after!);
@@ -160,7 +171,7 @@ export async function retry(ctx: Ctx, runId: string): Promise<AutomationRunDto> 
  * Without an explicit example, Werft takes the most recent suitable (latest operation, latest version,
  * completed milestone...).
  */
-export async function previewRule(ctx: Ctx, input: { recipe: RecipeKey; params: Record<string, unknown>; target?: { kind: string; id: string } }): Promise<AutomationPreviewDto> {
+export async function previewRule(ctx: Ctx, input: { approvalFollowUp?: boolean; recipe: RecipeKey; params: Record<string, unknown>; target?: { kind: string; id: string } }): Promise<AutomationPreviewDto> {
   const trigger = triggerOf(input.recipe, input.params);
   let detail: string | undefined;
   const day = todayIn(config.timeZone);
@@ -168,6 +179,23 @@ export async function previewRule(ctx: Ctx, input: { recipe: RecipeKey; params: 
   let target: Signal['target'] | null = input.target ? (input.target as Signal['target']) : null;
   let key = target?.id ?? 'preview';
   const s = schema;
+  const parsed = trigger === 'time.taskDue' && recipeParams.A14.safeParse(input.params);
+  if (parsed && parsed.success && parsed.data.when.kind === 'dueReached' && parsed.data.when.offsetMinutes !== undefined) {
+    const row = await nextTimedTask(ctx.projectId, ctx.access, parsed.data.when.offsetMinutes, parsed.data.if, target?.id);
+    if (!row) return { wouldRun: false, reason: 'Noch kein passendes Beispiel im Projekt – die Regel lässt sich trotzdem einrichten.', effects: [], target: null };
+    const schedule = { at: new Date(row.at).toISOString(), zone: config.timeZone };
+    const result = await preview(ctx, input.recipe, input.params, { ...base, key, schedule, target: { kind: 'task', id: row.id } });
+    return { ...result, schedule };
+  }
+  const created = trigger === 'task.created';
+  if (created && input.approvalFollowUp) {
+    const [example] = await db.select({ id: s.task.id }).from(s.task)
+      .innerJoin(s.approvalRun, eq(s.approvalRun.followTaskId, s.task.id))
+      .where(and(eq(s.task.projectId, ctx.projectId), eq(s.approvalRun.projectId, ctx.projectId), sql`${s.task.archivedAt} is null`))
+      .orderBy(desc(s.task.createdAt), desc(s.task.id)).limit(1);
+    if (!example) return { wouldRun: false, reason: 'Keine Folgeaufgabe aus einer Freigabe vorhanden.', effects: [], target: null };
+    target = { kind: 'task', id: example.id };
+  }
   if (!target) {
     if (trigger === 'intake.received') {
       // A09: most recent submission of the selected form
@@ -243,6 +271,14 @@ export async function previewRule(ctx: Ctx, input: { recipe: RecipeKey; params: 
   if (target.kind === 'task') {
     const [t] = await db.select({ id: s.task.id, areaId: s.task.areaId }).from(s.task).where(and(eq(s.task.id, target.id), eq(s.task.projectId, ctx.projectId)));
     if (!t || !seesTask(ctx.access, t)) throw notFound();
+  }
+  if (created && target.kind === 'task') {
+    const [followUp] = await db.select({ id: s.approvalRun.id }).from(s.approvalRun)
+      .where(and(eq(s.approvalRun.projectId, ctx.projectId), eq(s.approvalRun.followTaskId, target.id))).limit(1);
+    if (followUp) {
+      const result = await preview(ctx, input.recipe, input.params, { ...base, target, key, detail: 'content' });
+      return { ...result, approvalFollowUp: true };
+    }
   }
   return preview(ctx, input.recipe, input.params, { ...base, target, key, ...(detail ? { detail } : {}) });
 }

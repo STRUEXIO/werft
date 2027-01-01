@@ -31,6 +31,7 @@ export function TeamsPanel({ workspaceId }: { workspaceId: string }) {
               <li key={team.id} className="flex flex-wrap items-center gap-3 py-3">
                 <div className="min-w-0 flex-1">
                   <p className="font-medium">{team.name}</p>
+                  {team.scimManaged && <span className="text-xs font-medium">{t('scim.managed')}</span>}
                   <p className="text-xs text-zinc-500">{t('admin.teamCounts', { people: team.memberIds.length, projects: team.projectIds.length })}</p>
                 </div>
                 <Button onClick={() => setEdit(team)}>{t('admin.edit')}</Button>
@@ -75,6 +76,7 @@ function TeamForm({ team, onClose }: { team: TeamDto; onClose: () => void }) {
           void form.save({ id: team.id, name, memberIds: members, projectIds: projects, archived });
         }}
       >
+        {team.scimManaged && <p className="text-sm">{t('scim.teamHint')}</p>}
         <Field label={t('admin.name')}>
           <Input required maxLength={120} value={name} onChange={(e) => setName(e.target.value)} />
         </Field>

@@ -30,12 +30,12 @@ import { emptyProtocol, commentJournalKind, quoteSearchText } from './commentPro
 const CommentEditor = lazy(() => import('./CommentEditor.js'));
 const CommentTaskSheet = lazy(() => import('./CommentTaskSheet.js'));
 import { SelectionTaskButton, useSelectionIn } from './fromComment.js';
-type Ctx = { projectId: string; taskId: string; taskTitle?: string; members: ProjectMemberDto[]; isLead: boolean; isSubtask?: boolean };
+type Ctx = { completionVersion?: number | null; projectId: string; taskId: string; taskTitle?: string; members: ProjectMemberDto[]; isLead: boolean; isSubtask?: boolean };
 const memberNames = (members: ProjectMemberDto[]) => new Map(members.map(m => [m.userId, m.name]));
 /** ADR 0324: a question to „@KI“ without answer yet (younger than three minutes) */
 export const waitingForKi = (comments: CommentDto[], now = Date.now()) => waitingForKiIn(comments, now);
 
-export default function Comments({ projectId, taskId, taskTitle, members, isLead, isSubtask }: Ctx) {
+export default function Comments({ completionVersion, projectId, taskId, taskTitle, members, isLead, isSubtask }: Ctx) {
   const rights = useRights();
   const hash = useLocation({ select: l => l.hash });
   const navigate = useNavigate();
@@ -49,6 +49,7 @@ export default function Comments({ projectId, taskId, taskTitle, members, isLead
   const filters = focusId ? { commentId: focusId } : { search: debounced, kind: kind || undefined, status: status || undefined, author: author || undefined } as CommentFilter;
   const q = useComments(projectId, taskId, filters);
   const pending = useOutboxEntries(outbox, projectId);
+  const completing = pending.some(e => e.kind === 'comment.complete' && e.url === `/api/tasks/${taskId}/comments/complete`);
   const me = useMe().data?.user.id ?? '';
   const [editing, setEditing] = useState<string | null>(null);
   const [taskFor, setTaskFor] = useState<{ c: CommentDto; quote?: string } | null>(null);
@@ -122,7 +123,8 @@ export default function Comments({ projectId, taskId, taskTitle, members, isLead
         ))}
       </ol>
       {!focusId && waitingForKi(server) && <p className="flex items-center gap-2 text-sm text-zinc-500" aria-live="polite" data-ki-thinking=""><Sparkles className="size-4 animate-pulse text-violet-600 motion-reduce:animate-none" aria-hidden />{t('assistant.commentThinking')}</p>}
-      {!focusId && rights.comment && <Suspense fallback={<p>{t('common.loading')}</p>}><CommentEditor projectId={projectId} taskId={taskId} members={kiOn ? shown : members} me={me} /></Suspense>}
+      {completing && <p role="status" className="text-sm">{t('comment.completing')}</p>}
+      {!focusId && rights.comment && <Suspense fallback={<p>{t('common.loading')}</p>}><CommentEditor completionVersion={completing ? null : completionVersion ?? null} projectId={projectId} taskId={taskId} members={kiOn ? shown : members} me={me} /></Suspense>}
     </section>
   );
 }

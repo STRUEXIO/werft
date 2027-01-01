@@ -34,6 +34,37 @@ dbDescribe('Importing tasks', () => {
     await as(ana).post(`/api/projects/${pid}/members`, { opId: op(), userId: ben.id });
   });
 
+  it('persists links and checks the reviewed version before skipping, updating or copying', async () => {
+    const project = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Migration' })).data.id;
+    const url = `/api/projects/${project}/tasks/import`;
+    const csv = 'Issue key,Summary,Parent,Inward issue link (Blocks)\nX-1,Review,,X-2\nX-2,Plan,,\nX-3,Check,X-2,';
+    const plan = toTaskPlan(parseCsvImport(csv)).plan;
+    const send = (tasks: unknown[]) => as(ana).post(url, { opId: op(), source: 'jira', plan: { ...plan, tasks } });
+    const created = await send(plan.tasks);
+    expect(created.status).toBe(201);
+    const [review, design] = created.data.items;
+    const links = async (id: string) => (await as(ana).get('/api/tasks/' + id + '/dependencies')).data;
+    expect((await links(review.id)).waitsFor).toMatchObject([{ title: 'Plan' }]);
+    expect((await links(design.id)).blocks).toMatchObject([{ title: 'Review' }]);
+    expect(design.checklistCount).toBe(1);
+    expect((await send(plan.tasks)).status).toBe(422);
+    const match = async () => (await as(ana).post(url + '/matches', { source: 'jira', ids: ['X-1', 'X-2'] })).data.items;
+    const rows = await match();
+    const reviewed = plan.tasks.map(t => ({ ...t, match: { ...rows.find((x: { externalId: string }) => x.externalId === t.externalId), action: 'skip' } }));
+    expect((await send(reviewed)).data.items).toHaveLength(0);
+    expect((await as(ana).get('/api/tasks/' + design.id + '/checklist')).data.items).toHaveLength(1);
+    expect((await as(ana).get('/api/projects/' + project + '/table?state=all')).data.items).toHaveLength(2);
+    const update = { ...reviewed[0], title: 'Updated', match: { ...reviewed[0]!.match, action: 'update' } };
+    const denied = await as(ben).post(url + '/matches', { source: 'jira', ids: ['X-1'] });
+    expect(denied.status).toBe(404);
+    expect((await send([update, reviewed[1]])).status).toBe(201);
+    expect((await match()).find((x: { id: string }) => x.id === review.id).title).toBe('Updated');
+    expect((await send(reviewed)).status).toBe(422);
+    const copy = { ...reviewed[1], match: { ...reviewed[1]!.match, action: 'copy' } };
+    expect((await send([copy])).data.items).toHaveLength(1);
+    expect(await match()).toHaveLength(2);
+  });
+
   it('List: order, new labels, dates as days, checklist, status = first open', async () => {
     const plan = pastedTasks('- Getränke bestellen #Einkauf @15.6.2027\n- Plakat #Werbung\n  [ ] Format A3\n  [x] Logo\n- Helferliste')!.plan;
     const r = await imp(ana, { plan });
@@ -167,5 +198,143 @@ dbDescribe('Importing tasks', () => {
       expect.objectContaining({ title: 'Demo prüfen', dueDate: '2026-12-31' }),
       expect.objectContaining({ title: 'Pilot planen', dueDate: '2027-01-07' }),
     ]));
+  });
+
+  it('rolls back a late insert failure and accepts the same operation exactly once on retry', async () => {
+    const { sql } = await import('../src/platform/db/index.js');
+    const titles = Array.from({ length: 50 }, (_, i) => `Recovery check ${i}`);
+    const body = { opId: op(), plan: pastedTasks(titles.join('\n'))!.plan };
+    const counter = async () => (await sql`select seq from task_counter where project_id = ${pid}`)[0]?.seq ?? 0;
+    const numbers = async () => (await sql`
+      select payload->>'number' as n from event
+      where scope_id = ${pid} and op_id = ${body.opId} and type = 'task.changed' order by id
+    `).map(row => Number(row.n));
+    const previous = await counter();
+    const count = async () => (await sql`select id from task where project_id = ${pid} and title like 'Recovery check %'`).length;
+    await sql.unsafe(`
+      create function fail_last_import_row() returns trigger language plpgsql as $$
+      begin
+        if NEW.title = 'Recovery check 49' then raise exception 'simulated import failure'; end if;
+        return NEW;
+      end $$;
+      create trigger fail_last_import_row before insert on task for each row execute function fail_last_import_row();
+    `);
+    try {
+      expect((await imp(ana, body)).status).toBe(500);
+      expect(await count()).toBe(0);
+      expect(await counter()).toBe(previous);
+      expect(await numbers()).toEqual([]);
+    } finally {
+      await sql.unsafe('drop trigger fail_last_import_row on task; drop function fail_last_import_row()');
+    }
+    const retry = await imp(ana, body);
+    expect(retry.status).toBe(201);
+    expect(retry.data.items.map((t: Task) => t.title)).toEqual(titles);
+    expect((await imp(ana, body)).data).toEqual(retry.data);
+    expect(await count()).toBe(50);
+    const expected = titles.map((_, i) => previous + i + 1);
+    expect(retry.data.items.map((t: { number: number }) => t.number)).toEqual(expected);
+    expect(await numbers()).toEqual(expected);
+    expect(await counter()).toBe(previous + titles.length);
+  });
+
+  it('keeps the import workflow scoped to its list and transaction', async () => {
+    const projectStatus = (await snap()).statuses[0]!;
+    const list = (await as(ana).post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Dedicated workflow' })).data;
+    const plan = pastedTasks('First item\nSecond item')!.plan;
+    const body = { listId: list.id, statusId: projectStatus.id, plan };
+    expect((await imp(ana, body)).status).toBe(201);
+    const own = await as(ana).put(`/api/lists/${list.id}/workflow`, { opId: op(), expectedVersion: list.version, own: true });
+    expect(own.status).toBe(200);
+    expect((await imp(ana, body)).status).toBe(422);
+    const statuses: (Status & { listId?: string })[] = (await snap()).statuses;
+    const localStatus = statuses.find(s => s.listId === list.id && s.category === 'done')!;
+    const result = await imp(ana, { ...body, statusId: localStatus.id });
+    expect(result.status).toBe(201);
+    expect(result.data.items).toHaveLength(2);
+    for (const item of result.data.items) {
+      expect(item.statusId).toBe(localStatus.id);
+      expect(item.completedAt).toBeTruthy();
+    }
+  });
+
+  it('protects the project key before waiting on a task insert during import', async () => {
+    const { sql } = await import('../src/platform/db/index.js');
+    let pending: ReturnType<typeof imp> | undefined;
+    // Pause the first insert after workflow resolution. A category change would lock
+    // the project first and then wait on the status already held by the import.
+    await expect(sql.begin(async (gate) => {
+      await gate`lock table task in share mode`;
+      pending = imp(ana, { plan: pastedTasks('Lock order one\nLock order two')!.plan });
+      await expect.poll(async () => {
+        const [row] = await gate`
+          select exists (
+            select from pg_locks where database = (select oid from pg_database where datname = current_database())
+              and relation = 'task'::regclass and mode = 'RowExclusiveLock' and not granted
+          ) as waiting`;
+        return row?.waiting;
+      }, { timeout: 5000 }).toBe(true);
+      await gate`select id from project where id = ${pid} for update nowait`;
+    })).rejects.toMatchObject({ code: '55P03' });
+    expect((await pending)?.status).toBe(201);
+  });
+
+  it('updates activity once per title batch and rolls back events when that update fails', async () => {
+    const { sql } = await import('../src/platform/db/index.js');
+    const body = { opId: op(), plan: pastedTasks('Activity first\nActivity second')!.plan };
+    const changes = async () => (await sql`select * from test_activity where project_id = ${pid}`).length;
+    const events = async () => (await sql`select id from event where op_id = ${body.opId} and type = 'task.changed'`).length;
+    await sql.unsafe(`
+      create table test_activity(project_id uuid, stamp timestamptz);
+      create function audit_test_activity() returns trigger language plpgsql as $$
+      begin
+        insert into test_activity values (new.id, new.last_activity_at);
+        return new;
+      end $$;
+      create trigger test_activity_update after update of last_activity_at on project
+        for each row execute function audit_test_activity();
+      alter table test_activity add constraint reject_update check (false);
+    `);
+    try {
+      expect((await imp(ana, body)).status).toBe(500);
+      expect(await events()).toBe(0);
+      expect((await sql`select id from task where project_id = ${pid} and title like 'Activity %'`).length).toBe(0);
+      await sql.unsafe('alter table test_activity drop constraint reject_update');
+      const retry = await imp(ana, body);
+      expect(retry.status).toBe(201);
+      expect((await imp(ana, body)).data).toEqual(retry.data);
+      expect(await changes()).toBe(1);
+      expect(await events()).toBe(2);
+      const bulk = await as(ana).post(`/api/projects/${pid}/tasks/bulk`, { opId: op(), titles: ['Bulk first', 'Bulk second'] });
+      expect(bulk.status).toBe(201);
+      expect(await changes()).toBe(2);
+      expect((await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Single task' })).status).toBe(201);
+      expect(await changes()).toBe(3);
+    } finally {
+      await sql.unsafe('drop trigger test_activity_update on project; drop function audit_test_activity(); drop table test_activity');
+    }
+  });
+
+  it('preserves area scope, followers, event order and task references for repeated titles', async () => {
+    const { sql } = await import('../src/platform/db/index.js');
+    const api = as(ana);
+    const area = await api.post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Restricted', private: true });
+    expect(area.status).toBe(201);
+    const list = await api.post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Private tasks', areaId: area.data.id });
+    expect(list.status).toBe(201);
+    const body = { opId: op(), listId: list.data.id, plan: pastedTasks('Repeated\nMiddle\nRepeated')!.plan };
+    const result = await imp(ana, body);
+    expect(result.status).toBe(201);
+    expect((await imp(ana, body)).data).toEqual(result.data);
+    const items: Task[] = result.data.items;
+    expect(items).toHaveLength(3);
+    const rows = await sql`
+      select e.task_id, e.scoped, e.area_id, e.meta->>'action' as action, e.payload->>'title' as title,
+             f.user_id from event e left join task_follower f on f.task_id = e.task_id
+      where e.op_id = ${body.opId} and e.type = 'task.changed' order by e.seq`;
+    expect([...rows]).toEqual(items.map(item => ({
+      task_id: item.id, scoped: true, area_id: area.data.id, action: 'created', title: item.title, user_id: ana.id,
+    })));
+    for (const item of items) expect((await as(ben).get(`/api/tasks/${item.id}`)).status).toBe(404);
   });
 });

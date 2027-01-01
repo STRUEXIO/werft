@@ -1,3 +1,5 @@
+import { X } from 'lucide-react';
+import { t } from '../i18n/index.js';
 import { dismiss, hold, release, useToasts } from '../platform/toast.js';
 
 /**
@@ -40,6 +42,16 @@ export function Toaster() {
               }}
             >
               {x.action.label}
+            </button>
+          )}
+          {x.kind === 'error' && (
+            <button
+              type="button"
+              aria-label={t('toast.dismissError')}
+              className="grid size-11 shrink-0 place-items-center rounded-lg hover:bg-white/15 focus-visible:outline-2"
+              onClick={() => dismiss(x.id)}
+            >
+              <X className="size-5" aria-hidden />
             </button>
           )}
         </div>

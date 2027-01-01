@@ -28,11 +28,12 @@ export function ApprovalPanel({ projectId, kind, targetId, title, currentVersion
   const [starting, setStarting] = useState(false);
   const [showAll, setShowAll] = useState(false);
   const items = q.data?.items ?? [];
+  const hasRun = !!q.data?.hasRun || items.some(a => a.runId);
   const canAsk = rights.edit && !rights.guest && (snap?.members.length ?? 0) > 1;
   // Alone in the project: not disappear silently, but say what is missing
   const alone = rights.edit && !rights.guest && !!snap && snap.members.length <= 1;
-  if (!items.length && !canAsk && !alone) return null;
-  if (!items.length && alone)
+  if (!items.length && !hasRun && !canAsk && !alone) return null;
+  if (!items.length && !hasRun && alone)
     return (
       <section aria-label={t('approval.title')} className="space-y-1" data-approval-alone="">
         {!bare && <h3 className="text-sm font-medium">{t('approval.title')}</h3>}
@@ -61,7 +62,7 @@ export function ApprovalPanel({ projectId, kind, targetId, title, currentVersion
         )}
       </div>
       {/* ADR 0086: Approval procedure (loaded separately) */}
-      {(starting || items.some((a) => a.runId)) && (
+      {(starting || hasRun) && (
         <Suspense fallback={null}>
           <ApprovalRuns projectId={projectId} kind={kind} targetId={targetId} title={title} startOpen={starting} onStartClose={() => setStarting(false)} />
         </Suspense>

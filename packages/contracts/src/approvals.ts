@@ -110,8 +110,10 @@ export interface ApprovalRunDto {
   followTaskId: string | null;
   /** Content has a newer version than that of the run – a new run would be necessary */
   changedSince: boolean;
-  /** active level without open request (e.g. access withdrawn) – representation required */
+  /** The current stage cannot reach its required votes. */
   blocked: boolean;
+  /** Even substituting every pending request would leave too few votes. */
+  restartRequired: boolean;
   steps: RunStepDto[];
 }
 

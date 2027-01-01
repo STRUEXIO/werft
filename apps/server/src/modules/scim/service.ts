@@ -2,9 +2,11 @@
  * ADR 0278: SCIM 2.0 (RFC 7643/7644) for one workspace – identity providers (Entra ID, Okta, Keycloak, Google, JumpCloud)
  * create, suspend, reactivate and remove members. A token belongs to a workspace and acts with the rights of the admin
  * who created it, re-checked on every request; when that person is no longer an active admin, the token stops working.
- * Users only; groups are answered as an empty list (teams stay in Werft). All changes go through the workspace module
+ * Group management requires explicit opt-in. User changes go through the workspace module
  * (same rules as in the interface: last admin, guests, history, live events).
  */
+import { ScimError } from './error.js';
+import { groups, CORE_GROUP } from './groups.js';
 import { audit } from '../../platform/audit.js';
 import { createHash, randomBytes } from 'node:crypto';
 import { and, desc, eq, isNull, sql } from 'drizzle-orm';
@@ -33,6 +35,7 @@ const PATCH_OP = 'urn:ietf:params:scim:api:messages:2.0:PatchOp';
 const tokenDto = (r: typeof scimToken.$inferSelect): ScimTokenDto => ({
   id: r.id,
   name: r.name,
+  groups: r.groups,
   prefix: r.prefix,
   createdAt: r.createdAt.toISOString(),
   lastUsedAt: r.lastUsedAt?.toISOString() ?? null,
@@ -44,7 +47,7 @@ export async function listTokens(actor: SessionUser, workspaceId: string): Promi
   return (await db.select().from(scimToken).where(eq(scimToken.workspaceId, workspaceId)).orderBy(desc(scimToken.createdAt))).map(tokenDto);
 }
 
-export async function createToken(actor: SessionUser, workspaceId: string, input: { opId: string; id: string; name: string }) {
+export async function createToken(actor: SessionUser, workspaceId: string, input: { opId: string; id: string; name: string; groups?: boolean }) {
   await requireWorkspace(actor, workspaceId, 'admin');
   const { opId, ...request } = input;
   return runOperation<ScimTokenCreatedDto>(
@@ -55,7 +58,7 @@ export async function createToken(actor: SessionUser, workspaceId: string, input
       const active = await tx.select({ n: sql<number>`count(*)::int` }).from(scimToken).where(and(eq(scimToken.workspaceId, workspaceId), isNull(scimToken.revokedAt)));
       if ((active[0]?.n ?? 0) >= 5) throw unprocessable('Höchstens 5 aktive SCIM-Zugänge je Workspace – bitte nicht mehr benötigte widerrufen.');
       const secret = SCIM_PREFIX + randomBytes(32).toString('base64url');
-      const [row] = await tx.insert(scimToken).values({ id: input.id, workspaceId, name: input.name, prefix: secret.slice(0, 14), hash: hash(secret), createdBy: actor.id }).returning();
+      const [row] = await tx.insert(scimToken).values({ id: input.id, workspaceId, groups: input.groups ?? false, name: input.name, prefix: secret.slice(0, 14), hash: hash(secret), createdBy: actor.id }).returning();
       return { token: tokenDto(row!), secret, baseUrl: `${config.publicUrl}/scim/v2` };
     },
     // the secret is only in the first answer, never in the stored result
@@ -77,17 +80,9 @@ export async function revokeToken(actor: SessionUser, workspaceId: string, id: s
 
 /* ---------- SCIM protocol ---------- */
 
-class ScimError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-    readonly scimType?: string,
-  ) {
-    super(message);
-  }
-}
-
 interface Caller {
+  groups: boolean;
+  tokenId: string;
   workspaceId: string;
   actor: SessionUser;
 }
@@ -99,7 +94,7 @@ async function caller(c: Context): Promise<Caller> {
     .select({ t: scimToken, name: user.name, email: user.email })
     .from(scimToken)
     .innerJoin(user, eq(user.id, scimToken.createdBy))
-    .where(and(eq(scimToken.hash, hash(secret)), isNull(scimToken.revokedAt)));
+    .where(and(eq(scimToken.hash, hash(secret)), isNull(scimToken.revokedAt), eq(user.loginBlocked, false)));
   if (!row) throw new ScimError(401, 'SCIM token missing or invalid.');
   await hit(`scim:${row.t.id}`, 600, 60_000);
   const actor: SessionUser = { id: row.t.createdBy, name: row.name, email: row.email, isInstanceAdmin: false };
@@ -109,7 +104,7 @@ async function caller(c: Context): Promise<Caller> {
     throw new ScimError(403, 'The person who created this SCIM token is no longer an active admin of the workspace.');
   }
   if (!row.t.lastUsedAt || row.t.lastUsedAt.getTime() < Date.now() - 60_000) void db.update(scimToken).set({ lastUsedAt: new Date() }).where(eq(scimToken.id, row.t.id)).catch(() => {});
-  return { workspaceId: row.t.workspaceId, actor };
+  return { workspaceId: row.t.workspaceId, actor, groups: row.t.groups, tokenId: row.t.id };
 }
 
 const base = () => `${config.publicUrl}/scim/v2`;
@@ -240,15 +235,19 @@ export async function handle(c: Context): Promise<Response> {
       });
     }
     if (method === 'GET' && path === '/ResourceTypes') {
-      return json(200, { schemas: [LIST], totalResults: 1, Resources: [{ schemas: ['urn:ietf:params:scim:schemas:core:2.0:ResourceType'], id: 'User', name: 'User', endpoint: '/Users', schema: CORE_USER }] });
+      return json(200, { schemas: [LIST], totalResults: 2, Resources: [['User', CORE_USER], ['Group', CORE_GROUP]].map(([name, schema]) => ({ schemas: ['urn:ietf:params:scim:schemas:core:2.0:ResourceType'], id: name, name, endpoint: '/' + name + 's', schema })) });
     }
     if (method === 'GET' && path === '/Schemas') {
-      return json(200, { schemas: [LIST], totalResults: 1, Resources: [{ id: CORE_USER, name: 'User', attributes: ['userName', 'name', 'displayName', 'emails', 'active', 'externalId'].map((name) => ({ name })) }] });
+      return json(200, { schemas: [LIST], totalResults: 2, Resources: [{ id: CORE_GROUP, name: 'Group', attributes: ['displayName', 'externalId', 'members'].map(name => ({ name })) }, { id: CORE_USER, name: 'User', attributes: ['userName', 'name', 'displayName', 'emails', 'active', 'externalId'].map((name) => ({ name })) }] });
     }
     const who = await caller(c);
     if (path === '/Groups' || path.startsWith('/Groups/')) {
+      if (who.groups) {
+        const result = await groups(c, who, path);
+        return json(result.status, result.body);
+      }
       if (method === 'GET' && path === '/Groups') return json(200, { schemas: [LIST], totalResults: 0, startIndex: 1, itemsPerPage: 0, Resources: [] });
-      throw new ScimError(501, 'Groups are not managed via SCIM – teams are set up in Werft.');
+      throw new ScimError(403, 'Group management is not enabled for this token.');
     }
     if (path === '/Users' && method === 'GET') {
       const f = parseFilter(c.req.query('filter'));

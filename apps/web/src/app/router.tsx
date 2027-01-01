@@ -571,7 +571,7 @@ const adminRoute = createRoute({
 const timesRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/zeiten',
-  validateSearch: z.object({ ansicht: z.enum(['woche', 'auswertung', 'auslastung']).optional() }),
+  validateSearch: z.object({ ansicht: z.enum(['woche', 'auswertung', 'auslastung']).optional(), arbeitsgruppe: z.string().uuid().optional().catch(undefined), plantag: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional().catch(undefined) }),
   component: function Times() {
     const { ansicht } = timesRoute.useSearch();
     return (

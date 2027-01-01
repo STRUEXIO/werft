@@ -1,3 +1,4 @@
+import { useImportMatches } from './useImportMatches.js';
 import { useWorkCalendar } from '../project/workCalendar.js';
 import { FileDrop } from '../../ui/FileDrop.js';
 import { useEffect, useId, useMemo, useState } from 'react';
@@ -51,7 +52,9 @@ export function TaskImportDialog({ target, snapshot, guest }: { target: TaskImpo
 
   const { today, isHoliday } = useWorkCalendar(snapshot.project.id);
   const textParsed = useMemo(() => (text.trim() ? parseTaskText(text, new Date(), { today, isHoliday }) : null), [text, today, isHoliday]);
-  const parsed: ParsedTaskImport | null = tab === 'text' ? textParsed : (sheets?.[sheet]?.parsed ?? null);
+  const [separate, setSeparate] = useState(false);
+  const choice = tab === 'text' ? undefined : sheets?.[sheet];
+  const parsed: ParsedTaskImport | null = tab === 'text' ? textParsed : ((separate ? choice?.separate : null) ?? choice?.parsed ?? null);
   const source = tab === 'text' ? 'text' : (parsed?.source ?? (parsed && isPlanner(parsed) ? 'planner' : file && /\.xlsx$/i.test(file.name) ? 'xlsx' : 'csv'));
   const useSourceColumns = !!parsed?.hasColumns && (useSource ?? true);
   const targets = useMemo(
@@ -80,8 +83,9 @@ export function TaskImportDialog({ target, snapshot, guest }: { target: TaskImpo
     })
     .filter((x): x is NonNullable<typeof x> => !!x);
 
+  const review = useImportMatches(snapshot.project.id, parsed, guest);
   const submit = () => {
-    if (!parsed || !n || tooMany || !list) return;
+    if (!parsed || !n || tooMany || !list || review.failed || review.pending) return;
     const memberMap: Record<string, string | null> = {};
     for (const m of parsed.plan.members) memberMap[m.key] = map[m.key] || null;
     const statusFor = (key: string) => {
@@ -89,8 +93,8 @@ export function TaskImportDialog({ target, snapshot, guest }: { target: TaskImpo
       return x && 'id' in x ? x.id : undefined;
     };
     void importTasks(
-      { projectId: snapshot.project.id, listId, statusId: statusId || undefined, sectionId: listId === target.listId ? target.sectionId : undefined, useSourceColumns, source, memberMap, plan: parsed.plan },
-      { listId, text: tab === 'text' ? text : undefined, undo: !guest, statusFor },
+      { projectId: snapshot.project.id, listId, statusId: statusId || undefined, sectionId: listId === target.listId ? target.sectionId : undefined, useSourceColumns, source, memberMap, plan: { ...parsed.plan, tasks: review.tasks } },
+      { listId, text: tab === 'text' ? text : undefined, undo: !guest && !review.rows.some(row => row.action === 'update'), statusFor },
     ).catch(() => {});
     closeTaskImport();
   };
@@ -150,6 +154,10 @@ export function TaskImportDialog({ target, snapshot, guest }: { target: TaskImpo
           <div className="space-y-3">
             <FileDrop label={t('imp.filePick')} hint={t('imp.fileHint')} accept=".xlsx,.csv,.tsv,.txt,text/csv,text/plain,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" onFiles={files => void pick(files[0] ?? null)} />
             {file && <p className="break-all text-sm font-medium">{file.name}</p>}
+            {choice?.separate && <label className="flex items-center gap-2 text-sm">
+              <input type="checkbox" checked={separate} onChange={e => setSeparate(e.target.checked)} />
+              {t('imp.separate')}
+            </label>}
             {fileError && <Notice kind="error">{fileError}</Notice>}
             {sheets && sheets.length > 1 && (
               <div className="flex flex-col gap-2 text-sm font-medium">
@@ -239,6 +247,30 @@ export function TaskImportDialog({ target, snapshot, guest }: { target: TaskImpo
                 {n > 50 && <li className="list-none">{t('imp.more', { n: n - 50 })}</li>}
               </ol>
             )}
+            {review.pending && <p>{t('imp.checking')}</p>}
+            {review.failed && <Notice kind="error">{t('imp.checkFailed')}</Notice>}
+            {!!review.rows.length && <fieldset className="space-y-2 text-sm">
+              <legend className="font-semibold">{t('imp.matches', { n: review.rows.length })}</legend>
+              <p>{t('imp.changes')}</p>
+              {review.rows.map(({ task, old, action }) => <label key={task.key} className="block break-words">
+                <strong>{old.externalId}</strong> · {old.title} ({old.dueDate ?? '–'}) → {task.title} ({task.dueDate ?? old.dueDate ?? '–'})
+                <Select value={action} onChange={e => review.choose(task.key, e.target.value as typeof action)}>
+                  <option value="skip">{t('imp.skipMatch')}</option>
+                  {snapshot.project.role === 'lead' && <option value="update">{t('imp.updateMatch')}</option>}
+                  <option value="copy">{t('imp.copyMatch')}</option>
+                </Select>
+              </label>)}
+            </fieldset>}
+            {!!parsed.rows?.length && <details className="text-sm">
+              <summary className="cursor-pointer font-medium">{t('imp.reviewRows', { n: parsed.rows.length })}</summary>
+              <ul className="max-h-60 space-y-2 overflow-auto break-words py-2">
+                {parsed.rows.map(row => <li key={row.line}>
+                  <strong>{t('imp.rowNumber', { n: row.line })} · {row.title}</strong>
+                  {row.parent && <p>{t(row.checklist ? 'imp.asCheck' : 'imp.asChild', { title: row.parent })}</p>}
+                  {!!row.lost.length && <p>{t('imp.omitted', { fields: row.lost.join(', ') })}</p>}
+                </li>)}
+              </ul>
+            </details>}
             {parsed.warnings.map((w) => (
               <Notice key={w}>{w}</Notice>
             ))}
@@ -274,8 +306,8 @@ export function TaskImportDialog({ target, snapshot, guest }: { target: TaskImpo
           <Button type="button" variant="ghost" onClick={closeTaskImport}>
             {t('common.cancel')}
           </Button>
-          <Button type="button" variant="primary" disabled={!n || tooMany || !list} onClick={submit}>
-            {n > 1 ? t('imp.submit', { n }) : n === 1 ? t('imp.submit1') : t('imp.submit0')}
+          <Button type="button" variant="primary" disabled={!n || tooMany || !list || !!review.pending || review.failed} onClick={submit}>
+            {review.rows.length ? t('imp.applyMatches') : n > 1 ? t('imp.submit', { n }) : n === 1 ? t('imp.submit1') : t('imp.submit0')}
           </Button>
         </div>
         </>
@@ -285,6 +317,7 @@ export function TaskImportDialog({ target, snapshot, guest }: { target: TaskImpo
   );
 
   async function pick(f: File | null) {
+    setSeparate(false);
     setFile(f);
     setSheets(null);
     setSheet(0);

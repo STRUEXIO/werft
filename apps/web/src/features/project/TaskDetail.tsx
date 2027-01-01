@@ -1,3 +1,5 @@
+import { ScheduleImpacts, type SchedulePreview } from './ScheduleImpacts.js';
+import { loadedPanels } from '../../platform/loadedPanels.js';
 import { useBottomBar } from '../../platform/bottomBars.js';
 import { TaskAgents } from './TaskAgents.js';
 import { ContentGroup } from '../../ui/ContentGroup.js';
@@ -358,7 +360,7 @@ function DetailBody({ task, snapshot, onOpenTask, tab, goTo, color, tabsId, full
   const uploads = useUploads(task.id);
   const hasFiles = task.attachmentCount > 0 || uploads.length > 0 || fileCount > 0 || open.material;
   const hasMaterial = hasFiles || linked.items.length > 0 || linked.mentions.length > 0 || open.links;
-  const hasApproval = !task.parentId && (approvalItems.length > 0 || open.approval);
+  const hasApproval = !task.parentId && (approvalItems.length > 0 || !!approvals.data?.hasRun || open.approval);
 
   const head = (
     <>
@@ -581,7 +583,7 @@ function DetailBody({ task, snapshot, onOpenTask, tab, goTo, color, tabsId, full
         {/* ADR 0066: Procedures at the task (buttons from rules) – not for guests */}
         {rights.edit && !rights.guest && !task.id.startsWith('tmp-') && <TaskRunButtons projectId={task.projectId} taskId={task.id} />}
       </>)}
-      {panel('kommentare', <Comments taskTitle={task.title} projectId={task.projectId} taskId={task.id} members={snapshot.members} isLead={snapshot.project.role === 'lead'} isSubtask={!!task.parentId} />)}
+      {panel('kommentare', <Comments completionVersion={task.completedAt ? null : task.version} taskTitle={task.title} projectId={task.projectId} taskId={task.id} members={snapshot.members} isLead={snapshot.project.role === 'lead'} isSubtask={!!task.parentId} />)}
       {panel('verlauf', <ActivityList projectId={task.projectId} taskId={task.id} members={snapshot.members} />)}
       {panel('gestaltung', (
         <DetailSection id={sec('gestaltung')} title={t('design.title')} icon={Palette} data-detail-section="gestaltung">
@@ -787,8 +789,9 @@ function AfterwardsSection({ id, task, snapshot, showApproval, startAsking, onOp
 function TitleField({ task }: { task: TaskDto }) {
   const [value, setValue] = useState(task.title);
   const [focused, setFocused] = useState(false);
+  const editing = useRef(task);
   const latest = useRef({ value, task });
-  latest.current = { value, task };
+  latest.current = { value, task: focused ? editing.current : task };
   const statusKey = `task:${task.id}`;
   const draftKey = `title.${task.id}`;
   // Live changes take over as long as you do not type here
@@ -817,7 +820,7 @@ function TitleField({ task }: { task: TaskDto }) {
     dismissOp(statusKey, 'title.draft');
     return next;
   };
-  const commit = (v = value, base = task) => {
+  const commit = (v = value, base = editing.current) => {
     const next = v.trim();
     if (!next && v !== base.title) toast(t('save.titleEmpty'));
     if (next && next !== base.title) send(v, base);
@@ -873,7 +876,7 @@ function TitleField({ task }: { task: TaskDto }) {
         value={value}
         rows={2}
         maxLength={TASK_TITLE_MAX}
-        onFocus={() => setFocused(true)}
+        onFocus={() => { editing.current = task; setFocused(true); }}
         onBlur={() => {
           setFocused(false);
           commit();
@@ -883,7 +886,7 @@ function TitleField({ task }: { task: TaskDto }) {
         onChange={(e) => {
           const v = e.target.value.replace(/\n/g, ' ');
           setValue(v);
-          mark(v, task);
+          mark(v, editing.current);
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') {
@@ -912,7 +915,7 @@ function DateFields({ task, onSave }: { task: TaskDto; onSave: (patch: Parameter
   const [withStart, setWithStart] = useState(!!task.startDate);
   const [error, setError] = useState<string | null>(null);
   const [draftDueDate, setDraftDueDate] = useState<string | null>(null);
-  const [preview, setPreview] = useState<{ dueDate: string; signature: string; moves: { taskId: string; title: string; from: string | null; to: string }[]; impacts: { taskId: string; title: string; from: string | null; to: string | null; startFrom: string | null; startTo: string | null; bufferBefore: number | null; bufferAfter: number | null }[]; conflicts: unknown[]; unresolved: string[] } | null>(null);
+  const [preview, setPreview] = useState<(SchedulePreview & { dueDate: string }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [lastOperation, setLastOperation] = useState<string | null>(null);
   const previewRequest = useRef(0);
@@ -964,15 +967,18 @@ function DateFields({ task, onSave }: { task: TaskDto; onSave: (patch: Parameter
     } catch (e) { setError(e instanceof Error ? e.message : t('error.generic')); }
     finally { setBusy(false); }
   };
+  const undoing = useRef(false);
   const undo = async () => {
-    if (!lastOperation) return;
+    if (!lastOperation || busy || undoing.current) return;
+    undoing.current = true;
+    setError(null);
     setBusy(true);
     try {
       await api.post(`/api/projects/${task.projectId}/schedule/undo`, { operationId: lastOperation, opId: newOpId() });
       setLastOperation(null);
       await queryClient.invalidateQueries({ queryKey: ['p', task.projectId] });
     } catch (e) { setError(e instanceof Error ? e.message : t('error.generic')); }
-    finally { setBusy(false); }
+    finally { undoing.current = false; setBusy(false); }
   };
   const changeTime = (raw: string) => {
     const v = raw === '' ? null : /^\d{2}:\d{2}$/.test(raw) ? raw : undefined;
@@ -1001,16 +1007,13 @@ function DateFields({ task, onSave }: { task: TaskDto; onSave: (patch: Parameter
           {error}
         </p>
       )}
-      {busy && <p className="text-sm text-zinc-500">{t('schedule.checking')}</p>}
+      {busy && <p role="status" className="text-sm text-zinc-500">{t(undoing.current ? 'schedule.restoring' : 'schedule.checking')}</p>}
       {preview && <Notice>
-        <p className="font-medium">{t('schedule.preview', { count: preview.moves.length })}</p>
-        {preview.impacts.length > 0 && <ul className="max-h-48 overflow-auto text-sm">{preview.impacts.slice(0, 20).map(impact => <li key={impact.taskId}>{impact.title}: {impact.from ?? '–'} → {impact.to ?? '–'} {impact.startFrom && impact.startTo && impact.startFrom !== impact.startTo && <span> · {t('schedule.start', { before: impact.startFrom, after: impact.startTo })}</span>}{impact.from === impact.to && ` (${t('schedule.unchanged')})`}{impact.bufferBefore !== null && impact.bufferAfter !== null && <span className="text-zinc-500"> · {t('schedule.buffer', { before: impact.bufferBefore, after: impact.bufferAfter })}</span>}</li>)}</ul>}
-        {preview.impacts.length > 20 && <p className="text-sm">{t('schedule.more', { count: preview.impacts.length - 20 })}</p>}
-        {(preview.conflicts.length > 0 || preview.unresolved.length > 0) && <p className="text-sm text-amber-700 dark:text-amber-400">{t('schedule.blocked', { count: preview.conflicts.length + preview.unresolved.length })}</p>}
+        <ScheduleImpacts key={preview.signature} data={preview} />
         <div className="flex flex-wrap gap-2">
-          <Button variant="ghost" onClick={() => { onSave({ dueDate: preview.dueDate }, { dueDate: preview.dueDate }); setPreview(null); setDraftDueDate(null); }}>{t('schedule.onlyTask')}</Button>
+          <Button variant="ghost" disabled={busy} onClick={() => { onSave({ dueDate: preview.dueDate }, { dueDate: preview.dueDate }); setPreview(null); setDraftDueDate(null); }}>{t('schedule.onlyTask')}</Button>
           {preview.moves.length > 0 && preview.conflicts.length === 0 && preview.unresolved.length === 0 && <Button onClick={() => void apply()} disabled={busy}>{t('schedule.apply')}</Button>}
-          <Button variant="ghost" onClick={() => { setPreview(null); setDraftDueDate(null); }}>{t('common.cancel')}</Button>
+          <Button variant="ghost" disabled={busy} onClick={() => { setPreview(null); setDraftDueDate(null); }}>{t('common.cancel')}</Button>
         </div>
       </Notice>}
       {lastOperation && <Button variant="ghost" onClick={() => void undo()} disabled={busy}>{t('schedule.undo')}</Button>}
@@ -1044,3 +1047,5 @@ function AddChip({ label, onClick }: { label: string; onClick: () => void }) {
     </button>
   );
 }
+
+loadedPanels.add('TaskDetail');

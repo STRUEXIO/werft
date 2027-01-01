@@ -22,6 +22,7 @@ export const IMPORT_LIMITS = { columns: 50, labels: 50, cards: 5000, checklist: 
 
 export interface ParsedImport {
   plan: ImportPlan;
+  rows?: { line: number; title: string; parent?: string; checklist: boolean; lost: string[] }[];
   /** Notes for preview, e.g. “2 data not recognized” */
   warnings: string[];
   /** CSV: recognized columns (“Title”) */
@@ -301,12 +302,12 @@ const norm = (s: string) =>
     .replace(/[^a-z0-9]/g, '');
 
 const ALIASES: Record<CsvField, string[]> = {
-  title: ['titel', 'title', 'name', 'aufgabe', 'aufgaben', 'karte', 'kartentitel', 'task', 'betreff', 'summary', 'cardname', 'thema', 'taskname', 'aufgabenname', 'aufgabentitel', 'tasktitle'],
+  title: ['titel', 'title', 'name', 'aufgabe', 'aufgaben', 'karte', 'kartentitel', 'task', 'betreff', 'subject', 'summary', 'cardname', 'thema', 'taskname', 'aufgabenname', 'aufgabentitel', 'tasktitle'],
   // Planner: Bucket = column (status/progress is a separate indication there)
   column: ['spalte', 'liste', 'status', 'list', 'listname', 'column', 'phase', 'stage', 'stand', 'bucket', 'bucketname', 'bucketame', 'sectioncolumn', 'section', 'abschnitt'],
   description: ['beschreibung', 'description', 'notiz', 'notizen', 'notes', 'details', 'desc', 'carddescription', 'bemerkung', 'bemerkungen', 'kommentar'],
   labels: ['labels', 'label', 'tags', 'tag', 'etiketten', 'kategorie', 'kategorien', 'category', 'bereich', 'bezeichnungen', 'bezeichnung'],
-  due: ['faellig', 'faelligam', 'faelligkeit', 'faelligkeitsdatum', 'frist', 'due', 'duedate', 'deadline', 'termin', 'datum', 'enddatum', 'ende', 'bis'],
+  due: ['faellig', 'faelligam', 'faelligkeit', 'faelligkeitsdatum', 'frist', 'due', 'duedate', 'finishdate', 'deadline', 'termin', 'datum', 'enddatum', 'ende', 'bis'],
   start: ['start', 'startdatum', 'beginn', 'startdate', 'ab', 'von'],
   checklist: ['checkliste', 'checklist', 'checklisten', 'unteraufgaben', 'subtasks', 'todos', 'schritte', 'checklistitems', 'checklistenelemente', 'pruefliste', 'prueflistenelemente', 'checklistenpunkte'],
   completed: ['erledigt', 'done', 'completed', 'abgeschlossen', 'fertig'],
@@ -365,8 +366,8 @@ export function parseCsv(text: string, delimiter: string): string[][] {
 
 const TRUE = new Set(['ja', 'j', 'yes', 'y', 'x', 'true', 'wahr', '1', 'erledigt', 'done', 'fertig', '✓', '✔']);
 
-export function parseCsvImport(text: string, now = new Date(), delimiter?: string): ParsedImport {
-  return parseTableImport(parseCsv(text, delimiter ?? detectDelimiter(text)), now);
+export function parseCsvImport(text: string, now = new Date(), delimiter?: string, separate = false): ParsedImport {
+  return parseTableImport(parseCsv(text, delimiter ?? detectDelimiter(text)), now, separate);
 }
 
 const PRIORITY: Record<string, number> = {
@@ -392,7 +393,7 @@ function findHeader(rows: string[][]): { at: number; idx: Map<CsvField, number> 
       if (f && !idx.has(f)) idx.set(f, i);
     });
     // A real headline has a title and at least one other known indication
-    if (idx.has('title') && idx.size >= 2) return { at: r, idx };
+    if (idx.has('title') && (idx.size >= 2 || rows[r]!.some(h => ['issuekey', 'taskid', 'parenttask', 'parent'].includes(norm(h))))) return { at: r, idx };
   }
   return null;
 }
@@ -402,11 +403,12 @@ function findHeader(rows: string[][]): { at: number; idx: Map<CsvField, number> 
  * export from Microsoft Planner (Bucket → Column, Progress → done, Priority, Checklist and labels with “;”,
  * Assigned to → People for assignment).
  */
-export function parseTableImport(rows: string[][], now = new Date()): ParsedImport {
+export function parseTableImport(rows: string[][], now = new Date(), separate = false): ParsedImport {
   const b = new PlanBuilder();
   const filled = (r: string[]) => r.some((c) => c.trim());
   // Leading blank lines away; blank lines in the table itself are skipped below
-  while (rows.length && !filled(rows[0]!)) rows = rows.slice(1);
+  const offset = rows.findIndex(filled);
+  if (offset > 0) rows = rows.slice(offset);
   if (!rows.some(filled)) return { plan: b.plan('Importiertes Board'), warnings: ['Keine Zeilen gefunden.'], mapping: [] };
   // 0.72: Todoist/TickTick have their own set-ups (section lines or metadata above the table)
   const exp = findExport(rows);
@@ -457,6 +459,10 @@ export function parseTableImport(rows: string[][], now = new Date()): ParsedImpo
   const all = (pred: (h: string) => boolean) => hn.flatMap((h, i) => (pred(h) ? [i] : []));
   const labelCols = noHeader ? [] : all((h) => FIELD_BY_ALIAS.get(h) === 'labels');
   const idCols = all((h) => ['taskid', 'issuekey', 'issueid', 'vorgangsschluessel', 'vorgangsid'].includes(h));
+  const redmine = hn.includes('subject') && hn.includes('tracker') && header.some(h => h.trim() === '#');
+  const openProject = hn.includes('subject') && hn.includes('id') && hn.includes('type');
+  if (redmine) idCols.push(header.findIndex(h => h.trim() === '#'));
+  if (openProject) idCols.push(hn.indexOf('id'));
   const parentCols = all((h) => ['parenttask', 'parent', 'parentid', 'uebergeordneteaufgabe', 'uebergeordnetervorgang'].includes(h));
   const blockedCols = all((h) => ['blockedbydependencies', 'blockedby', 'wartetauf'].includes(h) || h.startsWith('inwardissuelinkblocks'));
   const doneAtCols = all((h) => ['completedat', 'completiondate', 'resolved', 'resolutiondate', 'erledigtam', 'abgeschlossenam', 'geloest'].includes(h));
@@ -466,6 +472,7 @@ export function parseTableImport(rows: string[][], now = new Date()): ParsedImpo
 
   type Row = { r: string[]; title: string; ids: string[]; parent: string; blockedBy: string[]; card: ImportCard | null; completed: boolean };
   const parsed: Row[] = [];
+  const lines = new Map(rows.map((r, i) => [r, i + offset + 1]));
   let badDates = 0;
   let empty = 0;
   for (const r of body) {
@@ -476,23 +483,34 @@ export function parseTableImport(rows: string[][], now = new Date()): ParsedImpo
     }
     const doneAt = cells(r, doneAtCols).length > 0;
     const status = norm(get(r, 'column'));
-    const completed =
+    const closed = (redmine || openProject) && JIRA_DONE.has(status);
+    const progress = redmine ? r[header.findIndex(h => h.trim() === '% Done')]?.trim() : undefined;
+    if (closed && progress && Number(progress.replace('%', '')) < 100) {
+      b.warnings.add(`Zeile ${lines.get(r)} · ${title}: ${get(r, 'column')} bei ${progress} % Fortschritt. Der Status hat Vorrang, die Aufgabe wird erledigt importiert.`);
+    }
+    const completed = closed || (redmine && progress === '100') ||
       TRUE.has(get(r, 'completed').toLowerCase()) || DONE_PROGRESS.has(norm(get(r, 'progress'))) || doneAt || (source === 'jira' && JIRA_DONE.has(status));
     parsed.push({ r, title, ids: idCols.map((i) => (r[i] ?? '').trim()).filter(Boolean), parent: cells(r, parentCols)[0] ?? '', blockedBy: cells(r, blockedCols), card: null, completed });
   }
   // Subtasks: line with higher task (identification or title) that occurs in the export
-  const byId = new Map<string, Row>();
-  for (const p of parsed) for (const id of p.ids) byId.set(id, p);
-  const byTitle = new Map<string, Row>();
-  for (const p of parsed) if (!byTitle.has(p.title.toLowerCase())) byTitle.set(p.title.toLowerCase(), p);
+  // Ambiguous references must never silently select the first or last matching row.
+  const byId = new Map<string, Row | null>();
+  const byTitle = new Map<string, Row | null>();
+  for (const p of parsed) {
+    for (const id of new Set(p.ids)) byId.set(id, byId.has(id) ? null : p);
+    const name = p.title.toLowerCase();
+    byTitle.set(name, byTitle.has(name) ? null : p);
+  }
+  const resolve = (ref: string) => byId.has(ref) ? byId.get(ref) : byTitle.get(ref.toLowerCase());
   const parentOf = (p: Row): Row | null => {
     if (!p.parent) return null;
-    const hit = byId.get(p.parent) ?? byTitle.get(p.parent.toLowerCase()) ?? null;
+    const ref = openProject ? /#(\d+):/.exec(p.parent)?.[1] : undefined;
+    const hit = resolve(ref ?? p.parent);
     return hit && hit !== p && !hit.parent ? hit : null;
   };
   let subtasks = 0;
   for (const p of parsed) {
-    if (parentOf(p)) continue;
+    if (!separate && parentOf(p)) continue;
     const r = p.r;
     const col = b.column(get(r, 'column') || 'Offen');
     const labelKeys = (labelCols.length ? cells(r, labelCols) : get(r, 'labels').split(/[,;|]/))
@@ -535,11 +553,22 @@ export function parseTableImport(rows: string[][], now = new Date()): ParsedImpo
       completed: p.completed,
       checklist,
     });
+    if (p.card && source) {
+      const externalId = source === 'jira' ? jiraKey : r[hn.indexOf('taskid')]?.trim();
+      if (externalId) p.card.externalId = externalId;
+    }
   }
   for (const p of parsed) {
     const parent = parentOf(p);
     if (!parent?.card) continue;
-    if (parent.card.checklist.length >= IMPORT_LIMITS.checklist) continue;
+    if (separate && p.card) {
+      p.card.parentKey = parent.card.key;
+      continue;
+    }
+    if (parent.card.checklist.length >= IMPORT_LIMITS.checklist) {
+      b.warnings.add(`Zeile ${lines.get(p.r)} · ${p.title}: Checkliste voll, Unteraufgabe entfällt.`);
+      continue;
+    }
     parent.card.checklist.push({ text: p.title.slice(0, 1000), done: p.completed });
     subtasks++;
   }
@@ -547,17 +576,36 @@ export function parseTableImport(rows: string[][], now = new Date()): ParsedImpo
   let deps = 0;
   for (const p of parsed) {
     if (!p.card || !p.blockedBy.length) continue;
-    const keys = [...new Set(p.blockedBy.map((x) => (byId.get(x) ?? byTitle.get(x.toLowerCase()))?.card?.key).filter((k): k is string => !!k && k !== p.card!.key))].slice(0, 50);
+    const keys: string[] = [];
+    for (const ref of p.blockedBy) {
+      const key = resolve(ref)?.card?.key;
+      if (key && keys.includes(key)) continue;
+      if (!key || key === p.card.key || keys.length >= 20) {
+        b.warnings.add(`Zeile ${lines.get(p.r)} · ${p.title}: Abhängigkeit „${ref}“ wird nicht übernommen.`);
+      } else keys.push(key);
+    }
     if (keys.length) {
       p.card.dependsOn = keys;
       deps += keys.length;
     }
   }
-  if (source) b.warnings.add(`${source === 'asana' ? 'Asana' : 'Jira'}-Export erkannt.${subtasks ? ` ${subtasks} Unteraufgabe${subtasks === 1 ? ' wird' : 'n werden'} zur Checkliste der übergeordneten Karte.` : ''}${deps ? ` ${deps} Abhängigkeit${deps === 1 ? '' : 'en'} werden verknüpft.` : ''}`);
+  if (source) b.warnings.add(`${source === 'asana' ? 'Asana' : 'Jira'}-Export erkannt.${subtasks ? ` ${subtasks} Unteraufgabe${subtasks === 1 ? ' wird' : 'n werden'} zur Checkliste der übergeordneten Karte.` : ''}${deps ? ` ${deps} Abhängigkeit${deps === 1 ? ' wird' : 'en werden'} verknüpft.` : ''}`);
   if (badDates) b.warnings.add(`${badDates} Datum${badDates === 1 ? '' : 'sangaben'} nicht erkannt – sie werden weggelassen.`);
   if (empty) b.warnings.add(`${empty} Zeile${empty === 1 ? '' : 'n'} ohne Titel übersprungen.`);
   if (found.at > 0) b.warnings.add(`Die ersten ${found.at} Zeilen (z. B. Planname, Exportdatum) wurden übersprungen – die Tabelle beginnt in Zeile ${found.at + 1}.`);
-  return { plan: b.plan('Importiertes Board'), warnings: [...b.warnings], mapping, ...(source ? { source } : {}) };
+  const used = new Set([...idx.values(), ...labelCols, ...parentCols, ...blockedCols, ...doneAtCols]);
+  if (source) used.add(source === 'jira' ? keyCol : hn.indexOf('taskid'));
+  const details = noHeader ? [] : parsed.map(p => {
+    const parent = parentOf(p);
+    const checklist = !!parent && !separate;
+    const lost = header.flatMap((h, i) => {
+      if (!p.r[i]?.trim() || parentCols.includes(i) && parent) return [];
+      if (checklist ? i === idx.get('title') || i === idx.get('completed') : used.has(i) && !parentCols.includes(i)) return [];
+      return [h.trim() || String(i + 1)];
+    });
+    return { line: lines.get(p.r)!, title: p.title, parent: parent?.title, checklist, lost };
+  }).filter(x => x.parent || x.lost.length);
+  return { plan: b.plan('Importiertes Board'), rows: details, warnings: [...b.warnings], mapping, ...(source ? { source } : {}) };
 }
 
 /* ---------- 0.72: Todoist and TickTick ---------- */

@@ -207,6 +207,13 @@ async function deleteAccount(actor: SessionUser, userId: string, opId: string, b
     keys = [];
     for (const p of priv) for (const t of BLOB_TABLES) keys.push(...((await tx.execute(sql.raw(`select storage_key as k from "${t}" where project_id = '${p.id}' and storage_key is not null`))) as unknown as { k: string }[]).map((x) => x.k));
     const emptied = await emptyPrivateAreas(tx, userId);
+    // Also invalidate project history for memberships that ended before deletion.
+    const former = await tx.delete(s.formerMember).where(eq(s.formerMember.userId, userId)).returning({ id: s.formerMember.projectId });
+    for (const { id } of former) {
+      if (projects.some(p => p.id === id)) continue;
+      const [p] = await tx.select({ workspaceId: s.project.workspaceId }).from(s.project).where(eq(s.project.id, id));
+      if (p) await emitEvent(tx, { scope: { type: 'project', id }, workspaceId: p.workspaceId, type: 'project.member.removed', actorId: null, opId, entityId: userId });
+    }
     // copies outside foreign keys
     const email = u.email;
     await tx.execute(sql`update audit_log set actor_email = null where actor_id = ${userId}`);

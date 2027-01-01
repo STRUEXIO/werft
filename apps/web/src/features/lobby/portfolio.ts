@@ -134,15 +134,17 @@ export function timeShare(p: Pick<ProjectCardDto, 'startDate' | 'endDate'>, toda
   return Math.max(0, Math.min(1, daysBetween(p.startDate, today) / daysBetween(p.startDate, p.endDate)));
 }
 
-export type AttentionReason = LateReason | 'risk' | 'soon' | 'behind';
+export type AttentionReason = LateReason | 'budgetDeficit' | 'highRisk' | 'risk' | 'soon' | 'behind';
 /**
  * ADR 0248: what in the lobby deserves attention – red: in delay (see lateReasons); amber: status „at risk“, a milestone
  * within seven days, or time running ahead of the work by more than 15 points. Done projects never.
  */
 export function attentionOf(p: ProjectCardDto, today: string): { level: 'red' | 'amber'; reasons: AttentionReason[] } | null {
   if (p.phase === 'done' || p.template) return null;
-  const late = lateReasons(p, today);
-  if (late.length) return { level: 'red', reasons: late };
+  const urgent: AttentionReason[] = lateReasons(p, today);
+  if (p.budgetDeficit) urgent.push('budgetDeficit');
+  if (p.highRisk) urgent.push('highRisk');
+  if (urgent.length) return { level: 'red', reasons: urgent };
   const out: AttentionReason[] = [];
   if (p.health?.kind === 'at_risk') out.push('risk');
   if (p.nextMilestone && daysBetween(today, p.nextMilestone.dueDate) <= 7) out.push('soon');

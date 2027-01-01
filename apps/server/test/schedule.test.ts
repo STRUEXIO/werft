@@ -34,7 +34,9 @@ dbDescribe('Project schedule changes', () => {
     const url = `/api/projects/${projectId}/schedule`;
     const preview = await asUser().post<{ signature: string; moves: { taskId: string; to: string }[]; impacts: { taskId: string; bufferBefore: number | null; bufferAfter: number | null }[] }>(`${url}/preview`, { taskId: first.id, dueDate: '2027-02-06' });
     expect(preview.status).toBe(200);
-    expect(preview.data.moves.map(move => move.to)).toEqual(['2027-02-06', '2027-02-07', '2027-02-08']);
+    expect(preview.data.moves.map(({ taskId, to }) => [taskId, to])).toEqual([
+      [first.id, '2027-02-06'], [second.id, '2027-02-07'], [third.id, '2027-02-08'],
+    ]);
     expect(preview.data.impacts).toHaveLength(3);
     expect(preview.data.impacts.find(impact => impact.taskId === second.id)).toMatchObject({ bufferBefore: 0, bufferAfter: 0 });
     expect((await asUser().post(`${url}/apply`, { taskId: first.id, dueDate: '2027-02-07', signature: preview.data.signature, opId: op() })).status).toBe(409);
@@ -93,5 +95,21 @@ dbDescribe('Project schedule changes', () => {
     const conflict = await asUser().get<{ items: { taskId: string }[] }>(`${url}/conflicts`);
     expect(conflict.status).toBe(200);
     expect(conflict.data.items).toEqual([]);
+  });
+
+  it('rejects the entire undo after an intervening edit on one successor', async () => {
+    const url = `/api/projects/${projectId}/schedule`;
+    const current = await read(third.id);
+    await asUser().patch('/api/tasks/' + third.id, { opId: op(), expectedVersion: current.version, patch: { milestone: false, startDate: null } });
+    const input = { taskId: first.id, dueDate: '2027-02-06' };
+    const preview = await asUser().post<{ signature: string }>(url + '/preview', input);
+    const operationId = op();
+    expect((await asUser().post(url + '/apply', { ...input, signature: preview.data.signature, opId: operationId })).status).toBe(200);
+    const moved = await read(third.id);
+    expect(moved.dueDate).toBe('2027-02-08');
+    expect((await asUser().patch('/api/tasks/' + third.id, { opId: op(), expectedVersion: moved.version, patch: { dueDate: '2027-02-10' } })).status).toBe(200);
+    expect((await asUser().post(url + '/undo', { operationId, opId: op() })).status).toBe(409);
+    expect((await read(first.id)).dueDate).toBe(input.dueDate);
+    expect((await read(third.id)).dueDate).toBe('2027-02-10');
   });
 });

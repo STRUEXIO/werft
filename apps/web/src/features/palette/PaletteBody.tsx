@@ -1,14 +1,14 @@
 import '../../i18n/deLazy.js';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { useEffect, useMemo, useLayoutEffect, useState, type RefObject, type ReactNode } from 'react';
 import { TOOL_ICONS } from '../project/toolIcons.js';
-import { useNavigate, useRouterState } from '@tanstack/react-router';
+import { useNavigate } from '@tanstack/react-router';
 import { useQueries } from '@tanstack/react-query';
 import { Bell, CheckSquare, FileText, Folder, Keyboard, LayoutGrid, Search, Sun, NotebookText, MessagesSquare, SlidersHorizontal } from 'lucide-react';
 import { hasOperators } from '../search/operators.js';
 import type { ProjectCardDto } from '@werft/contracts';
 import { t, locale } from '../../i18n/index.js';
 import { api } from '../../platform/api.js';
-import { keys, useMe, useSearch } from '../../platform/queries.js';
+import { keys, useMe, type useSearch } from '../../platform/queries.js';
 import { homeRoute } from '../project/home.js';
 import { openInbox, useContextActions } from './CommandPalette.js';
 
@@ -30,9 +30,12 @@ function matches(text: string, q: string): boolean {
     .every((w) => hay.includes(w));
 }
 
-export function PaletteBody({ onClose, onHelp, initialQuery }: { onClose: () => void; onHelp: () => void; initialQuery: string }) {
-  const [q, setQ] = useState(initialQuery);
-  const [debounced, setDebounced] = useState('');
+export function PaletteBody({ onClose, onHelp, q, input, found, here, everywhere, setEverywhere }: {
+  found: ReturnType<typeof useSearch>;
+  here: string | undefined;
+  everywhere: boolean;
+  setEverywhere: (all: boolean) => void;
+  onClose: () => void; onHelp: () => void; q: string; input: RefObject<HTMLInputElement | null> }) {
   const [active, setActive] = useState(0);
   const navigate = useNavigate();
   const context = useContextActions();
@@ -44,17 +47,8 @@ export function PaletteBody({ onClose, onHelp, initialQuery }: { onClose: () => 
     })),
   });
   const projects = cards.flatMap((c) => c.data?.items ?? []);
-  useEffect(() => {
-    const id = setTimeout(() => setDebounced(q.trim()), 150);
-    return () => clearTimeout(id);
-  }, [q]);
-  // Audit F16: in the project, the palette first searches “In this project” (island); “Everywhere” is a click
-  const pathname = useRouterState({ select: (s) => s.location.pathname });
-  const here = /^\/p\/([0-9a-f-]{36})/i.exec(pathname)?.[1];
   const hereName = here ? cards.flatMap((c) => c.data?.items ?? []).find((p) => p.id === here)?.name : undefined;
-  const [everywhere, setEverywhere] = useState(false);
   const scoped = !!here && !everywhere;
-  const found = useSearch(debounced, scoped ? here : undefined);
   const openFullSearch = () => { onClose(); if(scoped && here) void navigate({to:'/p/$projectId/suche',params:{projectId:here},search:{q:q.trim()}}); else void navigate({to:'/suche',search:{q:q.trim()}}); };
 
   const items = useMemo(() => {
@@ -152,12 +146,13 @@ export function PaletteBody({ onClose, onHelp, initialQuery }: { onClose: () => 
   const current = Math.min(active, Math.max(0, flat.length - 1));
   useEffect(() => setActive(0), [q]);
 
-  function onKeyDown(e: KeyboardEvent<HTMLInputElement>) {
+  function onKeyDown(e: KeyboardEvent) {
+    if (e.isComposing) return;
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (!flat.length) return;
       setActive((current + (e.key === 'ArrowDown' ? 1 : flat.length - 1)) % flat.length);
-    } else if (e.key === 'Enter') {
+    } else if (e.key === 'Enter' && flat[current]) {
       e.preventDefault();
       flat[current]?.run();
     }
@@ -167,25 +162,21 @@ export function PaletteBody({ onClose, onHelp, initialQuery }: { onClose: () => 
     document.getElementById(`pal-${current}`)?.scrollIntoView({ block: 'nearest' });
   }, [current]);
 
+  // The field stays mounted while this results module loads.
+  useLayoutEffect(() => {
+    const field = input.current;
+    if (!field) return;
+    if (flat.length) field.setAttribute('aria-activedescendant', `pal-${current}`);
+    field.addEventListener('keydown', onKeyDown);
+    return () => {
+      field.removeEventListener('keydown', onKeyDown);
+      field.removeAttribute('aria-activedescendant');
+    };
+  });
+
   let index = -1;
   return (
     <div>
-      <div className="flex items-center gap-2 border-b border-zinc-200 px-4 dark:border-zinc-800">
-        <Search className="size-5 shrink-0 text-zinc-400" aria-hidden />
-        <input
-          autoFocus
-          role="combobox"
-          aria-expanded
-          aria-controls="palette-list"
-          aria-activedescendant={flat.length ? `pal-${current}` : undefined}
-          aria-label={t('palette.placeholder')}
-          placeholder={t('palette.placeholder')}
-          value={q}
-          onChange={(e) => setQ(e.target.value)}
-          onKeyDown={onKeyDown}
-          className="min-h-14 flex-1 bg-transparent text-base outline-none"
-        />
-      </div>
       {here && (
         <div role="radiogroup" aria-label={t('palette.scope')} className="flex items-center gap-1 border-b border-zinc-200 px-3 py-2 text-sm dark:border-zinc-800">
           {[
@@ -206,7 +197,7 @@ export function PaletteBody({ onClose, onHelp, initialQuery }: { onClose: () => 
         </div>
       )}
       <div id="palette-list" role="listbox" className="max-h-[60vh] overflow-y-auto p-2">
-        {flat.length === 0 && <p className="px-3 py-6 text-center text-sm text-zinc-500">{debounced.length >= 2 && found.isFetching ? t('common.loading') : t('palette.empty')}</p>}
+        {flat.length === 0 && <p className="px-3 py-6 text-center text-sm text-zinc-500">{q.trim().length >= 2 && !found.isFetched && !found.isError ? t('common.loading') : t('palette.empty')}</p>}
         {items.map((g) => (
           <div key={g.group} role="group" aria-label={g.group}>
             <div className="px-3 pt-2 pb-1 text-xs font-medium text-zinc-500">{g.group}</div>

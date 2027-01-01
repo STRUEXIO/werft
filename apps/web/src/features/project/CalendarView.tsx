@@ -5,7 +5,7 @@ import { AreaOriginContext } from '../areas/areaOrigin.js';
 import { useProjectSnapshot } from '../../platform/queries.js';
 import { Legend, ToolHeader } from '../../ui/Tool.js';
 import { memo, useCallback, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { DndContext, DragOverlay, useDraggable, useDroppable, type DragEndEvent, type DragOverEvent } from '@dnd-kit/core';
+import { DndContext, DragOverlay, pointerWithin, useDraggable, useDroppable, type DragEndEvent, type DragOverEvent } from '@dnd-kit/core';
 import { createPortal } from 'react-dom';
 import { CalendarClock, CalendarPlus, ChevronLeft, ChevronRight, Diamond, MoreHorizontal, Plus, Rss } from 'lucide-react';
 import { useQuery } from '@tanstack/react-query';
@@ -170,6 +170,8 @@ export function CalendarView({ projectId, lists, listFilter, onOpen, showEvents 
       {/* Desktop: Monthly grid */}
       <DndContext
         sensors={sensors}
+        collisionDetection={pointerWithin}
+        autoScroll={{ threshold: { x: 0.05, y: 0.05 } }}
         onDragStart={(e) => {
           const task = e.active.data.current?.task as TaskDto | undefined;
           if (task) setDrag({ task, day: task.dueDate });

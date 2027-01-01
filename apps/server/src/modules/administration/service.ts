@@ -140,51 +140,53 @@ export async function saveInstance(user: SessionUser, input: z.infer<typeof inst
   return result;
 }
 export async function saveTeam(user: SessionUser, workspaceId: string, input: z.infer<typeof teamInput>) {
-  return runOperation({ scope: workspaceId, actorId: user.id, opId: input.opId, kind: 'team.update', request: input }, 200, async (tx) => {
-    await requireWorkspace(user, workspaceId, 'admin', tx);
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${workspaceId}))`);
-    const current = await getTeam(tx, workspaceId, input.id);
-    if (input.expectedVersion !== (current?.version ?? 0)) throw versionConflict(current);
-    const members = [...new Set(input.memberIds)],
-      projects = [...new Set(input.projectIds)];
-    if (members.length) {
-      const valid = await tx
-        .select()
-        .from(schema.workspaceMember)
-        .where(
-          and(
-            eq(schema.workspaceMember.workspaceId, workspaceId),
-            inArray(schema.workspaceMember.userId, members),
-            eq(schema.workspaceMember.suspended, false),
-          ),
-        );
-      if (valid.length !== members.length || valid.some((m) => m.role === 'guest'))
-        throw badRequest('Teammitglieder müssen aktive Mitglieder der Arbeitsgruppe sein.');
-    }
-    if (projects.length) {
-      const valid = await tx
-        .select()
-        .from(schema.project)
-        .where(and(eq(schema.project.workspaceId, workspaceId), inArray(schema.project.id, projects)));
-      if (valid.length !== projects.length) throw badRequest('Alle Projekte müssen zu dieser Arbeitsgruppe gehören.');
-    }
-    const values = { name: input.name, memberIds: members, projectIds: projects, archived: input.archived, version: (current?.version ?? 0) + 1 };
-    if (current)
-      await tx
-        .update(schema.team)
-        .set(values)
-        .where(and(eq(schema.team.workspaceId, workspaceId), eq(schema.team.id, input.id)));
-    else {
-      const inserted = await tx
-        .insert(schema.team)
-        .values({ id: input.id, workspaceId, ...values })
-        .onConflictDoNothing()
-        .returning({ id: schema.team.id });
-      if (!inserted.length) throw notFound();
-    }
-    await changed(tx, user, input.opId, { key: `team:${input.id}`, workspaceId });
-    return (await getTeam(tx, workspaceId, input.id))!;
-  });
+  return runOperation({ scope: workspaceId, actorId: user.id, opId: input.opId, kind: 'team.update', request: input }, 200, (tx) => saveTeamTx(tx, user, workspaceId, input));
+}
+
+export async function saveTeamTx(tx: Tx, user: SessionUser, workspaceId: string, input: z.infer<typeof teamInput>) {
+  await requireWorkspace(user, workspaceId, 'admin', tx);
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${workspaceId}))`);
+  const current = await getTeam(tx, workspaceId, input.id);
+  if (input.expectedVersion !== (current?.version ?? 0)) throw versionConflict(current);
+  const members = [...new Set(input.memberIds)],
+    projects = [...new Set(input.projectIds)];
+  if (members.length) {
+    const valid = await tx
+      .select()
+      .from(schema.workspaceMember)
+      .where(
+        and(
+          eq(schema.workspaceMember.workspaceId, workspaceId),
+          inArray(schema.workspaceMember.userId, members),
+          eq(schema.workspaceMember.suspended, false),
+        ),
+      );
+    if (valid.length !== members.length || valid.some((m) => m.role === 'guest'))
+      throw badRequest('Teammitglieder müssen aktive Mitglieder der Arbeitsgruppe sein.');
+  }
+  if (projects.length) {
+    const valid = await tx
+      .select()
+      .from(schema.project)
+      .where(and(eq(schema.project.workspaceId, workspaceId), inArray(schema.project.id, projects)));
+    if (valid.length !== projects.length) throw badRequest('Alle Projekte müssen zu dieser Arbeitsgruppe gehören.');
+  }
+  const values = { name: input.name, memberIds: members, projectIds: projects, archived: input.archived, version: (current?.version ?? 0) + 1 };
+  if (current)
+    await tx
+      .update(schema.team)
+      .set(values)
+      .where(and(eq(schema.team.workspaceId, workspaceId), eq(schema.team.id, input.id)));
+  else {
+    const inserted = await tx
+      .insert(schema.team)
+      .values({ id: input.id, workspaceId, ...values })
+      .onConflictDoNothing()
+      .returning({ id: schema.team.id });
+    if (!inserted.length) throw notFound();
+  }
+  await changed(tx, user, input.opId, { key: `team:${input.id}`, workspaceId });
+  return (await getTeam(tx, workspaceId, input.id))!;
 }
 export async function saveProfile(user: SessionUser, input: z.infer<typeof profileInput>, targetId = user.id) {
   if (targetId !== user.id) requireInstanceAdmin(user);
@@ -217,10 +219,17 @@ export async function saveAdminRole(user: SessionUser, id: string, input: z.infe
     if (safe.updatedAt !== input.expectedVersion) throw versionConflict(safe);
     // ADR 0282: delegated parts only for confirmed regular accounts; full admins need none
     const scopes = input.isInstanceAdmin ? [] : [...new Set(input.adminScopes ?? row.adminScopes ?? [])];
+    if (input.isInstanceAdmin && row.loginBlocked) throw notFound();
     if ((input.isInstanceAdmin || scopes.length) && (isLinkGuestEmail(row.email) || !row.emailVerified)) throw badRequest('Nur bestätigte reguläre Konten können die Instanz verwalten.');
     if (!input.isInstanceAdmin && row.isInstanceAdmin) {
-      const admins = await tx.select({ id: schema.user.id }).from(schema.user).where(eq(schema.user.isInstanceAdmin, true));
+      const admins = await tx.select({ id: schema.user.id }).from(schema.user).where(and(eq(schema.user.isInstanceAdmin, true), eq(schema.user.loginBlocked, false)));
       if (admins.length <= 1) throw badRequest('Die letzte Instanz-Administration muss erhalten bleiben.');
+      // Preserve an existing password fallback even when mail and the identity provider are offline.
+      const local = await tx.select({ id: schema.account.userId }).from(schema.account).where(and(
+        inArray(schema.account.userId, admins.map(a => a.id)), eq(schema.account.providerId, 'credential'),
+        sql`${schema.account.password} <> ''`,
+      ));
+      if (local.length && local.every(a => a.id === id)) throw badRequest('Mindestens ein aktives Administrationskonto mit lokalem Passwort muss erhalten bleiben. Richte zuerst einen anderen Notfallzugang mit Passwort ein.');
     }
     const updatedAt = new Date(Math.max(Date.now(), row.updatedAt.getTime() + 1));
     await tx.update(schema.user).set({ isInstanceAdmin: input.isInstanceAdmin, adminScopes: scopes, updatedAt }).where(eq(schema.user.id, id));

@@ -1,6 +1,7 @@
 import '../../i18n/deLazy.js';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { Link } from '@tanstack/react-router';
 import { Printer } from 'lucide-react';
 import type { BaselineDto, ProjectDto, ReportDto } from '@werft/contracts';
 import { AiReportDraft } from '../ai/AiReportDraft.js';
@@ -51,8 +52,26 @@ function Block({ title, children, data }: { title: string; children: ReactNode; 
 
 export function ReportSheet({ projectId, onClose, ai = false, project = null }: { projectId: string; onClose: () => void; ai?: boolean; project?: Pick<ProjectDto, 'version' | 'role'> | null }) {
   const [baseline, setBaseline] = useState<string>('');
-  const report = useQuery({ queryKey: ['p', projectId, 'report', baseline], queryFn: () => api.get<ReportDto>(`/api/projects/${projectId}/report${baseline ? `?baseline=${baseline}` : ''}`) });
+  const report = useQuery({ queryKey: ['p', projectId, 'report', baseline], refetchOnMount: 'always', queryFn: () => api.get<ReportDto>(`/api/projects/${projectId}/report${baseline ? `?baseline=${baseline}` : ''}`) });
   const r = report.data;
+  const [printing, setPrinting] = useState(false);
+  const [ready, setReady] = useState<ReportDto>();
+  const request = useRef(0);
+  useEffect(() => () => { request.current++; }, [projectId, baseline]);
+  useEffect(() => {
+    if (!ready) return;
+    setReady(undefined);
+    // The print area clones the DOM, so wait for the refreshed report to commit.
+    if (r === ready && !report.isError && !report.isFetching) printReport();
+  }, [ready, r, report.isError, report.isFetching]);
+  async function refreshAndPrint() {
+    const id = ++request.current;
+    setPrinting(true);
+    try {
+      const next = await report.refetch();
+      if (request.current === id && next.isSuccess && !next.isFetching && next.fetchStatus === 'idle') setReady(next.data);
+    } finally { setPrinting(false); }
+  }
   const baselines = useQuery({ queryKey: ['p', projectId, 'baselines'], queryFn: () => api.get<{ items: BaselineDto[] }>(`/api/projects/${projectId}/baselines`), enabled: !!r && !r.guestView });
   return (
     <Sheet open onClose={onClose} title={t('report.title')} wide>
@@ -60,9 +79,10 @@ export function ReportSheet({ projectId, onClose, ai = false, project = null }: 
         <p className="text-sm text-zinc-500">{report.error ? t('error.generic') : t('common.loading')}</p>
       ) : (
         <div className="space-y-6" data-report="">
+          {(report.isError || report.isPaused) && <p role="alert">{t('report.stale')} {new Date(report.dataUpdatedAt).toLocaleString(locale)}</p>}
           <div className="flex flex-wrap items-start gap-2 print:hidden">
             <p className="min-w-0 flex-1 text-xs text-zinc-500">{t(r.guestView ? 'report.guestIntro' : 'report.intro')}</p>
-            <Button onClick={printReport} data-report-print="">
+            <Button onClick={refreshAndPrint} disabled={printing || report.isFetching || report.isPaused} data-report-print="">
               <Printer className="size-4" aria-hidden /> {t('report.print')}
             </Button>
           </div>
@@ -104,17 +124,40 @@ export function ReportSheet({ projectId, onClose, ai = false, project = null }: 
           <Block title={t('report.tasks')} data="tasks">
             <p className="flex flex-wrap gap-x-4 text-sm tabular-nums">
               <span>
-                <b>{r.tasks.open}</b> {t('report.open')}
+                {t('report.mainTasks')} · <b>{r.tasks.open}</b> {t('report.open')}
               </span>
               <span>
                 <b>{r.tasks.done}</b> {t('report.done')}
               </span>
+            </p>
+            {(r.tasks.subOpen > 0 || r.tasks.subDone > 0) && (
+              <p className="flex flex-wrap gap-x-4 text-sm tabular-nums">
+                <span>{t('report.subtasks')} · <b>{r.tasks.subOpen}</b> {t('report.open')}</span>
+                <span><b>{r.tasks.subDone}</b> {t('report.done')}</span>
+              </p>
+            )}
+            <p className="flex flex-wrap gap-x-4 text-sm tabular-nums">
               <span className={r.tasks.overdue ? 'text-red-700 dark:text-red-400' : ''}>
-                <b>{r.tasks.overdue}</b> {t('report.overdue')}
+                <b>{r.tasks.overdue}</b> {t('report.allOverdue')}
               </span>
               {r.approvalsPending > 0 && <span>{t('report.approvalsPending', { n: r.approvalsPending })}</span>}
             </p>
           </Block>
+
+          {r.capacityWarning && !report.isFetching && !report.isError && !report.isPaused && (
+            <Block title={t('report.overload')} data="overload">
+              <p className="text-sm">{t('report.overloadHint')}</p>
+              <ul className="space-y-1 text-sm">
+                {r.capacityWarning.conflicts.map((item, index) => (
+                  <li key={index} className="flex flex-wrap gap-x-3">
+                    <span>{day(item.day)} · {item.name}</span>
+                    <strong>{t('capacity.overBy', { h: (item.minutes / 60).toLocaleString(locale, { maximumFractionDigits: 2 }) + ' h' })}</strong>
+                    <Link className="underline print:hidden" to="/zeiten" search={{ ansicht: 'auslastung', arbeitsgruppe: r.capacityWarning!.workspaceId, plantag: item.day }}>{t('capacity.title')}</Link>
+                  </li>
+                ))}
+              </ul>
+            </Block>
+          )}
 
           {!r.guestView && (
             <BaselineBar projectId={projectId} report={r} items={baselines.data?.items ?? []} value={baseline} onChange={setBaseline} />
@@ -131,7 +174,7 @@ export function ReportSheet({ projectId, onClose, ai = false, project = null }: 
                     <span className={`min-w-0 flex-1 ${m.done ? 'text-zinc-500 line-through' : ''}`}>{m.title}</span>
                     {r.baseline && m.deltaDays !== null && (
                       <span className={m.deltaDays > 0 ? 'text-red-700 dark:text-red-400' : 'text-zinc-500'}>
-                        {m.deltaDays > 0 ? t('report.vsPlan', { n: m.deltaDays }) : m.deltaDays < 0 ? t('report.vsPlanEarly', { n: -m.deltaDays }) : t('report.onPlan')}
+                        {m.deltaDays === 1 ? t('report.vsPlanOne') : m.deltaDays === -1 ? t('report.vsPlanEarlyOne') : m.deltaDays > 0 ? t('report.vsPlan', { n: m.deltaDays }) : m.deltaDays < 0 ? t('report.vsPlanEarly', { n: -m.deltaDays }) : t('report.onPlan')}
                       </span>
                     )}
                   </li>
@@ -149,7 +192,7 @@ export function ReportSheet({ projectId, onClose, ai = false, project = null }: 
                   {r.changes.map((c) => (
                     <li key={`${c.kind}:${c.id}`} className="flex flex-wrap gap-x-3" data-report-change={c.title}>
                       <span className={`w-28 shrink-0 font-medium ${c.state === 'later' ? 'text-red-700 dark:text-red-400' : ''}`}>
-                        {t(`report.change.${c.state}` as MessageKey, { n: Math.abs(c.deltaDays ?? 0) })}
+                        {c.deltaDays === 1 && c.state === 'later' ? t('report.change.laterOne') : c.deltaDays === -1 && c.state === 'earlier' ? t('report.change.earlierOne') : t(`report.change.${c.state}` as MessageKey, { n: Math.abs(c.deltaDays ?? 0) })}
                       </span>
                       <span className="min-w-0 flex-1">{c.title}</span>
                       <span className="tabular-nums text-zinc-500">
@@ -215,11 +258,12 @@ export function ReportSheet({ projectId, onClose, ai = false, project = null }: 
 
           {r.budget && (
             <Block title={t('report.budget')} data="budget">
-              <dl className="grid grid-cols-2 gap-2 text-sm tabular-nums sm:grid-cols-3">
+              <dl className="grid grid-cols-2 gap-2 text-sm tabular-nums sm:grid-cols-4">
                 {(
                   [
                     ['budget.plan', r.budget.planCents],
                     ['budget.actual', r.budget.actualCents],
+                    ['budget.open', r.budget.openCommittedCents],
                     ['budget.available', r.budget.availableCents],
                   ] as const
                 ).map(([k, v]) => (
@@ -229,6 +273,25 @@ export function ReportSheet({ projectId, onClose, ai = false, project = null }: 
                   </div>
                 ))}
               </dl>
+              {r.pendingTime && (
+                <div className="space-y-1 border-t pt-2 text-sm" data-report-time="">
+                  <dl className="grid grid-cols-2 gap-2 tabular-nums">
+                    <div>
+                      <dt className="text-xs text-zinc-500">{t('report.pendingTime')}</dt>
+                      <dd>{money(r.pendingTime.deltaCents)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs text-zinc-500">{t('report.afterTime')}</dt>
+                      <dd className={r.budget.availableCents < r.pendingTime.deltaCents ? 'font-semibold text-red-700 dark:text-red-400' : ''}>
+                        {money(r.budget.availableCents - r.pendingTime.deltaCents)}
+                      </dd>
+                    </div>
+                  </dl>
+                  {r.pendingTime.unratedMinutes > 0 && (
+                    <p>{t('report.unratedTime', { hours: (r.pendingTime.unratedMinutes / 60).toLocaleString(locale, { maximumFractionDigits: 2 }) })}</p>
+                  )}
+                </div>
+              )}
             </Block>
           )}
 

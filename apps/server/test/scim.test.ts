@@ -74,6 +74,54 @@ dbDescribe('SCIM provision (ADR 0278)', () => {
     expect((await scim(secret, 'GET', '/Groups')).body.totalResults).toBe(0);
   });
 
+  it('manages only opted-in workspace groups, including retries, moves and a live session', async () => {
+    const { sql } = await import('../src/platform/db/index.js');
+    const api = as(admin);
+    const token = async (id: string) => (await api.post('/api/workspaces/' + id + '/scim-tokens', {
+      id: randomUUID(), opId: op(), name: 'Group sync', groups: true,
+    })).data.secret;
+    const second = (await api.post('/api/workspaces', { opId: op(), name: 'Second workspace' })).data.workspace.id;
+    const firstKey = await token(ws), secondKey = await token(second);
+    const root = '/api/workspaces/' + ws + '/teams';
+    const local = { id: randomUUID(), name: 'Local', memberIds: [ben.id], projectIds: [] };
+    expect((await api.put(root, { ...local, expectedVersion: 0, opId: op() })).status).toBe(200);
+    const group = { displayName: 'Editorial', externalId: 'dept-1', members: [{ value: ben.id }] };
+    expect((await scim(secret, 'POST', '/Groups', group)).status).toBe(403);
+    expect((await scim(firstKey, 'POST', '/Groups', { displayName: 'Local' })).status).toBe(409);
+    expect((await scim(firstKey, 'DELETE', '/Groups/' + local.id)).status).toBe(404);
+    const created = await scim(firstKey, 'POST', '/Groups', group);
+    expect(created.status).toBe(201);
+    const id = created.body.id;
+    expect((await scim(firstKey, 'POST', '/Groups', group)).body.id).toBe(id);
+    expect((await scim(firstKey, 'GET', '/Groups?filter=' + encodeURIComponent('externalId eq "dept-1"'))).body.totalResults).toBe(1);
+    expect((await scim(secondKey, 'GET', '/Groups/' + id)).status).toBe(404);
+    expect((await scim(secondKey, 'POST', '/Groups', group)).status).toBe(400);
+    expect((await scim(secondKey, 'DELETE', '/Groups/' + id)).status).toBe(404);
+    const other = await scim(secondKey, 'POST', '/Groups', { ...group, members: [] });
+    expect(other.status).toBe(201);
+    const next = await scim(firstKey, 'POST', '/Groups', { displayName: 'Production' });
+    const change = (key: string, operation: object) => scim(firstKey, 'PATCH', '/Groups/' + key, { Operations: [operation] });
+    for (let n = 0; n < 2; n++) {
+      expect((await change(id, { op: 'Remove', path: `members[value eq "${ben.id}"]` })).body.members).toEqual([]);
+      expect((await change(next.body.id, { op: 'Add', path: 'members', value: group.members })).body.members).toEqual(group.members);
+    }
+    expect((await change(next.body.id, { op: 'replace', path: 'members', value: [{ value: 'absent' }] })).status).toBe(400);
+    expect((await scim(firstKey, 'GET', '/Groups/' + next.body.id)).body.members).toEqual(group.members);
+    expect((await as(ben.cookie).get('/api/me')).status).toBe(200);
+    expect((await scim(firstKey, 'PUT', '/Groups/' + next.body.id, { displayName: 'New production', members: [] })).body.members).toEqual([]);
+    const localAfter = (await api.get(root)).data.items;
+    expect(localAfter).toContainEqual(expect.objectContaining({ id, scimManaged: true }));
+    expect((await scim(firstKey, 'DELETE', '/Groups/' + id)).status).toBe(204);
+    expect((await scim(firstKey, 'GET', '/Groups/' + id)).status).toBe(404);
+    expect((await scim(secondKey, 'GET', '/Groups')).body.totalResults).toBe(1);
+    const teams = (await api.get(root)).data.items;
+    expect(teams).toContainEqual(expect.objectContaining({ ...local, version: 1 }));
+    expect(teams).toContainEqual(expect.objectContaining({ id, archived: true, memberIds: [] }));
+    const events = await sql`select action from audit_log where workspace_id = ${ws} and target = ${id} and via = 'scim' order by id`;
+    expect(events.map(e => e.action)).toEqual(['scim.group.create', 'scim.group.update', 'scim.group.delete']);
+    expect((await as(ben.cookie).get('/api/me')).status).toBe(200);
+  });
+
   it('creates new people, links existing accounts, reports double', async () => {
     const created = await scim(secret, 'POST', '/Users', {
       schemas: ['urn:ietf:params:scim:schemas:core:2.0:User'],

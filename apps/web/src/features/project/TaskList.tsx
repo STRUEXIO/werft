@@ -19,9 +19,9 @@ import { ConfirmDialog } from '../../ui/Dialog.js';
 import { Menu, MenuGroups, MenuItem, MenuSeparator } from '../../ui/Menu.js';
 // 0.150: Loading the target selector only when it is opened
 const TargetPicker = lazy(() => import('../../ui/TargetPicker.js').then((m) => ({ default: m.TargetPicker })));
-// 0.151: Contents of the line menus loaded separately (start packet F 13); precharged in idle
-export const loadRowMenus = () => import('./RowMenus.js');
-const TaskRowMenuItems = lazy(() => loadRowMenus().then((m) => ({ default: m.TaskRowMenuItems })));
+// Row actions must be available on the first offline interaction.
+import { moveTaskUndoable } from './taskUndo.js';
+import { TaskRowMenuItems } from './RowMenus.js';
 import { isPreview, TaskMeta, type DetailOpen, type PickerKind } from './Pickers.js';
 import { DoneMark } from './DoneControl.js';
 import { AccentBar, TaskCover } from './Cover.js';
@@ -33,7 +33,7 @@ import { areaPicker } from '../areas/areaActions.js';
 import { AreaOriginChip } from '../areas/areaOrigin.js';
 import { archiveTask, createTask, createTasks, moveTask, rowKey, setCompleted, setPinned, updateTask } from './taskActions.js';
 import { StatusContext, StatusBadge, TaskStatusBadge } from './StatusBadge.js';
-import { toast } from '../../platform/toast.js';
+import { announce, toast } from '../../platform/toast.js';
 import { maybeSeveral, openTaskImport } from '../import/store.js';
 
 /** 0.63: Ask for the insertion of several tasks – reloaded, including readers */
@@ -72,7 +72,7 @@ export function handleListDragEnd(e: DragEndEvent, tasks: TaskDto[], sections: S
   const target = tasks.filter((x) => x.listId === targetListId && sectionOf(x) === targetSection);
   // AF12: remember previous neighbors – “undo” restores the old place as long as it still applies
   const before = neighbours(tasks.filter((x) => x.listId === task.listId && sectionOf(x) === sectionOf(task)), task);
-  const move = (prev: TaskDto | null, next: TaskDto | null) => void loadUndo().then((m) => m.moveTaskUndoable(task, targetListId, prev, next, targetSection, before, t('feedback.reordered', { title: task.title })));
+  const move = (prev: TaskDto | null, next: TaskDto | null) => moveTaskUndoable(task, targetListId, prev, next, targetSection, before, t('feedback.reordered', { title: task.title }));
   if (targetListId === task.listId && sectionOf(task) === targetSection) {
     if (!overTask) return;
     const ordered = arrayMove(target, target.indexOf(task), target.indexOf(overTask));
@@ -85,9 +85,6 @@ export function handleListDragEnd(e: DragEndEvent, tasks: TaskDto[], sections: S
   const i = rest.indexOf(overTask);
   move(rest[i - 1] ?? null, overTask);
 }
-
-/** Feedback and undo (AF11/AF12) are recharged; ProjectPage charges them idle */
-export const loadUndo = () => import('./taskUndo.js');
 
 /** Neighbors of a task in their group (for the return journey when moving) */
 function neighbours(group: TaskDto[], task: TaskDto) {
@@ -205,7 +202,9 @@ export const ListSection = memo(function ListSection(props: ListSectionProps) {
       const next = ordered[to + 1];
       // Down: section of the skipped predecessor; up: the skipped successor
       const section = to > from ? sectionOf(prev) : sectionOf(next);
-      void moveTask(task, list.id, prev && sectionOf(prev) === section ? prev : null, next && sectionOf(next) === section ? next : null, section);
+      const before = neighbours(tasks.filter(x => sectionOf(x) === sectionOf(task)), task);
+      moveTaskUndoable(task, list.id, prev && sectionOf(prev) === section ? prev : null,
+        next && sectionOf(next) === section ? next : null, section, before, t('feedback.reordered', { title: task.title }));
       setFocusId(task.id);
     };
     return {
@@ -221,7 +220,7 @@ export const ListSection = memo(function ListSection(props: ListSectionProps) {
       },
       move: moveToIndex,
       moveToList: (task, l) =>
-        void loadUndo().then((m) => m.moveTaskUndoable(task, l.id, null, null, undefined, neighbours(latest.current.tasks.filter((x) => x.sectionId === task.sectionId), task), t('feedback.moved', { title: task.title, target: listName(l) }))),
+        moveTaskUndoable(task, l.id, null, null, undefined, neighbours(latest.current.tasks.filter((x) => x.sectionId === task.sectionId), task), t('feedback.moved', { title: task.title, target: listName(l) })),
       picker: (id, kind) => {
         setPicker(kind ? { id, kind } : null);
         if (!kind) setFocusId(id);
@@ -233,7 +232,7 @@ export const ListSection = memo(function ListSection(props: ListSectionProps) {
         void moveTask(task, latest.current.list.id, target.at(-1) ?? null, null, sectionId);
       },
       keyDown: (e, task) => {
-        if (e.target !== e.currentTarget) return;
+        if (e.target !== e.currentTarget || e.ctrlKey || e.metaKey) return;
         const { tasks } = latest.current;
         const index = tasks.findIndex((x) => x.id === task.id);
         const go = (i: number) => {
@@ -625,7 +624,10 @@ export function AddTaskInput(props: {
     props.ensureList?.();
     // Error is reported by the starting basket itself and returns the text to the field
     if (titles.length === 1 || props.statusId) {
-      for (const title of titles) void createTask(props.projectId, props.listId, title, { statusId: props.statusId, completed: props.completed, sectionId: props.sectionId, dueDate }).catch(() => {});
+      for (const title of titles) void createTask(props.projectId, props.listId, title, { statusId: props.statusId, completed: props.completed, sectionId: props.sectionId, dueDate })
+        .then(() => {
+          if (titles.length === 1) announce(t('feedback.taskCreated'));
+        }).catch(() => {});
     } else void createTasks(props.projectId, props.listId, titles, props.sectionId).catch(() => {});
   }
 
@@ -980,9 +982,7 @@ const RowBody = memo(function RowBody(p: Omit<RowProps, 'tabbable'> & { touch: b
           <span className="contents" data-row-tool="">
           <Menu label={t('task.menu', { title: task.title })} trigger={<MoreHorizontal className="size-5" aria-hidden />}>
             {() => (
-              <Suspense fallback={<p className="px-3 py-2 text-sm text-zinc-500">{t('common.loading')}</p>}>
-                <TaskRowMenuItems task={task} p={p} onMove={() => setTimeout(() => setMoving(true), 0)} onPin={() => pinForToday(task)} />
-              </Suspense>
+              <TaskRowMenuItems task={task} p={p} onMove={() => setTimeout(() => setMoving(true), 0)} onPin={() => pinForToday(task)} />
             )}
           </Menu>
           </span>
@@ -1038,14 +1038,15 @@ const RowBody = memo(function RowBody(p: Omit<RowProps, 'tabbable'> & { touch: b
  * immediately free again. In case of a real conflict, the note "Take over my version" offers.
  */
 function TitleEditor({ task, onDone }: { task: TaskDto; onDone: () => void }) {
-  const [value, setValue] = useState(task.title);
+  const base = useRef(task).current;
+  const [value, setValue] = useState(base.title);
   const finished = useRef(false);
 
   function save() {
     if (finished.current) return;
     finished.current = true;
     const title = value.trim();
-    if (title && title !== task.title) void updateTask(task, { title }, { title }).catch(() => {});
+    if (title && title !== base.title) void updateTask(base, { title }, { title }).catch(() => {});
     onDone();
   }
 

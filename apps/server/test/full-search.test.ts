@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import { beforeAll, expect, it } from 'vitest';
-import { and, eq } from 'drizzle-orm';
+import { and, eq, sql } from 'drizzle-orm';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 dbDescribe('Unified search and responsibility filters', () => {
@@ -19,10 +19,43 @@ dbDescribe('Unified search and responsibility filters', () => {
     secret = (await api().post(`/api/projects/${pid}/areas`, { opId: op(), name: 'Private', private: true })).data.id;
     member = await inviteNewUser(app, cookie, ws, 'reader@werft.test'); await api().post(`/api/projects/${pid}/members`, { opId: op(), userId: member.id });
     outsider = await inviteNewUser(app, cookie, ws, 'outsider@werft.test');
-  });
-  it('searches enabled sources, literal text and creator filters with stable cross-type pagination', async () => {
     for (const [title, areaId] of [['Searchable note', nested], ['Searchable private', secret]] as const) expect((await api().post(`/api/projects/${pid}/pages`, { opId: op(), title, areaId })).status).toBe(201);
     expect((await api().post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Searchable task 100%', listId: list, assigneeIds: [member.id], dueDate: '2027-01-20' })).status).toBe(201);
+  });
+  it('matches only the current readable file version and never returns its body', async () => {
+    const folder = (await api().post(`/api/projects/${pid}/folders`, { opId: op(), name: 'Restricted', areaId: secret, parentId: null })).data;
+    const file = (await api().post(`/api/projects/${pid}/files/text`, {
+      opId: op(), name: 'Plakat.txt', folderId: folder.id, content: 'AktenprobeZwei confidential'
+    })).data.file;
+    const path = '/api/files/' + file.id;
+    const hits = async (q: string, as = cookie) => (await search('q=' + q, as)).data.items;
+    const first = await hits('aktenprobezwei');
+    expect(first).toMatchObject([{ id: file.id, kind: 'file' }]);
+    expect(JSON.stringify(first)).not.toContain('confidential');
+    expect(await hits('AktenprobeZwei', member.cookie)).toEqual([]);
+    const quick = '/api/search?q=AktenprobeZwei';
+    expect(JSON.stringify((await api().get(quick)).data)).toContain(file.id);
+    expect(JSON.stringify((await client(app, member.cookie).get(quick)).data)).not.toContain(file.id);
+    const old = (await api().get(path + '/versions')).data.items[0].id;
+    const { db } = await import('../src/platform/db/index.js');
+    const { backfillFileSearch, decodeSearchText } = await import('../src/modules/files/searchText.js');
+    expect(decodeSearchText(Buffer.from([0xff]))).toBeNull();
+    expect(decodeSearchText(Buffer.from([65, 0]))).toBeNull();
+    expect(decodeSearchText(Buffer.alloc(524289, 65))).toBeNull();
+    await db.execute(sql`delete from file_search_text where version_id = ${old}`);
+    expect(await hits('AktenprobeZwei')).toEqual([]);
+    await backfillFileSearch();
+    expect(await hits('AktenprobeZwei')).toHaveLength(1);
+    expect((await api().put(path + '/text', { opId: op(), expectedVersion: file.version, content: 'ReplacementProbe' })).status).toBe(201);
+    expect(await hits('AktenprobeZwei')).toEqual([]);
+    expect(await hits('ReplacementProbe')).toHaveLength(1);
+    expect((await api().post(path + '/versions/' + old + '/restore', { opId: op() })).status).toBe(200);
+    expect(await hits('ReplacementProbe')).toEqual([]);
+    expect(await hits('AktenprobeZwei')).toHaveLength(1);
+    await api().del(path, { opId: op() });
+    expect(await hits('AktenprobeZwei')).toEqual([]);
+  });
+  it('searches enabled sources, literal text and creator filters with stable cross-type pagination', async () => {
     const all = await search('q=Searchable'); expect(all.status, JSON.stringify(all.data)).toBe(200); expect(all.data.items).toHaveLength(3);
     expect((await search('q=100%25')).data.items.map((i: any) => i.title)).toEqual(['Searchable task 100%']);
     expect((await search(`person=${member.id}&relation=responsible`)).data.items.map((i: any) => i.kind)).toEqual(['task']);
@@ -33,6 +66,20 @@ dbDescribe('Unified search and responsibility filters', () => {
     expect((await search('cursor=bad')).status).toBe(400);
     expect((await search('from=2027-02-01&to=2027-01-01')).status).toBe(400);
     expect((await search('dateField=due&from=2027-01-20&to=2027-01-20')).data.items.map((i: any) => i.kind)).toEqual(['task']);
+  });
+  it('keeps task and page visibility separate for concurrent palette searches', async () => {
+    const cases = [
+      [cookie, ['Searchable note', 'Searchable private'], ['Searchable task 100%']],
+      [member.cookie, ['Searchable note'], ['Searchable task 100%']],
+      [outsider.cookie, [], []],
+    ] as const;
+    await Promise.all(cases.map(async ([session, pages, tasks]) => {
+      const result = await client(app, session).get('/api/search?q=Searchable');
+      expect(result.status).toBe(200);
+      const titles = (hits: { title: string }[]) => hits.map(hit => hit.title).sort();
+      expect(titles(result.data.pages)).toEqual(pages);
+      expect(titles(result.data.tasks)).toEqual(tasks);
+    }));
   });
   it('resolves inclusive and exact areas and protects content, activities, options and membership', async () => {
     expect((await search(`area=${area}`)).data.items.map((i: any) => i.title)).toEqual(['Searchable note']);
@@ -131,6 +178,40 @@ dbDescribe('Unified search and responsibility filters', () => {
     await db.update(s.projectMember).set({ role: 'guest', guestAccess: 'view', guestWhole: true, guestUntil: '2000-01-01' }).where(memberWhere);
     expect((await search('', member.cookie)).status).toBe(404);
     expect((await client(app, member.cookie).get('/api/search/full')).data.items).toEqual([]);
+  });
+
+  it('filters hidden rows before the palette limit and merges tied projects consistently across plans', async () => {
+    const { db, schema: s } = await import('../src/platform/db/index.js');
+    const create = async (name: string) => {
+      const projectId = (await api().post(`/api/workspaces/${ws}/projects`, { opId: op(), name })).data.id;
+      expect((await api().post(`/api/projects/${projectId}/members`, { opId: op(), userId: member.id })).status).toBe(201);
+      return projectId;
+    };
+    const second = await create('Second palette project');
+    const batch = async (id: string, prefix: string, listId?: string) => {
+      const response = await api().post(`/api/projects/${id}/tasks/bulk`, {
+        opId: op(), listId, titles: Array.from({ length: 25 }, (_, i) => `PaletteMerge ${prefix} ${i}`),
+      });
+      return response.data.items.map((row: { id: string }) => row.id) as string[];
+    };
+    const firstIds = await batch(pid, 'first');
+    const secondIds = await batch(second, 'second');
+    await db.update(s.task).set({ updatedAt: new Date('2026-01-01') }).where(sql`${s.task.title} like 'PaletteMerge%'`);
+    const hidden = (await api().post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Private palette', areaId: secret })).data.id;
+    const hiddenIds = await batch(pid, 'hidden', hidden);
+    await db.update(s.task).set({ updatedAt: new Date('2026-02-01') }).where(sql`${s.task.title} like 'PaletteMerge hidden%'`);
+    const palette = async (suffix = '') => {
+      const result = await client(app, member.cookie).get('/api/search?q=PaletteMerge' + suffix);
+      expect(result.status).toBe(200);
+      return result.data.tasks.map((t: { id: string }) => t.id);
+    };
+    const lead = await api().get('/api/search?q=PaletteMerge');
+    expect(lead.data.tasks.map((t: { id: string }) => t.id)).toEqual(hiddenIds.sort().slice(0, 20));
+    const expected = [...firstIds, ...secondIds].sort().slice(0, 20);
+    expect(await palette()).toEqual(expected);
+    expect(await palette('&project=' + pid)).toEqual(firstIds.sort().slice(0, 20));
+    for (let i = 0; i < 7; i++) await create('Extra project ' + i);
+    expect(await palette()).toEqual(expected);
   });
 
   it('keeps explicit archived-project entry locations readable while global search stays focused on active projects',async()=>{

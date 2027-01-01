@@ -1,3 +1,4 @@
+import { announce } from '../../platform/toast.js';
 import type { TaskDto, UpdateTaskInput } from '@werft/contracts';
 import '../../i18n/deLazy.js';
 import { formatDue, t } from '../../i18n/index.js';
@@ -151,6 +152,7 @@ function moveNow(task: TaskDto, listId: string, prev: TaskDto | null, next: Task
           r = await tryMove({ ...body, opId: newOpId() });
         }
         upsertTask(task.projectId, r);
+        announce(t('feedback.moveUndone'));
         return null;
       },
     },

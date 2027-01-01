@@ -1,3 +1,4 @@
+import { pendingTime } from '../time/costs.js';
 import { healthDto } from '../projects/repository.js';
 import { and, asc, desc, eq, gte, inArray, isNull, sql } from 'drizzle-orm';
 import type { BaselineChangeDto, BaselineDto, BudgetSumsDto, ReportDto } from '@werft/contracts';
@@ -112,6 +113,8 @@ export async function report(ctx: ReportCtx, baselineId?: string): Promise<Repor
     .select({
       open: sql<number>`count(*) filter (where ${task.completedAt} is null and ${task.parentId} is null)::int`,
       done: sql<number>`count(*) filter (where ${task.completedAt} is not null and ${task.parentId} is null)::int`,
+      subOpen: sql<number>`count(*) filter (where ${task.completedAt} is null and ${task.parentId} is not null)::int`,
+      subDone: sql<number>`count(*) filter (where ${task.completedAt} is not null and ${task.parentId} is not null)::int`,
       overdue: sql<number>`count(*) filter (where ${task.completedAt} is null and ${task.dueDate} < ${today})::int`,
     })
     .from(task)
@@ -147,7 +150,15 @@ export async function report(ctx: ReportCtx, baselineId?: string): Promise<Repor
     ? (await db.select().from(projectRisk).where(and(eq(projectRisk.projectId, ctx.projectId), sql`${projectRisk.state} <> 'closed'`, guest ? eq(projectRisk.shared, true) : undefined)).orderBy(desc(projectRisk.severity), desc(projectRisk.probability))).filter((r) => ctxSees(ctx, r.areaId))
     : [];
   let budgetSums: BudgetSumsDto | null = null;
-  if (tools.includes('budget') && budget.seesBudget(ctx)) budgetSums = (await budget.overview(ctx)).totals;
+  let forecast: ReportDto['pendingTime'];
+  if (tools.includes('budget') && budget.seesBudget(ctx)) {
+    if (tools.includes('time') && ctx.role === 'lead' && !guest && !ctx.access.preview) {
+      // Both totals must see the same side of a concurrent transfer.
+      [budgetSums, forecast] = await db.transaction(async tx =>
+        [(await budget.overview(ctx, tx)).totals, await pendingTime(tx, ctx.projectId)] as const,
+        { isolationLevel: 'repeatable read', accessMode: 'read only' });
+    } else budgetSums = (await budget.overview(ctx)).totals;
+  }
   const evs = tools.includes('events')
     ? (await db.select({ id: projectEvent.id, title: projectEvent.title, startDay: projectEvent.startDay, startAt: projectEvent.startAt, timeZone: projectEvent.timeZone, areaId: projectEvent.areaId }).from(projectEvent).where(and(eq(projectEvent.projectId, ctx.projectId), isNull(projectEvent.cancelledAt), gte(projectEvent.startDay, today))).orderBy(asc(projectEvent.startDay)).limit(20))
         .filter((e) => ctxSees(ctx, e.areaId))
@@ -159,7 +170,7 @@ export async function report(ctx: ReportCtx, baselineId?: string): Promise<Repor
     guestView: guest,
     canBaseline: !guest && seesIntake(ctx.access),
     project: { name: p.name, phase: s.phase, health: guest && ctx.access?.guest && !ctx.access.full ? null : s.health ? healthDto(p.id, s.health) : null, purpose: s.purpose, startDate: s.startDate, endDate: s.endDate },
-    tasks: { open: c?.open ?? 0, done: c?.done ?? 0, overdue: c?.overdue ?? 0 },
+    tasks: { open: c?.open ?? 0, done: c?.done ?? 0, subOpen: c?.subOpen ?? 0, subDone: c?.subDone ?? 0, overdue: c?.overdue ?? 0 },
     milestones,
     baseline: base ? { id: base.id, name: base.name, createdAt: base.createdAt.toISOString() } : null,
     changes: cmp.changes,
@@ -168,6 +179,7 @@ export async function report(ctx: ReportCtx, baselineId?: string): Promise<Repor
     goals: goalRows.map((g) => ({ id: g.id, title: g.title, unit: g.unit, baseline: g.baseline, target: g.target, current: ms2.find((m) => m.goalId === g.id)?.value ?? null, state: g.state as ReportDto['goals'][number]['state'] })),
     risks: riskRows.map((r) => ({ id: r.id, title: r.title, probability: r.probability, severity: r.severity, state: r.state as ReportDto['risks'][number]['state'], reviewDue: !!r.nextReview && r.nextReview < today })),
     budget: budgetSums,
+    ...(forecast ? { pendingTime: forecast } : {}),
     events: evs.map((e) => ({ id: e.id, title: e.title, startDay: e.startDay!, startTime: e.startAt ? new Intl.DateTimeFormat('de-DE', { hour: '2-digit', minute: '2-digit', timeZone: e.timeZone }).format(e.startAt) : null })),
   };
 }

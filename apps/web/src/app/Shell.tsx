@@ -19,6 +19,7 @@ import { outbox } from '../platform/sync.js';
 import { hasUnsafe, useProblems } from '../platform/saveStatus.js';
 import { toast } from '../platform/toast.js';
 import { Button } from '../ui/ui.js';
+import { clearTitleReviews, TitleReview } from '../platform/titleReview.js';
 import { Toaster } from '../ui/Toaster.js';
 import { InboxButton } from '../features/inbox/Inbox.js';
 import { ChatButton } from '../features/messenger/ChatButton.js';
@@ -173,6 +174,7 @@ export function Shell({
     if (force) outbox.discardMine();
     if (me.data) clearDocDrafts(me.data.user.id);
     outbox.setUser(null);
+    clearTitleReviews();
     realtime.stop();
     // P23: Push for this browser ends with session
     await import('../platform/push.js').then(m => m.disablePush()).catch(() => null);
@@ -376,7 +378,9 @@ export function Shell({
           <DisplaySheet signedIn={!!me.data} onClose={() => setLook(false)} />
         </Suspense>
       )}
+      <span className="sr-only" data-announcement="" aria-live="polite" aria-atomic="true" />
       <Toaster />
+      <TitleReview />
       <HintHost />
       {me.data && <CommandPalette />}
     </div>

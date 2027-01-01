@@ -5,8 +5,8 @@ import { forbidden, unprocessable, versionConflict } from '../../app/errors.js';
 import { runOperation } from '../../platform/ops.js';
 import { stageOf } from '../access/service.js';
 import type { ProjectCtx } from './service.js';
-import { updateTaskTx } from './service.js';
-import { planSchedule, scheduleConflicts, type ScheduledTask } from './schedulePlan.js';
+import { writeScheduleDates } from './service.js';
+import { criticalPath, planSchedule, scheduleConflicts, type ScheduledTask } from './schedulePlan.js';
 
 const { task, taskDependency, operation } = schema;
 type Q = Tx | typeof db;
@@ -18,13 +18,21 @@ function allowed(ctx: ProjectCtx) {
 }
 
 async function graph(q: Q, ctx: ProjectCtx) {
-  const rows = await q.select({ id: task.id, title: task.title, dueDate: task.dueDate, startDate: task.startDate, dueTime: task.dueTime, completedAt: task.completedAt, milestone: task.milestone, eventBinding: task.eventBinding, anchorRule: task.anchorRule, repeat: task.repeat, version: task.version }).from(task).where(and(eq(task.projectId, ctx.projectId), isNull(task.archivedAt)));
-  const edges = await q.select({ taskId: taskDependency.taskId, dependsOnId: taskDependency.dependsOnId }).from(taskDependency).where(eq(taskDependency.projectId, ctx.projectId));
+  const rows = await q.select({ id: task.id, title: task.title, dueDate: task.dueDate, startDate: task.startDate, dueTime: task.dueTime, completedAt: task.completedAt, milestone: task.milestone, eventBinding: task.eventBinding, anchorRule: task.anchorRule, repeat: task.repeat, version: task.version }).from(task).where(and(eq(task.projectId, ctx.projectId), isNull(task.archivedAt))).orderBy(task.number);
+  const edges = await q.select({ taskId: taskDependency.taskId, dependsOnId: taskDependency.dependsOnId }).from(taskDependency).where(eq(taskDependency.projectId, ctx.projectId)).orderBy(taskDependency.taskId, taskDependency.dependsOnId);
   const dependencies = new Map<string, string[]>();
   for (const edge of edges) dependencies.set(edge.taskId, [...(dependencies.get(edge.taskId) ?? []), edge.dependsOnId]);
   const tasks: ScheduledTask[] = rows.map(row => ({ id: row.id, title: row.title, startDate: row.startDate, dueDate: row.dueDate, dependsOn: dependencies.get(row.id) ?? [], fixed: !!(row.completedAt || row.milestone || row.dueTime || row.eventBinding || row.anchorRule || row.repeat) }));
   const signature = createHash('sha256').update(JSON.stringify({ rows: rows.map(row => [row.id, row.version, row.dueDate, row.startDate]).sort(), edges: edges.map(edge => [edge.taskId, edge.dependsOnId]).sort() })).digest('hex');
   return { rows, tasks, signature };
+}
+
+export async function critical(ctx: ProjectCtx) {
+  allowed(ctx);
+  if (ctx.access?.guest) throw forbidden();
+  const state = await graph(db, ctx);
+  const milestones = new Set(state.rows.filter(r => r.milestone).map(r => r.id));
+  return { plan: criticalPath(state.tasks.map(t => ({ ...t, milestone: milestones.has(t.id) }))) };
 }
 
 export async function conflicts(ctx: ProjectCtx) {
@@ -56,7 +64,7 @@ export async function preview(ctx: ProjectCtx, taskId: string, dueDate: string, 
   const newStarts = new Map([...oldStarts, ...plan.moves.flatMap(move => move.startTo ? [[move.taskId, move.startTo] as const] : [])]);
   const impacts = plan.affectedTaskIds.map(id => {
     const item = byId.get(id)!;
-    return { taskId: id, title: item.title, from: item.dueDate, to: newDates.get(id) ?? null, startFrom: item.startDate, startTo: newStarts.get(id) ?? null, bufferBefore: slack(item, oldDates, oldStarts), bufferAfter: slack(item, newDates, newStarts) };
+    return { taskId: id, title: item.title, fixed: item.fixed, from: item.dueDate, to: newDates.get(id) ?? null, startFrom: item.startDate, startTo: newStarts.get(id) ?? null, bufferBefore: slack(item, oldDates, oldStarts), bufferAfter: slack(item, newDates, newStarts) };
   });
   return { dueDate, startDate, signature: proposalSignature(state.signature, { taskId, dueDate, startDate }), moves: plan.moves.map(move => ({ ...move, title: byId.get(move.taskId)?.title ?? '' })), impacts, conflicts: plan.conflicts.map(conflict => ({ ...conflict, title: byId.get(conflict.taskId)?.title ?? '', predecessorTitle: byId.get(conflict.predecessorId)?.title ?? '' })), unresolved: [...new Set([...plan.unresolved, ...invalidStarts])] };
 }
@@ -75,9 +83,11 @@ export async function apply(ctx: ProjectCtx, input: { taskId: string; dueDate: s
     for (const move of plan.moves) {
       const row = byId.get(move.taskId)!;
       if ((move.startTo ?? row.startDate ?? '') > move.to) throw unprocessable('Eine Aufgabe beginnt nach ihrem geplanten Fälligkeitstermin.');
-      await updateTaskTx(tx, ctx, move.taskId, { expectedVersion: row.version, patch: { dueDate: move.to, ...(move.startTo ? { startDate: move.startTo } : {}) } }, input.opId);
       changes.push({ ...move, version: row.version + 1 });
     }
+    await writeScheduleDates(tx, ctx, input.opId, changes.map(c => ({
+      taskId: c.taskId, version: c.version - 1, dueDate: c.to, ...(c.startTo ? { startDate: c.startTo } : {}),
+    })));
     return { changes, operationId: input.opId };
   });
 }
@@ -91,7 +101,9 @@ export async function undo(ctx: ProjectCtx, input: { operationId: string; opId: 
     const state = await graph(tx, ctx);
     const byId = new Map(state.rows.map(row => [row.id, row]));
     if (response.changes.some(change => byId.get(change.taskId)?.version !== change.version || byId.get(change.taskId)?.dueDate !== change.to || (change.startTo && byId.get(change.taskId)?.startDate !== change.startTo))) throw versionConflict(null);
-    for (const change of response.changes) await updateTaskTx(tx, ctx, change.taskId, { expectedVersion: change.version, patch: { dueDate: change.from, ...(change.startTo ? { startDate: change.startFrom ?? null } : {}) } }, input.opId);
+    await writeScheduleDates(tx, ctx, input.opId, response.changes.map(c => ({
+      taskId: c.taskId, version: c.version, dueDate: c.from, ...(c.startTo ? { startDate: c.startFrom ?? null } : {}),
+    })));
     return { restored: response.changes.length };
   });
 }

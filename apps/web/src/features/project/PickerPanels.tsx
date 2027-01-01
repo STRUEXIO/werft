@@ -1,3 +1,4 @@
+import { loadedPanels } from '../../platform/loadedPanels.js';
 import { openPeople } from '../share/shareIntent.js';
 import { AgentPicker } from './AgentPicker.js';
 import '../../i18n/deLazy.js';
@@ -290,3 +291,5 @@ export function LabelsDialog({ open, onClose, projectId, labels }: { open: boole
     </Sheet>
   );
 }
+
+loadedPanels.add('PickerPanels');

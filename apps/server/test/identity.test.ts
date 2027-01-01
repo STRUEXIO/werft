@@ -78,10 +78,34 @@ dbDescribe('Configurable sign-in providers and true OIDC verification', () => {
     expect(result.headers.get('location')).toBe('/');
     const [account] = await db.select().from(schema.account).where(eq(schema.account.providerId, key));
     expect(account!.userId).toBe(member.id);
+    const detail = await client(app, admin).get('/api/admin/users/' + member.id + '/details');
+    expect(detail.data.eligibleProviders).toEqual([{ label: base.label, protocol: 'oidc' }]);
     expect(account!.accessToken).not.toBe('sensitive-access-token');
     const login = await finish(await start());
     expect(login.headers.get('location')).toBe('/');
     expect((await client(app, cookieFrom(login)).get('/api/me')).data.user.id).toBe(member.id);
+  });
+  it('ends two provider sessions, preserves local sign-in and deduplicates a logout delivery', async () => {
+    const publicFetch = await import('../src/platform/fetchPublic.js');
+    const mock = vi.spyOn(publicFetch, 'fetchPublic').mockImplementation(async url => ({
+      url, status: 200, contentType: 'application/json', body: JSON.stringify(await (await fetch(url)).json()),
+    }));
+    try {
+      const sessions = [cookieFrom(await finish(await start())), cookieFrom(await finish(await start()))];
+      const deliver = async (extra: object = {}) => {
+        const token = await new SignJWT({ events: { 'http://schemas.openid.net/event/backchannel-logout': {} }, ...extra })
+          .setProtectedHeader({ alg: 'RS256', kid: 'test-key' }).setIssuer(issuer).setAudience(base.clientId)
+          .setSubject(subject).setIssuedAt().setJti('logout-one').sign(signingKey);
+        return app.request('/api/oidc/' + id + '/logout', { method: 'POST', body: new URLSearchParams({ logout_token: token }) });
+      };
+      expect((await deliver({ nonce: 'not-logout' })).status).toBe(400);
+      for (const cookie of sessions) expect((await client(app, cookie).get('/api/me')).status).toBe(200);
+      expect((await deliver()).status).toBe(200);
+      for (const cookie of sessions) expect((await client(app, cookie).get('/api/me')).status).toBe(401);
+      const later = cookieFrom(await finish(await start()));
+      expect((await deliver()).status).toBe(200);
+      for (const cookie of [later, member.cookie, admin]) expect((await client(app, cookie).get('/api/me')).status).toBe(200);
+    } finally { mock.mockRestore(); }
   });
   it('rejects false nonce, audience, missing state cookie and repeated callbacks', async () => {
     invalidNonce = true;
@@ -121,6 +145,8 @@ dbDescribe('Configurable sign-in providers and true OIDC verification', () => {
     expect((await client(app, admin).put('/api/admin/identity-providers', { ...withoutSecret, opId: op(), expectedVersion: 1, enabled: false })).status).toBe(200);
     expect((await finish(flow)).headers.get('location')).toBe('/anmelden?providerError=1');
     expect((await client(app).get('/api/config')).data.loginProviders).toEqual([]);
+    const detail = await client(app, admin).get('/api/admin/users/' + member.id + '/details');
+    expect(detail.data.eligibleProviders).toEqual([]);
     expect((await client(app, admin).put('/api/admin/identity-providers', { ...withoutSecret, opId: op(), expectedVersion: 2, issuer: 'https://replacement.example' })).status).toBe(422);
     // Even after cascaded deletion of a workspace, the old external identity must not be rebounded.
     await db.delete(schema.identityProvider).where(eq(schema.identityProvider.id, id));

@@ -19,7 +19,8 @@ import { areaTree } from '../areas/AreaBar.js';
 import { openPreview, TaskPicker } from './Guests.js';
 import { plannedPreviewId } from '../../platform/preview.js';
 import { guestToolChoices, memberToolChoices, toolChoiceOf, toolsPreview, toolsText, ToolPicker, type ToolChoice } from '../share/GuestTools.js';
-import { Activity, Eye, Users } from 'lucide-react';
+import { copyText } from '../../platform/clipboard.js';
+import { Activity, Copy, Eye, Users } from 'lucide-react';
 import { Avatar } from '../../ui/ViewSwitch.js';
 import { TeamHints, TeamImport } from './TeamImport.js';
 import { InvitationForm } from '../workspace/InvitationForm.js';
@@ -87,15 +88,17 @@ export function MembersDialog({ open, onClose, snapshot, request }: { open: bool
   }
 
   const [removing, setRemoving] = useState<string | null>(null);
-  async function remove(m: ProjectMemberDto) {
+  async function remove(m: ProjectMemberDto, transfer?: Transfer) {
     try {
-      await api.del(`/api/projects/${project.id}/members/${m.userId}`, { opId: newOpId() });
+      await api.del(`/api/projects/${project.id}/members/${m.userId}`, { opId: newOpId(), transfer });
       if (m.userId === me.data?.user.id) {
         onClose();
         await navigate({ to: '/' });
       } else await refresh();
+      return true;
     } catch (e) {
       fail(e);
+      return false;
     }
   }
 
@@ -219,7 +222,7 @@ export function MembersDialog({ open, onClose, snapshot, request }: { open: bool
                     </Button>
                   )}
                   {/* ADR 0169 (W4): deliberate rights change with preview of responsibilities and contributions */}
-                  {removing === m.userId && <RemovalPreview projectId={project.id} member={m} self={self} onConfirm={() => (setRemoving(null), void remove(m))} onCancel={() => setRemoving(null)} />}
+                  {removing === m.userId && <RemovalPreview projectId={project.id} member={m} self={self} members={people} onConfirm={async transfer => { const ok = await remove(m, transfer); if (ok) setRemoving(null); return ok; }} onCancel={() => setRemoving(null)} />}
                   {profiling === m.userId && <ProfileEditor projectId={project.id} member={m} onDone={() => (setProfiling(null), void refresh())} projectTools={project.tools} />}
                   {coordinating === m.userId && <Coordinate areas={snapshot.areas} member={m} />}
                   {why === m.userId && <WhyAccess projectId={project.id} userId={m.userId} />}
@@ -497,6 +500,7 @@ function GuestAdmin({ snapshot, open, onRemove, request }: { snapshot: ProjectSn
     return () => clearTimeout(id);
   }, [request]);
   const [busy, setBusy] = useState(false);
+  const [copyStatus, setCopyStatus] = useState<boolean | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const reload = () => queryClient.invalidateQueries({ queryKey: keys.project(project.id) });
@@ -517,6 +521,7 @@ function GuestAdmin({ snapshot, open, onRemove, request }: { snapshot: ProjectSn
   async function invite(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
+    setCopyStatus(null);
     setLink(null);
     try {
       const r = await api.post<InviteGuestResultDto>(`/api/projects/${project.id}/guests`, { opId: newOpId(), email, access, taskIds: [], ...scopeBody(scope), until: until || null });
@@ -601,7 +606,11 @@ function GuestAdmin({ snapshot, open, onRemove, request }: { snapshot: ProjectSn
       {link && (
         <Notice kind="success">
           <span className="block">{t('ws.inviteLink')}</span>
-          <code className="mt-1 block truncate text-xs">{link}</code>
+          <code className="my-2 block select-all whitespace-normal break-all text-sm">{link}</code>
+          <Button type="button" onClick={() => void copyText(link).then(setCopyStatus)}>
+            <Copy className="size-4" aria-hidden />{t('ws.copyInviteLink')}
+          </Button>
+          <span role="status" className="block">{copyStatus === null ? null : t(copyStatus ? 'ws.copied' : 'ws.copyFailed')}</span>
           <span className="mt-1 block text-sm">{t('guests.manageWhere')}</span>
         </Notice>
       )}
@@ -744,8 +753,19 @@ function Coordinate({ areas, member }: { areas: AreaDto[]; member: ProjectMember
 }
 
 /** ADR 0169 (W4): what happens when you remove – numbers from the same tables as the removal itself */
-function RemovalPreview({ projectId, member, self, onConfirm, onCancel }: { projectId: string; member: ProjectMemberDto; self: boolean; onConfirm: () => void; onCancel: () => void }) {
+type Transfer = { replacement: string; signature: string };
+function RemovalPreview({ members, projectId, member, self, onConfirm, onCancel }: { projectId: string; member: ProjectMemberDto; self: boolean; members: ProjectMemberDto[]; onConfirm: (transfer?: Transfer) => Promise<boolean>; onCancel: () => void }) {
   const q = useQuery({ queryKey: ['p', projectId, 'removal', member.userId], queryFn: () => api.get<MemberRemovalDto>(`/api/projects/${projectId}/members/${member.userId}/removal`), staleTime: 0 });
+  const [transfer, select] = useState<Transfer>();
+  const [busy, setBusy] = useState(false);
+  async function confirm() {
+    setBusy(true);
+    if (!await onConfirm(transfer)) {
+      select(undefined);
+      await q.refetch();
+      setBusy(false);
+    }
+  }
   const d = q.data;
   return (
     <div className="w-full space-y-2 rounded-xl border border-red-200 p-3 text-sm dark:border-red-900" data-removal-preview={member.userId}>
@@ -762,9 +782,23 @@ function RemovalPreview({ projectId, member, self, onConfirm, onCancel }: { proj
           <li>{t('removal.access')}</li>
         </ul>
       )}
+      {d?.approvals?.map(a => <p key={a.id} data-removal-approval={a.id}>
+        <strong>{a.title}</strong> · {t(!a.runId ? 'removal.reissue' : a.blockedAfterRemoval ? 'removal.substitute' : 'removal.continue')}
+      </p>)}
+      {!!d?.handover?.tasks.length && <>
+        <details><summary>{t('removal.visible', { n: d.handover.tasks.length })}</summary>
+          <ul className="max-h-40 overflow-auto">{d.handover.tasks.map(task => <li key={task.id}>{task.title}</li>)}</ul>
+        </details>
+        <Select data-handover="" aria-label={t('removal.transfer')} disabled={busy} value={transfer?.replacement ?? ''}
+          onChange={e => select(e.target.value ? { replacement: e.target.value, signature: d.handover!.signature } : undefined)}>
+          <option value="">{t('removal.skip')}</option>
+          {members.filter(m => m.userId !== member.userId).map(m => <option key={m.userId} value={m.userId}>{m.name}</option>)}
+        </Select>
+      </>}
+      {transfer && transfer.signature !== d?.handover?.signature && <Button onClick={() => select(undefined)}>{t('removal.changed')}</Button>}
       <div className="flex flex-wrap gap-2">
-        <Button variant="danger" onClick={onConfirm} disabled={!d} data-removal-confirm="">
-          {t(self ? 'project.leave' : 'project.remove')}
+        <Button variant="danger" onClick={() => void confirm()} disabled={busy || (!d && !q.isError) || (!!transfer && transfer.signature !== d?.handover?.signature)} data-removal-confirm="">
+          {t(self ? 'project.leave' : transfer ? 'removal.transferConfirm' : 'project.remove')}
         </Button>
         <Button variant="ghost" onClick={onCancel}>
           {t('common.cancel')}

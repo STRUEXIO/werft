@@ -11,6 +11,7 @@ type User = { cookie: string; id: string };
  */
 dbDescribe('Approval procedure', () => {
   let app: Awaited<ReturnType<typeof makeApp>>;
+  let admin: string;
   let ws: string;
   let ana: User;
   let ben: User;
@@ -18,9 +19,9 @@ dbDescribe('Approval procedure', () => {
   let kim: User;
   let pid: string;
   const as = (u: User) => client(app, u.cookie);
-  const upload = (name: string, body: string, same = false) =>
+  const upload = (name: string, body: string, same = false, projectId = pid) =>
     Promise.resolve(
-      app.request(`/api/projects/${pid}/files?opId=${op()}${same ? '&same=version' : ''}`, {
+      app.request(`/api/projects/${projectId}/files?opId=${op()}${same ? '&same=version' : ''}`, {
         method: 'POST',
         headers: { cookie: ana.cookie, origin: 'http://localhost:3999', 'content-type': 'text/plain', 'x-file-name': encodeURIComponent(name), 'x-werft-upload': '1' },
         body,
@@ -33,7 +34,7 @@ dbDescribe('Approval procedure', () => {
   beforeAll(async () => {
     await resetDatabase();
     app = await makeApp();
-    let admin: string;
+
     ({ cookie: admin, workspaceId: ws } = await setupInstance(app));
     ana = await inviteNewUser(app, admin, ws, 'ana@werft.test');
     ben = await inviteNewUser(app, admin, ws, 'ben@werft.test');
@@ -130,5 +131,104 @@ dbDescribe('Approval procedure', () => {
     const w = await as(ben).post(`/api/projects/${pid}/approval-runs/${r.id}/withdraw`, { opId: op() });
     expect(w.data).toMatchObject({ state: 'withdrawn', steps: [{ state: 'stopped' }] });
     expect(pendingOf(w.data, ana)).toBeUndefined();
+  });
+
+  it('predicts a blocked stage and ties each substitution to its own project in both exports', async () => {
+    const sub = await inviteNewUser(app, admin, ws, 'sub@example.test');
+    for (const variant of ['any', 'all', 'single']) {
+      const mode = variant === 'single' ? 'any' : variant;
+      const name = 'Review-' + variant;
+      const id = (await as(ana).post('/api/workspaces/' + ws + '/projects', { opId: op(), name })).data.id;
+      const root = '/api/projects/' + id;
+      for (const u of [ben, cem, sub]) await as(ana).post(root + '/members', { opId: op(), userId: u.id });
+      const file = await upload('Same.txt', 'QA', false, id);
+      const run = (await as(ana).post(root + '/approval-runs', { opId: op(), id: randomUUID(), kind: 'file', targetId: file.id,
+        steps: [{ name: 'Review', mode, approverIds: variant === 'single' ? [ben.id] : [ben.id, cem.id] }] })).data;
+      const pending = pendingOf(run, ben);
+      const path = root + '/members/' + ben.id;
+      expect((await as(ana).get(path + '/removal')).data.approvals).toMatchObject([{ runId: run.id, blockedAfterRemoval: variant !== 'any' }]);
+      expect((await as(ana).del(path, { opId: op() })).status).toBe(200);
+      expect((await decide(ben, pending.id, 'approved')).status).toBe(404);
+      const list = root + '/approval-runs?kind=file&id=' + file.id;
+      expect((await as(ben).get(list)).status).toBe(404);
+      expect((await as(ana).get(list)).data.items[0].blocked).toBe(variant !== 'any');
+      const reason = 'Departure-' + variant;
+      const result = await as(ana).post(root + '/approval-runs/' + run.id + '/substitute', { opId: op(), approvalId: pending.id, userId: sub.id, reason });
+      expect(result.data.blocked).toBe(false);
+      expect(pendingOf(result.data, sub)).toBeTruthy();
+      expect((await decide(sub, pendingOf(result.data, sub).id, 'approved')).status).toBe(200);
+      if (mode === 'all') {
+        expect((await as(ana).get(list)).data.items[0].state).toBe('running');
+        await decide(cem, pendingOf(result.data, cem).id, 'approved');
+      }
+      expect((await as(ana).get(list)).data.items[0].state).toBe('approved');
+      const workspaceAudit = '/api/workspaces/' + ws + '/audit?group=approvals&projectId=' + id;
+      expect((await as(ben).get(workspaceAudit)).status).toBe(403);
+      expect(JSON.stringify((await client(app, admin).get(workspaceAudit)).data)).toContain(reason);
+      for (const format of ['json', 'csv']) {
+        const url = '/api/admin/audit/export?group=approvals&format=' + format + '&projectId=' + id;
+        expect((await app.request(url, { headers: { cookie: ben.cookie } })).status).toBe(403);
+        const data = await (await app.request(url, { headers: { cookie: admin } })).text();
+        if (mode === 'all') expect(data).not.toContain('Departure-any');
+        const line = data.split('\n').find(row => row.includes(reason) && row.includes('approval.run.substitute'));
+        for (const value of [id, name, run.id]) expect(line).toContain(value);
+      }
+    }
+  });
+
+  it('retains the required vote count when a reviewer leaves before the next stage starts', async () => {
+    const id = (await as(ana).post('/api/workspaces/' + ws + '/projects', { opId: op(), name: 'Later' })).data.id;
+    const root = '/api/projects/' + id;
+    const sub = await inviteNewUser(app, admin, ws, 'later@example.test');
+    for (const u of [ben, cem, sub]) await as(ana).post(root + '/members', { opId: op(), userId: u.id });
+    const file = await upload('Later.txt', 'QA', false, id);
+    const run = (await as(ana).post(root + '/approval-runs', { opId: op(), id: randomUUID(), kind: 'file', targetId: file.id,
+      steps: [{ name: 'Start', mode: 'any', approverIds: [sub.id] }, { name: 'Review', mode: 'all', approverIds: [ben.id, cem.id] }] })).data;
+    const read = async () => (await as(ana).get(root + '/approval-runs?kind=file&id=' + file.id)).data.items[0];
+    await as(ana).del(root + '/members/' + ben.id, { opId: op() });
+    await decide(sub, pendingOf(run, sub).id, 'approved');
+    const active = await read();
+    expect(active).toMatchObject({ blocked: true, restartRequired: false });
+    await decide(cem, pendingOf(active, cem).id, 'approved');
+    expect(await read()).toMatchObject({ state: 'running', blocked: true });
+    const missing = active.steps[1].approvals.find((a: { approverId: string | null }) => !a.approverId);
+    const result = await as(ana).post(root + '/approval-runs/' + run.id + '/substitute', {
+      opId: op(), approvalId: missing.id, userId: sub.id, reason: 'Departure before stage two',
+    });
+    expect(result.data.blocked).toBe(false);
+    await decide(sub, pendingOf(result.data, sub).id, 'approved');
+    expect((await read()).state).toBe('approved');
+  });
+  it('distinguishes missing legacy requests from replaceable reviewers and allows a fresh run', async () => {
+    const { sql } = await import('../src/platform/db/index.js');
+    for (const mode of ['all', 'any'] as const) {
+      const file = await upload('Legacy-' + mode + '.txt', 'Review');
+      const path = '/api/projects/' + pid + '/approval-runs';
+      const start = () => as(ana).post(path, { opId: op(), id: randomUUID(), kind: 'file', targetId: file.id,
+        steps: [{ name: 'Review', mode, approverIds: [ben.id, cem.id] }] });
+      const first = (await start()).data;
+      const read = async () => (await as(ana).get(path + '?kind=file&id=' + file.id)).data.items[0];
+      const old = pendingOf(first, cem).id;
+      await sql`delete from approval where id = ${pendingOf(first, ben).id}`;
+      expect(await read()).toMatchObject({ blocked: mode === 'all', restartRequired: mode === 'all' });
+      if (mode === 'any') {
+        await sql`delete from approval where id = ${old}`;
+        const panel = await as(ana).get('/api/projects/' + pid + '/approvals?kind=file&id=' + file.id);
+        expect(panel.data).toMatchObject({ items: [], hasRun: true });
+      }
+      expect(await read()).toMatchObject({ state: 'running', blocked: true, restartRequired: true });
+      expect((await start()).status).toBe(422);
+      const stop = await as(ana).post(path + '/' + first.id + '/withdraw', { opId: op() });
+      expect(stop.data.state).toBe('withdrawn');
+      const next = (await start()).data;
+      expect(next).toMatchObject({ blocked: false, restartRequired: false });
+      expect((await decide(cem, old, 'approved')).status).toBe(mode === 'all' ? 422 : 404);
+      await decide(ben, pendingOf(next, ben).id, 'approved');
+      if (mode === 'all') {
+        expect((await read()).state).toBe('running');
+        await decide(cem, pendingOf(next, cem).id, 'approved');
+      }
+      expect(await read()).toMatchObject({ id: next.id, state: 'approved' });
+    }
   });
 });

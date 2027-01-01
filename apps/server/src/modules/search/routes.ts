@@ -11,7 +11,7 @@ import { crossCondition, crossTaskCondition, restrictedProjects, toolMap } from 
 import { fullSearchQuery } from '@werft/contracts';
 import { badRequest } from '../../app/errors.js';
 import { fullSearch, searchOptions, contentLocation } from './service.js';
-import { pageMatch } from './sources.js';
+import { fileMatch, pageMatch } from './sources.js';
 
 /**
  * Search for the command palette (package P7): projects and tasks that the person is allowed to see – across
@@ -65,23 +65,43 @@ search.get('/search', async (c) => {
   const keyMatch = asKey
     ? sql`(${task.number} = ${asKey.number} and (${project.key} = ${asKey.key} or coalesce(${project.settings}->'formerKeys', '[]'::jsonb) ? ${asKey.key}))`
     : sql`false`;
-  // ADR 0135: Role/Contribution of a person finds the task – only for persons with personal data rights in the project
-  const roleMatch = sql`(${projectMember.role} = 'lead' or (${projectMember.role} = 'member' and coalesce(${projectMember.guestAccess}, 'edit') = 'edit' and (${projectMember.guestTools} is null or 'people' = any(${projectMember.guestTools})) and coalesce(${project.settings}->'peopleAccess', '[]'::jsonb) ? ${user.id}) or (${projectMember.role} = 'guest' and 'people' = any(coalesce(${projectMember.guestTools}, '{}'::text[])))) and ${project.settings}->'tools' ? 'people' and ${task.id} in (select lr.target_id from ${schema.linkRole} lr where lr.contact_id is not null and (lr.role ilike ${pattern} or lr.contribution ilike ${pattern}))`;
-  const tasks = await db
-    .select({ id: task.id, number: task.number, key: project.key, title: task.title, projectId: task.projectId, projectName: project.name, completedAt: task.completedAt })
-    .from(task)
-    .innerJoin(project, eq(project.id, task.projectId))
+  // Keep the title predicate on the indexed column. Resolve role matches only in projects
+  // where the caller has access to personal data. The outer query still enforces task visibility.
+  const lr = schema.linkRole;
+  const roleTasks = db.select({ id: lr.targetId }).from(lr)
+    .innerJoin(project, eq(project.id, lr.projectId))
     .innerJoin(projectMember, eq(projectMember.projectId, project.id))
-    .where(and(visible, isNull(task.archivedAt), isNull(project.archivedAt), or(sql`${task.id} in (select t2.id from ${task} t2 where t2.title ilike ${pattern})`, keyMatch, roleMatch), crossTaskCondition(restricted, task.projectId, task.id, task.areaId)))
-    .orderBy(...(asKey ? [sql`${keyMatch} desc`] : []), sql`${task.completedAt} is not null`, desc(task.updatedAt))
-    .limit(20);
+    .where(and(visible, isNull(project.archivedAt), eq(lr.targetKind, 'task'), sql`${lr.contactId} is not null`,
+      or(ilike(lr.role, pattern), ilike(lr.contribution, pattern)), sql`(${projectMember.role} = 'lead' or (${projectMember.role} = 'member' and coalesce(${projectMember.guestAccess}, 'edit') = 'edit' and (${projectMember.guestTools} is null or 'people' = any(${projectMember.guestTools})) and coalesce(${project.settings}->'peopleAccess', '[]'::jsonb) ? ${user.id}) or (${projectMember.role} = 'guest' and 'people' = any(coalesce(${projectMember.guestTools}, '{}'::text[])))) and ${project.settings}->'tools' ? 'people'`));
+  const roleMatch = sql`${task.id} = any(array(${roleTasks}))`;
+  // ADR 0448: bound the per-project work for broad searches. Membership count only
+  // selects a query plan. Both paths apply current access checks before limiting.
+  const perProject = !asKey && (only || (await db.select({ id: projectMember.projectId }).from(projectMember)
+    .where(eq(projectMember.userId, user.id)).limit(9)).length <= 8);
+  const matches = and(isNull(task.archivedAt), or(ilike(task.title, pattern), keyMatch, roleMatch),
+    crossTaskCondition(restricted, task.projectId, task.id, task.areaId));
+  const order = [sql`${task.completedAt} is not null`, desc(task.updatedAt), task.id];
+  const fields = { id: task.id, number: task.number, title: task.title, projectId: task.projectId, completedAt: task.completedAt };
+  const top = db.select({ ...fields, updatedAt: task.updatedAt }).from(task)
+    .where(and(eq(task.projectId, project.id), matches)).orderBy(...order).limit(20).as('top_tasks');
+  const tasks = perProject
+    ? await db.select({ id: top.id, number: top.number, key: project.key, title: top.title, projectId: top.projectId, projectName: project.name, completedAt: top.completedAt })
+      .from(project).innerJoin(projectMember, eq(projectMember.projectId, project.id))
+      .innerJoinLateral(top, sql`true`)
+      .where(and(visible, isNull(project.archivedAt)))
+      .orderBy(sql`${top.completedAt} is not null`, desc(top.updatedAt), top.id).limit(20)
+    : await db.select({ ...fields, key: project.key, projectName: project.name }).from(task)
+      .innerJoin(project, eq(project.id, task.projectId))
+      .innerJoin(projectMember, eq(projectMember.projectId, project.id))
+      .where(and(visible, isNull(project.archivedAt), matches))
+      .orderBy(...(asKey ? [sql`${keyMatch} desc`] : []), ...order).limit(20);
   // Files only from projects with a switched-on storage (hidden = not in the way, data stay)
   const files = await db
     .select({ id: file.id, name: file.name, projectId: file.projectId, projectName: project.name, folderId: file.folderId })
     .from(file)
     .innerJoin(project, eq(project.id, file.projectId))
     .innerJoin(projectMember, eq(projectMember.projectId, project.id))
-    .where(and(visible, isNull(file.deletedAt), isNull(project.archivedAt), sql`${project.settings}->'tools' ? 'files'`, ilike(file.name, pattern), crossCondition(toolMap(restricted, 'files'), file.projectId, fileArea)))
+    .where(and(visible, isNull(file.deletedAt), isNull(project.archivedAt), sql`${project.settings}->'tools' ? 'files'`, fileMatch(pattern), crossCondition(toolMap(restricted, 'files'), file.projectId, fileArea)))
     .orderBy(desc(file.updatedAt))
     .limit(10);
   // Pages (P12): Title or content; only with notes connected, never from the trash

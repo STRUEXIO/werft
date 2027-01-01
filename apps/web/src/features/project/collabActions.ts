@@ -1,10 +1,10 @@
 import type { DescriptionNode } from '@werft/domain';
-import type { CommentDto, FollowDto, CommentProtocol } from '@werft/contracts';
+import type { CommentDto, TaskDto, FollowDto, CommentProtocol } from '@werft/contracts';
 import { t } from '../../i18n/index.js';
 import { ApiError, newOpId } from '../../platform/api.js';
 import { drafts } from '../../platform/drafts.js';
 import { keys, queryClient } from '../../platform/queries.js';
-import { removeComment, upsertComment } from '../../platform/realtime.js';
+import { removeComment, upsertComment, upsertTask } from '../../platform/realtime.js';
 import { outbox } from '../../platform/sync.js';
 import { toast } from '../../platform/toast.js';
 
@@ -16,14 +16,19 @@ import { toast } from '../../platform/toast.js';
 const messageOf = (err: unknown) => (err instanceof Error ? err.message : t('task.failed'));
 export const commentDraftKey = (taskId: string) => `comment.${taskId}`;
 
-outbox.register('comment.create', {
-  done: (e, r) => upsertComment(e.projectId, r as CommentDto),
+for (const kind of ['comment.create', 'comment.complete']) outbox.register(kind, {
+  done: (e, r) => {
+    if (kind === 'comment.create') return upsertComment(e.projectId, r as CommentDto);
+    const { task, comment } = r as { task: TaskDto; comment: CommentDto };
+    upsertComment(e.projectId, comment);
+    upsertTask(e.projectId, task);
+  },
   fail: (e, err) => {
     const body = (e.body as { body: string }).body;
     const taskId = (e.meta as { taskId: string }).taskId;
     const doc = (e.body as { bodyDoc?: DescriptionNode }).bodyDoc;
     void import('./commentDocuments.js').then(m => m.recoverCommentDraft(commentDraftKey(taskId), body, doc, (e.body as { protocol?: CommentProtocol }).protocol));
-    toast(t('comment.failed', { message: messageOf(err) }), { kind: 'error', ms: 8000 });
+    toast(t(kind === 'comment.complete' ? 'comment.completeFailed' : 'comment.failed', { message: messageOf(err) }), { kind: 'error', ms: 8000 });
   },
 });
 

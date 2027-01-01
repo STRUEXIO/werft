@@ -220,6 +220,12 @@ apps/server/drizzle/0204_group_agent.sql
 apps/server/drizzle/0205_private_agent_drafts.sql
 apps/server/drizzle/0206_restore_completion_column.sql
 apps/server/drizzle/0207_delegate_project_tools.sql
+apps/server/drizzle/0208_account_access.sql
+apps/server/drizzle/0209_task_import_record.sql
+apps/server/drizzle/0210_scim_groups.sql
+apps/server/drizzle/0211_file_search_text.sql
+apps/server/drizzle/0212_timed_task_rules.sql
+apps/server/drizzle/0213_palette_project.sql
 apps/server/drizzle/meta/0000_snapshot.json
 apps/server/drizzle/meta/0001_snapshot.json
 apps/server/drizzle/meta/0002_snapshot.json
@@ -428,6 +434,9 @@ apps/server/drizzle/meta/0204_snapshot.json
 apps/server/drizzle/meta/0205_snapshot.json
 apps/server/drizzle/meta/0206_snapshot.json
 apps/server/drizzle/meta/0207_snapshot.json
+apps/server/drizzle/meta/0208_snapshot.json
+apps/server/drizzle/meta/0209_snapshot.json
+apps/server/drizzle/meta/0210_snapshot.json
 apps/server/drizzle/meta/_journal.json
 apps/server/package.json
 apps/server/src/app/app.ts
@@ -511,6 +520,7 @@ apps/server/src/modules/automations/routes.ts
 apps/server/src/modules/automations/schema.ts
 apps/server/src/modules/automations/service.ts
 apps/server/src/modules/automations/signal.ts
+apps/server/src/modules/automations/timed.ts
 apps/server/src/modules/automations/workflow.ts
 apps/server/src/modules/blueprints/catalog-floorplans.ts
 apps/server/src/modules/blueprints/catalog-p1.ts
@@ -613,6 +623,7 @@ apps/server/src/modules/files/query.ts
 apps/server/src/modules/files/repository.ts
 apps/server/src/modules/files/routes.ts
 apps/server/src/modules/files/schema.ts
+apps/server/src/modules/files/searchText.ts
 apps/server/src/modules/files/service.ts
 apps/server/src/modules/files/tags.ts
 apps/server/src/modules/files/text.ts
@@ -625,6 +636,7 @@ apps/server/src/modules/hints/routes.ts
 apps/server/src/modules/hints/schema.ts
 apps/server/src/modules/hints/service.ts
 apps/server/src/modules/identity/authHandler.ts
+apps/server/src/modules/identity/logout.ts
 apps/server/src/modules/identity/repository.ts
 apps/server/src/modules/identity/routes.ts
 apps/server/src/modules/identity/saml.ts
@@ -744,14 +756,17 @@ apps/server/src/modules/projectlinks/schema.ts
 apps/server/src/modules/projectlinks/service.ts
 apps/server/src/modules/projects/avatars.ts
 apps/server/src/modules/projects/export.ts
+apps/server/src/modules/projects/fileRecord.ts
 apps/server/src/modules/projects/folders.ts
 apps/server/src/modules/projects/guests.ts
 apps/server/src/modules/projects/invitations.ts
 apps/server/src/modules/projects/policy.ts
+apps/server/src/modules/projects/recordZip.ts
 apps/server/src/modules/projects/repository.ts
 apps/server/src/modules/projects/routes.ts
 apps/server/src/modules/projects/schema.ts
 apps/server/src/modules/projects/service.ts
+apps/server/src/modules/projects/snapshot.ts
 apps/server/src/modules/projects/teams.ts
 apps/server/src/modules/projects/tools.ts
 apps/server/src/modules/projects/trash.ts
@@ -778,6 +793,8 @@ apps/server/src/modules/schedule/copy.ts
 apps/server/src/modules/schedule/routes.ts
 apps/server/src/modules/schedule/schema.ts
 apps/server/src/modules/schedule/service.ts
+apps/server/src/modules/scim/error.ts
+apps/server/src/modules/scim/groups.ts
 apps/server/src/modules/scim/routes.ts
 apps/server/src/modules/scim/schema.ts
 apps/server/src/modules/scim/service.ts
@@ -803,6 +820,7 @@ apps/server/src/modules/talk/routes.ts
 apps/server/src/modules/talk/schema.ts
 apps/server/src/modules/talk/service.ts
 apps/server/src/modules/taskimport/kaba.ts
+apps/server/src/modules/taskimport/matches.ts
 apps/server/src/modules/taskimport/richtext.test.ts
 apps/server/src/modules/taskimport/richtext.ts
 apps/server/src/modules/taskimport/routes.ts
@@ -922,6 +940,7 @@ apps/server/test/caldav-rrule.test.ts
 apps/server/test/caldav.test.ts
 apps/server/test/clientip.test.ts
 apps/server/test/collab.test.ts
+apps/server/test/comment-completion.test.ts
 apps/server/test/comment-quotes.test.ts
 apps/server/test/comment-references.test.ts
 apps/server/test/content-area-move.test.ts
@@ -1065,11 +1084,13 @@ apps/server/test/public-material-links.test.ts
 apps/server/test/realtime.test.ts
 apps/server/test/rechte-erklaerung.test.ts
 apps/server/test/rechteprofile.test.ts
+apps/server/test/recordZip.test.ts
 apps/server/test/regel-ausloeser.test.ts
 apps/server/test/regeln.test.ts
 apps/server/test/related-task.test.ts
 apps/server/test/ressourcen-arbeitsgruppe.test.ts
 apps/server/test/ressourcen.test.ts
+apps/server/test/restore-access.test.ts
 apps/server/test/rezepte-a09-a12.test.ts
 apps/server/test/richtlinien.test.ts
 apps/server/test/rueckgaengig.test.ts
@@ -1081,6 +1102,7 @@ apps/server/test/seiten-symbol.test.ts
 apps/server/test/seiten-verschieben.test.ts
 apps/server/test/sicherheitswarnungen.test.ts
 apps/server/test/signale-handlung-w2.test.ts
+apps/server/test/snapshot-batch.test.ts
 apps/server/test/spalten-bedeutung.test.ts
 apps/server/test/speicherwahl.test.ts
 apps/server/test/startseite.test.ts
@@ -1588,6 +1610,7 @@ apps/web/src/features/import/fixtures/todoist-export.csv
 apps/web/src/features/import/readFile.test.ts
 apps/web/src/features/import/readFile.ts
 apps/web/src/features/import/store.ts
+apps/web/src/features/import/useImportMatches.ts
 apps/web/src/features/import/xlsx.ts
 apps/web/src/features/inbox/Inbox.tsx
 apps/web/src/features/inbox/InboxPanel.tsx
@@ -1723,6 +1746,7 @@ apps/web/src/features/project/ColumnSheet.tsx
 apps/web/src/features/project/CommentEditor.tsx
 apps/web/src/features/project/CommentTaskSheet.tsx
 apps/web/src/features/project/Cover.tsx
+apps/web/src/features/project/CriticalPath.tsx
 apps/web/src/features/project/Dependencies.tsx
 apps/web/src/features/project/DependencyGraphView.tsx
 apps/web/src/features/project/DescriptionEditor.tsx
@@ -1775,6 +1799,7 @@ apps/web/src/features/project/RemoveColumnDialog.tsx
 apps/web/src/features/project/RepeatField.tsx
 apps/web/src/features/project/RowMenus.tsx
 apps/web/src/features/project/RunnerInstall.tsx
+apps/web/src/features/project/ScheduleImpacts.tsx
 apps/web/src/features/project/SelectionBar.tsx
 apps/web/src/features/project/SetupCard.tsx
 apps/web/src/features/project/SignalCards.tsx
@@ -1813,6 +1838,7 @@ apps/web/src/features/project/agentDiff.ts
 apps/web/src/features/project/agentMention.test.ts
 apps/web/src/features/project/agentMention.ts
 apps/web/src/features/project/agentProviders.ts
+apps/web/src/features/project/attachmentLabels.ts
 apps/web/src/features/project/board.css
 apps/web/src/features/project/boardActions.ts
 apps/web/src/features/project/boardLayout.ts
@@ -1836,6 +1862,7 @@ apps/web/src/features/project/display.ts
 apps/web/src/features/project/fieldActions.ts
 apps/web/src/features/project/fieldView.test.ts
 apps/web/src/features/project/fieldView.tsx
+apps/web/src/features/project/fileRecord.ts
 apps/web/src/features/project/fromComment.tsx
 apps/web/src/features/project/gantt.test.ts
 apps/web/src/features/project/gantt.ts
@@ -1970,6 +1997,7 @@ apps/web/src/platform/imagePreview.test.ts
 apps/web/src/platform/imagePreview.ts
 apps/web/src/platform/insightStyle.ts
 apps/web/src/platform/keyboardFit.ts
+apps/web/src/platform/loadedPanels.ts
 apps/web/src/platform/lobbyWorkspace.test.ts
 apps/web/src/platform/lobbyWorkspace.ts
 apps/web/src/platform/names.ts
@@ -2002,6 +2030,9 @@ apps/web/src/platform/storage.test.ts
 apps/web/src/platform/storage.ts
 apps/web/src/platform/sync.ts
 apps/web/src/platform/taskKeys.ts
+apps/web/src/platform/taskPages.test.ts
+apps/web/src/platform/taskPages.ts
+apps/web/src/platform/titleReview.tsx
 apps/web/src/platform/toast.ts
 apps/web/src/platform/undo.test.ts
 apps/web/src/platform/undo.ts

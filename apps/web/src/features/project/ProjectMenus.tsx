@@ -1,3 +1,4 @@
+import { downloadRecord } from './fileRecord.js';
 import '../../i18n/deLazy.js';
 import { Archive, ArchiveRestore, ArrowRightLeft, CalendarDays, CircleHelp, ClipboardList, Copy, History, Layers, LayoutGrid, ListChecks, Plus, Rows3, Settings2, Share2, ShieldCheck, SlidersHorizontal, Tag, Trash2, Upload, Users, Download, UserLock, Webhook, Workflow, Sparkles, MoveHorizontal } from 'lucide-react';
 import type { ProjectDto } from '@werft/contracts';
@@ -159,6 +160,9 @@ export function ProjectMenuItems({ project, canManageTools, members, hasAreas, h
                               <Archive className="size-4" aria-hidden /> {t('archive.menu')}
                             </MenuItem>
                           )}
+                          <MenuItem onSelect={() => void downloadRecord(project.id)}>
+                            <Download className="size-4" aria-hidden /> {t('trash.record')}
+                          </MenuItem>
                           {/* ADR 0125: Trash – always the last entry */}
                           <MenuItem danger onSelect={() => setTimeout(open.trash, 0)} data-menu-action="trash">
                             <Trash2 className="size-4" aria-hidden /> {t('trash.menu')}

@@ -1,3 +1,4 @@
+import { guestActive } from '../projects/policy.js';
 import { signal } from '../automations/signal.js';
 import { and, desc, eq, isNull } from 'drizzle-orm';
 import type { ApprovalDto, ApprovalKind, RegisterDto, RegisterFilter, RegisterItemDto } from '@werft/contracts';
@@ -21,7 +22,7 @@ import { advanceRun } from './runs.js';
  * changes to the content do not change the approval; it is marked as “changed since then”.
  */
 
-const { approval, task, docPage, docVersion, file, fileVersion, projectMember, talkTopic, talkDecision } = schema;
+const { approval, task, docPage, docVersion, file, fileVersion, talkTopic, talkDecision } = schema;
 type Q = Tx | typeof db;
 type Row = typeof approval.$inferSelect;
 type Ref = { kind: ApprovalKind; id: string };
@@ -139,12 +140,11 @@ export async function emitApproval(tx: Tx, ctx: ProjectCtx, opId: string, row: R
  */
 export async function approverProblem(tx: Tx, ctx: { projectId: string; actor: { id: string } }, userId: string, ref: Ref, areaId: string | null): Promise<string | null> {
   if (userId === ctx.actor.id) return 'Abnehmen soll eine andere Person.';
-  const [m] = await tx.select({ role: projectMember.role }).from(projectMember).where(and(eq(projectMember.projectId, ctx.projectId), eq(projectMember.userId, userId)));
-  if (!m) return 'Diese Person ist nicht im Projekt.';
+  const theirs = await reviewerAccess(tx, ctx.projectId, userId);
+  if (!theirs) return 'Diese Person ist nicht im Projekt.';
   // N01: binding approvals only by identified persons – not by link guests (name self-indicated)
   const [who] = await tx.select({ email: schema.user.email }).from(schema.user).where(eq(schema.user.id, userId));
   if (isLinkGuestEmail(who?.email)) return 'Über einen Projektlink Beigetretene können nicht verbindlich abnehmen – lade die Person als Gast ein.';
-  const theirs = await accessFor(tx, ctx.projectId, userId, m.role);
   if (!sees(theirs, ref, areaId)) return 'Diese Person sieht den Inhalt nicht. Gib ihn zuerst frei.';
   return null;
 }
@@ -357,4 +357,14 @@ export async function register(projectId: string, viewerId: string, filter: Regi
       : (a, b) => (a.dueDate ?? '9999').localeCompare(b.dueDate ?? '9999') || a.at.localeCompare(b.at),
   );
   return { filter, counts: { mine: items.filter(mine).length, open: items.filter(isOpen).length, decided: items.filter(pick.decided).length }, items: chosen.slice(0, 300) };
+}
+
+export async function reviewerAccess(q: Tx | typeof db, projectId: string, userId: string) {
+  const { projectMember: pm, workspaceMember: wm, project, user } = schema;
+  const [m] = await q.select({ role: pm.role, guestUntil: pm.guestUntil, settings: project.settings })
+    .from(pm).innerJoin(project, eq(project.id, pm.projectId))
+    .innerJoin(wm, and(eq(wm.workspaceId, project.workspaceId), eq(wm.userId, pm.userId)))
+    .innerJoin(user, eq(user.id, pm.userId))
+    .where(and(eq(pm.projectId, projectId), eq(pm.userId, userId), eq(wm.suspended, false), eq(user.loginBlocked, false)));
+  return m && guestActive(m, m) ? accessFor(q, projectId, userId, m.role) : null;
 }

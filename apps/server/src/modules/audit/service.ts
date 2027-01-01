@@ -35,6 +35,7 @@ const PREFIXES: Record<AuditGroup, string[]> = {
 export const groupOf = (action: string): AuditGroup | null => (Object.keys(GROUPS) as AuditGroup[]).find((g) => GROUPS[g].test(action)) ?? null;
 
 export interface AuditQuery {
+  projectId?: string;
   from?: string;
   to?: string;
   group?: AuditGroup;
@@ -45,6 +46,7 @@ export interface AuditQuery {
 
 function where(q: AuditQuery, workspaceId: string | null): SQL | undefined {
   const parts: (SQL | undefined)[] = [];
+  if (q.projectId) parts.push(eq(auditLog.projectId, /^[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(q.projectId) ? q.projectId : '00000000-0000-0000-0000-000000000000'));
   if (workspaceId) parts.push(eq(auditLog.workspaceId, workspaceId));
   if (q.from && !Number.isNaN(Date.parse(q.from))) parts.push(gte(auditLog.at, new Date(q.from)));
   if (q.to && !Number.isNaN(Date.parse(q.to))) parts.push(lte(auditLog.at, new Date(Date.parse(q.to) + (q.to.length === 10 ? 86_400_000 - 1 : 0))));

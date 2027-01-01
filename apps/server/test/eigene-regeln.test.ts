@@ -122,4 +122,34 @@ dbDescribe('Own rules (A14)', () => {
     const four = Array.from({ length: 4 }, () => ({ kind: 'due', inWorkdays: 1 }));
     expect((await bad({ when: { kind: 'status', statusId: review }, then: four })).status).toBe(422);
   });
+  it('records a partial run and repairs only the missing assignment after a departure', async () => {
+    const statusId = (await as(ana).post(`/api/projects/${pid}/statuses`, { opId: op(), name: 'Exit test', category: 'active' })).data.id;
+    const r = await rule('After departure', { when: { kind: 'status', statusId }, then: [
+      { kind: 'assign', to: { kind: 'person', userId: ben.id } }, { kind: 'due', inWorkdays: 2 },
+    ] });
+    const lone = await rule('Only assignment', { when: { kind: 'status', statusId }, then: [
+      { kind: 'assign', to: { kind: 'person', userId: ben.id } },
+    ] });
+    const remove = await as(ana).del(`/api/projects/${pid}/members/${ben.id}`, { opId: op() });
+    expect(remove.status).toBeLessThan(300);
+    const t = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Transfer' })).data;
+    await as(ana).patch(`/api/tasks/${t.id}`, { opId: op(), expectedVersion: t.version, patch: { statusId } });
+    await drain();
+    const [run] = await runsOf(r.id) as (Run & { id: string })[];
+    expect(run).toMatchObject({ state: 'failed', assignment: { intended: ben.id, repaired: false } });
+    expect(run!.effects).toHaveLength(1);
+    expect((await runsOf(lone.id))[0]).toMatchObject({ state: 'failed', effects: [] });
+    const path = '/api/automation-runs/' + run!.id;
+    const before = await get(t.id);
+    expect(before.assigneeIds).toEqual([]);
+    expect(before.dueDate).toBeTruthy();
+    expect((await as(ana).post(path + '/retry', {})).status).toBe(422);
+    const body = { opId: op(), userId: ana.id, expectedVersion: before.version };
+    expect((await as(ben).post(path + '/reassign', body)).status).toBe(404);
+    expect((await as(ana).post(path + '/reassign', { ...body, opId: op(), expectedVersion: 1 })).status).toBe(409);
+    expect((await as(ana).post(path + '/reassign', body)).status).toBe(200);
+    expect((await as(ana).post(path + '/reassign', body)).status).toBe(200);
+    expect(await get(t.id)).toMatchObject({ assigneeIds: [ana.id], dueDate: before.dueDate, version: before.version + 1 });
+    expect((await runsOf(r.id))[0]).toMatchObject({ assignment: { repaired: true, replacement: ana.id } });
+  });
 });

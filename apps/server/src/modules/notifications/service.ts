@@ -29,6 +29,11 @@ export async function follow(tx: Tx, projectId: string, taskId: string, userIds:
     .onConflictDoNothing();
 }
 
+export async function followCreatedTasks(tx: Tx, projectId: string, taskIds: string[], userId: string) {
+  if (!taskIds.length) return;
+  await tx.insert(taskFollower).values(taskIds.map(taskId => ({ projectId, taskId, userId }))).onConflictDoNothing();
+}
+
 export async function followersOf(q: Q, taskId: string): Promise<string[]> {
   return (await q.select({ userId: taskFollower.userId }).from(taskFollower).where(eq(taskFollower.taskId, taskId))).map((r) => r.userId);
 }

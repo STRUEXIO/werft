@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import type { AddressInfo } from 'node:net';
 import type { ServerMessage } from '@werft/contracts';
-import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
+import { client, cookieFrom, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
 /** Live matching against a real server with WebSocket (guideline, page 8 and 12) */
 dbDescribe('Real time', () => {
@@ -70,6 +70,29 @@ dbDescribe('Real time', () => {
     expect(new Set(seqs).size).toBe(seqs.length);
     expect([...seqs].sort((a, b) => a - b)).toEqual(seqs);
     c.sock.close();
+  });
+
+  it('requests a snapshot at 501 pending events and replays exactly 500 after advancing one position', async () => {
+    const { db, schema } = await import('../src/platform/db/index.js');
+    const scope = { type: 'workspace', id: ws } as const;
+    await db.insert(schema.event).values(Array.from({ length: 502 }, () => ({
+      scopeType: scope.type, scopeId: ws, workspaceId: ws, type: 'workspace.updated' as const, payload: {},
+    })));
+    const { lastSeq } = await import('../src/platform/events.js');
+    const last = await lastSeq(db, scope);
+    const seqs = Array.from({ length: 502 }, (_, i) => last - 501 + i);
+    const c = connect(admin);
+    await c.opened;
+    try {
+      c.send({ type: 'subscribe', scope, after: seqs[0] });
+      await c.until(m => m.type === 'resync');
+      expect(c.messages.some(m => m.type === 'event' || m.type === 'subscribed')).toBe(false);
+      c.send({ type: 'subscribe', scope, after: seqs[1] });
+      await c.until(m => m.type === 'subscribed');
+      expect(c.messages.flatMap(m => m.type === 'event' ? [m.event.seq] : [])).toEqual(seqs.slice(2));
+    } finally {
+      c.sock.close();
+    }
   });
 
   it('Foreign streams cannot be subscribed to', async () => {
@@ -185,5 +208,69 @@ dbDescribe('Real time', () => {
     const sock = new WebSocket(`ws://${base}/api/ws`);
     const code = await new Promise<number>((r) => (sock.onclose = (e) => r(e.code)));
     expect(code).toBe(4401);
+  });
+
+  it('batches task replay only on request and resumes from an individual event cursor', async () => {
+    const api = client(app, admin);
+    const p = (await api.post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Batch replay' })).data;
+    const scope = { type: 'project', id: p.id };
+    const after = (await api.get(`/api/projects/${p.id}/snapshot`)).data.cursor;
+    const titles = Array.from({ length: 53 }, (_, i) => 'Replay ' + i);
+    const result = await api.post(`/api/projects/${p.id}/tasks/bulk`, { opId: op(), titles });
+    expect(result.status).toBe(201);
+    async function replay(cursor: number, taskBatches?: boolean) {
+      const c = connect(admin);
+      await c.opened;
+      try {
+        c.send({ type: 'subscribe', scope, after: cursor, taskBatches });
+        await c.until(m => m.type === 'subscribed');
+        const frames = c.messages.filter(m => m.type === 'task-batch');
+        const events = c.messages.flatMap(m => m.type === 'task-batch' ? m.items : m.type === 'event' ? [m] : [])
+          .map(m => m.event).filter(e => e.type === 'task.changed');
+        return { frames, events };
+      } finally {
+        c.sock.close();
+      }
+    }
+    const legacy = await replay(after);
+    expect(legacy.frames).toHaveLength(0);
+    expect(legacy.events.map(e => e.entityId)).toEqual(result.data.items.map((t: { id: string }) => t.id));
+    const grouped = await replay(after, true);
+    expect(grouped.frames.map(f => f.items.length)).toEqual([50, 3]);
+    expect(grouped.events).toEqual(legacy.events);
+    const resumed = await replay(grouped.events[20]!.seq, true);
+    expect(resumed.events).toEqual(legacy.events.slice(21));
+  });
+
+  it('filters a replay for a task-only guest before constructing frames', async () => {
+    const api = client(app, admin);
+    const p = (await api.post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Restricted replay' })).data;
+    const path = '/api/projects/' + p.id;
+    const tasks = (await api.post(path + '/tasks/bulk', { opId: op(), titles: ['First', 'Hidden', 'Last'] })).data.items;
+    const allowed = [tasks[0].id, tasks[2].id];
+    const invite = await api.post(path + '/guests', {
+      opId: op(), email: 'replay@guest.test', access: 'comment', wholeProject: false, taskIds: allowed,
+    });
+    const joined = await client(app).post('/api/invitations/' + invite.data.acceptUrl.split('/').pop() + '/accept', {
+      name: 'Guest', password: crypto.randomUUID(),
+    });
+    const cookie = cookieFrom(joined.res);
+    const after = (await client(app, cookie).get(path + '/snapshot')).data.cursor;
+    for (const task of tasks) {
+      const updated = await api.patch('/api/tasks/' + task.id, {
+        opId: op(), expectedVersion: task.version, patch: { title: task.title + ' updated' },
+      });
+      expect(updated.status).toBe(200);
+    }
+    const c = connect(cookie);
+    await c.opened;
+    try {
+      c.send({ type: 'subscribe', scope: { type: 'project', id: p.id }, after, taskBatches: true });
+      await c.until(m => m.type === 'subscribed');
+      expect(c.messages.flatMap(m => m.type === 'task-batch' ? m.items.map(i => i.event.entityId) : [])).toEqual(allowed);
+      expect(JSON.stringify(c.messages)).not.toContain(tasks[1].id);
+    } finally {
+      c.sock.close();
+    }
   });
 });

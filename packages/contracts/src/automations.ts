@@ -175,7 +175,7 @@ export const recipeParams = {
       z.object({ kind: z.literal('unlabeled'), labelId: uuidSchema.nullable().default(null) }),
       z.object({ kind: z.literal('dueChanged'), change: z.enum(['any', 'set', 'changed', 'removed']).default('any') }),
       /** Days relative to maturity: −3 = three days before, 0 = on the day, 1 = one day after (past due) */
-      z.object({ kind: z.literal('dueReached'), offsetDays: z.number().int().min(-30).max(30).default(0) }),
+      z.object({ kind: z.literal('dueReached'), offsetDays: z.number().int().min(-30).max(30).default(0), offsetMinutes: z.number().int().min(-43200).max(43200).optional() }).refine(w => w.offsetMinutes === undefined || !w.offsetDays),
       z.object({ kind: z.literal('checklistDone') }),
       z.object({ kind: z.literal('unblocked') }),
       z.object({ kind: z.literal('fieldChanged'), fieldId: uuidSchema }),
@@ -223,6 +223,8 @@ export interface AutomationRuleDto {
 }
 
 export interface AutomationRunDto {
+  schedule?: { at: string; zone: string; finishedAt: string | null };
+  assignment?: { repaired: boolean; intended: string; replacement?: string };
   id: string;
   ruleId: string;
   ruleVersion: number;
@@ -237,6 +239,8 @@ export interface AutomationRunDto {
 
 /** Preview/Test run: what the rule would do with this example – without writing effect */
 export interface AutomationPreviewDto {
+  schedule?: { at: string; zone: string };
+  approvalFollowUp?: boolean;
   wouldRun: boolean;
   reason: string;
   effects: string[];
@@ -247,7 +251,7 @@ export const createRuleInput = z.object({ opId: opIdSchema, id: uuidSchema, reci
 export const updateRuleInput = z.object({ opId: opIdSchema, expectedVersion: z.number().int().nonnegative(), patch: patchOf({ name: z.string().trim().min(1).max(120), params: z.record(z.string(), z.unknown()), state: z.enum(['active', 'paused']) }) });
 /** Trigger button (A03 in the project, A07 on a task) – `opId` makes double clicks ineffective */
 export const runRuleInput = z.object({ opId: opIdSchema, taskId: uuidSchema.optional() });
-export const previewRuleInput = z.object({ recipe: z.enum(RECIPE_KEYS), params: z.record(z.string(), z.unknown()), target: z.object({ kind: z.string().max(20), id: uuidSchema }).optional() });
+export const previewRuleInput = z.object({ approvalFollowUp: z.boolean().optional(), recipe: z.enum(RECIPE_KEYS), params: z.record(z.string(), z.unknown()), target: z.object({ kind: z.string().max(20), id: uuidSchema }).optional() });
 
 /** Buttons that a person sees in the project (only active rules with manual shutter) */
 export interface ManualRuleDto {

@@ -38,6 +38,7 @@ export interface BaselineChangeDto {
 }
 
 export interface ReportDto {
+  capacityWarning?: { workspaceId: string; conflicts: { name: string; day: string; minutes: number }[] };
   generatedAt: string;
   today: string;
   /** View of a guest: only released */
@@ -45,7 +46,7 @@ export interface ReportDto {
   /** may establish basic plans (management, members with "editing") */
   canBaseline: boolean;
   project: { name: string; phase: ProjectPhase; health: ProjectHealthDto | null; purpose: string | null; startDate: string | null; endDate: string | null };
-  tasks: { open: number; done: number; overdue: number };
+  tasks: { open: number; done: number; subOpen: number; subDone: number; overdue: number };
   milestones: { id: string; title: string; due: string | null; done: boolean; planned: string | null; deltaDays: number | null }[];
   baseline: { id: string; name: string; createdAt: string } | null;
   changes: BaselineChangeDto[];
@@ -54,5 +55,6 @@ export interface ReportDto {
   goals: { id: string; title: string; unit: string | null; baseline: number | null; target: number | null; current: number | null; state: GoalState }[];
   risks: { id: string; title: string; probability: number; severity: number; state: RiskState; reviewDue: boolean }[];
   budget: BudgetSumsDto | null;
+  pendingTime?: { deltaCents: number; unratedMinutes: number };
   events: { id: string; title: string; startDay: string; startTime: string | null }[];
 }

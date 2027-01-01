@@ -1,3 +1,63 @@
+# Werft 0.383.0 · 2027-01-01
+
+Invitation emails now follow the active interface language when the inviter uses automatic language selection.
+Guests without projects now see how to get an invitation instead of instructions to create a project.
+Project guest invitations now show the full link on narrow screens and offer a copy button.
+Creating a task now resolves its list workflow once and avoids loading notification details for self-assignment.
+Live task changes now share scheduled refreshes of project statistics, links and approval views while task rows still update immediately.
+Project leads can download verified file records up to 2 GiB through the browser download manager. Allow temporary disk space for each concurrent export.
+Live task lists now reuse unchanged rows when new tasks shift them across page boundaries.
+Task rows now skip building a project member lookup when no assignees are displayed, reducing rendering work during live updates.
+Creating tasks now uses fewer database queries while holding the project task counter lock.
+Schedule previews and batch changes now place predecessors before their successors regardless of database scan order.
+Quick search now ranks visible tasks per project for small project sets and resolves equal timestamps consistently.
+Project leads can preview rules relative to a timed deadline and compare scheduled and actual execution in the run log.
+Concurrent project refreshes can share a consistent snapshot for unrestricted members while preserving individual permission checks.
+Quick and full search now match the current contents of readable UTF-8 .txt and .md files up to 512 KiB. Existing files are indexed gradually.
+Project leads can export visible file versions and approval records before trashing a project. The full JSON export requires access to every area.
+Tasks now distinguish identically named attachments by upload time and position in previews and accessible actions.
+Project leads can preview pending time costs and the balance after transfer in status reports. Unrated hours are listed separately.
+Task creation rules can preview the latest approval follow-up against the selected origins and conditions.
+Open tasks now offer Comment and complete alongside Send. The combined action saves both changes together and survives a lost response.
+Error notifications can be dismissed immediately, including when they cover a mobile retry button.
+Task tables explain the active sort order and use ascending task numbers to break ties after existing sort criteria.
+Schedule reviews show all affected tasks, filter blockers by task and explain each conflict. Simple date batches reuse task and event queries. The timeline now reports critical branches, total float and milestone margins.
+Project leads with team planning rights can now see daily overloads in status reports and jump to the relevant week without revealing other projects’ task titles.
+Status reports and printouts separate main tasks from subtasks, use singular day labels and show open commitments alongside actual costs and available budget.
+Administrator role changes preserve an existing local password fallback. The provider form asks administrators to confirm local exceptions and a separate emergency sign-in test.
+Workspace administrators can opt into SCIM group management for new tokens. Local teams remain separate. User administration now distinguishes linked providers from those allowed by configuration and explains local sign-in and MFA exceptions.
+Approval procedures remain visible when old review requests are missing. Werft explains when managers must withdraw and restart a procedure to collect all required votes.
+CSV imports now preserve dependencies, offer linked subtasks and flag omitted fields. Jira and Asana files can be reviewed against existing imports before creating copies or updating titles and due dates.
+The provider list now explains logout scope and when administrators need to end sessions in Werft.
+Opening task details now uses the already loaded view directly after idle preloading.
+Project search starts while the result list loads. Enter submits a pending query immediately and still opens the selected result.
+Conflicting task titles now stay available for comparison. Choosing a local title checks the reviewed version again before replacing it.
+Screen readers now announce successful single-task creation from the list and undoing a task move without shifting focus.
+Offline task menus now avoid failed imports that could prevent opening a date picker after reconnecting in Chromium 153.
+Search keeps early keystrokes while results load. Offline task menus keep title editing available. Keyboard moves support undo. Project cards highlight visible budget deficits and high risks.
+Automation logs and the latest run now explain when an assignee was already responsible while other actions succeeded.
+Dragging a calendar task now targets the day under the pointer. Automatic scrolling starts closer to the edge to avoid unexpected week changes.
+Project cards now compute open, completed and overdue totals together while preserving visibility rules.
+Plain title imports now batch follows and creation events when no creation rule or guest scope requires individual handling.
+Multi-title inserts now update project activity once per batch while retaining individual task events.
+Pasting plain titles into one open or active column can now insert them together. The database still assigns task numbers transactionally.
+Task imports and concurrent status category changes now lock the project before the workflow to avoid a deadlock and a transaction retry.
+Task imports reuse the locked destination list and its workflow within each transaction. Per-task status rules and access checks still apply.
+Live task updates can travel together in a single WebSocket message. Existing clients continue to receive individual events.
+Bulk creation from task titles reuses inserted rows to avoid repeated reads while holding the project counter.
+Creating a task avoids redundant database reads while holding the project number counter. Assignment and label ordering is preserved.
+The load test can stagger snapshot requests and check affected accounts for stale task versions after missing live updates.
+Live subscriptions check replay depth before fetching event bodies. The load test separately counts deliveries for changes started with all subscriptions confirmed.
+Quick search can use the task title index directly and limits contact role matches to tasks in projects where the caller may view personal data.
+
+Service restarts also disconnect shared note editors and drain idle HTTP connections after active requests. The load test distinguishes late, missing and duplicate live updates.
+
+Project leads can preview approval blockers and optionally transfer sole assignments when removing a member. Project history retains permitted names until account deletion. New approval substitutions include project context in audit exports.
+
+Instance administrators can block sign-in across workspaces. OIDC providers can end related sessions. Project updates resume after resync, reports refresh before printing, and project leads can repair missing rule assignments.
+
+Breaking operational change — restore requires confirmed access data and an operator ID, invalidates credentials and leaves the application stopped for review. See ADR 0410.
+
 # Werft 0.382.0 · 2026-12-28
 
 Markdown previews now keep headings, paragraphs and lists readable in both light and dark mode.

@@ -105,6 +105,17 @@ dbDescribe('W3: Mandatory transitions', () => {
     expect((await patch(ana, t.id, { statusId: signed })).status).toBe(200);
   });
 
+  it('keeps blocking rules for a plain multi-title paste into an active column', async () => {
+    const target = (await as(ana).post(`/api/projects/${pid}/statuses`, { opId: op(), name: 'Scheduled', category: 'active' })).data.id;
+    expect((await rule(ana, target, 'field', { ref: 'dueDate' })).status).toBe(201);
+    const result = await as(ana).post(`/api/projects/${pid}/tasks/import`, {
+      opId: op(), source: 'paste', plan: pastedTasks('Task one\nTask two')!.plan, statusId: target,
+    });
+    expect(result.status).toBe(201);
+    expect(result.data.held).toBe(2);
+    expect(result.data.items.map((item: Task) => item.statusId)).toEqual([open, open]);
+  });
+
   it('Mandatory information; deleted field makes the lock need repair instead of silently passing through', async () => {
     const field = (await as(ana).post(`/api/projects/${pid}/fields`, { opId: op(), id: randomUUID(), name: 'Rechnungsnummer', kind: 'text' })).data.id;
     const shipped = (await as(ana).post(`/api/projects/${pid}/statuses`, { opId: op(), name: 'Geliefert', category: 'active' })).data.id;

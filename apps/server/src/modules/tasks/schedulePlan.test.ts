@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { planSchedule, scheduleConflicts, type ScheduledTask } from './schedulePlan.js';
+import { criticalPath, planSchedule, scheduleConflicts, type ScheduledTask } from './schedulePlan.js';
 
 const task = (id: string, dueDate: string, dependsOn: string[] = [], fixed = false): ScheduledTask =>
   ({ id, title: id, startDate: null, dueDate, dependsOn, fixed });
@@ -7,9 +7,9 @@ const task = (id: string, dueDate: string, dependsOn: string[] = [], fixed = fal
 describe('schedule planning', () => {
   it('moves a chain once and keeps the original dates for review', () => {
     const plan = planSchedule([
-      task('brief', '2027-02-02'),
-      task('design', '2027-02-03', ['brief']),
       task('approval', '2027-02-04', ['design']),
+      task('design', '2027-02-03', ['brief']),
+      task('brief', '2027-02-02'),
     ], { taskId: 'brief', dueDate: '2027-02-05' }, () => true);
     expect(plan.moves).toEqual([
       { taskId: 'brief', from: '2027-02-02', to: '2027-02-05' },
@@ -67,4 +67,12 @@ describe('schedule planning', () => {
     ]);
     expect(plan.conflicts).toEqual([]);
   });
+});
+
+it('withholds critical path estimates for missing durations, missing predecessors and cycles', () => {
+  const item = { ...task('a', '2027-02-01'), milestone: false };
+  expect(criticalPath([item])).toBeNull();
+  const dated = { ...item, startDate: item.dueDate };
+  expect(criticalPath([{ ...dated, dependsOn: ['hidden'] }])).toBeNull();
+  expect(criticalPath([{ ...dated, dependsOn: ['a'] }])).toBeNull();
 });

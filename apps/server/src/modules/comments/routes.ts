@@ -33,6 +33,13 @@ comments.get('/tasks/:tid/comments', async (c) => {
   return c.json(await service.list(ctx.projectId, taskId, { before: c.req.query('before'), limit, ...filters.data }));
 });
 
+const completeWithComment = createCommentInput.extend({ expectedVersion: z.number().int().positive() });
+comments.post('/tasks/:tid/comments/complete', async (c) => {
+  const { ctx, taskId } = await taskCtx(c);
+  const r = await service.commentAndComplete(ctx, taskId, await parseJson(c, completeWithComment));
+  return c.json(r.body, r.status);
+});
+
 comments.post('/tasks/:tid/comments', async (c) => {
   const { ctx, taskId } = await taskCtx(c);
   const r = await service.create(ctx, taskId, await parseJson(c, createCommentInput));

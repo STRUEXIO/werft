@@ -155,3 +155,44 @@ dbDescribe('Central Personnel Administration', () => {
   finally { config.smtp = smtp; process.env.WERFT_MAIL_CAPTURE = capture; }
  });
 });
+
+dbDescribe('Instance login suspension', () => {
+ it('ends sessions, rejects new sign-ins and protects the administrator', async () => {
+  await resetDatabase();
+  const app = await makeApp();
+  const owner = await setupInstance(app);
+  const a = client(app, owner.cookie);
+  const email = 'exit@werft.test';
+  const person = await inviteNewUser(app, owner.cookie, owner.workspaceId, email);
+  const base = '/api/admin/users/' + person.id;
+  const toggle = async (blocked: boolean) => a.post(base + '/login-block', { opId: op(), expectedVersion: (await a.get(base + '/details')).data.updatedAt, blocked });
+  const signIn = () => client(app).post('/api/auth/sign-in/email', { email, password: 'geheim-1234' });
+  expect((await signIn()).status).toBe(200);
+  const member = client(app, person.cookie);
+  const apiKey = (await member.post('/api/me/tokens', {
+    opId: op(), id: randomUUID(), name: 'Exit', scope: 'read', expiresInDays: 30,
+  })).data.secret;
+  const calendar = (await member.post('/api/me/caldav', {
+    opId: op(), id: randomUUID(), workspaceId: owner.workspaceId, name: 'Exit', scope: 'read',
+    expiresInDays: null, projectIds: [],
+    settings: { myDay: 'selected', tasks: 'mine', onlyDue: false, doneDays: 1, description: true, defaultProjectId: null },
+  })).data.secret;
+  const access = async () => [
+    (await app.request('/api/me', { headers: { authorization: `Bearer ${apiKey}` } })).status,
+    (await app.request('/dav/', { method: 'PROPFIND', headers: {
+      depth: '0', authorization: `Basic ${Buffer.from(email + ':' + calendar).toString('base64')}`,
+    } })).status,
+  ];
+  expect(await access()).toEqual([200, 207]);
+  expect((await toggle(true)).status).toBe(200);
+  expect(await access()).toEqual([401, 401]);
+  expect((await client(app, person.cookie).get('/api/me')).status).toBe(401);
+  expect((await signIn()).status).toBe(403);
+  const self = (await a.get('/api/me')).data.user.id;
+  expect((await a.post('/api/admin/users/' + self + '/login-block', { opId: op(), expectedVersion: new Date().toISOString(), blocked: true })).status).toBe(403);
+  expect((await toggle(false)).status).toBe(200);
+  expect(await access()).toEqual([401, 401]);
+  expect((await signIn()).status).toBe(200);
+  expect((await client(app, person.cookie).get('/api/me')).status).toBe(401);
+ });
+});

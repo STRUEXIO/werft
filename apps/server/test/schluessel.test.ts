@@ -129,4 +129,62 @@ dbDescribe('Task Keys and Saved Views', () => {
     expect((await as(ben).del(`/api/views/${mine.id}`, { opId: op() })).status).toBe(200);
     expect(((await as(ben).get(`/api/projects/${pid}/views`)).data.items as { id: string }[]).some((v) => v.id === mine.id)).toBe(false);
   });
+
+  it('returns the persisted task including generated values and ordered relations on create and replay', async () => {
+    const api = as(ana);
+    const project = (await api.post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Creation checks' })).data;
+    const path = `/api/projects/${project.id}`;
+    await api.post(path + '/members', { opId: op(), userId: ben.id });
+    const labels = [];
+    for (const name of ['First', 'Second']) {
+      labels.push((await api.post(path + '/labels', { opId: op(), name, color: 'red' })).data.id);
+    }
+    const input = {
+      opId: op(), title: 'Ordered relations', assigneeIds: [ben.id, ana.id, ben.id],
+      labelIds: [labels[1], labels[0], labels[1]],
+    };
+    const created = await api.post(path + '/tasks', input);
+    expect(created.status).toBe(201);
+    expect(created.data.number).toBe(1);
+    expect(created.data.assigneeIds).toHaveLength(2);
+    expect(created.data.labelIds).toHaveLength(2);
+    expect((await api.get('/api/tasks/' + created.data.id)).data).toEqual(created.data);
+    expect((await api.post(path + '/tasks', input)).data).toEqual(created.data);
+
+    const { db, schema } = await import('../src/platform/db/index.js');
+    await expect(db.transaction(async tx => {
+      const [row] = await tx.insert(schema.task).values({
+        workspaceId: ws, projectId: project.id, listId: created.data.listId,
+        statusId: created.data.statusId, title: 'Rollback', position: 'a1', createdBy: ana.id,
+      }).returning();
+      expect(row!.number).toBe(2);
+      throw new Error('test rollback');
+    })).rejects.toThrow('test rollback');
+
+    const tasks = await Promise.all(Array.from({ length: 6 }, (_, index) =>
+      api.post(path + '/tasks', { opId: op(), title: 'Concurrent ' + index })));
+    expect(tasks.map(t => t.data.number).sort((a, b) => a - b)).toEqual([2, 3, 4, 5, 6, 7]);
+    for (const task of tasks) expect((await api.get('/api/tasks/' + task.data.id)).data).toEqual(task.data);
+  });
+
+  it('creates a batch once and returns each persisted task in input order', async () => {
+    const api = as(ana);
+    const project = (await api.post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Batch checks' })).data;
+    const path = `/api/projects/${project.id}/tasks`;
+    const batch = path + '/bulk';
+    const input = { opId: op(), titles: ['First', 'Second', 'Third'] };
+    const invalid = await api.post(batch, { opId: op(), titles: ['Before', '', 'After'] });
+    expect(invalid.status).toBe(400);
+    expect((await api.get(path)).data.items).toHaveLength(0);
+    const created = await api.post(batch, input);
+    expect(created.status).toBe(201);
+    expect(created.data.items.map((t: { title: string }) => t.title)).toEqual(input.titles);
+    expect(created.data.items.map((t: { number: number }) => t.number)).toEqual([1, 2, 3]);
+    for (const item of created.data.items) {
+      expect((await api.get('/api/tasks/' + item.id)).data).toEqual(item);
+    }
+    expect((await api.post(batch, input)).data).toEqual(created.data);
+    expect((await api.post(batch, { ...input, titles: ['Different'] })).status).toBe(409);
+    expect((await api.get(path)).data.items).toHaveLength(3);
+  });
 });

@@ -144,6 +144,9 @@ export const HEALTH_NOTE_MAX = 2000;
 
 /** Project map in the lobby */
 export interface ProjectCardDto extends ProjectDto {
+  /** Attention signals for visible areas only. No amounts or risk details. */
+  budgetDeficit?: true;
+  highRisk?: true;
   openTasks: number;
   doneTasks: number;
   lastActivityAt: string;
@@ -306,6 +309,9 @@ export interface ProjectTeamDto {
 export interface MemberRemovalDto {
   openTasks: number;
   soleAssignee: number;
+  /** Only the project lead receives visible transfer candidates and pending requests. */
+  handover?: { signature: string; tasks: { id: string; title: string }[] };
+  approvals?: { id: string; title: string; blockedAfterRemoval: boolean; runId: string | null }[];
   pendingApprovals: number;
   upcomingShifts: number;
   comments: number;
@@ -635,6 +641,10 @@ export const importTasksInput = /* @__PURE__ */ (() =>
           z.object({
             key: importKey,
             columnKey: importKey,
+            externalId: z.string().trim().min(1).max(200).optional(),
+            match: z.object({ id: uuidSchema, version: z.number().int().positive(), action: z.enum(['skip', 'update', 'copy']) }).optional(),
+            parentKey: importKey.optional(),
+            dependsOn: z.array(importKey).max(20).optional(),
             title: titleSchema,
             description: z.string().max(20_000).default(''),
             labelKeys: z.array(importKey).max(20).default([]),
@@ -1037,6 +1047,7 @@ export interface TrashedProjectDto {
 }
 /** What is lost in the final deletion and what is still running (preview, purely reading) */
 export interface DeletePreviewDto {
+  canExportJson?: boolean;
   name: string;
   trashed: boolean;
   purgeOn: string | null;

@@ -85,13 +85,71 @@ export function planSchedule(tasks: ScheduledTask[], changed: { taskId: string; 
     done.add(id);
   };
   for (const id of affected) visit(id);
-  const moves = tasks.flatMap(task => {
+  // The traversal finishes predecessors first, independent of the database scan order.
+  const moves = [...done].flatMap(id => {
+    const task = byId.get(id)!;
     const to = planned.get(task.id);
-    if (!affected.has(task.id) || !to || !canMove(task.id) || (to === task.dueDate && plannedStart.get(task.id) === task.startDate)) return [];
+    if (!to || !canMove(task.id) || (to === task.dueDate && plannedStart.get(task.id) === task.startDate)) return [];
     const startTo = plannedStart.get(task.id);
     return [{ taskId: task.id, from: task.dueDate, to, ...(startTo && startTo !== task.startDate ? { startFrom: task.startDate, startTo } : {}) }];
   });
   const resultTasks = tasks.map(task => ({ ...task, startDate: plannedStart.get(task.id) ?? null, dueDate: planned.get(task.id) ?? null }));
   const conflicts = scheduleConflicts(resultTasks).filter(conflict => affected.has(conflict.taskId));
   return { moves, conflicts, unresolved: [...unresolved], affectedTaskIds: [...affected] };
+}
+
+/** Inclusive calendar days, finish-to-start edges and a shared virtual finish. */
+export function criticalPath(tasks: (ScheduledTask & { milestone: boolean })[]) {
+  if (!tasks.length) return null;
+  const nodes = new Map(tasks.map(t => [t.id, t]));
+  const successors = new Map<string, string[]>();
+  const pending = new Map<string, number>();
+  const order: string[] = [];
+  for (const t of tasks) {
+    if (!t.dueDate || (!t.milestone && !t.startDate) || (t.startDate && t.startDate > t.dueDate)) return null;
+    pending.set(t.id, t.dependsOn.length);
+    if (!t.dependsOn.length) order.push(t.id);
+    for (const id of t.dependsOn) {
+      if (!nodes.has(id)) return null;
+      const list = successors.get(id) ?? [];
+      list.push(t.id);
+      successors.set(id, list);
+    }
+  }
+  const ends = new Map<string, number>();
+  const durations = new Map<string, number>();
+  let finish = -Infinity;
+  for (const id of order) {
+    const t = nodes.get(id)!;
+    const duration = t.milestone ? 1 : day(t.dueDate!) - day(t.startDate!) + 1;
+    durations.set(id, duration);
+    let start = t.milestone ? (t.dependsOn.length ? -Infinity : day(t.dueDate!)) : day(t.startDate!);
+    for (const prev of t.dependsOn) start = Math.max(start, ends.get(prev)! + 1);
+    const end = start + duration - 1;
+    ends.set(id, end);
+    finish = Math.max(finish, end);
+    for (const next of successors.get(id) ?? []) {
+      pending.set(next, pending.get(next)! - 1);
+      if (!pending.get(next)) order.push(next);
+    }
+  }
+  if (order.length !== tasks.length || finish > day('9999-12-31')) return null;
+  const latest = new Map<string, number>();
+  const limits = new Map<string, number>();
+  const items = [];
+  for (const id of order.reverse()) {
+    const t = nodes.get(id)!;
+    let last = finish;
+    let limit = t.milestone ? day(t.dueDate!) : Infinity;
+    for (const next of successors.get(id) ?? []) {
+      last = Math.min(last, latest.get(next)! - durations.get(next)!);
+      limit = Math.min(limit, limits.get(next)! - durations.get(next)!);
+    }
+    latest.set(id, last);
+    limits.set(id, limit);
+    const end = ends.get(id)!;
+    items.push({ id, title: t.title, days: durations.get(id)!, end: date(end), float: last - end,
+      reserve: Number.isFinite(limit) ? limit - end : null, predecessors: t.dependsOn });
+  }
+  return { finish: date(finish), items: items.reverse() };
 }

@@ -238,3 +238,6 @@ export function parseTaskKey(s: string): { key: string; number: number } | null 
   const m = /^\s*([A-Za-z][A-Za-z0-9]{1,5})-(\d{1,7})\s*$/.exec(s);
   return m ? { key: m[1]!.toUpperCase(), number: Number(m[2]) } : null;
 }
+
+/** Red cells on the three-by-three probability and impact matrix. */
+export const HIGH_RISK_SCORE = 6;

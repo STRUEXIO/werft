@@ -50,11 +50,12 @@ export function checkTarget(raw: string): URL {
   return u;
 }
 
-function once(u: URL, method: 'GET' | 'HEAD', maxBytes: number, timeoutMs: number): Promise<{ res: IncomingMessage; body: string }> {
+function once(u: URL, method: 'GET' | 'HEAD', maxBytes: number, timeoutMs: number, json = false): Promise<{ res: IncomingMessage; body: string }> {
   const send = u.protocol === 'https:' ? httpsRequest : httpRequest;
   return new Promise((resolve, reject) => {
-    const req = send(u, { method, lookup: safeLookup, timeout: timeoutMs, headers: { 'user-agent': `Werft-Linkpruefung/${config.version} (+${config.publicUrl})`, accept: 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', 'accept-language': 'de,en;q=0.8' } }, (res) => {
-      if (method === 'HEAD' || !/text\/html|application\/xhtml/i.test(String(res.headers['content-type'] ?? ''))) {
+    const req = send(u, { method, lookup: safeLookup, timeout: timeoutMs, headers: { 'user-agent': `Werft-Linkpruefung/${config.version} (+${config.publicUrl})`, accept: json ? 'application/json,application/jwk-set+json' : 'text/html,application/xhtml+xml;q=0.9,*/*;q=0.5', 'accept-language': 'de,en;q=0.8' } }, (res) => {
+      const accepted = json ? /^application\/(?:json|jwk-set\+json)\b/i : /text\/html|application\/xhtml/i;
+      if (method === 'HEAD' || !accepted.test(String(res.headers['content-type'] ?? ''))) {
         res.resume();
         return resolve({ res, body: '' });
       }
@@ -78,14 +79,14 @@ function once(u: URL, method: 'GET' | 'HEAD', maxBytes: number, timeoutMs: numbe
   });
 }
 
-export async function fetchPublic(raw: string, opts: { method?: 'GET' | 'HEAD'; maxBytes?: number; timeoutMs?: number } = {}): Promise<PublicResponse> {
+export async function fetchPublic(raw: string, opts: { method?: 'GET' | 'HEAD'; maxBytes?: number; timeoutMs?: number; json?: boolean } = {}): Promise<PublicResponse> {
   let u = checkTarget(raw);
   for (let hop = 0; hop <= 3; hop++) {
-    const { res, body } = await once(u, opts.method ?? 'GET', opts.maxBytes ?? 512 * 1024, opts.timeoutMs ?? 8000);
+    const { res, body } = await once(u, opts.method ?? 'GET', opts.maxBytes ?? 512 * 1024, opts.timeoutMs ?? 8000, opts.json);
     const status = res.statusCode ?? 0;
     const location = res.headers.location;
     if (status >= 300 && status < 400 && location) {
-      if (hop === 3) throw new Error('Zu viele Weiterleitungen');
+      if (opts.json || hop === 3) throw new Error('Zu viele Weiterleitungen');
       u = checkTarget(new URL(location, u).toString());
       continue;
     }

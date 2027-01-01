@@ -11,12 +11,14 @@ import { opIdSchema, uuidSchema } from './common.js';
 export const createScimTokenInput = z.object({
   opId: opIdSchema,
   id: uuidSchema,
+  groups: z.boolean().optional(),
   name: z.string().trim().min(1, 'Bitte benennen, wofür der Zugang ist').max(80),
 });
 
 export interface ScimTokenDto {
   id: string;
   name: string;
+  groups: boolean;
   /** first characters for recognition (`wscim_ab12…`) */
   prefix: string;
   createdAt: string;

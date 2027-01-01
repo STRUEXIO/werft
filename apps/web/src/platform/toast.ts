@@ -57,3 +57,13 @@ export function useToasts(): Toast[] {
     () => toasts,
   );
 }
+
+/** Confirm a visible result without adding a toast or moving focus. */
+export function announce(text: string): void {
+  if (typeof document === 'undefined') return;
+  const region = document.querySelector('[data-announcement]');
+  if (!region) return;
+  const message = document.createTextNode(text);
+  region.replaceChildren(message);
+  setTimeout(() => message.remove(), 5000);
+}

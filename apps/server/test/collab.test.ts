@@ -183,4 +183,15 @@ dbDescribe('Cooperation', () => {
     expect(forTask.next).toBeTruthy();
     expect((await as(fremd).get(`/api/projects/${pid}/activity`)).status).toBe(404);
   });
+
+  it('keeps self-assignment on creation and notifies only the other assignee', async () => {
+    for (const assigneeIds of [[ana.id], [ana.id, cara.id]]) {
+      const result = await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Review', assigneeIds });
+      expect(result.status).toBe(201);
+      expect([...result.data.assigneeIds].sort()).toEqual([...assigneeIds].sort());
+      const assigned = async (u: User) => (await inbox(u)).items.filter(n => n.kind === 'assigned' && n.taskId === result.data.id);
+      expect(await assigned(ana)).toHaveLength(0);
+      expect(await assigned(cara)).toHaveLength(assigneeIds.length - 1);
+    }
+  });
 });

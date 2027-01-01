@@ -186,6 +186,8 @@ export const task = pgTable(
     // F4: list counters in the snapshot as an index-only scan
     index('task_project_list_count_idx').on(t.projectId, t.listId, t.completedAt).where(sql`archived_at is null and parent_id is null`),
     index('task_due_idx').on(t.dueDate),
+    index('task_palette_project_idx').on(t.projectId, sql`(completed_at is not null)`, t.updatedAt.desc(), t.id).where(sql`archived_at is null`),
+    index('task_timed_due_idx').on(t.projectId, t.dueDate).where(sql`due_time is not null and archived_at is null`),
     foreignKey({ columns: [t.workspaceId, t.projectId], foreignColumns: [project.workspaceId, project.id] }).onDelete('cascade').onUpdate('cascade'),
     foreignKey({ columns: [t.projectId, t.listId], foreignColumns: [taskList.projectId, taskList.id] }),
     foreignKey({ columns: [t.projectId, t.statusId], foreignColumns: [taskStatus.projectId, taskStatus.id] }),
@@ -305,3 +307,10 @@ export const statusRule = pgTable(
     foreignKey({ columns: [t.projectId, t.statusId], foreignColumns: [taskStatus.projectId, taskStatus.id] }).onDelete('cascade').onUpdate('cascade'),
   ],
 );
+
+/** One canonical task per imported source record. Explicit copies have no binding. */
+export const taskImportRecord = pgTable('task_import_record', {
+  taskId: uuid('task_id').primaryKey().references(() => task.id, { onDelete: 'cascade' }),
+  source: text('source').notNull(),
+  externalId: text('external_id').notNull(),
+}, t => [index('task_import_record_lookup').on(t.source, t.externalId)]);

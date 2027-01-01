@@ -1,3 +1,4 @@
+import { backfillFileSearch } from './modules/files/searchText.js';
 import { sweepAgentSchedules } from './modules/agents/schedules.js';
 import { startPlanningWorker } from './modules/planning/worker.js';
 import { loadRuntimeSettings } from './modules/administration/runtime.js';
@@ -27,7 +28,7 @@ import { saveAllRooms } from './modules/docs/rooms.js';
 import { runDigests } from './modules/notifications/personal.js';
 import { expireGuests } from './modules/projects/guests.js';
 import { pollMailbox } from './modules/intake/mail.js';
-import { sweepTimeRules } from './modules/automations/engine.js';
+import { sweepTimeRules, sweepTimedRules } from './modules/automations/engine.js';
 import { repairPausedLinkGuests } from './modules/projectlinks/service.js';
 import { pruneOperations } from './platform/ops.js';
 import { pollSeconds, purgeQuarantine } from './modules/operations/service.js';
@@ -43,7 +44,7 @@ import { purgeResults } from './modules/ai/results.js';
 import { purgePeople } from './modules/people/service.js';
 import { purgeExpiredProjects } from './modules/projects/trash.js';
 import { resumePreviews } from './modules/files/preview.js';
-import { closeAllSockets, wsHandlers } from './platform/realtime.js';
+import { wsHandlers } from './platform/realtime.js';
 import { announceSetup } from './platform/setup.js';
 import './platform/mail.js';
 
@@ -103,6 +104,9 @@ async function main() {
   const agentSchedules = config.agents
     ? setInterval(() => void singleton('agent-schedules', sweepAgentSchedules).catch(() => console.error('Agent schedule sweep failed')), 60_000)
     : undefined;
+  const checkDeadlines = () => void singleton('timed-rules', () => sweepTimedRules()).catch(() => console.error('Timed rule sweep failed'));
+  const timedRules = setInterval(checkDeadlines, 30_000);
+  checkDeadlines();
   const timeRules = setInterval(() => void sweepTimeRules().catch((e) => console.error('Scheduled rules', e)), 15 * 60_000);
   // F15 (ADR 0296): weekly AI status report drafts by mail
   const aiWeekly = setInterval(() => void runWeekly().catch((e) => console.error('Weekly AI report', e)), 15 * 60_000);
@@ -114,6 +118,9 @@ async function main() {
   const aiMoments = setInterval(() => void runAiMoments().catch((e) => console.error('AI journal', e)), 5 * 60_000);
   // ADR 0318: link check (only when the instance allows fetching links) – one round at a time
   let checkingLinks = false;
+  const indexFiles = () => void singleton('file-search', backfillFileSearch).catch(() => console.error('File indexing failed'));
+  indexFiles();
+  const fileSearch = setInterval(indexFiles, 30_000);
   const linkChecks = setInterval(() => {
     if (checkingLinks) return;
     checkingLinks = true;
@@ -127,7 +134,7 @@ async function main() {
 
   // WebSocket route in an external app so it grabs before the SPA fallback
   const root = new Hono();
-  const { injectWebSocket, upgradeWebSocket } = createNodeWebSocket({ app: root });
+  const { injectWebSocket, upgradeWebSocket, wss } = createNodeWebSocket({ app: root });
   root.get('/api/ws', upgradeWebSocket((c) => wsHandlers(c.req.raw.headers)));
   // P22: Co-writing via a share link (without account)
   root.get(
@@ -153,6 +160,8 @@ async function main() {
   const shutdown = async () => {
     if (stopping) return;
     stopping = true;
+    const started = performance.now();
+    const elapsed = () => Math.round(performance.now() - started);
     startDraining();
     const drain = drainSeconds();
     console.log(drain ? `Shutting down in ${drain} seconds while traffic drains…` : 'Shutting down…');
@@ -164,19 +173,39 @@ async function main() {
     if (mailIntake) clearInterval(mailIntake);
     clearInterval(agentSchedules);
     clearInterval(timeRules);
+    clearInterval(timedRules);
     clearInterval(aiWeekly);
     clearInterval(aiJournal);
     clearInterval(aiMoments);
     clearInterval(pollReminders);
+    clearInterval(fileSearch);
     clearInterval(linkChecks);
     clearInterval(webhooks);
     stopJobWorker();
-    const closed = new Promise<void>((r) => server.close(() => r()));
-    (server as unknown as { closeIdleConnections?: () => void }).closeIdleConnections?.();
-    closeAllSockets(1012, 'service-restart');
-    await Promise.race([closed, new Promise((r) => setTimeout(r, 20_000))]);
-    await saveAllRooms().catch((e) => console.error('Save pages', e));
+    // The adapter owns all upgrades, including anonymous link editors and pending handshakes.
+    const drainMs = elapsed();
+    const sockets = wss.clients.size;
+    let socketsMs: number | null = null;
+    let httpMs: number | null = null;
+    const closed = new Promise<void>(resolve => server.close(() => { httpMs = elapsed(); resolve(); }));
+    // A request running at SIGTERM may return to the keep-alive pool after the first sweep.
+    // Reap only idle connections. Keep the existing deadline for active work.
+    const closeIdle = () => {
+      if ('closeIdleConnections' in server) server.closeIdleConnections();
+    };
+    closeIdle();
+    const sweep = setInterval(closeIdle, 100);
+    const disconnected = new Promise<void>(resolve => wss.close(() => { socketsMs = elapsed(); resolve(); }));
+    for (const socket of wss.clients) {
+      try { socket.close(1012, 'service-restart'); } catch { /* Already disconnected. */ }
+    }
+    await Promise.race([Promise.all([closed, disconnected]), new Promise(r => setTimeout(r, 20_000))]);
+    clearInterval(sweep);
+    const saveStart = elapsed();
+    await saveAllRooms().catch(() => console.error('Save pages'));
+    const saved = elapsed();
     await sql.end({ timeout: 5 });
+    console.log('Shutdown timing', JSON.stringify({ drainMs, sockets, socketsMs, httpMs, saveMs: saved - saveStart, totalMs: elapsed() }));
     process.exit(0);
   };
   process.on('SIGTERM', shutdown);

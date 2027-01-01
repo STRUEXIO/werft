@@ -13,7 +13,7 @@ const TEXT = /^(text\/|application\/(json|xml|csv)(?:$|[;+]))/;
 const TEXT_MAX = 512 * 1024;
 
 /** Shared media window over the open task; original download always remains accessible. */
-export function AttachmentPreview({ attachment: a, onClose, baseUrl }: { attachment: Pick<AttachmentDto, 'id' | 'projectId' | 'mime' | 'name' | 'size'>; onClose: () => void; baseUrl?: string }) {
+export function AttachmentPreview({ attachment: a, onClose, baseUrl, position }: { attachment: Pick<AttachmentDto, 'id' | 'projectId' | 'mime' | 'name' | 'size'>; onClose: () => void; baseUrl?: string; position?: string | undefined }) {
   const markdown = textFileFormat(a.name, a.mime) === 'md';
   const kind = mediaKind(a.mime, a.name);
   const url = baseUrl ?? `/api/attachments/${a.id}`;
@@ -27,7 +27,7 @@ export function AttachmentPreview({ attachment: a, onClose, baseUrl }: { attachm
     refetchInterval: query => query.state.data?.state === 'pending' ? 1500 : false,
   });
   const pdf = office && q.data?.state === 'ready';
-  return <MediaViewer file={a} kind={kind ?? (pdf ? 'pdf' : 'document')} src={pdf ? `${url}/preview.pdf` : kind === 'image' ? `${url}?inline=1` : url} downloadHref={url} onClose={onClose}>
+  return <MediaViewer position={position} file={a} kind={kind ?? (pdf ? 'pdf' : 'document')} src={pdf ? `${url}/preview.pdf` : kind === 'image' ? `${url}?inline=1` : url} downloadHref={url} onClose={onClose}>
     {!kind && !pdf && (office ? <div className="p-6 text-sm" role="status">
       {q.isError ? t('files.previewError') : !q.data || q.data.state === 'pending' ? t('office.pending') : t(`office.reason.${q.data.reason ?? 'damaged'}`)}
     </div> : (TEXT.test(a.mime) || markdown || /\.csv$/i.test(a.name)) && a.size <= TEXT_MAX ? <TextPreview url={url} markdown={markdown} /> : <p className="p-6 text-sm">{t('files.noPreview')}</p>)}

@@ -1,10 +1,11 @@
 import '../../i18n/deLazy.js';
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { DEFAULT_TASK_ORIGINS, RECIPE_KEYS, TASK_ORIGINS, type A14When, type AssignTo, type AutomationPreviewDto, type AutomationRuleDto, type AutomationRunDto, type ManualRuleDto, type ProjectSnapshotDto, type RecipeKey, type TaskOrigin } from '@werft/contracts';
+import { DEFAULT_TASK_ORIGINS, RECIPE_KEYS, TASK_ORIGINS, type A14When, type AssignTo, type AutomationPreviewDto, type AutomationRuleDto, type AutomationRunDto, type ManualRuleDto, type ProjectSnapshotDto, type RecipeKey, type TaskOrigin, type TaskDto } from '@werft/contracts';
 import { formatAt, t, type MessageKey, language } from '../../i18n/index.js';
 import { api, ApiError, newOpId, newUuid } from '../../platform/api.js';
 import { queryClient } from '../../platform/queries.js';
+import { outbox } from '../../platform/sync.js';
 import { toast } from '../../platform/toast.js';
 import { Sheet } from '../../ui/Sheet.js';
 import { RunButton } from './RunButton.js';
@@ -17,6 +18,14 @@ import { Button, Input, Notice, Select } from '../../ui/ui.js';
  */
 const key = (pid: string, ...rest: unknown[]) => ['p', pid, 'automations', ...rest];
 const fail = (e: unknown) => toast(e instanceof ApiError ? e.message : t('error.generic'), { kind: 'error' });
+
+// Stored reasons can include notes even on success. Omit only the generic status prefix.
+function runDetails(run: AutomationRunDto) {
+  const reason = run.state === 'done'
+    ? run.reason.replace(/^Ausgeführt\.\s*/, '').replaceAll('Person bereits zuständig.', t('auto.alreadyAssigned'))
+    : run.reason;
+  return [reason, ...run.effects].filter(Boolean).join(' · ');
+}
 
 export function AutomationsSheet({ snapshot, initialListId, onClose }: { snapshot: ProjectSnapshotDto; initialListId?: string; onClose: () => void }) {
   const pid = snapshot.project.id;
@@ -77,6 +86,48 @@ export function AutomationsSheet({ snapshot, initialListId, onClose }: { snapsho
   );
 }
 
+function AssignmentRepair({ snapshot, run }: { snapshot: ProjectSnapshotDto; run: AutomationRunDto }) {
+  const [selected, setSelected] = useState('');
+  const [busy, setBusy] = useState(false);
+  const target = run.target!;
+  const info = run.assignment!;
+  const choices = snapshot.members.filter(member => member.role !== 'guest');
+  const person = choices.find(member => member.userId === selected);
+  const name = (id: string) => snapshot.members.find(m => m.userId === id)?.name ?? t('auto.unavailable');
+  const detail = useQuery({ queryKey: ['p', snapshot.project.id, 'repair', run.id, selected],
+    queryFn: () => api.get<TaskDto>('/api/tasks/' + target.id), enabled: !!person && !info.repaired, retry: false });
+  if (info.repaired) return <p>{t('auto.repaired')} {name(info.replacement!)}</p>;
+  const task = detail.data;
+  const available = task && !task.completedAt && !task.assigneeIds.length && !detail.isFetching && !detail.isError;
+  async function repair() {
+    if (!available || !person || busy) return;
+    setBusy(true);
+    try {
+      const opId = newOpId();
+      await outbox.enqueue({ kind: 'settings.save', projectId: snapshot.project.id, opId, method: 'POST',
+        url: '/api/automation-runs/' + run.id + '/reassign', body: { opId, userId: person.userId, expectedVersion: task.version } });
+      setSelected('');
+    } catch (error) {
+      fail(error);
+      void detail.refetch();
+    } finally {
+      setBusy(false);
+      void queryClient.invalidateQueries({ queryKey: key(snapshot.project.id) });
+    }
+  }
+  return <div className="w-full space-y-2" data-repair={run.id}>
+    <p>{t('auto.missing')} {name(info.intended)}</p>
+    <Select aria-label={t('auto.substitute')} value={selected} onChange={e => setSelected(e.target.value)}>
+      <option value="">{t('auto.substitute')}</option>
+      {choices.map(m => <option key={m.userId} value={m.userId}>{m.name}</option>)}
+    </Select>
+    {person && (available ? <>
+      <p>{task.title} → {person.name}. {t('auto.keepDate')}</p>
+      <Button busy={busy} onClick={() => void repair()}>{t('auto.repair')}</Button>
+    </> : <p>{t(detail.isFetching ? 'common.loading' : 'auto.ineligible')}</p>)}
+  </div>;
+}
+
 function RuleRow({ snapshot, rule: r, onChanged }: { snapshot: ProjectSnapshotDto; rule: AutomationRuleDto; onChanged: () => void }) {
   const [open, setOpen] = useState<null | 'log' | 'edit'>(null);
   const runs = useQuery({ queryKey: key(snapshot.project.id, 'runs', r.id), queryFn: () => api.get<{ items: AutomationRunDto[] }>(`/api/automations/${r.id}/runs`), enabled: open === 'log' });
@@ -120,7 +171,7 @@ function RuleRow({ snapshot, rule: r, onChanged }: { snapshot: ProjectSnapshotDt
           </span>
           {r.lastRun && (
             <span className="block text-xs text-zinc-500" data-last-run={r.lastRun.state}>
-              {t('auto.lastRun', { when: formatAt(r.lastRun.createdAt), what: r.lastRun.state === 'done' ? r.lastRun.effects.join(' · ') || t('auto.nothing') : r.lastRun.reason })}
+              {t('auto.lastRun', { when: formatAt(r.lastRun.createdAt), what: runDetails(r.lastRun) || t('auto.nothing') })}
             </span>
           )}
         </span>
@@ -150,11 +201,18 @@ function RuleRow({ snapshot, rule: r, onChanged }: { snapshot: ProjectSnapshotDt
         <ol className="space-y-1 border-t border-zinc-100 pt-2 text-sm dark:border-zinc-800" data-rule-log="">
           {(runs.data?.items ?? []).map((x) => (
             <li key={x.id} className="flex flex-wrap items-baseline gap-2" data-run={x.state}>
-              <span className="text-xs text-zinc-500">{formatAt(x.createdAt)}</span>
-              <span className="text-xs font-medium">{t(`auto.run.${x.state}` as MessageKey)}</span>
+              {x.schedule ? (
+                <span className="basis-full text-xs" data-clock-run="">
+                  {t('auto.clock.trigger')} · {x.schedule.zone} · {t('auto.clock.planned')} {instant(x.schedule.at, x.schedule.zone)}
+                  {' · '}{t('auto.clock.start')} {instant(x.createdAt, x.schedule.zone)}
+                  {x.schedule.finishedAt && <> · {t('auto.clock.end')} {instant(x.schedule.finishedAt, x.schedule.zone)}</>}
+                </span>
+              ) : <span className="text-xs text-zinc-500">{formatAt(x.createdAt)}</span>}
+              <span className="text-xs font-medium">{x.schedule && !x.schedule.finishedAt ? t('auto.clock.running') : t(`auto.run.${x.state}` as MessageKey)}</span>
               {x.target?.title && <span className="truncate">„{x.target.title}“</span>}
-              <span className="basis-full text-xs text-zinc-600 dark:text-zinc-400">{x.state === 'done' ? x.effects.join(' · ') : x.reason}</span>
-              {x.state === 'failed' && (
+              <span className="basis-full text-xs text-zinc-600 dark:text-zinc-400">{runDetails(x)}</span>
+              {x.assignment && x.target && <AssignmentRepair snapshot={snapshot} run={x} />}
+              {x.state === 'failed' && !x.assignment && (
                 <Button variant="ghost" className="px-2" onClick={() => void retry(x.id)}>
                   {t('auto.retry')}
                 </Button>
@@ -217,7 +275,7 @@ const ACTION_DEFAULTS: Record<Exclude<Action['kind'], 'column'>, Action> = langu
 };
 
 /** ADR 0377: Trigger of your own rule */
-type When = { kind: A14When; statusId?: string | null; userId?: string | null; from?: TaskOrigin[]; labelId?: string | null; change?: 'any' | 'set' | 'changed' | 'removed'; offsetDays?: number; fieldId?: string | null };
+type When = { kind: A14When; statusId?: string | null; userId?: string | null; from?: TaskOrigin[]; labelId?: string | null; change?: 'any' | 'set' | 'changed' | 'removed'; offsetDays?: number; offsetMinutes?: number; fieldId?: string | null };
 const WHEN_GROUPS: { key: MessageKey; kinds: A14When[] }[] = [
   { key: 'auto.c.group.task', kinds: ['created', 'assigned'] },
   { key: 'auto.c.group.column', kinds: ['status', 'statusLeft', 'completed', 'reopened'] },
@@ -241,6 +299,19 @@ function freshWhen(kind: A14When): When {
 function offsetText(n: number): string {
   return n === 0 ? t('auto.c.dueOn') : n === -1 ? t('auto.c.dueBefore1') : n < 0 ? t('auto.c.dueBefore', { n: -n }) : n === 1 ? t('auto.c.dueAfter1') : t('auto.c.dueAfter', { n });
 }
+function clockText(minutes: number) {
+  if (!minutes) return t('auto.clock.exact');
+  const amount = Math.abs(minutes);
+  return `${amount % 60 ? amount + ' min' : amount / 60 + ' h'} ${t(minutes < 0 ? 'auto.clock.before' : 'auto.clock.after')}`;
+}
+
+function instant(at: string, zone: string) {
+  return new Intl.DateTimeFormat(language, {
+    timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', timeZoneName: 'shortOffset',
+  }).format(new Date(at));
+}
+
 function whenText(when: When | undefined, snapshot: ProjectSnapshotDto): string {
   if (!when) return t('auto.c.whenStatus');
   const column = (id: string | null | undefined) => snapshot.statuses.find((s) => s.id === id)?.name ?? '–';
@@ -259,7 +330,7 @@ function whenText(when: When | undefined, snapshot: ProjectSnapshotDto): string 
     case 'dueChanged':
       return `${base} (${t(`auto.c.due.${when.change ?? 'any'}` as MessageKey)})`;
     case 'dueReached':
-      return `${base}: ${offsetText(when.offsetDays ?? 0)}`;
+      return `${base}: ${when.offsetMinutes === undefined ? offsetText(when.offsetDays ?? 0) : clockText(when.offsetMinutes)}`;
     case 'fieldChanged':
       return `${base} „${snapshot.fields.find((f) => f.id === when.fieldId)?.name ?? '–'}“`;
     default:
@@ -367,13 +438,29 @@ function CustomRule({ snapshot, p, set }: { snapshot: ProjectSnapshotDto; p: P; 
             </Select>
           )}
           {when.kind === 'dueReached' && (
-            <Select value={String(when.offsetDays ?? 0)} onChange={(e) => set('when', { kind: 'dueReached', offsetDays: Number(e.target.value) })} aria-label={t('auto.c.dueOffset')} data-when-offset="">
-              {[-14, -7, -5, -3, -2, -1, 0, 1, 2, 3, 7].map((n) => (
-                <option key={n} value={n}>
-                  {offsetText(n)}
-                </option>
-              ))}
-            </Select>
+            <>
+              <Select data-due-mode="" aria-label={t('auto.clock.unit')} value={when.offsetMinutes === undefined ? 'days' : 'clock'}
+                onChange={(e) => set('when', e.target.value === 'days' ? { kind: 'dueReached', offsetDays: 0 } : { kind: 'dueReached', offsetMinutes: -60 })}>
+                <option value="days">{t('auto.clock.days')}</option>
+                <option value="clock">{t('auto.clock.minutes')} / {t('auto.clock.hours')}</option>
+              </Select>
+              {when.offsetMinutes !== undefined ? (
+                <Select data-clock-offset="" aria-label={t('auto.c.dueOffset')} value={String(when.offsetMinutes)}
+                  onChange={(e) => set('when', { kind: 'dueReached', offsetMinutes: Number(e.target.value) })}>
+                  {Array.from(new Set([-1440, -720, -240, -120, -60, -30, -15, -10, -5, -1, 0, 1, 5, 10, 15, 30, 60, 120, 240, 720, 1440, when.offsetMinutes])).sort((a, b) => a - b).map((n) => (
+                    <option key={n} value={n}>{clockText(n)}</option>
+                  ))}
+                </Select>
+              ) : (
+                <Select value={String(when.offsetDays ?? 0)} onChange={(e) => set('when', { kind: 'dueReached', offsetDays: Number(e.target.value) })} aria-label={t('auto.c.dueOffset')} data-when-offset="">
+                  {[-14, -7, -5, -3, -2, -1, 0, 1, 2, 3, 7].map((n) => (
+                    <option key={n} value={n}>
+                      {offsetText(n)}
+                    </option>
+                  ))}
+                </Select>
+              )}
+            </>
           )}
           {when.kind === 'fieldChanged' && (
             <Select value={when.fieldId ?? ''} onChange={(e) => set('when', { kind: 'fieldChanged', fieldId: e.target.value || null })} aria-label={t('auto.c.chooseField')} data-when-field="">
@@ -403,7 +490,7 @@ function CustomRule({ snapshot, p, set }: { snapshot: ProjectSnapshotDto; p: P; 
             {!(when.from ?? DEFAULT_TASK_ORIGINS).length && <p className="text-xs text-red-600">{t('auto.c.fromNone')}</p>}
           </div>
         )}
-        {when.kind === 'dueReached' && <p className="text-xs text-zinc-500">{t('auto.c.dailyHint')}</p>}
+        {when.kind === 'dueReached' && <p className="text-xs text-zinc-500">{t(when.offsetMinutes === undefined ? 'auto.c.dailyHint' : 'auto.clock.hint')}</p>}
       </fieldset>
       <fieldset className="space-y-2 rounded-lg bg-zinc-50 p-2 dark:bg-zinc-900">
         <legend className="text-xs font-semibold tracking-wide text-zinc-500 uppercase">{t('auto.c.if')}</legend>
@@ -527,14 +614,19 @@ function RuleEditor({ snapshot, recipe, rule, initialListId, onDone }: { snapsho
   const pid = snapshot.project.id;
   const [name, setName] = useState(rule?.name ?? t(`auto.r.${recipe}.name` as MessageKey));
   const [p, setP] = useState<P>({ ...DEFAULTS[recipe], ...(!rule && initialListId && recipe === 'A14' ? { if: { ...(DEFAULTS.A14.if as object), listId: initialListId } } : {}), ...(rule?.params ?? {}) });
+  const timed = recipe === 'A14' && (p.when as When | undefined)?.offsetMinutes !== undefined;
   const [pv, setPv] = useState<AutomationPreviewDto | null>(null);
   const [busy, setBusy] = useState(false);
-  const set = (k: string, v: unknown) => (setP((x) => ({ ...x, [k]: v })), setPv(null));
+  const request = useRef(0);
+  const set = (k: string, v: unknown) => (request.current++, setP((x) => ({ ...x, [k]: v })), setPv(null));
   const people = snapshot.members.filter((m) => m.role !== 'guest');
   const forms = useQuery({ queryKey: key(pid, 'forms'), queryFn: () => api.get<{ items: { id: string; title: string }[] }>(`/api/projects/${pid}/forms`), enabled: (recipe === 'A01' || recipe === 'A09') && snapshot.project.tools.includes('intake') });
-  async function preview() {
+  async function preview(approvalFollowUp = false) {
+    const seq = ++request.current;
+    setPv(null);
     try {
-      setPv(await api.post<AutomationPreviewDto>(`/api/projects/${pid}/automations/preview`, { recipe, params: p }));
+      const result = await api.post<AutomationPreviewDto>(`/api/projects/${pid}/automations/preview`, { recipe, params: p, approvalFollowUp });
+      if (seq === request.current) setPv(approvalFollowUp && !result.target && !result.approvalFollowUp ? { ...result, reason: t('auto.c.followEmpty') } : result);
     } catch (e) {
       fail(e);
     }
@@ -761,6 +853,8 @@ function RuleEditor({ snapshot, recipe, rule, initialListId, onDone }: { snapsho
       )}
       {pv && (
         <div className="rounded-lg bg-zinc-50 p-2 text-sm dark:bg-zinc-900" data-rule-preview={pv.wouldRun ? 'run' : 'no'}>
+          {pv.schedule && <p data-clock-preview="">{t('auto.clock.planned')} · {instant(pv.schedule.at, pv.schedule.zone)} ({pv.schedule.zone})</p>}
+          {pv.approvalFollowUp && <p className="font-medium">{t('auto.c.followSource')}</p>}
           {pv.target?.title && <p className="text-xs text-zinc-500">{t('auto.example', { title: pv.target.title })}</p>}
           {pv.wouldRun ? (
             <ul className="list-disc pl-4">
@@ -777,7 +871,10 @@ function RuleEditor({ snapshot, recipe, rule, initialListId, onDone }: { snapsho
         <Button variant="secondary" onClick={() => void preview()}>
           {t('auto.preview')}
         </Button>
-        <Button variant="primary" busy={busy} disabled={!name.trim()} onClick={() => void save()}>
+        {recipe === 'A14' && (p.when as { kind?: A14When } | undefined)?.kind === 'created' && (
+          <Button variant="secondary" onClick={() => void preview(true)}>{t('auto.c.followPreview')}</Button>
+        )}
+        <Button variant="primary" busy={busy} disabled={!name.trim() || (timed && !pv)} onClick={() => void save()}>
           {rule ? t('auto.saveChange') : t('auto.create')}
         </Button>
         <Button variant="ghost" onClick={onDone}>

@@ -7,7 +7,7 @@
  * - Switched on per workspace (settings.capacity) by its admins.
  */
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
-import { addDays, capacity as compute, dayRange, todayIn, utcToZoned, type CapacityPerson, type CapacityShift, type CapacityTask } from '@werft/domain';
+import { addDays, capacity as compute, weekdayIndex, dayRange, todayIn, utcToZoned, type CapacityPerson, type CapacityShift, type CapacityTask } from '@werft/domain';
 import type { AvailabilityDto, CapacityDto, CapacityItemDto, TaskEffortDto, TimeViewerDto } from '@werft/contracts';
 import type { SessionUser } from '../../app/context.js';
 import { badRequest, forbidden, notFound } from '../../app/errors.js';
@@ -199,7 +199,7 @@ export function shiftPerDay(startAt: Date, endAt: Date, zone: string): Record<st
   return out;
 }
 
-export async function overview(actor: SessionUser, workspaceId: string, q: { from?: string; to?: string; team?: string }): Promise<CapacityDto> {
+async function loadCapacity(actor: SessionUser, workspaceId: string, q: { from?: string; to?: string; team?: string }, teamOnly: boolean) {
   const { role } = await requireWorkspace(actor, workspaceId);
   const re = /^\d{4}-\d{2}-\d{2}$/;
   const from = q.from ?? '';
@@ -208,11 +208,11 @@ export async function overview(actor: SessionUser, workspaceId: string, q: { fro
   if (dayRange(from, to).length > MAX_DAYS) throw badRequest('Zeitraum zu lang.');
   const enabled = await enabledIn(db, workspaceId);
   const teamScope = role === 'admin' || (await isViewer(db, workspaceId, actor.id));
-  const teams = teamScope
+  const teams = teamScope && !teamOnly
     ? (await db.select({ id: team.id, name: team.name, memberIds: team.memberIds }).from(team).where(and(eq(team.workspaceId, workspaceId), eq(team.archived, false))).orderBy(asc(team.name)))
     : [];
   const empty: CapacityDto = { enabled, scope: teamScope ? 'team' : 'self', from, to, people: [], open: { noDue: [], noAssignee: [] }, teams };
-  if (!enabled) return empty;
+  if (!enabled || (teamOnly && !teamScope)) return { empty };
 
   // people
   let members = await db
@@ -229,7 +229,7 @@ export async function overview(actor: SessionUser, workspaceId: string, q: { fro
     members = members.filter((m) => set.has(m.id));
   }
   const ids = members.map((m) => m.id);
-  if (!ids.length) return empty;
+  if (!ids.length) return { empty };
   const patternRows = await db.select().from(workPattern).where(inArray(workPattern.userId, ids));
   const patterns = new Map(patternRows.map((p) => [p.userId, p.minutes]));
   const absences = await db.select().from(absence).where(and(inArray(absence.userId, ids), lte(absence.fromDay, to), gte(absence.toDay, from)));
@@ -293,6 +293,32 @@ export async function overview(actor: SessionUser, workspaceId: string, q: { fro
     return i.title;
   };
   const names = new Map(members.map((m) => [m.id, m.name]));
+  return { empty, result, idSet, names, titleOf, rows, info, teamScope, byTask };
+}
+
+/** Report only conflicts to which a visible item in this project contributes. */
+export async function reportOverloads(actor: SessionUser, workspaceId: string, projectId: string) {
+  if (!(await enabledIn(db, workspaceId))) return [];
+  const today = todayIn((await calendarOf(workspaceId)).zone);
+  const from = addDays(today, -weekdayIndex(today));
+  const { result, names, titleOf } = await loadCapacity(actor, workspaceId, { from, to: addDays(from, 27) }, true);
+  if (!result) return [];
+  const conflicts = [];
+  for (const row of result.rows) {
+    const name = names.get(row.personId);
+    if (!name) continue;
+    for (const d of row.days) {
+      if (d.available === null || d.planned <= d.available) continue;
+      if (!d.items.some(i => i.projectId === projectId && i.minutes > 0 && titleOf(i.id, i.kind) !== null)) continue;
+      conflicts.push({ name, day: d.day, minutes: d.planned - d.available });
+    }
+  }
+  return conflicts.sort((a, b) => a.day.localeCompare(b.day));
+}
+
+export async function overview(actor: SessionUser, workspaceId: string, q: { from?: string; to?: string; team?: string }): Promise<CapacityDto> {
+  const { empty, result, idSet, names, titleOf, rows, info, teamScope, byTask } = await loadCapacity(actor, workspaceId, q, false);
+  if (!result) return empty;
   const minutesOf = new Map(rows.map((r) => [r.id, r.minutes]));
   const openItem = (id: string) => ({ id, title: titleOf(id, 'task'), projectName: info.get(id)?.projectName ?? '', minutes: minutesOf.get(id) ?? 0 });
   return {

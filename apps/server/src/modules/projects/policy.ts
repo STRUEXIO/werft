@@ -160,7 +160,7 @@ function plannedScope(viewAs: string): { access: GuestAccess; whole: boolean; ar
  * W09/W10: Guests only until the end of their access and never during the emergency block – checked for each
  * access decision (the expiration order cleans up afterwards and terminates open connections).
  */
-function guestActive(pm: { role: string; guestUntil: string | null }, p: { settings: { externalLock?: unknown } | null }) {
+export function guestActive(pm: { role: string; guestUntil: string | null }, p: { settings: { externalLock?: unknown } | null }) {
   if (pm.role !== 'guest') return true;
   if (p.settings?.externalLock) return false;
   return !pm.guestUntil || pm.guestUntil >= todayIn(config.timeZone);

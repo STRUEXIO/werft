@@ -166,6 +166,7 @@ function MembersCard({ workspaceId, members, isAdmin }: { workspaceId: string; m
   return (
     <Card className="space-y-3">
       <h2 className="text-lg font-semibold">{t('ws.members')}</h2>
+      {isAdmin && <p className="text-sm">{t('ws.suspensionScope')}</p>}
       {error && <Notice kind="error">{error}</Notice>}
       <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
         {members.map((m) => {

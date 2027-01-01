@@ -4,13 +4,13 @@ import { forbidden, notFound, unprocessable } from '../../app/errors.js';
 import { db, schema, type Tx } from '../../platform/db/index.js';
 import { emitEvent } from '../../platform/events.js';
 import { runOperation } from '../../platform/ops.js';
-import { areaOf, type Access } from '../access/service.js';
+import { accessFor, areaOf, type Access } from '../access/service.js';
 import { snapshotVersion } from '../docs/service.js';
 import { addLinkTx } from '../links/service.js';
 import { notify } from '../notifications/service.js';
 import { touchActivity } from '../projects/repository.js';
 import { insertTask, type ProjectCtx } from '../tasks/service.js';
-import { approverProblem, emitApproval, refsFor, sees, target, toDtos } from './service.js';
+import { reviewerAccess, approverProblem, emitApproval, refsFor, sees, target, toDtos } from './service.js';
 
 /**
  * approval process (G10), ADR 0086: A approval run has orderly steps on one fixed version; each stage consists
@@ -26,16 +26,40 @@ type RunCtx = ProjectCtx & { role: string };
 type Action = 'run-started' | 'run-step' | 'run-approved' | 'run-stopped' | 'run-withdrawn' | 'approval-substituted';
 const refOf = (r: Pick<Run, 'targetKind' | 'targetId'>) => ({ kind: r.targetKind as ApprovalKind, id: r.targetId });
 
-async function runsDto(q: Tx | typeof db, rows: Run[]): Promise<ApprovalRunDto[]> {
+// Evaluate current access, not just the presence of a pending database row.
+async function runsDto(q: Tx | typeof db, rows: Run[], leaving?: string): Promise<ApprovalRunDto[]> {
   if (!rows.length) return [];
   const apps = await q.select().from(approval).where(inArray(approval.runId, rows.map((r) => r.id))).orderBy(asc(approval.createdAt));
   const dtos = await toDtos(q, apps);
   const out: ApprovalRunDto[] = [];
+  const access = new Map<string, Access | null>();
+  async function currentAccess(projectId: string, userId: string | null) {
+    if (!userId || userId === leaving) return null;
+    const key = projectId + ':' + userId;
+    if (!access.has(key)) {
+      access.set(key, await reviewerAccess(q, projectId, userId));
+    }
+    return access.get(key);
+  }
   for (const r of rows) {
     const cur = await target(q, r.projectId, refOf(r));
     const mine = dtos.filter((a) => a.runId === r.id);
     const steps = r.steps.map((s, index) => ({ index, name: s.name, mode: s.mode as RunStepMode, state: s.state as RunStepState, approvals: mine.filter((a) => a.stepIndex === index) }));
     const active = steps[r.currentStep];
+    let blocked = false;
+    let restartRequired = false;
+    if (r.state === 'running' && active) {
+      const pending = active.approvals.filter(a => a.state === 'pending');
+      let available = 0;
+      for (const a of pending) {
+        const rights = await currentAccess(r.projectId, a.approverId);
+        if (cur && rights && sees(rights, refOf(r), cur.areaId)) available++;
+      }
+      const approvalsGiven = active.approvals.filter(a => a.state === 'approved').length;
+      const required = active.mode === 'all' ? r.steps[r.currentStep]!.approverIds.length : 1;
+      blocked = !available || approvalsGiven + available < required;
+      restartRequired = !pending.length || approvalsGiven + pending.length < required;
+    }
     out.push({
       id: r.id,
       projectId: r.projectId,
@@ -52,11 +76,29 @@ async function runsDto(q: Tx | typeof db, rows: Run[]): Promise<ApprovalRunDto[]
       followUp: r.followUp,
       followTaskId: r.followTaskId,
       changedSince: !!cur && r.targetKind !== 'task' && cur.versionId !== r.versionId,
-      blocked: r.state === 'running' && !!active && !active.approvals.some((a) => a.state === 'pending'),
+      blocked,
+      restartRequired,
       steps,
     });
   }
   return out;
+}
+
+export async function removalApprovals(projectId: string, leaving: string, access: Access) {
+  const requests = await db.select().from(approval).where(and(eq(approval.projectId, projectId),
+    eq(approval.approverId, leaving), eq(approval.state, 'pending')));
+  const ids = requests.flatMap(a => a.runId ? [a.runId] : []);
+  const runs = ids.length ? await db.select().from(approvalRun)
+    .where(and(eq(approvalRun.projectId, projectId), inArray(approvalRun.id, ids))) : [];
+  const blocked = new Set((await runsDto(db, runs, leaving)).filter(r => r.blocked).map(r => r.id));
+  const visible = [];
+  for (const a of requests) {
+    const at = await areaOf(db, a.targetKind, a.targetId);
+    if (at?.projectId === projectId && sees(access, refOf(a), at.areaId)) {
+      visible.push({ id: a.id, title: a.title, runId: a.runId, blockedAfterRemoval: !a.runId || blocked.has(a.runId) });
+    }
+  }
+  return visible;
 }
 
 async function emitRun(tx: Tx, ctx: ProjectCtx, opId: string, run: Run, action: Action, excerpt?: string) {
@@ -76,7 +118,7 @@ async function emitRun(tx: Tx, ctx: ProjectCtx, opId: string, run: Run, action: 
   await touchActivity(tx, ctx.projectId);
 }
 
-/** Create approvals of one level – only for people who are (still) allowed to lose weight; the rest remains visible “blocked” */
+/** Keep unfilled seats substitutable without addressing a request to an ineligible account. */
 async function activateStep(tx: Tx, ctx: ProjectCtx, opId: string, run: Run, index: number) {
   const ref = refOf(run);
   const cur = await target(tx, run.projectId, ref);
@@ -84,7 +126,7 @@ async function activateStep(tx: Tx, ctx: ProjectCtx, opId: string, run: Run, ind
   const by = { projectId: run.projectId, actor: { id: run.createdBy ?? '' } };
   let n = 0;
   for (const userId of run.steps[index]!.approverIds) {
-    if (await approverProblem(tx, by, userId, ref, cur.areaId)) continue;
+    const unavailable = await approverProblem(tx, by, userId, ref, cur.areaId);
     const [row] = await tx
       .insert(approval)
       .values({
@@ -97,7 +139,7 @@ async function activateStep(tx: Tx, ctx: ProjectCtx, opId: string, run: Run, ind
         versionId: run.versionId,
         versionNumber: run.versionNumber,
         requestedBy: run.createdBy,
-        approverId: userId,
+        approverId: unavailable ? null : userId,
         message: run.message,
         dueDate: run.dueDate,
         runId: run.id,
@@ -106,6 +148,7 @@ async function activateStep(tx: Tx, ctx: ProjectCtx, opId: string, run: Run, ind
       .onConflictDoNothing()
       .returning();
     if (!row) continue;
+    if (unavailable) continue;
     n++;
     await notify(tx, { workspaceId: run.workspaceId, projectId: run.projectId, ...refsFor(row), kind: 'approval', actorId: run.createdBy, title: run.title, excerpt: run.steps[index]!.name, userIds: [userId] });
     await emitApproval(tx, ctx, opId, row, cur.areaId, 'approval-requested');
@@ -153,7 +196,7 @@ export async function advanceRun(tx: Tx, ctx: ProjectCtx, opId: string, runId: s
   }
   const approved = rows.filter((r) => r.state === 'approved').length;
   const pending = rows.filter((r) => r.state === 'pending').length;
-  const done = step.mode === 'any' ? approved >= 1 : approved >= 1 && pending === 0;
+  const done = step.mode === 'any' ? approved >= 1 : approved >= step.approverIds.length && pending === 0;
   if (!done) return;
   if (step.mode === 'any' && pending) await withdrawPending(tx, ctx, opId, run, 'Nicht mehr nötig – eine Abnahme genügt in dieser Stufe', idx);
   steps[idx]!.state = 'approved';
@@ -234,7 +277,7 @@ export async function withdrawRun(ctx: RunCtx, id: string, opId: string) {
 /** Representation: authorized person (start or line) replaces an open request of the current level – with reason */
 export async function substitute(ctx: RunCtx, id: string, input: { opId: string; approvalId: string; userId: string; reason: string }) {
   const { opId, ...request } = input;
-  return runOperation<ApprovalRunDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'approval.run.substitute', request: { id, ...request } }, 200, async (tx) => {
+  return runOperation<ApprovalRunDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'approval.run.substitute', request: { projectId: ctx.projectId, id, ...request } }, 200, async (tx) => {
     const run = await lockRun(tx, ctx.projectId, id);
     if (run.createdBy !== ctx.actor.id && ctx.role !== 'lead') throw forbidden('Eine Vertretung bestimmt, wer das Verfahren gestartet hat, oder die Projektleitung.');
     if (run.state !== 'running') throw unprocessable('Dieses Freigabeverfahren ist schon abgeschlossen.');
@@ -245,14 +288,22 @@ export async function substitute(ctx: RunCtx, id: string, input: { opId: string;
     if (step.approverIds.includes(input.userId) && input.userId !== old.approverId) throw unprocessable('Diese Person ist in der Stufe schon eingetragen.');
     const cur = await target(tx, ctx.projectId, refOf(run));
     if (!cur) throw unprocessable('Den Inhalt gibt es nicht mehr.');
+    const actorAccess = await accessFor(tx, ctx.projectId, ctx.actor.id, ctx.role);
+    if (!sees(actorAccess, refOf(run), cur.areaId)) throw notFound();
     const problem = await approverProblem(tx, { projectId: ctx.projectId, actor: { id: run.createdBy ?? '' } }, input.userId, refOf(run), cur.areaId);
     if (problem) throw unprocessable(problem);
-    if (old.state === 'pending') {
-      const [w] = await tx.update(approval).set({ state: 'withdrawn', decidedAt: new Date(), comment: `Vertretung: ${input.reason}` }).where(eq(approval.id, old.id)).returning();
-      await emitApproval(tx, ctx, opId, w!, cur.areaId, 'approval-withdrawn');
-    } else if (old.state !== 'withdrawn') throw unprocessable('Diese Anfrage ist schon entschieden.');
-    step.approverIds = step.approverIds.map((x) => (x === old.approverId ? input.userId : x));
-    if (!step.approverIds.includes(input.userId)) step.approverIds.push(input.userId);
+    if (old.state !== 'pending') throw unprocessable('Diese Anfrage ist schon entschieden.');
+    let previous = old.approverId;
+    if (!previous) {
+      const current = await tx.select({ id: approval.approverId, state: approval.state }).from(approval)
+        .where(and(eq(approval.runId, id), eq(approval.stepIndex, run.currentStep)));
+      const occupied = new Set(current.filter(a => a.state !== 'withdrawn').map(a => a.id));
+      previous = step.approverIds.find(uid => !occupied.has(uid)) ?? null;
+    }
+    if (!previous || !step.approverIds.includes(previous)) throw notFound();
+    const [w] = await tx.update(approval).set({ state: 'withdrawn', decidedAt: new Date(), comment: `Vertretung: ${input.reason}` }).where(eq(approval.id, old.id)).returning();
+    await emitApproval(tx, ctx, opId, w!, cur.areaId, 'approval-withdrawn');
+    step.approverIds = step.approverIds.map(x => x === previous ? input.userId : x);
     const [u] = await tx.update(approvalRun).set({ steps }).where(eq(approvalRun.id, id)).returning();
     // request this person in the current stage (no automatic identity replacement elsewhere)
     const only: Run = { ...u!, steps: u!.steps.map((s, i) => (i === run.currentStep ? { ...s, approverIds: [input.userId] } : s)) };
@@ -264,7 +315,16 @@ export async function substitute(ctx: RunCtx, id: string, input: { opId: string;
   });
 }
 
-/** Runs of a content, latest first – only if the person sees the content */
+// Call only after forTarget has verified visibility of the content.
+export async function hasProcedure(projectId: string, kind: ApprovalKind, targetId: string) {
+  const [hit] = await db.select({ id: approvalRun.id }).from(approvalRun).where(and(
+    eq(approvalRun.projectId, projectId), eq(approvalRun.targetKind, kind),
+    eq(approvalRun.targetId, targetId),
+  )).limit(1);
+  return !!hit;
+}
+
+/** Runs for visible content, newest first. */
 export async function runsFor(projectId: string, ref: { kind: ApprovalKind; id: string }, access?: Access): Promise<ApprovalRunDto[] | null> {
   const at = await areaOf(db, ref.kind, ref.id);
   if (!at || at.projectId !== projectId || !sees(access, ref, at.areaId)) return null;

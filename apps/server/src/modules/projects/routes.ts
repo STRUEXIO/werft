@@ -1,4 +1,8 @@
+import { projectSnapshot } from './snapshot.js';
+import { fileRecord } from './fileRecord.js';
 import { audit } from '../../platform/audit.js';
+import { removalApprovals } from '../approvals/runs.js';
+import { previewHandover } from '../tasks/service.js';
 import { explainAccess } from '../access/why.js';
 import { Hono } from 'hono';
 import { z } from 'zod';
@@ -132,8 +136,7 @@ projects.get('/projects/:pid/tools/:tool/audience', async (c) => {
 
 projects.get('/projects/:pid/snapshot', async (c) => {
   const user = requireUser(c);
-  const { role, access } = await requireProject(user, c.req.param('pid'));
-  return c.json(await service.snapshot(c.req.param('pid'), role, access));
+  return c.json(await projectSnapshot(user, c.req.param('pid')));
 });
 
 projects.get('/projects/:pid/members/:uid/avatar', async c => {
@@ -210,11 +213,28 @@ projects.post('/projects/:pid/untrash', async (c) => {
   return c.json(r.body, r.status);
 });
 projects.get('/projects/:pid/delete-preview', async (c) => {
-  const { project } = await requireProject(requireUser(c), c.req.param('pid'), 'lead');
-  return c.json(await trash.deletePreview(project.id));
+  const { project, access } = await requireProject(requireUser(c), c.req.param('pid'), 'lead');
+  return c.json({ ...await trash.deletePreview(project.id), canExportJson: access.full });
+});
+projects.get('/projects/:pid/file-record.zip', async (c) => {
+  const actor = requireUser(c);
+  const { project, access } = await requireProject(actor, c.req.param('pid'), 'lead');
+  const record = await fileRecord(project.id, access, c.req.raw.signal);
+  await audit(db, { action: 'export.project', actorId: actor.id, workspaceId: project.workspaceId, projectId: project.id,
+    detail: { format: 'file-record-v1', count: record.count } }).catch(async error => {
+      await record.body.cancel();
+      throw error;
+    });
+  return new Response(record.body, { headers: {
+    'content-length': String(record.size),
+    'content-type': 'application/zip', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff',
+    'content-disposition': `attachment; filename="Werft-${project.id}.zip"`,
+  } });
 });
 projects.get('/projects/:pid/export.json', async (c) => {
-  const { project } = await requireProject(requireUser(c), c.req.param('pid'), 'lead');
+  const { project, access } = await requireProject(requireUser(c), c.req.param('pid'), 'lead');
+  // The legacy JSON includes project-wide data and cannot filter private areas.
+  if (!access.full) throw forbidden('Für den vollständigen JSON-Export fehlt der Zugriff auf alle Bereiche.');
   const body = JSON.stringify(await exportProject(project.id), null, 2);
   await audit(db, { action: 'export.project', actorId: requireUser(c).id, workspaceId: project.workspaceId, projectId: project.id, detail: { format: 'json' } });
   const file = `${project.key}-${new Date().toISOString().slice(0, 10)}.json`;
@@ -271,12 +291,15 @@ projects.get('/projects/:pid/members/:uid/access', async (c) => {
 /** ADR 0169 (W4): Preview before removal – only line (or the person himself when leaving) */
 projects.get('/projects/:pid/members/:uid/removal', async (c) => {
   const user = requireUser(c);
-  const { project, role } = await requireProject(user, c.req.param('pid'));
+  const { project, role, access } = await requireProject(user, c.req.param('pid'));
   const uid = c.req.param('uid');
   if (role !== 'lead' && uid !== user.id) throw notFound();
   const preview = await teams.removalPreview(project.workspaceId, project.id, uid);
   // Team name only for the lead
-  return c.json(role === 'lead' ? preview : { ...preview, viaTeams: [] });
+  if (role !== 'lead') return c.json({ ...preview, viaTeams: [] });
+  const approvals = await removalApprovals(project.id, uid, access);
+  const handover = uid === user.id ? undefined : await previewHandover(project.id, uid, access);
+  return c.json({ ...preview, approvals, handover });
 });
 
 projects.patch('/projects/:pid/members/:uid', async (c) => {
@@ -290,8 +313,10 @@ projects.patch('/projects/:pid/members/:uid', async (c) => {
 projects.delete('/projects/:pid/members/:uid', async (c) => {
   const user = requireUser(c);
   const { project, role } = await requireProject(user, c.req.param('pid'));
-  const { opId } = await parseJson(c, opBody);
-  const r = await service.removeMember(user, project.workspaceId, project.id, c.req.param('uid'), role, opId);
+  const { opId, transfer } = await parseJson(c, opBody.extend({
+    transfer: z.object({ replacement: z.string().min(1).max(100), signature: z.string().regex(/^[a-f0-9]{64}$/) }).optional(),
+  }));
+  const r = await service.removeMember(user, project.workspaceId, project.id, c.req.param('uid'), role, opId, transfer);
   return c.json(r.body, r.status);
 });
 

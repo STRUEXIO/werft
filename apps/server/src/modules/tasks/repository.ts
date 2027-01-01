@@ -156,6 +156,14 @@ export async function getStatus(q: Q, projectId: string, statusId: string) {
 /** Effective columns of a list; without a list only the project specification. */
 export async function statusesForList(q: Q, projectId: string, listId?: string | null) {
   const list = listId ? await getList(q, projectId, listId) : null;
+  return statusQuery(q, projectId, list);
+}
+
+export function lockListStatuses(tx: Tx, list: typeof taskList.$inferSelect) {
+  return statusQuery(tx, list.projectId, list).for('share');
+}
+
+function statusQuery(q: Q, projectId: string, list: typeof taskList.$inferSelect | null) {
   return q.select().from(taskStatus).where(and(eq(taskStatus.projectId, projectId),
     list?.ownWorkflow ? eq(taskStatus.listId, list.id) : isNull(taskStatus.listId)))
     .orderBy(asc(taskStatus.position), asc(taskStatus.id));
@@ -208,6 +216,17 @@ export async function getTaskRow(q: Q, projectId: string, taskId: string, forUpd
   const query = q.select().from(task).where(and(eq(task.projectId, projectId), eq(task.id, taskId), isNull(task.archivedAt)));
   const [row] = forUpdate ? await query.for('update') : await query;
   return row ?? null;
+}
+
+/**
+ * Use only immediately after inserting a task and its assignments and labels.
+ * RETURNING includes the trigger-assigned number. No comments, dependencies or children
+ * exist yet. Preserve database ordering for multiple assignments or labels.
+ */
+export async function insertedTaskDto(q: Q, row: typeof task.$inferSelect, assignees: string[], labels: string[]): Promise<TaskDto> {
+  const users = assignees.length > 1 ? (await assigneesOf(q, [row.id])).get(row.id) ?? [] : assignees;
+  const tags = labels.length > 1 ? (await labelsOf(q, [row.id])).get(row.id) ?? [] : labels;
+  return toTaskDto(row, users, NO_COUNTS, tags);
 }
 
 /** Convert many lines at once into DTOs (responsible and counters in a query each) */
@@ -539,7 +558,7 @@ export async function taskTable(q: Q, projectId: string, query: TableQuery, acce
     .innerJoin(taskList, eq(taskList.id, task.listId))
     .innerJoin(taskStatus, eq(taskStatus.id, task.statusId))
     .where(filtered)
-    .orderBy(...order, asc(task.id))
+    .orderBy(...order, ...(query.sort === 'number' ? [] : [asc(task.number)]), asc(task.id))
     .limit(query.limit)
     .offset(query.offset);
   const [c] = await q.select({ n: dsql<number>`count(*)::int` }).from(task).where(filtered);

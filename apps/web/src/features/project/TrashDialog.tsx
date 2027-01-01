@@ -1,3 +1,4 @@
+import { downloadRecord } from './fileRecord.js';
 import '../../i18n/deLazy.js';
 import { useNavigate } from '@tanstack/react-router';
 import type { ProjectDto } from '@werft/contracts';
@@ -27,6 +28,8 @@ export function TrashDialog({ project, onClose }: { project: ProjectDto; onClose
   return (
     <ConfirmDialog open onClose={onClose} title={t('trash.title', { name: project.name })} confirm={t('trash.confirm')} onConfirm={() => void go()} danger>
       <p>{t('trash.intro')}</p>
+      <p>{t('trash.recordHint')}</p>
+      <button type="button" className="min-h-11 font-medium underline" onClick={() => void downloadRecord(project.id)}>{t('trash.record')}</button>
       <ul className="list-disc space-y-1 pl-4" data-trash-effects="">
         <li>{t('trash.e.hidden')}</li>
         <li>{t('trash.e.read')}</li>

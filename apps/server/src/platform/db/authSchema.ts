@@ -8,6 +8,7 @@ export const user = pgTable('user', {
   id: text('id').primaryKey(),
   name: text('name').notNull(),
   email: text('email').notNull().unique(),
+  loginBlocked: boolean('login_blocked').notNull().default(false),
   emailVerified: boolean('email_verified').notNull().default(false),
   image: text('image'),
   createdAt: ts('created_at').notNull().defaultNow(),
@@ -25,6 +26,7 @@ export const session = pgTable(
   {
     id: text('id').primaryKey(),
     expiresAt: ts('expires_at').notNull(),
+    loginProvider: text('login_provider'),
     token: text('token').notNull().unique(),
     createdAt: ts('created_at').notNull().defaultNow(),
     updatedAt: ts('updated_at').notNull().defaultNow(),

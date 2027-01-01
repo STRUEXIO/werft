@@ -77,3 +77,15 @@ automationRoutes.post('/automation-runs/:id/retry', async (c) => {
   const ctx = await leadCtx(c, run.projectId);
   return c.json(await service.retry(ctx, id));
 });
+
+automationRoutes.post('/automation-runs/:id/reassign', async c => {
+  const runId = c.req.param('id');
+  if (!uuid.test(runId)) throw notFound();
+  const [run] = await db.select().from(schema.automationRun).where(eq(schema.automationRun.id, runId));
+  if (!run?.targetId || run.targetKind !== 'task') throw notFound();
+  const ctx = await leadCtx(c, run.projectId);
+  const input = await parseJson(c, z.object({ opId: opIdSchema, userId: z.string().min(1).max(100), expectedVersion: z.number().int().positive() }));
+  const { changeAssignees } = await import('../tasks/service.js');
+  const r = await changeAssignees(ctx, run.targetId, { opId: input.opId, add: [input.userId], remove: [] }, { runId, expectedVersion: input.expectedVersion });
+  return c.json(r.body, r.status);
+});

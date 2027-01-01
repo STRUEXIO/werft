@@ -141,6 +141,7 @@ export function createAuth(provider?: GenericOAuthConfig, authorize?: (userId: s
     }),
   ],
   session: {
+    additionalFields: { loginProvider: { type: 'string', required: false, input: false } },
     expiresIn: 60 * 60 * 24 * 30,
     updateAge: 60 * 60 * 24,
   },
@@ -184,7 +185,12 @@ export function createAuth(provider?: GenericOAuthConfig, authorize?: (userId: s
       },
     } },
     session: { create: {
-      before: async (session) => { if (authorize) await authorize(session.userId); },
+      before: async (session) => {
+        if (authorize) await authorize(session.userId);
+        const [account] = await db.select({ blocked: schema.user.loginBlocked }).from(schema.user).where(eq(schema.user.id, session.userId));
+        if (account?.blocked) throw new APIError('FORBIDDEN', { message: 'Anmeldung nicht möglich.' });
+        return { data: { ...session, loginProvider: provider?.providerId ?? null } };
+      },
       // ADR 0281: every new session is a sign-in in the audit log (method from the path that created it)
       after: async (session, ctx) => {
         await audit(db, { action: 'auth.sign_in', actorId: session.userId, via: 'web', ip: session.ipAddress ?? null,

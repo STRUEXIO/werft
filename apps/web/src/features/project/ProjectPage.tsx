@@ -68,7 +68,7 @@ import type { FilesMode } from '../files/FilesView.js';
 import { selection, useSelectionEscape, useSelectionMode, useSelectionSize } from './selection.js';
 import { hintStates, requests, setHintState } from '../hints/hints.js';
 import type { HelpView } from '../hints/HelpSheet.js';
-import { handleListDragEnd, loadUndo, ListSection, useDragSensors } from './TaskList.js';
+import { handleListDragEnd, ListSection, useDragSensors } from './TaskList.js';
 
 export type View = 'liste' | 'board' | 'tabelle' | 'kalender' | 'zeitachse' | 'abhaengigkeiten';
 // Starting basket: comment actions must be registered at start, otherwise the comparison discards offline written
@@ -109,8 +109,18 @@ const loadCalendar = () => import('./CalendarView.js');
 const loadFiles = () => import('../files/FilesView.js');
 const loadBoard = () => import('./Board.js');
 // Task details (with comments, attachments, fields) only when first opened or preloaded idle
-const loadDetail = () => import('./TaskDetail.js');
-const TaskDetail = lazy(() => loadDetail().then((m) => ({ default: m.TaskDetail })));
+let readyDetail: typeof import('./TaskDetail.js').TaskDetail | undefined;
+const loadDetail = () => import('./TaskDetail.js').then(module => {
+  readyDetail = module.TaskDetail;
+  return module;
+});
+const LazyDetail = lazy(() => loadDetail().then(m => ({ default: m.TaskDetail })));
+
+// A first React.lazy render suspends even when the idle import has already resolved.
+function TaskDetail(props: React.ComponentProps<typeof LazyDetail>) {
+  const [Detail] = useState(() => readyDetail ?? LazyDetail);
+  return <Detail {...props} />;
+}
 const Board = lazy(() => loadBoard().then((m) => ({ default: m.Board })));
 // Rarely open windows until they are opened
 const MembersDialog = lazy(() => import('./MembersDialog.js').then((m) => ({ default: m.MembersDialog })));
@@ -167,7 +177,7 @@ function preloadViews() {
   // 0.158 (ADR 0164): code idle one after the other (never everything at once), nothing in data saving mode; data is loading first
   // the intention (prepare) or the view itself
   if (saveData()) return;
-  const queue = [loadDetail, loadBoard, loadOverview, loadFiles, loadMenus, loadAreas, loadUndo, loadTable, loadCalendar, loadGantt];
+  const queue = [loadDetail, loadBoard, loadOverview, loadFiles, loadMenus, loadAreas, loadTable, loadCalendar, loadGantt];
   const idle = (fn: () => void) => ('requestIdleCallback' in window ? window.requestIdleCallback(fn, { timeout: 3000 }) : setTimeout(fn, 1500));
   const next = () => {
     const load = queue.shift();

@@ -1,3 +1,4 @@
+import { shareTaskPages } from './taskPages.js';
 import { keepPreviousData, QueryClient, queryOptions, useInfiniteQuery, useQuery } from '@tanstack/react-query';
 import type {
   ApprovalDto,
@@ -188,6 +189,7 @@ export const useProjectSnapshot = (id: string, enabled = true) =>
 export const useTasks = (id: string, state: 'open' | 'done', enabled = true) =>
   useInfiniteQuery({
     queryKey: keys.tasks(id, state),
+    structuralSharing: shareTaskPages,
     queryFn: ({ pageParam }) => api.get<TaskPageDto>(`/api/projects/${id}/tasks?state=${state}&limit=200${pageParam ? `&after=${pageParam}` : ''}`),
     initialPageParam: '' as string,
     getNextPageParam: (last) => last.next ?? undefined,
@@ -258,7 +260,7 @@ export const usePeopleAllowed = (projectId: string, enabled = true) =>
 
 /** Stage C: Approvals of a content (latest first) */
 export const useApprovals = (projectId: string, kind: ApprovalKind, id: string, enabled = true) =>
-  useQuery({ queryKey: ['p', projectId, 'approvals', kind, id] as const, queryFn: () => api.get<{ items: ApprovalDto[] }>(`/api/projects/${projectId}/approvals?kind=${kind}&id=${id}`), enabled, staleTime: 5_000 });
+  useQuery({ queryKey: ['p', projectId, 'approvals', kind, id] as const, queryFn: () => api.get<{ items: ApprovalDto[]; hasRun?: boolean }>(`/api/projects/${projectId}/approvals?kind=${kind}&id=${id}`), enabled, staleTime: 5_000 });
 /** Stage C: a file directly (entry from notification or approval if the folder is not loaded) */
 export const useFile = (projectId: string, fileId: string | undefined, enabled: boolean) =>
   useQuery({ queryKey: ['p', projectId, 'file', fileId] as const, queryFn: () => api.get<FileDto>(`/api/files/${fileId}`), enabled: enabled && !!fileId });

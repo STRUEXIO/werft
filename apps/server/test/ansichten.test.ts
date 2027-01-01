@@ -87,6 +87,26 @@ dbDescribe('Views: Table, Calendar, Subscription', () => {
     await as(ana).patch(`/api/areas/${personal}`, { opId: op(), expectedVersion: a.version, patch: { visibility: 'team' } });
   });
 
+  it('breaks title and date ties by ascending task number across page boundaries', async () => {
+    const api = as(ana);
+    const project = await api.post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Table ties' });
+    const path = `/api/projects/${project.data.id}`;
+    const numbers: number[] = [];
+    for (const dueDate of [null, '2027-01-03', null, '2027-01-03', '2027-01-04']) {
+      const result = await api.post(path + '/tasks', { opId: op(), title: 'Same title', ...(dueDate ? { dueDate } : {}) });
+      expect(result.status).toBe(201);
+      numbers.push(result.data.number);
+    }
+    const read = async (sort: string) => {
+      const pages = await Promise.all([0, 2, 4].map(offset =>
+        api.get(path + `/table?sort=${sort}&limit=2&offset=${offset}`)));
+      return pages.flatMap(page => page.data.items.map((row: { number: number }) => row.number));
+    };
+    expect(await read('title&dir=desc')).toEqual(numbers);
+    expect(await read('due&dir=asc')).toEqual([numbers[1], numbers[3], numbers[4], numbers[0], numbers[2]]);
+    expect(await read('due&dir=desc')).toEqual([numbers[4], numbers[1], numbers[3], numbers[0], numbers[2]]);
+  });
+
   it('Table: Order as the list, sort by column (empty dates last), pages with total number', async () => {
     expect(titles(await T(ana, ''))).toEqual(['Zelte, Planen', 'Busse buchen', 'Anmeldung prüfen', 'Ausweise drucken', 'Essen bestellen', 'Getränke', 'Gehaltsliste']);
     expect(titles(await T(ana, 'sort=due'))).toEqual(['Zelte, Planen', 'Busse buchen', 'Gehaltsliste', 'Anmeldung prüfen', 'Getränke', 'Ausweise drucken', 'Essen bestellen']);

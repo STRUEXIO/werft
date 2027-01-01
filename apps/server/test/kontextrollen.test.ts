@@ -67,6 +67,22 @@ dbDescribe('Contextual roles', () => {
     expect(c.items.find((x) => x.id === task)!.roles!.map((x) => x.role)).toEqual(['liefert', 'prüft']);
   });
 
+  it('keeps task matches unique across titles and roles and applies both access scopes', async () => {
+    const ids = async (viewer: User, q: string, project = pid) => {
+      const result = await as(viewer).get('/api/search?q=' + encodeURIComponent(q) + '&project=' + project);
+      expect(result.status).toBe(200);
+      return result.data.tasks.map((t: { id: string }) => t.id);
+    };
+    expect(await ids(ana, 'Technik')).toEqual([task]);
+    expect(await ids(ana, 'Patin')).toEqual([task]);
+    expect(await ids(ben, 'Technik')).toEqual([task]);
+    expect(await ids(ben, 'Patin')).toEqual([]);
+    expect(await ids(gast, 'Beamer')).toEqual([]);
+    expect(await ids(ana, 'Technik', randomUUID())).toEqual([]);
+    expect(await ids(ana, 'Te%nik')).toEqual([]);
+    expect(await ids(ana, 'Te_hnik')).toEqual([]);
+  });
+
   it('Rights unchanged: without personal data right nothing (even not about search), guests never; activation shows', async () => {
     const t = await links(ben, 'task', task);
     expect(JSON.stringify(t)).not.toContain('Alex');

@@ -6,6 +6,15 @@ const card = (x: Partial<ProjectCardDto>): ProjectCardDto =>
   ({ id: 'p', name: 'P', phase: 'active', startDate: null, endDate: null, health: null, overdueTasks: 0, nextMilestone: null, leads: [], ...x }) as ProjectCardDto;
 
 describe('Portfolio (P24)', () => {
+  it('groups budget and risk warnings without changing the delay filter', () => {
+    const p = card({ highRisk: true, budgetDeficit: true });
+    const date = '2026-12-29';
+    expect(attentionOf(p, date)?.reasons).toEqual(['budgetDeficit', 'highRisk']);
+    expect(applyFilter([p], { lead: null, late: true }, date)).toEqual([]);
+    expect(attentionOf({ ...p, overdueTasks: 1 }, date)?.reasons).toEqual(['overdue', 'budgetDeficit', 'highRisk']);
+    expect(attentionOf({ ...p, phase: 'done' }, date)).toBeNull();
+  });
+
   it('Delay: overdue, milestone, end, critical – not when completed, not when “at risk”', () => {
     const today = '2026-10-27';
     expect(lateReasons(card({}), today)).toEqual([]);

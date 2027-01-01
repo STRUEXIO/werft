@@ -18,6 +18,7 @@ import type { SessionUser } from '../../app/context.js';
 import { AppError, forbidden, notFound, unprocessable, versionConflict } from '../../app/errors.js';
 import { db, schema, type Tx } from '../../platform/db/index.js';
 import { emitEvent, lastSeq, notifyMeChanged } from '../../platform/events.js';
+import { currentLanguage } from '../../platform/i18n/index.js';
 import { enqueueMail, mailEnabled } from '../../platform/mail.js';
 import { runOperation } from '../../platform/ops.js';
 import * as repo from './repository.js';
@@ -99,8 +100,8 @@ async function createInvitation(
   if (sendEmail) await enqueueMail(tx, {
     to: email,
     log: { kind: 'invitation', workspaceId, actorId: inviter.id },
-    // ADR 0244: the invitee has no account yet – the invitation arrives in the inviter's language
-    ...((inviter as { language?: 'en' | 'de' | null }).language ? { lang: (inviter as { language?: 'en' | 'de' | null }).language! } : {}),
+    // Capture the active language before the mail worker loses the request context.
+    lang: inviter.language ?? currentLanguage(),
     subject: projectName ? `Einladung zu „${projectName}“` : `Einladung in „${workspaceName}“`,
     lines: [
       'Hallo,',
@@ -280,7 +281,16 @@ export async function sendInvitation(actor: SessionUser, workspaceId: string, in
     await requireWorkspace(actor, workspaceId, 'admin', tx);
     const row = await openInvitationByToken(tx, input.token, true);
     if (!row || row.inv.workspaceId !== workspaceId || row.inv.id !== invitationId || row.inv.role === 'guest') throw invalidInvitation();
-    await enqueueMail(tx, { to: row.inv.email, log: { kind: 'invitation', workspaceId, actorId: actor.id }, ...(actor.language ? { lang: actor.language } : {}), subject: 'Einladung in „' + row.wsName + '“', lines: ['Hallo,', actor.name + ' lädt dich in die Arbeitsgruppe „' + row.wsName + '“ in Werft ein.', 'Die Einladung ist bis ' + row.inv.expiresAt.toLocaleDateString(actor.language === 'en' ? 'en-GB' : 'de-DE', { timeZone: config.timeZone }) + ' gültig.'], button: { label: 'Einladung annehmen', url: acceptUrlOf(input.token) } });
+    const lang = actor.language ?? currentLanguage();
+    const expiry = row.inv.expiresAt.toLocaleDateString(lang === 'en' ? 'en-GB' : 'de-DE', { timeZone: config.timeZone });
+    await enqueueMail(tx, {
+      to: row.inv.email,
+      log: { kind: 'invitation', workspaceId, actorId: actor.id },
+      lang,
+      subject: 'Einladung in „' + row.wsName + '“',
+      lines: ['Hallo,', actor.name + ' lädt dich in die Arbeitsgruppe „' + row.wsName + '“ in Werft ein.', 'Die Einladung ist bis ' + expiry + ' gültig.'],
+      button: { label: 'Einladung annehmen', url: acceptUrlOf(input.token) },
+    });
     await emitEvent(tx, { scope: scopeOf(workspaceId), workspaceId, type: 'invitation.changed', actorId: actor.id, opId: input.opId, entityId: invitationId });
     return { queued: true as const };
   });

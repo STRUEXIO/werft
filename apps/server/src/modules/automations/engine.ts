@@ -1,3 +1,4 @@
+import { dueBatch, scheduledMs, stillActive } from './timed.js';
 import { and, asc, eq, inArray, isNull, lte, sql } from 'drizzle-orm';
 import { createHash, randomUUID } from 'node:crypto';
 import { addDays as addDaysIn, addWorkdays, addWorkdays as addWorkdaysIn, formatDayDe, todayIn, utcToZoned } from '@werft/domain';
@@ -58,25 +59,25 @@ function concerns(rule: { recipe: string; params: Record<string, unknown> }, s: 
 
 type Rule = typeof automationRule.$inferSelect;
 type Effect = { text: string; run: (opId: string) => Promise<unknown> };
-type Plan = { ok: true; target: { kind: string; id: string; title: string | null }; effects: Effect[] } | { ok: false; reason: string; target: { kind: string; id: string; title: string | null } | null };
+type Plan = { ok: true; missing?: string; notes?: string[]; target: { kind: string; id: string; title: string | null }; effects: Effect[] } | { ok: false; reason: string; target: { kind: string; id: string; title: string | null } | null };
 
 const opIdFor = (runKey: string, i: number) => `auto_${createHash('sha256').update(`${runKey}#${i}`).digest('hex').slice(0, 40)}`;
 
 /** Execution identity: the owner – only as long as she is project management and active in the workspace */
 async function executor(rule: Rule): Promise<(ProjectCtx & { role: string; access: Access }) | null> {
   if (!rule.ownerId) return null;
-  const [u] = await db.select({ id: schema.user.id, name: schema.user.name, email: schema.user.email }).from(schema.user).where(eq(schema.user.id, rule.ownerId));
+  const [u] = await db.select({ id: schema.user.id, name: schema.user.name, email: schema.user.email, loginBlocked: schema.user.loginBlocked }).from(schema.user).where(eq(schema.user.id, rule.ownerId));
   const [m] = await db.select({ role: projectMember.role }).from(projectMember).where(and(eq(projectMember.projectId, rule.projectId), eq(projectMember.userId, rule.ownerId)));
   const [w] = await db.select({ suspended: schema.workspaceMember.suspended }).from(schema.workspaceMember).where(and(eq(schema.workspaceMember.workspaceId, rule.workspaceId), eq(schema.workspaceMember.userId, rule.ownerId)));
-  if (!u || m?.role !== 'lead' || !w || w.suspended) return null;
+  if (!u || u.loginBlocked || m?.role !== 'lead' || !w || w.suspended) return null;
   const actor: SessionUser = { id: u.id, name: u.name, email: u.email, isInstanceAdmin: false };
   return { actor, workspaceId: rule.workspaceId, projectId: rule.projectId, role: 'lead', access: await accessFor(db, rule.projectId, u.id, 'lead') };
 }
 
-async function record(rule: Rule, runKey: string, depth: number, state: 'done' | 'skipped' | 'failed', reason: string, target: { kind: string; id: string; title: string | null } | null, effects: string[]) {
+async function record(rule: Rule, runKey: string, depth: number, state: 'done' | 'skipped' | 'failed', reason: string, target: { kind: string; id: string; title: string | null } | null, effects: string[], missing?: string) {
   await db
     .update(automationRun)
-    .set({ state, reason, effects, targetKind: target?.kind ?? null, targetId: target?.id ?? null, targetTitle: target?.title?.slice(0, 300) ?? null, updatedAt: new Date() })
+    .set({ state, reason, effects, finishedAt: new Date(), missingAssignment: missing ? { userId: missing } : null, targetKind: target?.kind ?? null, targetId: target?.id ?? null, targetTitle: target?.title?.slice(0, 300) ?? null, updatedAt: new Date() })
     .where(eq(automationRun.runKey, runKey));
   await db.transaction(async (tx) => {
     await emitEvent(tx, { scope: { type: 'project', id: rule.projectId }, workspaceId: rule.workspaceId, type: 'automation.run', actorId: null, opId: null, entityId: rule.id, payload: { ruleId: rule.id } });
@@ -91,20 +92,25 @@ export async function execute(rule: Rule, s: Signal, depth: number, chain: strin
   const runKey = `${rule.id}:${rule.version}:${s.key}`;
   const inserted = await db
     .insert(automationRun)
-    .values({ workspaceId: rule.workspaceId, projectId: rule.projectId, ruleId: rule.id, ruleVersion: rule.version, runKey, state: 'running', depth, targetKind: s.target.kind, targetId: s.target.kind === 'project' ? null : s.target.id })
+    .values({ workspaceId: rule.workspaceId, projectId: rule.projectId, ruleId: rule.id, ruleVersion: rule.version, runKey, state: 'running', scheduledAt: s.schedule ? new Date(s.schedule.at) : null, scheduleZone: s.schedule?.zone, depth, targetKind: s.target.kind, targetId: s.target.kind === 'project' ? null : s.target.id })
     .onConflictDoNothing()
     .returning({ id: automationRun.id });
   if (!inserted.length) {
     const [prev] = await db.select().from(automationRun).where(eq(automationRun.runKey, runKey));
     const stale = prev?.state === 'running' && prev.updatedAt.getTime() < Date.now() - 10 * 60_000;
     if (!prev || !(stale || (opts.force && prev.state === 'failed'))) return { state: (prev?.state === 'running' ? 'skipped' : prev?.state) ?? 'skipped', reason: 'Schon ausgeführt.', effects: prev?.effects ?? [] };
-    await db.update(automationRun).set({ state: 'running', updatedAt: new Date() }).where(eq(automationRun.runKey, runKey));
+    const [claimed] = await db.update(automationRun).set({ state: 'running', updatedAt: new Date(), finishedAt: null })
+      .where(and(eq(automationRun.runKey, runKey), eq(automationRun.state, prev.state),
+        prev.state === 'running' ? sql`${automationRun.updatedAt} < now() - interval '10 minutes'` : undefined))
+      .returning({ id: automationRun.id });
+    if (!claimed) return { state: 'skipped', reason: 'Schon ausgeführt.', effects: [] };
   }
   if (chain.includes(rule.id)) return finish('skipped', 'Diese Regel würde sich selbst auslösen – übersprungen.', null, []);
   if (depth >= MAX_DEPTH) return finish('skipped', `Kettenlimit erreicht (höchstens ${MAX_DEPTH} Regeln hintereinander).`, null, []);
+  if (s.schedule && !await stillActive(rule)) return finish('skipped', 'Die Regel wurde inzwischen geändert – der alte Lauf wird nicht wiederholt.', null, []);
   const ctx = await executor(rule);
   if (!ctx) {
-    await db.update(automationRule).set({ state: 'error', problem: 'Die Person, in deren Namen die Regel handelt, ist nicht mehr Projektleitung.', updatedAt: new Date() }).where(eq(automationRule.id, rule.id));
+    await db.update(automationRule).set({ state: 'error', problem: 'Die Person, in deren Namen die Regel handelt, ist nicht mehr Projektleitung.', updatedAt: new Date() }).where(and(eq(automationRule.id, rule.id), eq(automationRule.version, rule.version)));
     return finish('failed', 'Nicht mehr berechtigt: Die Regel handelt im Namen einer Person, die nicht mehr Projektleitung ist.', null, []);
   }
   let plan: Plan;
@@ -114,6 +120,7 @@ export async function execute(rule: Rule, s: Signal, depth: number, chain: strin
     return finish('failed', `Vorbereitung fehlgeschlagen: ${err instanceof Error ? err.message : String(err)}`, null, []);
   }
   if (!plan.ok) return finish('skipped', plan.reason, plan.target, []);
+  if (s.schedule && !await stillActive(rule)) return finish('skipped', 'Die Regel wurde inzwischen geändert – der alte Lauf wird nicht wiederholt.', plan.target, []);
   const done: string[] = [];
   try {
     await automationScope.run({ depth: depth + 1, chain: [...chain, rule.id], ruleName: rule.name }, async () => {
@@ -125,7 +132,12 @@ export async function execute(rule: Rule, s: Signal, depth: number, chain: strin
   } catch (err) {
     return finish('failed', `Abgebrochen: ${err instanceof Error ? err.message : String(err)}`, plan.target, done);
   }
-  return finish('done', 'Ausgeführt.', plan.target, done);
+  if (plan.missing) {
+    const reason = done.length ? 'Teilweise ausgeführt. Zuweisung fehlt.' : 'Zuweisung fehlt.';
+    await record(rule, runKey, depth, 'failed', [reason, ...plan.notes ?? []].join(' '), plan.target, done, plan.missing);
+    return { state: 'failed', reason, effects: done };
+  }
+  return finish('done', ['Ausgeführt.', ...plan.notes ?? []].join(' '), plan.target, done);
 
   async function finish(state: 'done' | 'skipped' | 'failed', reason: string, target: { kind: string; id: string; title: string | null } | null, effects: string[]) {
     await record(rule, runKey, depth, state, reason, target ?? { kind: s.target.kind, id: s.target.id, title: null }, effects);
@@ -136,7 +148,7 @@ export async function execute(rule: Rule, s: Signal, depth: number, chain: strin
 /** Preview/test run: same planning, without writing effect */
 export async function preview(ctx: ProjectCtx & { role: string; access: Access }, recipe: RecipeKey, params: unknown, s: Signal): Promise<AutomationPreviewDto> {
   const plan = await planRule(recipe, params, s, ctx);
-  return plan.ok ? { wouldRun: true, reason: 'Würde ausgeführt.', effects: plan.effects.map((e) => e.text), target: plan.target } : { wouldRun: false, reason: plan.reason, effects: [], target: plan.target };
+  return plan.ok ? { wouldRun: !!plan.effects.length, reason: plan.notes?.join(' ') || 'Würde ausgeführt.', effects: [...plan.effects.map((e) => e.text), ...plan.notes ?? []], target: plan.target } : { wouldRun: false, reason: plan.reason, effects: [], target: plan.target };
 }
 
 /* ---------- Building blocks ---------- */
@@ -154,7 +166,10 @@ async function resolveAssignee(ctx: ProjectCtx, a: AssignTo | undefined, actorId
     id = p?.settings?.roles?.find((r) => r.key === a.roleKey)?.userId ?? null;
   }
   if (!id) return null;
-  const [m] = await db.select({ role: projectMember.role }).from(projectMember).where(and(eq(projectMember.projectId, ctx.projectId), eq(projectMember.userId, id)));
+  const [m] = await db.select({ role: projectMember.role }).from(projectMember)
+    .innerJoin(schema.workspaceMember, and(eq(schema.workspaceMember.workspaceId, ctx.workspaceId), eq(schema.workspaceMember.userId, projectMember.userId)))
+    .innerJoin(schema.user, eq(schema.user.id, projectMember.userId))
+    .where(and(eq(projectMember.projectId, ctx.projectId), eq(projectMember.userId, id), eq(schema.workspaceMember.suspended, false), eq(schema.user.loginBlocked, false)));
   if (!m || m.role === 'guest') return null;
   const acc = await accessFor(db, ctx.projectId, id, m.role);
   return acc.sees(areaId) ? id : null;
@@ -552,7 +567,7 @@ async function planA14(p: RecipeParams['A14'], s: Signal, ctx: ProjectCtx & { ac
   const [t] = await db.select().from(task).where(and(eq(task.id, s.target.id), eq(task.projectId, ctx.projectId), isNull(task.archivedAt)));
   if (!t) return { ok: false, reason: 'Die Aufgabe gibt es nicht mehr.', target: null };
   const target = { kind: 'task', id: t.id, title: t.title };
-  if (!seesTask(ctx.access, { id: t.id, areaId: t.areaId })) return { ok: false, reason: 'Die Aufgabe liegt außerhalb der Sicht der Regel.', target };
+  if (!seesTask(ctx.access, { id: t.id, areaId: t.areaId })) return { ok: false, reason: 'Die Aufgabe liegt außerhalb der Sicht der Regel.', target: null };
   const assignees = (await db.select({ id: schema.taskAssignee.userId }).from(schema.taskAssignee).where(eq(schema.taskAssignee.taskId, t.id))).map((x) => x.id);
   // The trigger against the today Check stand (the occasion may be obsolete)
   if (p.when.kind === 'status' && t.statusId !== p.when.statusId) return { ok: false, reason: 'Die Aufgabe ist nicht mehr in dieser Spalte.', target };
@@ -577,7 +592,11 @@ async function planA14(p: RecipeParams['A14'], s: Signal, ctx: ProjectCtx & { ac
   if (w.kind === 'dueChanged' && w.change !== 'any' && s.detail && s.detail !== w.change) return { ok: false, reason: 'Bedingung nicht erfüllt: Die Fälligkeit wurde anders geändert.', target };
   if (w.kind === 'dueReached') {
     if (t.completedAt) return { ok: false, reason: 'Die Aufgabe ist erledigt.', target };
-    if (!t.dueDate || addDaysIn(t.dueDate, w.offsetDays) !== s.day) return { ok: false, reason: 'Die Fälligkeit hat sich inzwischen geändert.', target };
+    const matches = w.offsetMinutes === undefined
+      ? t.dueDate && addDaysIn(t.dueDate, w.offsetDays) === s.day
+      : s.schedule && !!(await db.select({ id: task.id }).from(task).where(and(eq(task.id, t.id),
+        sql`${scheduledMs(w.offsetMinutes)} = ${Date.parse(s.schedule.at)}::bigint`))).length;
+    if (!matches) return { ok: false, reason: 'Die Fälligkeit hat sich inzwischen geändert.', target };
   }
   if (w.kind === 'checklistDone') {
     const [n] = await db.select({ open: sql<number>`count(*) filter (where not ${schema.checklistItem.done})::int`, all: sql<number>`count(*)::int` }).from(schema.checklistItem).where(eq(schema.checklistItem.taskId, t.id));
@@ -607,9 +626,16 @@ async function planA14(p: RecipeParams['A14'], s: Signal, ctx: ProjectCtx & { ac
   const effects: Effect[] = [];
   // Competent persons according to the actions of this rule (a note "to the competent persons" also reaches those just assigned)
   const planned = [...assignees];
+  const notes: string[] = [];
+  let missing: string | undefined;
   for (const a of p.then) {
     if (a.kind === 'assign') {
       const uid = await resolveAssignee(ctx, a.to, s.actorId, t.areaId);
+      if (!uid && a.to.kind !== 'none') {
+        missing ??= a.to.kind === 'person' ? a.to.userId : a.to.kind;
+        notes.push('Zielperson nicht verfügbar oder ohne Zugriff.');
+      }
+      if (uid && assignees.includes(uid)) notes.push('Person bereits zuständig.');
       if (uid && !planned.includes(uid)) planned.push(uid);
       if (uid && !assignees.includes(uid)) effects.push({ text: `${await userName(uid)} zuständig machen`, run: (opId) => changeAssignees(ctx, t.id, { opId, add: [uid], remove: [] }) });
     } else if (a.kind === 'status') {
@@ -670,8 +696,8 @@ async function planA14(p: RecipeParams['A14'], s: Signal, ctx: ProjectCtx & { ac
       });
     }
   }
-  if (!effects.length) return { ok: false, reason: 'Nichts zu tun – die Aufgabe hat das schon.', target };
-  return { ok: true, target, effects };
+  if (!effects.length && !missing) return { ok: false, reason: notes.join(' ') || 'Nichts zu tun – die Aufgabe hat das schon.', target };
+  return { ok: true, target, effects, notes, missing };
 }
 
 /* ---------- A08: Time rule (daily reconciliation) ---------- */
@@ -717,6 +743,37 @@ export async function sweepTimeRules(today = todayIn(config.timeZone)) {
   }
 }
 
+// Scan durable deadlines on startup and on the minute clock. Only the current
+// rule version can claim a run, and a moved task gets a different key.
+export async function sweepTimedRules(now = new Date()) {
+  const rules = await db.select().from(automationRule).where(and(
+    eq(automationRule.trigger, 'time.taskDue'), eq(automationRule.state, 'active'),
+    sql`${automationRule.params}->'when' ? 'offsetMinutes'`,
+  ));
+  for (const rule of rules) {
+    const parsed = recipeParams.A14.safeParse(rule.params);
+    if (!parsed.success || parsed.data.when.kind !== 'dueReached') continue;
+    const minutes = parsed.data.when.offsetMinutes;
+    if (minutes === undefined) continue;
+    const project = await getProject(db, rule.projectId);
+    if (!project || project.archivedAt || projectSettings(project).template) continue;
+    const owner = await executor(rule);
+    if (!owner) {
+      await db.update(automationRule).set({ state: 'error', problem: 'Die Person, in deren Namen die Regel handelt, ist nicht mehr Projektleitung.', updatedAt: new Date() }).where(and(eq(automationRule.id, rule.id), eq(automationRule.version, rule.version), eq(automationRule.state, 'active')));
+      continue;
+    }
+    for (const row of await dueBatch(rule, minutes, now, owner.access)) {
+      if (!await stillActive(rule)) break;
+      const at = new Date(row.at);
+      await execute(rule, {
+        workspaceId: rule.workspaceId, projectId: rule.projectId, trigger: 'time.taskDue',
+        target: { kind: 'task', id: row.id }, key: `clock:${row.id}:${row.at}`, actorId: null,
+        schedule: { at: at.toISOString(), zone: config.timeZone }, day: utcToZoned(at, config.timeZone).day,
+      }, 0, []);
+    }
+  }
+}
+
 /**
  * ADR 0377: own rule “Date reached” – N days before/after the due date of open tasks. Each task per due date
  * and interval is not more than once (run key); missed days are not made up.
@@ -724,6 +781,7 @@ export async function sweepTimeRules(today = todayIn(config.timeZone)) {
 async function sweepTaskDue(rule: Rule, today: string) {
   const parsed = recipeParams.A14.safeParse(rule.params);
   if (!parsed.success || parsed.data.when.kind !== 'dueReached') return;
+  if (parsed.data.when.offsetMinutes !== undefined) return;
   const offset = parsed.data.when.offsetDays;
   const project = await getProject(db, rule.projectId);
   if (!project || project.archivedAt || projectSettings(project).template) return;

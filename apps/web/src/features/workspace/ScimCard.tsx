@@ -30,6 +30,7 @@ function CopyLine({ value, testId }: { value: string; testId: string }) {
 export function ScimCard({ workspaceId }: { workspaceId: string }) {
   const key = ['ws', workspaceId, 'scim-tokens'];
   const q = useQuery({ queryKey: key, queryFn: () => api.get<{ items: ScimTokenDto[] }>(`/api/workspaces/${workspaceId}/scim-tokens`) });
+  const [groups, setGroups] = useState(false);
   const [name, setName] = useState('');
   const [created, setCreated] = useState<ScimTokenCreatedDto | null>(null);
   const [busy, setBusy] = useState(false);
@@ -38,7 +39,8 @@ export function ScimCard({ workspaceId }: { workspaceId: string }) {
     e.preventDefault();
     setBusy(true);
     try {
-      setCreated(await api.post<ScimTokenCreatedDto>(`/api/workspaces/${workspaceId}/scim-tokens`, { opId: newOpId(), id: newUuid(), name: name.trim() }));
+      setCreated(await api.post<ScimTokenCreatedDto>(`/api/workspaces/${workspaceId}/scim-tokens`, { opId: newOpId(), id: newUuid(), name: name.trim(), groups }));
+      setGroups(false);
       setName('');
       void queryClient.invalidateQueries({ queryKey: key });
     } catch (x) {
@@ -78,6 +80,10 @@ export function ScimCard({ workspaceId }: { workspaceId: string }) {
         </div>
       )}
       <form onSubmit={(e) => void create(e)} className="mt-3 flex flex-wrap gap-2">
+        <label className="flex w-full items-start gap-2 text-sm">
+          <input type="checkbox" className="mt-1" checked={groups} onChange={e => setGroups(e.target.checked)} />
+          <span>{t('scim.groups')}<span className="block text-xs text-zinc-500">{t('scim.groupHint')}</span></span>
+        </label>
         <Input value={name} onChange={(e) => setName(e.target.value)} maxLength={80} required placeholder={t('scim.name')} aria-label={t('scim.name')} className="min-w-0 flex-1" />
         <Button type="submit" busy={busy} disabled={!name.trim()}>
           {t('scim.create')}
@@ -89,6 +95,7 @@ export function ScimCard({ workspaceId }: { workspaceId: string }) {
             <li key={x.id} className="flex flex-wrap items-center gap-2 px-3 py-2" data-scim-token={x.name}>
               <span className="min-w-0 flex-1">
                 <span className="font-medium">{x.name}</span>
+                {x.groups && <span className="block text-xs">{t('scim.groups')}</span>}
                 <span className="block text-xs text-zinc-500">{[x.prefix + '…', x.lastUsedAt ? t('scim.used', { when: formatWhen(x.lastUsedAt) }) : t('scim.unused')].join(' · ')}</span>
               </span>
               <Button variant="ghost" onClick={() => void revoke(x)}>

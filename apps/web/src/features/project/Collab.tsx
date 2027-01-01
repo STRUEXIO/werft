@@ -1,3 +1,4 @@
+import { attachmentLabels } from '../project/attachmentLabels.js';
 import { activityText } from './activityText.js';
 export { activityText } from './activityText.js';
 import { imagePreviewUrl } from '../../platform/imagePreview.js';
@@ -8,7 +9,7 @@ import type { ActivityDto, AttachmentDto, ProjectMemberDto } from '@werft/contra
 import { formatWhen, t, locale } from '../../i18n/index.js';
 import { useRights } from '../../platform/rights.js';
 import { api, newOpId } from '../../platform/api.js';
-import { keys, queryClient, useActivity, useAttachments, useFollow, useMe } from '../../platform/queries.js';
+import { keys, queryClient, useActivity, useAttachments, useFollow, useMe, useProjectSnapshot } from '../../platform/queries.js';
 import { upsertAttachment } from '../../platform/realtime.js';
 import { outbox } from '../../platform/sync.js';
 import { toast } from '../../platform/toast.js';
@@ -124,6 +125,7 @@ export function Attachments({ projectId, taskId, members, isLead }: Ctx) {
   const input = useRef<HTMLInputElement>(null);
   const names = memberNames(members);
   const items = q.data?.items ?? [];
+  const labels = attachmentLabels(items);
   const [previewId, setPreviewId] = useState<string | null>(null);
   const shown = items.find(a => a.id === previewId);
 
@@ -156,9 +158,11 @@ export function Attachments({ projectId, taskId, members, isLead }: Ctx) {
   function attachment(a: AttachmentDto, label = a.name) {
     const image = (INLINE_IMAGE_TYPES as readonly string[]).includes(a.mime);
     const mine = a.uploaderId === me;
+    const position = labels.get(a.id);
+    const actionName = position ? label + ' · ' + position : label;
     return (
       <li key={a.id} data-attachment-id={a.id} className="group flex items-center gap-2 rounded-lg px-1 py-1 hover:bg-zinc-50 dark:hover:bg-zinc-900">
-        <button type="button" onClick={() => setPreviewId(a.id)} aria-label={t('attach.preview', { name: label })} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-left">
+        <button type="button" onClick={() => setPreviewId(a.id)} aria-label={t('attach.preview', { name: actionName })} className="flex min-h-11 min-w-0 flex-1 items-center gap-2 rounded-lg text-left">
         {image ? (
           <img src={imagePreviewUrl(`/api/attachments/${a.id}`, 320)} alt="" loading="lazy" className="size-10 shrink-0 rounded-md border border-zinc-200 object-cover dark:border-zinc-800" />
         ) : (
@@ -168,14 +172,15 @@ export function Attachments({ projectId, taskId, members, isLead }: Ctx) {
         )}
         <span className="min-w-0 flex-1">
           <span className="block truncate text-sm">{label}</span>
+          {position && <span className="block text-xs font-medium">{position}</span>}
           <span className="block text-xs text-zinc-500">{t('attach.meta', { size: formatBytes(a.size), name: label === a.name ? nameOr(names, a.uploaderId) : formatWhen(a.createdAt) })}</span>
         </span>
         </button>
-        <a href={`/api/attachments/${a.id}`} download={a.name} aria-label={t('attach.download', { name: label })} className="grid size-11 shrink-0 place-items-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+        <a href={`/api/attachments/${a.id}`} download={a.name} aria-label={t('attach.download', { name: actionName })} className="grid size-11 shrink-0 place-items-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
           <Download className="size-4" aria-hidden />
         </a>
         {(mine || isLead) && rights.remove && (
-          <button type="button" onClick={() => remove(a)} aria-label={t('attach.delete', { name: label })} className="grid size-9 place-items-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
+          <button type="button" onClick={() => remove(a)} aria-label={t('attach.delete', { name: actionName })} className="grid size-9 place-items-center rounded-lg text-zinc-500 hover:bg-zinc-100 dark:hover:bg-zinc-800">
             <Trash2 className="size-4" aria-hidden />
           </button>
         )}
@@ -227,6 +232,7 @@ export function Attachments({ projectId, taskId, members, isLead }: Ctx) {
           }}
         />
       </div>
+      {labels.size > 0 && <p className="text-xs text-zinc-500">{t('attach.duplicates')}</p>}
       <ul className="space-y-1">
         {regular.map(a => attachment(a))}
         {drafts.length > 0 && (
@@ -263,7 +269,7 @@ export function Attachments({ projectId, taskId, members, isLead }: Ctx) {
           </li>
         ))}
       </ul>
-      {shown && <Suspense fallback={<p role="status">{t('common.loading')}</p>}><AttachmentPreview key={shown.id} attachment={shown} onClose={() => setPreviewId(null)} /></Suspense>}
+      {shown && <Suspense fallback={<p role="status">{t('common.loading')}</p>}><AttachmentPreview key={shown.id} attachment={shown} position={labels.get(shown.id)} onClose={() => setPreviewId(null)} /></Suspense>}
     </section>
   );
 }
@@ -271,7 +277,7 @@ export function Attachments({ projectId, taskId, members, isLead }: Ctx) {
 /* ---------- Comments ---------- */
 
 const TaskComments = lazy(() => import('./TaskComments.js'));
-export function Comments(p: Ctx) {
+export function Comments(p: Ctx & { completionVersion?: number | null }) {
   return <Suspense fallback={<p>{t('common.loading')}</p>}><TaskComments {...p} /></Suspense>;
 }
 
@@ -427,6 +433,10 @@ export function ActivityList({
   const all = q.data?.pages.flatMap((p) => p.items) ?? [];
   const items = limit ? all.slice(0, limit) : all;
   const names = memberNames(members);
+  const snapshot = useProjectSnapshot(projectId, false).data;
+  if (snapshot && snapshot.project.role !== 'guest') {
+    for (const former of snapshot.formerMembers) if (!names.has(former.userId)) names.set(former.userId, former.name);
+  }
   if (q.isPending)
     return (
       <Loading>

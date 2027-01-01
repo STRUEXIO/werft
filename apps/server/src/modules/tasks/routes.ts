@@ -78,6 +78,7 @@ const schedulePreviewInput = z.object({ taskId: z.string().uuid(), dueDate: z.is
 const scheduleApplyInput = schedulePreviewInput.extend({ signature: z.string().regex(/^[0-9a-f]{64}$/), opId: opIdSchema });
 const scheduleUndoInput = z.object({ operationId: opIdSchema, opId: opIdSchema });
 
+tasks.get('/projects/:pid/schedule/critical', async c => c.json(await schedule.critical(await projectCtx(c, c.req.param('pid')))));
 tasks.get('/projects/:pid/schedule/conflicts', async c => c.json(await schedule.conflicts(await projectCtx(c, c.req.param('pid')))));
 tasks.post('/projects/:pid/schedule/preview', async c => {
   const ctx = await projectCtx(c, c.req.param('pid'));

@@ -59,6 +59,7 @@ interface Sub {
   /** most recently applied seq; events up to here are ignored (no duplicate application) */
   cursor: number;
   refs: number;
+  cancelRefresh?: () => void;
 }
 
 /**
@@ -67,7 +68,7 @@ interface Sub {
  * recharged from the last cursor. Events patch the query cache in a targeted manner instead of reloading
  * everything.
  */
-class Realtime {
+export class Realtime {
   private ws: WebSocket | null = null;
   private subs = new Map<string, Sub>();
   private attempt = 0;
@@ -122,6 +123,7 @@ class Realtime {
     window.removeEventListener('online', this.wake);
     this.ws?.close();
     this.ws = null;
+    for (const sub of this.subs.values()) sub.cancelRefresh?.();
     this.subs.clear();
   }
 
@@ -136,12 +138,14 @@ class Realtime {
       if (cursor > sub.cursor) sub.cursor = cursor;
     } else {
       this.subs.set(key, { scope, cursor, refs: 1 });
-      this.send({ type: 'subscribe', scope, after: cursor });
+      this.send({ type: 'subscribe', taskBatches: true, scope, after: cursor });
     }
+    const owner = this.subs.get(key);
     return () => {
       const s = this.subs.get(key);
-      if (!s) return;
+      if (!s || s !== owner) return;
       if (--s.refs <= 0) {
+        s.cancelRefresh?.();
         this.subs.delete(key);
         this.send({ type: 'unsubscribe', scope });
         if (scope.type === 'project') presence.clear(scope.id);
@@ -203,7 +207,7 @@ class Realtime {
       this.attempt = 0;
       this.setStatus('online');
       void queryClient.invalidateQueries({ queryKey: ['messenger'] });
-      for (const s of this.subs.values()) this.send({ type: 'subscribe', scope: s.scope, after: s.cursor });
+      for (const s of this.subs.values()) if (!s.cancelRefresh) this.send({ type: 'subscribe', taskBatches: true, scope: s.scope, after: s.cursor });
       clearInterval(this.ping);
       this.ping = setInterval(() => this.send({ type: 'ping' }), 25_000);
       for (const set of this.collab.values()) for (const ch of set) ch.open();
@@ -240,6 +244,15 @@ class Realtime {
       return;
     }
     switch (msg.type) {
+      case 'task-batch':
+        for (const item of msg.items) {
+          try {
+            this.handle(item);
+          } catch (err) {
+            console.error('Live-Nachricht', err);
+          }
+        }
+        return;
       case 'event': {
         const sub = this.subs.get(scopeKey(msg.event.scope));
         if (!sub || msg.event.seq <= sub.cursor) return;
@@ -257,14 +270,30 @@ class Realtime {
       case 'presence':
         presence.set(msg.projectId, msg.people);
         return;
-      case 'resync':
+      case 'resync': {
         resetSearch();
-        // Gap too big: reload the stand; the subscription then restarts with the new cursor
-        this.subs.delete(scopeKey(msg.scope));
-        void queryClient.invalidateQueries({ queryKey: msg.scope.type === 'workspace' ? keys.workspace(msg.scope.id) : keys.project(msg.scope.id) });
+        const scope = msg.scope;
+        const sub = this.subs.get(scopeKey(scope));
+        if (!sub || sub.cancelRefresh) return;
+        // Keep references across the gap. A cache patch must never stand in for a server snapshot.
+        const snapshot = scope.type === 'workspace' ? keys.members(scope.id) : keys.snapshot(scope.id);
+        const cache = queryClient.getQueryCache();
+        sub.cancelRefresh = cache.subscribe(event => {
+          if (event.type !== 'updated' || event.action.type !== 'success' || event.action.manual) return;
+          if (event.query !== cache.find({ queryKey: snapshot, exact: true })) return;
+          const cursor = (event.query.state.data as { cursor?: number } | undefined)?.cursor;
+          if (cursor === undefined || this.subs.get(scopeKey(scope)) !== sub) return;
+          sub.cancelRefresh?.();
+          delete sub.cancelRefresh;
+          sub.cursor = cursor;
+          this.send({ type: 'subscribe', taskBatches: true, scope, after: cursor });
+        });
+        void queryClient.invalidateQueries({ queryKey: scope.type === 'workspace' ? keys.workspace(scope.id) : keys.project(scope.id) });
         return;
+      }
       case 'revoked':
         resetSearch();
+        this.subs.get(scopeKey(msg.scope))?.cancelRefresh?.();
         this.subs.delete(scopeKey(msg.scope));
         // 0.158 (ADR 0164): canceling ongoing retrievals – a late response must not return revoked data
         void queryClient.cancelQueries({ queryKey: msg.scope.type === 'workspace' ? keys.workspace(msg.scope.id) : keys.project(msg.scope.id) });
@@ -381,7 +410,7 @@ function applyProjectEvent(e: EventDto) {
   const pid = e.scope.id;
   if (e.type === 'journal.comment.changed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'journal', 'comments'] });
   if (e.type === 'journal.changed') { void queryClient.invalidateQueries({ queryKey: ['p', pid, 'journal'] }); void queryClient.invalidateQueries({ queryKey: ['p', pid, 'links'] }); }
-  if (/^(task|list|status|area|project)\./.test(e.type)) void queryClient.invalidateQueries({ queryKey: ['p', pid, 'statistics'], refetchType: 'active' });
+  if (e.type !== 'task.changed' && /^(task|list|status|area|project)\./.test(e.type)) void queryClient.invalidateQueries({ queryKey: ['p', pid, 'statistics'], refetchType: 'active' });
   if (e.type === 'profile.changed') { void queryClient.invalidateQueries({ queryKey: keys.snapshot(pid) }); void queryClient.invalidateQueries({ queryKey: keys.notifications }); return; }
   if (e.type === 'settings.changed') {
     for (const queryKey of [['admin'], ['appearance'], keys.config]) void queryClient.invalidateQueries({ queryKey });
@@ -402,7 +431,8 @@ function applyProjectEvent(e: EventDto) {
   // Table and Calendar (P16) are server views (sorted, filtered): bundled reload when open
   if (e.type.startsWith('task.') || e.type.startsWith('list.') || e.type.startsWith('status.') || e.type === 'label.removed' || e.type.startsWith('field.')) refreshViews(pid);
   // Stage C: “changed since” on open approvals – for changes to task, note or file
-  if (e.type === 'task.changed' || e.type === 'page.changed' || e.type.startsWith('file.')) void queryClient.invalidateQueries({ queryKey: ['p', pid, 'approvals'], refetchType: 'active' });
+  if (e.type === 'task.changed') refreshTaskReferences(pid);
+  if (e.type === 'page.changed' || e.type.startsWith('file.')) void queryClient.invalidateQueries({ queryKey: ['p', pid, 'approvals'], refetchType: 'active' });
   if (e.type === 'share.changed') void queryClient.invalidateQueries({ queryKey: ['shares', pid] });
   // ADR 0064: Project input – Reload list, task and forms specifically (only if open)
   if (e.type.startsWith('intake.')) void queryClient.invalidateQueries({ queryKey: ['p', pid, 'intake'], refetchType: 'active' });
@@ -417,6 +447,9 @@ function applyProjectEvent(e: EventDto) {
   if (e.type === 'resource.changed' || e.type === 'shift.changed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'resources'], refetchType: 'active' });
   if (e.type === 'goal.changed' || e.type === 'risk.changed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'goals'], refetchType: 'active' });
   if (e.type === 'poll.changed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'polls'], refetchType: 'active' });
+  if (e.type === 'time.changed' || e.type === 'budget.changed') {
+    void queryClient.invalidateQueries({ queryKey: ['p', pid, 'report'], refetchType: 'active' });
+  }
   if (e.type === 'time.changed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'time'], refetchType: 'active' });
   // F11 (ADR 0289)
   if (e.type === 'task.agents') void queryClient.invalidateQueries({ queryKey: ['agents', e.entityId] });
@@ -449,7 +482,7 @@ function applyProjectEvent(e: EventDto) {
   if (e.type === 'status.rule.changed' || e.type === 'field.removed' || e.type === 'field.changed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'statusRules'] });
   if (e.type.startsWith('task.') || e.type === 'approval.changed' || e.type === 'status.rule.changed') void queryClient.invalidateQueries({ queryKey: ['p', pid, 'transitions'], refetchType: 'active' });
   // ADR 0167 (W1): Condition and title of references follow the content (done, canceled, renamed) – only open lists
-  if (/^(task|comment|approval|event|decision|page|talk|goal|risk|shift|intake)\./.test(e.type)) void queryClient.invalidateQueries({ queryKey: ['p', pid, 'links'], refetchType: 'active' });
+  if (e.type !== 'task.changed' && /^(task|comment|approval|event|decision|page|talk|goal|risk|shift|intake)\./.test(e.type)) void queryClient.invalidateQueries({ queryKey: ['p', pid, 'links'], refetchType: 'active' });
   if (e.type.startsWith('comment.')) void queryClient.invalidateQueries({ queryKey: ['p', pid, 'journal'], refetchType: 'active' });
   // Project Island W12: next steps are calculated by the server – reloaded in a targeted manner if appropriate changes are made (only if open)
   if (e.type.startsWith('task.') || e.type.startsWith('file.') || e.type === 'approval.changed' || e.type.startsWith('talk.') || e.type === 'link.changed' || e.type === 'access.changed')
@@ -634,6 +667,7 @@ function applyProjectEvent(e: EventDto) {
     }
     case 'project.member.changed':
     case 'project.member.removed':
+      void queryClient.invalidateQueries({ queryKey: ['p', pid, 'approvalRuns'] });
       // Guest list of the line (releases, P21) with reload
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'guests'] });
       void queryClient.invalidateQueries({ queryKey: keys.snapshot(pid) });
@@ -817,6 +851,20 @@ export function upsertStatus(pid: string, s: TaskStatusDto) {
   });
 }
 
+// Fixed windows keep derived views updating even under continuous writes.
+// Actual approval events, removals and access changes retain their immediate handling.
+const referenceTimers = new Set<string>();
+export function refreshTaskReferences(pid: string) {
+  if (referenceTimers.has(pid)) return;
+  referenceTimers.add(pid);
+  setTimeout(() => {
+    referenceTimers.delete(pid);
+    for (const kind of ['links', 'approvals']) {
+      void queryClient.invalidateQueries({ queryKey: ['p', pid, kind], refetchType: 'active' });
+    }
+  }, 500);
+}
+
 const countTimers = new Map<string, ReturnType<typeof setTimeout>>();
 /** Counter open/completed per list come with the snapshot; reload bundled after task changes (3 s) – redraw less often */
 export function refreshCounts(pid: string) {
@@ -825,6 +873,7 @@ export function refreshCounts(pid: string) {
     pid,
     setTimeout(() => {
       countTimers.delete(pid);
+      void queryClient.invalidateQueries({ queryKey: ['p', pid, 'statistics'], refetchType: 'active' });
       void queryClient.invalidateQueries({ queryKey: keys.snapshot(pid), refetchType: 'active' });
       void queryClient.invalidateQueries({ queryKey: ['p', pid, 'overview'], refetchType: 'active' });
     }, 3000),

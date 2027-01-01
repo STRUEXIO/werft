@@ -12,6 +12,7 @@ const query = (c: Context<AppEnv>): audit.AuditQuery => {
   const g = c.req.query('group');
   const before = Number(c.req.query('before'));
   return {
+    projectId: c.req.query('projectId') || undefined,
     from: c.req.query('from')?.slice(0, 30),
     to: c.req.query('to')?.slice(0, 30),
     group: (AUDIT_GROUPS as readonly string[]).includes(g ?? '') ? (g as AuditGroup) : undefined,

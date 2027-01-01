@@ -5,7 +5,7 @@ import type { EventDto, Scope } from './events.js';
 export type ClientMessage =
   | { type: 'ping' }
   /** Subscribe to stream; `after` = last known seq (snapshot cursor), missed is delivered */
-  | { type: 'subscribe'; scope: Scope; after: number }
+  | { type: 'subscribe'; scope: Scope; after: number; taskBatches?: boolean }
   | { type: 'unsubscribe'; scope: Scope }
   /** Presence (P9): I am in this project (zero = nowhere) and have this task open if necessary */
   | { type: 'presence'; projectId: string | null; taskId: string | null }
@@ -26,6 +26,7 @@ export type ServerMessage =
   /** ADR 0364: someone is writing in a chat where I am a member */
   | { type: 'chat-typing'; conversationId: string; userId: string }
   | { type: 'event'; event: EventDto }
+  | { type: 'task-batch'; items: { type: 'event'; event: EventDto }[] }
   | { type: 'subscribed'; scope: Scope; lastSeq: number }
   /** Cursor to old or gap: Reload stand and subscribe again */
   | { type: 'resync'; scope: Scope }

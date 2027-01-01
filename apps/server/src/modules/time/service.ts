@@ -26,7 +26,7 @@ function requireMember(ctx: TimeCtx) {
   if (ctx.access?.guest || ctx.role === 'guest') throw forbidden('Zeiten erfassen Leitung und Mitglieder des Projekts.');
 }
 
-async function emitTime(tx: Tx, ctx: TimeCtx, opId: string, id: string) {
+export async function emitTime(tx: Tx, ctx: TimeCtx, opId: string, id: string) {
   // no content event, no meaning (meta) – only “reload”
   await emitEvent(tx, { scope: { type: 'project', id: ctx.projectId }, workspaceId: ctx.workspaceId, type: 'time.changed', actorId: ctx.actor.id, opId, entityId: id, payload: { id } });
 }

@@ -1,3 +1,4 @@
+import { reportOverloads } from '../capacity/service.js';
 import { Hono } from 'hono';
 import { createBaselineInput } from '@werft/contracts';
 import { type AppEnv } from '../../app/context.js';
@@ -13,7 +14,13 @@ const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 reportRoutes.get('/projects/:pid/report', async (c) => {
   const b = c.req.query('baseline');
   if (b && !uuid.test(b)) throw badRequest('Ungültiger Basisplan.');
-  return c.json(await service.report(await rctx(c), b));
+  const ctx = await rctx(c);
+  const report = await service.report(ctx, b);
+  if (ctx.role === 'lead' && !report.guestView && !ctx.access.preview) {
+    const conflicts = await reportOverloads(ctx.actor, ctx.workspaceId, ctx.projectId);
+    if (conflicts.length) report.capacityWarning = { workspaceId: ctx.workspaceId, conflicts };
+  }
+  return c.json(report);
 });
 reportRoutes.get('/projects/:pid/baselines', async (c) => c.json({ items: await service.listBaselines(await rctx(c)) }));
 reportRoutes.post('/projects/:pid/baselines', async (c) => {

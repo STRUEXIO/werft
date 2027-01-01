@@ -1,7 +1,7 @@
 import { descriptionText, copyDescription, mentionsIn, serializeDescription, validDescription, type DescriptionNode } from '@werft/domain';
 import { validateDescriptionImages } from '../attachments/service.js';
 import { validMentions } from '../comments/service.js';
-import { signal } from '../automations/signal.js';
+import { hasActiveSignalRule, signal } from '../automations/signal.js';
 import { remapWorkflowRules } from '../automations/workflow.js';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
 import { DEPENDENCIES_MAX, type DependenciesDto, type TaskOrigin } from '@werft/contracts';
@@ -12,7 +12,7 @@ import { fields as fieldsOf } from '../fields/repository.js';
 import { checkContactValue, contactIdsOf, idsOf, isProjectMember, syncContactRoles, valueOf, withoutContactValues, type FV } from '../fields/contacts.js';
 import { checkEventValue } from '../fields/events.js';
 import { allowsContacts, allowsMembers, FIELD_PERSONS_MAX } from '@werft/domain';
-import { follow, followersOf, notify } from '../notifications/service.js';
+import { follow, followCreatedTasks, followersOf, notify } from '../notifications/service.js';
 import { assertArea, assertPrivateTarget } from '../areas/service.js';
 import { accessFor, ctxSeesStructure, seesStructure, emitAccessChanged, retagEvents, seesTask, type Access } from '../access/service.js';
 import type { StatusCategory } from '@werft/domain';
@@ -21,7 +21,7 @@ import type { SessionUser } from '../../app/context.js';
 import { AppError, noSafeList, notFound, unprocessable, unsafeTarget, versionConflict } from '../../app/errors.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { db, schema, type Tx } from '../../platform/db/index.js';
-import { emitEvent } from '../../platform/events.js';
+import { emitEvent, emitEvents, type EmitInput } from '../../platform/events.js';
 import { runOperation } from '../../platform/ops.js';
 import { touchActivity } from '../projects/repository.js';
 import * as repo from './repository.js';
@@ -45,8 +45,15 @@ export interface ProjectCtx {
 const scopeOf = (projectId: string) => ({ type: 'project' as const, id: projectId });
 
 /** `meta` = entry in the course (package P6); without `meta` the event remains pure live comparison */
-export async function emitTask(tx: Tx, ctx: ProjectCtx, opId: string | null, dto: TaskDto, meta?: ActivityMeta | null) {
-  await emitEvent(tx, {
+export async function emitTask(tx: Tx, ctx: ProjectCtx, opId: string | null, dto: TaskDto, meta?: ActivityMeta | null, insertedArea?: string | null) {
+  // INSERT RETURNING includes the trigger-assigned area. Null is a known project-wide area.
+  const area = insertedArea === undefined ? await areaOfTask(tx, dto.id) : insertedArea;
+  await emitEvent(tx, taskEvent(ctx, opId, dto, area, meta));
+  await touchActivity(tx, ctx.projectId);
+}
+
+function taskEvent(ctx: ProjectCtx, opId: string | null, dto: TaskDto, area: string | null, meta?: ActivityMeta | null): EmitInput {
+  return {
     scope: scopeOf(ctx.projectId),
     workspaceId: ctx.workspaceId,
     type: 'task.changed',
@@ -55,9 +62,8 @@ export async function emitTask(tx: Tx, ctx: ProjectCtx, opId: string | null, dto
     entityId: dto.id,
     payload: dto,
     meta: meta ? { taskId: dto.id, title: dto.title, ...meta } : null,
-    area: await areaOfTask(tx, dto.id), task: dto.id,
-  });
-  await touchActivity(tx, ctx.projectId);
+    area, task: dto.id,
+  };
 }
 
 /** Area of a task (run from its list by trigger) */
@@ -137,7 +143,10 @@ async function targetList(tx: Tx, ctx: ProjectCtx, listId: string | undefined, f
   }
   if (!list) throw notFound('Diese Liste gibt es in diesem Projekt nicht.');
   // Block List: Inserts in the same list run consecutively, positions do not conflict
-  if (!listId) await repo.getList(tx, projectId, list.id, true);
+  if (!listId) {
+    list = await repo.getList(tx, projectId, list.id, true);
+    if (!list || !ctxSeesStructure(ctx, list.areaId)) throw notFound('Diese Liste gibt es in diesem Projekt nicht.');
+  }
   return list;
 }
 
@@ -216,17 +225,49 @@ export async function signalCreated(tx: Tx, ctx: { workspaceId: string; projectI
   await signal(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, trigger: 'task.created', target: { kind: 'task', id: taskId }, key: `created:${taskId}`, actorId: ctx.actor.id, detail });
 }
 
+type InsertInput = Omit<CreateTaskInput, 'opId'> & { description?: string | null; descriptionDoc?: DescriptionNode | null; startDate?: string | null; eventBinding?: TaskEventBinding | null; origin?: TaskOrigin };
+type ImportTarget = {
+  list: Awaited<ReturnType<typeof targetList>>;
+  statuses: Map<string, typeof taskStatus.$inferSelect>;
+};
+
+/** Resolve and lock one import destination for this transaction only. */
+export async function prepareTaskImport(tx: Tx, ctx: ProjectCtx, opId: string, listId: string | undefined, held: { n: number }) {
+  // Take the foreign key lock before the workflow locks, in the same order as category changes.
+  await tx.execute(sql`select id from project where id = ${ctx.projectId} for key share`);
+  const list = await targetList(tx, ctx, listId);
+  const rows = await repo.lockListStatuses(tx, list);
+  const target: ImportTarget = { list, statuses: new Map(rows.map(row => [row.id, row])) };
+  const insert = (input: Omit<InsertInput, 'listId'> & { statusId: string }) =>
+    insertTaskRow(tx, ctx, opId, { ...input, listId: list.id }, undefined, held, target);
+  async function tryPasteTitles(titles: string[], statusId: string) {
+    const status = target.statuses.get(statusId);
+    if (!status || status.category === 'done') return null;
+    // Keep per-task transition checks and fallback counts when rules exist.
+    const { statusRule } = schema;
+    const [rule] = await tx.select({ id: statusRule.id }).from(statusRule)
+      .where(and(eq(statusRule.projectId, ctx.projectId), eq(statusRule.statusId, statusId))).limit(1);
+    if (rule) return null;
+    return insertTitles(tx, ctx, opId, list.id, statusId, titles, 'paste');
+  }
+  return { insert, tryPasteTitles };
+}
+
 /**
  * Create a task within an ongoing operation (also for other modules, e.g., “Make a task out of a message”,
  * P13). `description` only for such indications of origin.
  */
-export async function insertTask(tx: Tx, ctx: ProjectCtx, opId: string, input: Omit<CreateTaskInput, 'opId'> & { description?: string | null; descriptionDoc?: DescriptionNode | null; startDate?: string | null; eventBinding?: TaskEventBinding | null; origin?: TaskOrigin }, from?: DerivedFrom, held?: { n: number }): Promise<TaskDto> {
+export async function insertTask(tx: Tx, ctx: ProjectCtx, opId: string, input: InsertInput, from?: DerivedFrom, held?: { n: number }): Promise<TaskDto> {
+  return insertTaskRow(tx, ctx, opId, input, from, held);
+}
+
+async function insertTaskRow(tx: Tx, ctx: ProjectCtx, opId: string, input: InsertInput, from?: DerivedFrom, held?: { n: number }, target?: ImportTarget): Promise<TaskDto> {
   {
     // Subtask (one level): belongs to the list of the parent task, without a section
     const parent = input.parentId ? await repo.getTaskRow(tx, ctx.projectId, input.parentId, true) : null;
     if (input.parentId && !parent) throw notFound('Die übergeordnete Aufgabe gibt es nicht mehr.');
     if (parent?.parentId) throw unprocessable('Unteraufgaben haben keine eigenen Unteraufgaben.');
-    const list = await targetList(tx, ctx, parent ? parent.listId : input.listId, parent ? undefined : from, opId);
+    const list = target?.list ?? await targetList(tx, ctx, parent ? parent.listId : input.listId, parent ? undefined : from, opId);
     const sectionId = parent ? null : (input.sectionId ?? null);
     if (sectionId) {
       const [sec] = await tx.select().from(schema.section).where(and(eq(schema.section.id, sectionId), eq(schema.section.listId, list.id)));
@@ -240,8 +281,12 @@ export async function insertTask(tx: Tx, ctx: ProjectCtx, opId: string, input: O
     } else {
       position = keyBetween(await repo.lastPositionInList(tx, list.id), null);
     }
-    let status = input.statusId ? await repo.getStatus(tx, ctx.projectId, input.statusId) : await repo.firstStatusOf(tx, ctx.projectId, 'open', list.id);
-    if (!status || !(await repo.statusesForList(tx, ctx.projectId, list.id)).some(s => s.id === status!.id)) throw unprocessable('Diesen Status gibt es in dieser Liste nicht.', { statusId: ['unbekannt'] });
+    // Resolve both explicit and default statuses from the effective workflow of the locked list.
+    let status = input.statusId
+      ? target ? target.statuses.get(input.statusId)
+        : (await repo.statusesForList(tx, ctx.projectId, list.id)).find(column => column.id === input.statusId)
+      : await repo.firstStatusOf(tx, ctx.projectId, 'open', list.id);
+    if (!status) throw unprocessable('Diesen Status gibt es in dieser Liste nicht.', { statusId: ['unbekannt'] });
     const assignees = [...new Set(input.assigneeIds ?? [])];
     // ADR 0170: Creating directly in the target status checks its prerequisites (predecessor / approval does not yet exist).
     // Import ()`held`: instead of canceling, create and count in the first open state.
@@ -291,9 +336,10 @@ export async function insertTask(tx: Tx, ctx: ProjectCtx, opId: string, input: O
     if (labelIds.length) await tx.insert(schema.taskLabel).values(labelIds.map((labelId) => ({ projectId: ctx.projectId, taskId: row!.id, labelId })));
     await follow(tx, ctx.projectId, row!.id, [ctx.actor.id, ...assignees]);
     if (input.myDay) await tx.insert(schema.myDay).values({ userId: ctx.actor.id, projectId: ctx.projectId, taskId: row!.id }).onConflictDoNothing();
-    if (assignees.length) await notify(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, taskId: row!.id, kind: 'assigned', actorId: ctx.actor.id, title: input.title, detail: await taskDetail(tx, ctx.projectId, row!.id), userIds: assignees });
-    const dto = await reload(tx, ctx, row!.id);
-    await emitTask(tx, ctx, opId, dto, { action: 'created' });
+    // notify excludes the actor. Avoid building a full notification for self-assignment.
+    if (assignees.some(id => id !== ctx.actor.id)) await notify(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, taskId: row!.id, kind: 'assigned', actorId: ctx.actor.id, title: input.title, detail: await taskDetail(tx, ctx.projectId, row!.id), userIds: assignees });
+    const dto = await repo.insertedTaskDto(tx, row!, assignees, labelIds);
+    await emitTask(tx, ctx, opId, dto, { action: 'created' }, row!.areaId);
     await signalCreated(tx, ctx, row!.id, input.origin);
     if (parent) await emitParentCounts(tx, ctx, opId, parent.id);
     if (await touchesScopedGuest(tx, ctx.projectId, [ctx.actor.id, ...assignees], parent?.id)) await emitAccessChanged(tx, ctx, opId);
@@ -328,7 +374,7 @@ export async function insertSubtask(tx: Tx, ctx: ProjectCtx, opId: string, paren
     .returning();
   await follow(tx, ctx.projectId, row!.id, [ctx.actor.id]);
   const dto = await reload(tx, ctx, row!.id);
-  await emitTask(tx, ctx, opId, dto, { action: 'created' });
+  await emitTask(tx, ctx, opId, dto, { action: 'created' }, row!.areaId);
   await signalCreated(tx, ctx, row!.id);
   if (await touchesScopedGuest(tx, ctx.projectId, [ctx.actor.id], parentId)) await emitAccessChanged(tx, ctx, opId);
   return dto;
@@ -462,23 +508,40 @@ export async function createTasksBulk(ctx: ProjectCtx, input: { opId: string; ti
   const { opId, ...request } = input;
   return runOperation<{ items: TaskDto[] }>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'task.bulk', request: { projectId: ctx.projectId, ...request } }, 201, async (tx) => {
     const list = await targetList(tx, ctx, input.listId);
-    const keys = keysBetween(await repo.lastPositionInList(tx, list.id), null, input.titles.length);
     const open = await repo.firstStatusOf(tx, ctx.projectId, 'open', list.id);
-    const boardKeys = keysBetween(await maxBoard(tx, ctx.projectId, open!.id), null, input.titles.length);
-    const rows = await tx
-      .insert(task)
-      .values(input.titles.map((title, i) => ({ workspaceId: ctx.workspaceId, projectId: ctx.projectId, listId: list.id, title, statusId: open!.id, position: keys[i]!, boardPosition: boardKeys[i]!, createdBy: ctx.actor.id })))
-      .returning({ id: task.id });
-    const items: TaskDto[] = [];
-    for (const r of rows) {
-      await follow(tx, ctx.projectId, r.id, [ctx.actor.id]);
-      const dto = await reload(tx, ctx, r.id);
-      items.push(dto);
-      await emitTask(tx, ctx, opId, dto, { action: 'created' });
-      await signalCreated(tx, ctx, r.id);
-    }
-    return { items };
+    return { items: await insertTitles(tx, ctx, opId, list.id, open!.id, input.titles, 'bulk') };
   });
+}
+
+// Prepare positions before the first insert takes the transactional project number counter.
+async function insertTitles(tx: Tx, ctx: ProjectCtx, opId: string, listId: string, statusId: string, titles: string[], source: 'paste' | 'bulk') {
+  const keys = keysBetween(await repo.lastPositionInList(tx, listId), null, titles.length);
+  const boardKeys = keysBetween(await maxBoard(tx, ctx.projectId, statusId), null, titles.length);
+  const rows = await tx
+    .insert(task)
+    .values(titles.map((title, i) => ({ workspaceId: ctx.workspaceId, projectId: ctx.projectId, listId, title, statusId, position: keys[i]!, boardPosition: boardKeys[i]!, createdBy: ctx.actor.id })))
+    .returning();
+  // The number trigger runs in input order. RETURNING itself has no ordering guarantee.
+  rows.sort((a, b) => a.number - b.number);
+  // The BEFORE INSERT trigger has already populated the area on every returned row.
+  const items = await Promise.all(rows.map(row => repo.insertedTaskDto(tx, row, [], [])));
+  const events = items.map((dto, i) => taskEvent(ctx, opId, dto, rows[i]!.areaId, { action: 'created' }));
+  const scoped = source === 'paste' && await touchesScopedGuest(tx, ctx.projectId, [ctx.actor.id]);
+  if (scoped || await hasActiveSignalRule(tx, ctx.projectId, 'task.created')) {
+    // Preserve per-task ordering when other work can be interleaved with creation events.
+    for (const [i, row] of rows.entries()) {
+      await follow(tx, ctx.projectId, row.id, [ctx.actor.id]);
+      await emitEvent(tx, events[i]!);
+      await signalCreated(tx, ctx, row.id, source === 'paste' ? 'manual' : undefined);
+      if (scoped) await emitAccessChanged(tx, ctx, opId);
+    }
+  } else {
+    await followCreatedTasks(tx, ctx.projectId, rows.map(row => row.id), ctx.actor.id);
+    await emitEvents(tx, events);
+  }
+  // Defer the project activity write until all per-task work is complete.
+  if (items.length) await touchActivity(tx, ctx.projectId);
+  return items;
 }
 
 // A delayed undo can cross exactly one automatic move, never a user edit.
@@ -830,14 +893,35 @@ async function spawnNext(tx: Tx, ctx: ProjectCtx, opId: string, row: typeof task
   if (await touchesScopedGuest(tx, ctx.projectId, [ctx.actor.id, ...assignees], row.parentId)) await emitAccessChanged(tx, ctx, opId);
 }
 
-export async function changeAssignees(ctx: ProjectCtx, taskId: string, input: { opId: string; add: string[]; remove: string[] }) {
+export async function changeAssignees(ctx: ProjectCtx, taskId: string, input: { opId: string; add: string[]; remove: string[] }, repair?: { runId: string; expectedVersion: number }) {
   const { opId, ...request } = input;
-  return runOperation<TaskDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'task.assignees', request: { taskId, ...request } }, 200, async (tx) => {
+  return runOperation<TaskDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: repair ? 'automation.reassign' : 'task.assignees', request: { taskId, ...request, ...(repair && { ...repair, projectId: ctx.projectId }) } }, 200, async (tx) => {
     const row = await repo.getTaskRow(tx, ctx.projectId, taskId, true);
     if (!row) throw notFound('Diese Aufgabe gibt es nicht mehr.');
     const add = [...new Set(input.add)].filter((u) => !input.remove.includes(u));
     await assertMembers(tx, ctx.projectId, add, row.areaId, row.id);
     const before = (await tx.select({ userId: taskAssignee.userId }).from(taskAssignee).where(eq(taskAssignee.taskId, taskId))).map((r) => r.userId);
+    if (repair) {
+      const { requireProject } = await import('../projects/policy.js');
+      const lead = await requireProject(ctx.actor, ctx.projectId, 'lead', tx);
+      if (lead.role !== 'lead' || !seesTask(lead.access, row)) throw notFound();
+      const [run] = await tx.select().from(schema.automationRun).where(and(eq(schema.automationRun.id, repair.runId),
+        eq(schema.automationRun.projectId, ctx.projectId), eq(schema.automationRun.targetId, taskId))).for('update');
+      if (!run?.missingAssignment || run.missingAssignment.repairedBy || run.targetKind !== 'task' || run.state !== 'failed') throw notFound();
+      if (row.completedAt || row.archivedAt || before.length || row.version !== repair.expectedVersion) throw versionConflict(await reload(tx, ctx, taskId));
+      const replacement = add[0];
+      if (!replacement || add.length !== 1 || input.remove.length) throw notFound();
+      const [eligible] = await tx.select({ role: projectMember.role }).from(projectMember)
+        .innerJoin(schema.workspaceMember, and(eq(schema.workspaceMember.workspaceId, ctx.workspaceId), eq(schema.workspaceMember.userId, projectMember.userId)))
+        .innerJoin(schema.user, eq(schema.user.id, projectMember.userId))
+        .where(and(eq(projectMember.projectId, ctx.projectId), eq(projectMember.userId, replacement),
+          eq(schema.workspaceMember.suspended, false), eq(schema.user.loginBlocked, false))).for('share');
+      if (!eligible || eligible.role === 'guest') throw notFound();
+      await tx.update(schema.automationRun).set({ missingAssignment: { ...run.missingAssignment, repairedBy: ctx.actor.id, replacement }, updatedAt: new Date() })
+        .where(eq(schema.automationRun.id, run.id));
+      await emitEvent(tx, { scope: scopeOf(ctx.projectId), workspaceId: ctx.workspaceId, type: 'automation.run', actorId: ctx.actor.id,
+        opId, entityId: run.ruleId, payload: { ruleId: run.ruleId } });
+    }
     const added = add.filter((u) => !before.includes(u));
     const removed = input.remove.filter((u) => before.includes(u));
     if (add.length) await tx.insert(taskAssignee).values(add.map((userId) => ({ projectId: ctx.projectId, taskId, userId }))).onConflictDoNothing();
@@ -1520,16 +1604,64 @@ export async function removeStatus(ctx: ProjectCtx, statusId: string, input: { o
 }
 
 /** Anyone who leaves the project is no longer responsible for open tasks (such as KaBa cleanupLostAccess) */
-export async function unassignFromOpenTasks(tx: Tx, ctx: ProjectCtx, userId: string, opId: string | null) {
-  const rows = await tx
-    .select({ id: task.id, version: task.version })
-    .from(taskAssignee)
-    .innerJoin(task, eq(task.id, taskAssignee.taskId))
-    .where(and(eq(taskAssignee.projectId, ctx.projectId), eq(taskAssignee.userId, userId), isNull(task.completedAt), isNull(task.archivedAt)));
+export interface Handover {
+  replacement: string;
+  signature: string;
+}
+
+function openAssignments(q: Tx | typeof db, projectId: string, userId: string) {
+  return q.select({ id: task.id, version: task.version, title: task.title, areaId: task.areaId,
+    sole: sql<boolean>`not exists (select 1 from ${taskAssignee} other where other.task_id = ${task.id} and other.user_id <> ${userId})` })
+    .from(taskAssignee).innerJoin(task, eq(task.id, taskAssignee.taskId))
+    .where(and(eq(taskAssignee.projectId, projectId), eq(taskAssignee.userId, userId), isNull(task.completedAt), isNull(task.archivedAt)))
+    .orderBy(asc(task.id));
+}
+
+function visibleHandover(rows: Awaited<ReturnType<typeof openAssignments>>, access: Access) {
+  const candidates = rows.filter(r => r.sole && seesTask(access, r));
+  const signature = createHash('sha256').update(JSON.stringify(candidates.map(r => [r.id, r.version]))).digest('hex');
+  return { signature, tasks: candidates.map(({ id, title }) => ({ id, title })) };
+}
+
+export async function previewHandover(projectId: string, userId: string, access: Access) {
+  return visibleHandover(await openAssignments(db, projectId, userId), access);
+}
+
+export async function unassignFromOpenTasks(tx: Tx, ctx: ProjectCtx, userId: string, opId: string | null, transfer?: Handover) {
+  // Lock in stable order, then read the current co-assignees after any concurrent edit.
+  await openAssignments(tx, ctx.projectId, userId).for('update', { of: task });
+  const rows = await openAssignments(tx, ctx.projectId, userId);
+  const move = new Set<string>();
+  if (transfer) {
+    const { requireProject } = await import('../projects/policy.js');
+    const lead = await requireProject(ctx.actor, ctx.projectId, 'lead', tx);
+    if (lead.role !== 'lead' || userId === ctx.actor.id || transfer.replacement === userId) throw notFound();
+    const current = visibleHandover(rows, lead.access);
+    if (transfer.signature !== current.signature || !current.tasks.length) throw versionConflict(null);
+    const { workspaceMember: wm, user } = schema;
+    const [recipient] = await tx.select({ role: projectMember.role }).from(projectMember)
+      .innerJoin(wm, and(eq(wm.workspaceId, ctx.workspaceId), eq(wm.userId, projectMember.userId)))
+      .innerJoin(user, eq(user.id, wm.userId))
+      .where(and(eq(projectMember.projectId, ctx.projectId), eq(projectMember.userId, transfer.replacement),
+        eq(wm.suspended, false), eq(user.loginBlocked, false))).for('share');
+    if (!recipient || recipient.role === 'guest') throw notFound();
+    const access = await accessFor(tx, ctx.projectId, transfer.replacement, recipient.role);
+    for (const t of current.tasks) move.add(t.id);
+    for (const row of rows) if (move.has(row.id) && !seesTask(access, row)) throw notFound();
+  }
   for (const r of rows) {
     await tx.delete(taskAssignee).where(and(eq(taskAssignee.taskId, r.id), eq(taskAssignee.userId, userId)));
+    const added = transfer && move.has(r.id) ? [transfer.replacement] : [];
+    if (added.length) {
+      await tx.insert(taskAssignee).values({ projectId: ctx.projectId, taskId: r.id, userId: added[0]! });
+      await follow(tx, ctx.projectId, r.id, added);
+      await notify(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, taskId: r.id, kind: 'assigned',
+        actorId: ctx.actor.id, title: r.title, detail: await taskDetail(tx, ctx.projectId, r.id), userIds: added });
+    }
     await tx.update(task).set({ version: r.version + 1, updatedAt: new Date() }).where(eq(task.id, r.id));
-    await emitTask(tx, ctx, opId, await reload(tx, ctx, r.id));
+    await emitTask(tx, ctx, opId, await reload(tx, ctx, r.id), { action: 'assigned', added, removed: [userId] });
+    for (const u of added) await signal(tx, { workspaceId: ctx.workspaceId, projectId: ctx.projectId, trigger: 'task.assigned',
+      target: { kind: 'task', id: r.id }, key: `${r.id}:${u}:${opId}`, detail: u, actorId: ctx.actor.id });
   }
 }
 
@@ -1624,4 +1756,35 @@ export async function nextStep(ctx: ProjectCtx & { access?: Access }, taskId: st
     await addLinkTx(tx, ctx, opId, { kind: 'task', id: taskId }, { kind: 'task', id: next.id }, [row.areaId, row.areaId], true, 'next');
     return { task: done, next };
   });
+}
+
+/** Batch hydration and events only for simple schedule changes without due-date automations. */
+export async function writeScheduleDates(tx: Tx, ctx: ProjectCtx, opId: string, changes: {
+  taskId: string; version: number; dueDate: string | null; startDate?: string | null;
+}[]) {
+  const ordinary = async () => {
+    for (const { taskId, version, ...patch } of changes) {
+      await updateTaskTx(tx, ctx, taskId, { expectedVersion: version, patch }, opId);
+    }
+  };
+  if (changes.length < 2 || changes.length > 1000 || changes.some(c => !c.dueDate || c.startDate !== undefined)
+    || await hasActiveSignalRule(tx, ctx.projectId, 'task.dueChanged')) return ordinary();
+
+  const rows = await tx.select().from(task).where(and(eq(task.projectId, ctx.projectId), isNull(task.archivedAt),
+    inArray(task.id, changes.map(c => c.taskId)))).orderBy(task.id).for('update');
+  const current = new Map(rows.map(r => [r.id, r]));
+  if (rows.length !== changes.length || changes.some(c => current.get(c.taskId)?.version !== c.version)) throw versionConflict(null);
+  if (rows.some(r => r.repeat || r.eventBinding || r.anchorRule || r.dueTime || r.milestone || r.completedAt)) return ordinary();
+  const updated: (typeof task.$inferSelect)[] = [];
+  for (const change of changes) {
+    const row = current.get(change.taskId)!;
+    if (row.startDate && row.startDate > change.dueDate!) throw unprocessable('Der Start liegt nach der Fälligkeit.', { startDate: ['nach Fälligkeit'] });
+    const [saved] = await tx.update(task).set({ dueDate: change.dueDate, version: row.version + 1, updatedAt: new Date() })
+      .where(and(eq(task.id, row.id), eq(task.version, row.version))).returning();
+    if (!saved) throw versionConflict(null);
+    updated.push(saved);
+  }
+  const dtos = await repo.taskDtos(tx, updated);
+  await emitEvents(tx, dtos.map(dto => taskEvent(ctx, opId, dto, current.get(dto.id)!.areaId, { action: 'updated', fields: ['dueDate'] })));
+  await touchActivity(tx, ctx.projectId);
 }

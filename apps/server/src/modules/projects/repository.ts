@@ -1,11 +1,11 @@
 import { projectColors, projectCovers } from '../administration/repository.js';
 import { memberAvatarUrl } from './avatars.js';
-import { restrictedProjects, stageOf, taskCondition, type Access } from '../access/service.js';
+import { ctxSees, seesData, restrictedProjects, stageOf, taskCondition, type Access } from '../access/service.js';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql as dsql } from 'drizzle-orm';
 import { deriveProjectKey, isLinkGuestEmail, type GuestChoice, normalizeMemberTools, todayIn, uniqueProjectKey } from '@werft/domain';
 import { config } from '../../app/config.js';
 import { DEFAULT_DISPLAY, type FormerMemberDto, type PortfolioDto, type PortfolioRowDto, type ProjectCardDto, type ProjectDisplayDto, type ProjectDto, type ProjectHome, type ProjectMemberDto, type OverviewCard } from '@werft/contracts';
-import { PROJECT_TOOLS, toolVisible, type ProjectRole, type ProjectTool, type ToolViewer } from '@werft/domain';
+import { HIGH_RISK_SCORE, PROJECT_TOOLS, toolVisible, type ProjectRole, type ProjectTool, type ToolViewer } from '@werft/domain';
 import { db, schema, type Tx } from '../../platform/db/index.js';
 
 type Q = Tx | typeof db;
@@ -125,18 +125,29 @@ export async function membership(q: Q, projectId: string, userId: string) {
 /** Project cards of the lobby: only projects in which the person is a member (island principle, admin view) */
 export async function projectCards(q: Q, workspaceId: string, userId: string, archived: boolean): Promise<ProjectCardDto[]> {
   const today = todayIn(config.timeZone);
+  // One aggregate per member project, including projects with no active tasks.
+  const counts = q
+    .select({
+      open: dsql<number>`count(*) filter (where ${task.completedAt} is null)::int`.as('open_count'),
+      done: dsql<number>`count(*) filter (where ${task.completedAt} is not null)::int`.as('done_count'),
+      overdue: dsql<number>`count(*) filter (where ${task.completedAt} is null and ${task.dueDate} < ${today}::date)::int`.as('overdue_count'),
+    })
+    .from(task)
+    .where(and(eq(task.projectId, project.id), isNull(task.archivedAt)))
+    .as('counts');
   const rows = await q
     .select({
       p: project,
       role: projectMember.role,
-      open: dsql<number>`(select count(*)::int from ${task} t where t.project_id = ${project.id} and t.completed_at is null and t.archived_at is null)`,
-      done: dsql<number>`(select count(*)::int from ${task} t where t.project_id = ${project.id} and t.completed_at is not null and t.archived_at is null)`,
-      overdue: dsql<number>`(select count(*)::int from ${task} t where t.project_id = ${project.id} and t.completed_at is null and t.archived_at is null and t.due_date < ${today}::date)`,
+      open: counts.open,
+      done: counts.done,
+      overdue: counts.overdue,
       next: dsql<{ id: string; title: string; dueDate: string } | null>`(select json_build_object('id', t.id, 'title', t.title, 'dueDate', to_char(t.due_date, 'YYYY-MM-DD')) from ${task} t
         where t.project_id = ${project.id} and t.milestone and t.completed_at is null and t.archived_at is null and t.due_date is not null order by t.due_date, t.id limit 1)`,
     })
     .from(projectMember)
     .innerJoin(project, eq(project.id, projectMember.projectId))
+    .innerJoinLateral(counts, dsql`true`)
     .where(
       and(
         eq(projectMember.userId, userId),
@@ -192,7 +203,7 @@ export async function projectCards(q: Q, workspaceId: string, userId: string, ar
     const people = new Set(memberRows.filter((m) => m.projectId === pid).map((m) => m.userId));
     return myTeams.filter((t) => t.projectIds.includes(pid) || t.memberIds.some((u) => u !== userId && people.has(u))).map((t) => ({ id: t.id, name: t.name }));
   };
-  return rows.map((r) => ({
+  const cards: ProjectCardDto[] = rows.map((r) => ({
     ...toProjectDto(r.p, r.role, restricted.get(r.p.id)),
     color: colors.get(r.p.id) ?? null,
     coverUrl: covers.get(r.p.id)?.url ?? null,
@@ -207,6 +218,43 @@ export async function projectCards(q: Q, workspaceId: string, userId: string, ar
     folderId: places.get(r.p.id) ?? null,
     teams: teamsOf(r.p.id),
   }));
+  if (!archived) await addAttentionSignals(q, cards, restricted);
+  return cards;
+}
+
+// Batch by tool, then apply the same area boundaries as the individual views
+// before adding up balances. Never expose hidden rows, totals or identifiers.
+async function addAttentionSignals(q: Q, cards: ProjectCardDto[], restricted: Map<string, Access>) {
+  const active = cards.filter(c => !c.template && c.phase !== 'done');
+  const budgets = active.filter(c => c.tools.includes('budget') && seesData(restricted.get(c.id), 'budget'));
+  const risks = active.filter(c => c.tools.includes('goals') && c.role !== 'guest');
+  if (budgets.length) {
+    const { budgetLine: line, budgetExpense, budgetCommitment } = schema;
+    // Subtract all expenses and only the unbilled remainder of each active commitment.
+    const rows = await q.select({
+      projectId: line.projectId, areaId: line.areaId,
+      balance: dsql<string>`${line.planCents}
+        - coalesce((select sum(e.amount_cents) from ${budgetExpense} e where e.line_id = ${line}.id), 0)
+        - coalesce((select sum(greatest(0, c.amount_cents - coalesce((
+            select sum(e.amount_cents) from ${budgetExpense} e
+            where e.line_id = c.line_id and e.commitment_id = c.id), 0)))
+          from ${budgetCommitment} c where c.line_id = ${line}.id and not c.cancelled), 0)`,
+    }).from(line).where(inArray(line.projectId, budgets.map(c => c.id)));
+    const totals = new Map<string, bigint>();
+    for (const row of rows) {
+      if (!ctxSees({ access: restricted.get(row.projectId) }, row.areaId)) continue;
+      totals.set(row.projectId, (totals.get(row.projectId) ?? 0n) + BigInt(row.balance));
+    }
+    for (const c of budgets) if ((totals.get(c.id) ?? 0n) < 0n) c.budgetDeficit = true;
+  }
+  if (risks.length) {
+    const risk = schema.projectRisk;
+    const rows = await q.selectDistinct({ projectId: risk.projectId, areaId: risk.areaId }).from(risk)
+      .where(and(inArray(risk.projectId, risks.map(c => c.id)), dsql`${risk.state} <> 'closed'`,
+        dsql`${risk.probability} * ${risk.severity} >= ${HIGH_RISK_SCORE}`));
+    const visible = new Set(rows.filter(r => ctxSees({ access: restricted.get(r.projectId) }, r.areaId)).map(r => r.projectId));
+    for (const c of risks) if (visible.has(c.id)) c.highRisk = true;
+  }
 }
 
 export function hasMemberRestrictions(m: typeof projectMember.$inferSelect) {
@@ -262,7 +310,7 @@ export async function formerMembers(q: Q, projectId: string): Promise<FormerMemb
   const f = schema.formerMember;
   return q
     .select({ userId: f.userId, name: f.name, guest: f.guest })
-    .from(f)
+    .from(f).innerJoin(user, eq(user.id, f.userId))
     .where(and(eq(f.projectId, projectId), dsql`not exists (select 1 from ${projectMember} m where m.project_id = ${f.projectId} and m.user_id = ${f.userId})`))
     .orderBy(asc(f.name));
 }

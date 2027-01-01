@@ -232,6 +232,7 @@ export function Sheet({
             if (otherDialog(e) || under || docked) e.preventDefault();
           }}
           onEscapeKeyDown={(e) => {
+            if (e.target instanceof HTMLInputElement && e.target.matches('[data-escape-clears]') && e.target.value) { e.preventDefault(); return; }
             if (e.target instanceof Element && e.target.closest('[data-editor-popup]')) { e.preventDefault(); return; }
             // A freshly opened portal can already be visible before Radix compares the levels in effect.
             // Escape also belongs in this short transition only to the uppermost window.

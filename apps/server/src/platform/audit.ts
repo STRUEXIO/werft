@@ -27,7 +27,7 @@ const AUDITED = [
   /^api-token\./, /^caldav\./, /^scim-token\./, /^webhook\./, /^identity\./, /^instance\./, /^admin\./, /^appearance\./,
   /^task\.import/, /^pages\.import$/, /^intake\.retention$/,
   // ADR 0301: rules act on behalf of the project lead; approvals are evidence; rates, billing and budget settings are money
-  /^automation\.(create|update|remove|package)$/, /^approval\.(request|decide|withdraw|run\.(start|substitute|withdraw))$/,
+  /^automation\.(create|update|remove|package|reassign)$/, /^approval\.(request|decide|withdraw|run\.(start|substitute|withdraw))$/,
   /^time\.(rate\.|billing$)/, /^budget\.settings$/,
 ];
 export const audited = (kind: string) => AUDITED.some((r) => r.test(kind));

@@ -5,6 +5,7 @@ import { readXlsx, XlsxError } from './xlsx.js';
 export interface SheetChoice {
   name: string;
   parsed: ParsedTaskImport;
+  separate?: ParsedTaskImport;
 }
 
 /** Excel often saves CSV as Windows-1252 – try UTF-8 first */
@@ -27,13 +28,19 @@ export async function readImportFile(f: File): Promise<ReadResult> {
   if (f.size > 10 * 1024 * 1024) return { error: 'tooLarge' };
   if (/\.xls$/i.test(f.name)) return { error: 'oldExcel' };
   try {
+    const now = new Date();
+    function choice(name: string, parse: (separate: boolean) => ParsedTaskImport): SheetChoice {
+      const parsed = parse(false);
+      return { name, parsed, separate: parsed.rows?.some(r => r.checklist) ? parse(true) : undefined };
+    }
     let found: SheetChoice[];
     if (/\.xlsx$/i.test(f.name)) {
       const all = await readXlsx(await f.arrayBuffer());
-      found = all.map((s) => ({ name: s.name, parsed: toTaskPlan(parseTableImport(s.rows)) })).filter((s) => s.parsed.plan.tasks.length > 0);
+      found = all.map(s => choice(s.name, separate => toTaskPlan(parseTableImport(s.rows, now, separate)))).filter((s) => s.parsed.plan.tasks.length > 0);
     } else {
-      const p = toTaskPlan(parseCsvImport(await readText(f)));
-      found = p.plan.tasks.length ? [{ name: '', parsed: p }] : [];
+      const text = await readText(f);
+      const sheet = choice('', separate => toTaskPlan(parseCsvImport(text, now, undefined, separate)));
+      found = sheet.parsed.plan.tasks.length ? [sheet] : [];
     }
     if (!found.length) return { error: 'empty' };
     // Select the sheet with the most tasks

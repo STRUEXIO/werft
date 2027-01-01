@@ -78,4 +78,17 @@ dbDescribe('Task moves into areas', () => {
     expect(result.status).toBe(403);
     expect((await lists()).filter(list => list.areaId === destination)).toHaveLength(0);
   });
+  it('records the actual area on creation events for general tasks, private tasks and their children', async () => {
+    const { sql } = await import('../src/platform/db/index.js');
+    const list = await api().post(`/api/projects/${pid}/lists`, { opId: op(), name: 'Private drafts', areaId: privateArea });
+    expect(list.status).toBe(201);
+    const shared = await task('Shared');
+    const restricted = await task('Restricted', { listId: list.data.id });
+    const child = await task('Child', { listId: list.data.id, parentId: restricted.id });
+    for (const [item, expected] of [[shared, null], [restricted, privateArea], [child, privateArea]] as const) {
+      const events = await sql`select scoped, area_id from event where type = 'task.changed'
+        and entity_id = ${item.id} and meta->>'action' = 'created'`;
+      expect([...events]).toEqual([{ scoped: true, area_id: expected }]);
+    }
+  });
 });

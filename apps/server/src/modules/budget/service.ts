@@ -188,11 +188,11 @@ async function basisOf(q: Q, projectId: string): Promise<BudgetBasis> {
   return (await getProject(q, projectId))?.settings?.budgetBasis ?? 'gross';
 }
 
-export async function overview(ctx: BudgetCtx): Promise<BudgetDto> {
+export async function overview(ctx: BudgetCtx, q: Q = db): Promise<BudgetDto> {
   requireBudget(ctx);
-  const rows = (await db.select().from(budgetLine).where(eq(budgetLine.projectId, ctx.projectId)).orderBy(asc(budgetLine.category), asc(budgetLine.createdAt))).filter((l) => ctxSees(ctx, l.areaId));
-  const lines = await linesDto(db, ctx, rows);
-  return { currency: CURRENCY, basis: await basisOf(db, ctx.projectId), lines, totals: lines.reduce((s, l) => addSums(s, l.sums), ZERO) };
+  const rows = (await q.select().from(budgetLine).where(eq(budgetLine.projectId, ctx.projectId)).orderBy(asc(budgetLine.category), asc(budgetLine.createdAt))).filter((l) => ctxSees(ctx, l.areaId));
+  const lines = await linesDto(q, ctx, rows);
+  return { currency: CURRENCY, basis: await basisOf(q, ctx.projectId), lines, totals: lines.reduce((s, l) => addSums(s, l.sums), ZERO) };
 }
 
 async function lockLine(tx: Tx, ctx: BudgetCtx, id: string) {

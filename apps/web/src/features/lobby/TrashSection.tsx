@@ -123,12 +123,13 @@ export function PurgeSheet({ workspaceId, project, onClose, onDone }: { workspac
             )}
           </>
         )}
-        <p>
+        {p && (p.canExportJson === false ? <p>{t('trash.recordLimited')}</p> : <p>
           <a href={`/api/projects/${project.id}/export.json`} download className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-zinc-300 px-3 hover:bg-zinc-50 dark:border-zinc-700 dark:hover:bg-zinc-800" data-export="">
             <Download className="size-4" aria-hidden /> {t('trash.export')}
           </a>
-        </p>
-        <p className="text-xs text-zinc-500">{t('trash.exportHint')}</p>
+        </p>)}
+        {p && p.canExportJson !== false && <p className="text-xs text-zinc-500">{t('trash.exportHint')}</p>}
+        <p>{t('trash.recordRestore')}</p>
         <label className="block space-y-1">
           <span>{t('trash.typeName', { name: project.name })}</span>
           <Input value={name} onChange={(e) => setName(e.target.value)} autoComplete="off" data-purge-name="" />

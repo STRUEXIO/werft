@@ -1,3 +1,4 @@
+import { loadedPanels } from '../platform/loadedPanels.js';
 import '../i18n/deLazy.js';
 import { useMemo, useRef, useState } from 'react';
 import { Check, Search } from 'lucide-react';
@@ -100,3 +101,5 @@ export function TargetPicker({ title, options, onPick, onClose, placeholder, clo
     </Sheet>
   );
 }
+
+loadedPanels.add('TargetPicker');

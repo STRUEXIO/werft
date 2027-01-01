@@ -1,6 +1,7 @@
 import { pgTable, primaryKey, text, uuid, boolean, index } from 'drizzle-orm/pg-core';
 import { user } from '../../platform/db/authSchema.js';
 import { ts } from '../../platform/db/types.js';
+import { team } from '../administration/schema.js';
 import { workspace } from '../workspaces/schema.js';
 
 /**
@@ -15,6 +16,7 @@ export const scimToken = pgTable(
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
+    groups: boolean('groups').notNull().default(false),
     prefix: text('prefix').notNull(),
     hash: text('hash').notNull().unique(),
     createdBy: text('created_by')
@@ -43,3 +45,9 @@ export const scimIdentity = pgTable(
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.userId] }), index('scim_identity_external_idx').on(t.workspaceId, t.externalId)],
 );
+
+/** Only teams created via the group endpoint may be changed through SCIM. */
+export const scimGroup = pgTable('scim_group', {
+  teamId: uuid('team_id').primaryKey().references(() => team.id, { onDelete: 'cascade' }),
+  externalId: text('external_id'),
+});

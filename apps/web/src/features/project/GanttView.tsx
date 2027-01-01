@@ -1,3 +1,4 @@
+import { CriticalPath } from './CriticalPath.js';
 import '../../i18n/deLazy.js';
 import { useContext } from 'react';
 import { useExportSource } from '../../platform/viewExport.js';
@@ -155,6 +156,7 @@ export function GanttView({ projectId, lists, listFilter, onOpen, projectKey }: 
           </>
         )}
       </p>
+      <CriticalPath projectId={projectId} allowed={rights.edit && !rights.guest} />
       {schedule.panel}
       <div className="overflow-hidden rounded-2xl border border-zinc-200 dark:border-zinc-800">
         <div className="flex border-b border-zinc-200 text-xs text-zinc-500 dark:border-zinc-800">

@@ -71,7 +71,7 @@ const volume: Driver = {
   async get(key, range) {
     const p = pathOf(key);
     const s = await stat(p);
-    return { stream: Readable.toWeb(createReadStream(p, range)) as ReadableStream, size: s.size };
+    return { stream: Readable.toWeb(createReadStream(p, range), { strategy: { highWaterMark: 2 } }) as ReadableStream, size: s.size };
   },
   async remove(key) {
     await rm(pathOf(key), { force: true });

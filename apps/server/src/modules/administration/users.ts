@@ -10,6 +10,7 @@ import { emitEvent, notifyMeChanged } from '../../platform/events.js';
 import { runOperation } from '../../platform/ops.js';
 import { enqueueMail, mailEnabled } from '../../platform/mail.js';
 import { requireAdminScope } from '../workspaces/policy.js';
+import { loginProviders } from '../identity/service.js';
 import { revokePersonalAccess } from '../../platform/revokeAccess.js';
 
 /**
@@ -32,7 +33,10 @@ export async function userDetail(actor: SessionUser, id: string): Promise<AdminU
   const sessions = await db.select({ id: s.session.id }).from(s.session).where(and(eq(s.session.userId, id), gt(s.session.expiresAt, new Date())));
   const passkeys = await db.select({ id: s.passkey.id }).from(s.passkey).where(eq(s.passkey.userId, id));
   const accounts = await db.select({ providerId: s.account.providerId, password: sql<boolean>`${s.account.password} is not null` }).from(s.account).where(eq(s.account.userId, id));
-  return { id, name: u.name, email: u.email, image: u.image, isInstanceAdmin: u.isInstanceAdmin, adminScopes: (u.adminScopes ?? []) as AdminUserDetailDto['adminScopes'], updatedAt: u.updatedAt.toISOString(), createdAt: u.createdAt.toISOString(), emailVerified: u.emailVerified, linkGuest: isLinkGuestEmail(u.email), sessionCount: sessions.length, passkeyCount: passkeys.length, providerCount: accounts.filter(a => a.providerId !== 'credential').length, hasPassword: accounts.some(a => a.providerId === 'credential' && a.password) };
+  const linked = new Set(accounts.map(a => a.providerId));
+  const eligibleProviders = u.loginBlocked || !accounts.some(a => a.providerId !== 'credential') ? [] :
+    (await loginProviders(id)).filter(p => linked.has(p.id)).map(({ label, protocol }) => ({ label, protocol }));
+  return { id, eligibleProviders, loginBlocked: u.loginBlocked, name: u.name, email: u.email, image: u.image, isInstanceAdmin: u.isInstanceAdmin, adminScopes: (u.adminScopes ?? []) as AdminUserDetailDto['adminScopes'], updatedAt: u.updatedAt.toISOString(), createdAt: u.createdAt.toISOString(), emailVerified: u.emailVerified, linkGuest: isLinkGuestEmail(u.email), sessionCount: sessions.length, passkeyCount: passkeys.length, providerCount: accounts.filter(a => a.providerId !== 'credential').length, hasPassword: accounts.some(a => a.providerId === 'credential' && a.password) };
 }
 export async function userTeams(actor: SessionUser, id: string): Promise<AdminUserTeamsDto> {
   requireAdminScope(actor, 'users');
@@ -132,5 +136,22 @@ export async function confirmEmailChange(token: string, opId: string) {
     // Record remains until expiration for idempotent repetition of the same operation, cannot change again.
     await enqueueMail(tx, { to: target.previous, log: { kind: 'email-changed', actorId: target.actorId ?? null }, subject: 'Deine Werft-Anmeldeadresse wurde geändert', lines: ['Die Anmeldeadresse deines Werft-Kontos wurde nach Bestätigung auf ' + target.email + ' geändert.', 'Falls du das nicht veranlasst hast, wende dich bitte an deine Administration.'] });
     return { changed: true };
+  });
+}
+
+/** An instance block is independent of workspace suspensions and survives provider reactivation. */
+export async function blockLogin(actor: SessionUser, id: string, input: { opId: string; expectedVersion: string; blocked: boolean }) {
+  if (!actor.isInstanceAdmin || actor.id === id) throw forbidden();
+  return runOperation({ scope: 'instance', actorId: actor.id, opId: input.opId, kind: 'user.login-block', request: { id, ...input } }, 200, async tx => {
+    await adminActor(tx, actor, id);
+    const [admin] = await tx.select().from(s.user).where(eq(s.user.id, actor.id));
+    if (!admin?.isInstanceAdmin || admin.loginBlocked) throw forbidden();
+    const u = await lockedUser(tx, id, input.expectedVersion);
+    if (u.isInstanceAdmin || isLinkGuestEmail(u.email)) throw forbidden();
+    await tx.update(s.user).set({ loginBlocked: input.blocked, updatedAt: new Date() }).where(eq(s.user.id, id));
+    const sessions = await tx.delete(s.session).where(eq(s.session.userId, id)).returning({ id: s.session.id });
+    const revoked = await revokePersonalAccess(tx, id);
+    await notifyMeChanged(tx, id);
+    return { blocked: input.blocked, sessions: sessions.length, revoked };
   });
 }

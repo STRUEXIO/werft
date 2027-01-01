@@ -1,3 +1,4 @@
+import { HIGH_RISK_SCORE } from '@werft/domain';
 import type { GoalDto, RiskDto } from '@werft/contracts';
 import { t, type MessageKey } from '../../i18n/index.js';
 import { InsightStrip, Insight } from '../../ui/Insights.js';
@@ -6,7 +7,7 @@ import { ACCENT_FROM, Meter, Num, Ring } from '../../ui/charts.js';
 export type RiskCell = { p: number; s: number };
 const level = (n: number) => t(`goals.level.${n}` as MessageKey);
 /** Matrix colour by score p×s (1…9): calm → amber → red */
-const tone = (score: number) => (score >= 6 ? '#ef4444' : score >= 3 ? '#f59e0b' : '#a3e635');
+const tone = (score: number) => (score >= HIGH_RISK_SCORE ? '#ef4444' : score >= 3 ? '#f59e0b' : '#a3e635');
 
 /** Share of the way from baseline to target – measured values only (ADR 0084) */
 export function goalShare(g: GoalDto): number | null {

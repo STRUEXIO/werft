@@ -61,6 +61,7 @@ function WorkspaceMember({ userId, workspace: w }: { userId: string; workspace: 
   {w.archived && <p className="text-xs text-zinc-500">{t('admin.assignmentArchived')}</p>}
   <div className="flex flex-wrap items-center gap-3">
    {m.role === 'guest' ? <span className="text-sm">{t('admin.assignmentRole.guest')}</span> : <Field label={t('admin.assignmentRole')}><Select aria-label={t('admin.assignmentRole')} value={m.role} disabled={action.busy || w.archived} onChange={e => void action.run(path, 'PATCH', { expectedVersion: m.version, patch: { role: e.target.value } })}><option value="member">{t('admin.assignmentRole.member')}</option><option value="admin">{t('admin.assignmentRole.admin')}</option></Select></Field>}
+   <p className="text-xs">{t('admin.onlyWorkspace')}</p>
    <Button busy={action.busy} disabled={w.archived} onClick={() => void action.run(path, 'PATCH', { expectedVersion: m.version, patch: { suspended: !m.suspended } })}>{t(m.suspended ? 'admin.unblockWorkspace' : 'admin.blockWorkspace')}</Button>
    <Button variant="ghost" disabled={w.archived || action.busy} onClick={() => setRemove(true)}>{t('admin.removeWorkspace')}</Button>
   </div>

@@ -15,6 +15,7 @@ dbDescribe('Basic plan and status report', () => {
   let ana: User;
   let gast: User;
   let pid: string;
+  let admin: string;
   const as = (u: User) => client(app, u.cookie);
   const task = async (title: string, dueDate: string, milestone = false) => {
     const t = (await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title })).data;
@@ -25,7 +26,7 @@ dbDescribe('Basic plan and status report', () => {
   beforeAll(async () => {
     await resetDatabase();
     app = await makeApp();
-    let admin: string;
+
     ({ cookie: admin, workspaceId: ws } = await setupInstance(app));
     ana = await inviteNewUser(app, admin, ws, 'ana@werft.test');
     pid = (await as(ana).post(`/api/workspaces/${ws}/projects`, { opId: op(), name: 'Relaunch' })).data.id;
@@ -83,5 +84,26 @@ dbDescribe('Basic plan and status report', () => {
     expect(g.changes).toEqual([]);
     expect((await as(gast).get(`/api/projects/${pid}/baselines`)).data.items).toEqual([]);
     expect(JSON.stringify(g)).not.toContain('Intern');
+  });
+  it('Only a lead with current team planning access sees conflicts, never the project guest', async () => {
+    const manage = client(app, admin);
+    const path = `/api/workspaces/${ws}/capacity`;
+    const grant = path + '-viewers/' + ana.id;
+    await manage.put(path, { opId: op(), on: true });
+    const dueDate = new Date(Date.now() + 7 * 86400000).toISOString().slice(0, 10);
+    const item = await as(ana).post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Review', dueDate, assigneeIds: [ana.id] });
+    await as(ana).put('/api/tasks/' + item.data.id + '/effort', { opId: op(), minutes: 720, full: false });
+    const read = async (viewer: User) => {
+      const r = await as(viewer).get('/api/projects/' + pid + '/report');
+      expect(r.status).toBe(200);
+      return r.data.capacityWarning;
+    };
+    await manage.put(grant, { opId: op() });
+    expect(await read(ana)).toBeUndefined();
+    await as(ana).put('/api/me/work-pattern', { opId: op(), minutes: [480, 480, 480, 480, 480, 480, 480] });
+    expect(await read(ana)).toMatchObject({ workspaceId: ws, conflicts: [{ day: dueDate }] });
+    expect(await read(gast)).toBeUndefined();
+    await manage.del(grant, { opId: op() });
+    expect(await read(ana)).toBeUndefined();
   });
 });

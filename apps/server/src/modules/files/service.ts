@@ -1,3 +1,6 @@
+import { readFile } from 'node:fs/promises';
+import { TEXT_FILE_MAX_BYTES, textFileFormat } from '@werft/contracts';
+import { decodeSearchText } from './searchText.js';
 import { signal } from '../automations/signal.js';
 import { randomUUID } from 'node:crypto';
 import { and, eq, inArray, sql } from 'drizzle-orm';
@@ -63,9 +66,11 @@ async function lockName(tx: Tx, projectId: string, folderId: string | null, name
 export async function upload(ctx: ProjectCtx, input: { opId: string; folderId: string | null; fileId?: string; expectedVersion?: number; same?: 'version' | 'new'; name: string; mime: string; upload: files.Upload; external?: { linkId: string; authorize: (tx: Tx) => Promise<void> }; /** ADR 0306 */ linkUrl?: string; /** ADR 0363 */ remote?: RemoteRef }) {
   let name = cleanName(input.name);
   const mime = safeMime(input.mime);
+  const candidate = !input.remote && !input.linkUrl && input.upload.size <= TEXT_FILE_MAX_BYTES;
   const versionId = randomUUID();
   const storageKey = `${ctx.workspaceId}/${versionId}`;
   let stored = false;
+  let body: string | null | undefined;
   try {
     const r = await runOperation<FileUploadResultDto>(
       {
@@ -101,6 +106,9 @@ export async function upload(ctx: ProjectCtx, input: { opId: string; folderId: s
           if (cur?.linkUrl) throw unprocessable('Ein Link bekommt keine hochgeladene Fassung – ändere seine Adresse.');
         }
         if (!stored) {
+          if (candidate && textFileFormat(target?.name ?? name, mime)) {
+            body = decodeSearchText(await readFile(input.upload.tmpPath));
+          }
           await files.commit(input.upload.tmpPath, storageKey);
           stored = true;
         }
@@ -121,6 +129,9 @@ export async function upload(ctx: ProjectCtx, input: { opId: string; folderId: s
         await tx
           .insert(fileVersion)
           .values({ id: versionId, projectId: ctx.projectId, fileId, number, mime, size: input.upload.size, sha256: input.upload.sha256, storageKey, uploaderId: input.external ? null : ctx.actor.id, linkUrl: input.linkUrl ?? null, remote: input.remote ?? null });
+        if (body !== undefined) {
+          await tx.execute(sql`insert into file_search_text (version_id, body) values (${versionId}, ${body})`);
+        }
         await tx
           .update(file)
           .set({ currentVersionId: versionId, updatedAt: new Date(), version: target ? target.version + 1 : 1 })

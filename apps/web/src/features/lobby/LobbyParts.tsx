@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { WorkspaceMark } from '../workspace/WorkspaceMark.js';
 import * as DM from '@radix-ui/react-dropdown-menu';
 import { Link } from '@tanstack/react-router';
@@ -82,12 +83,15 @@ const REASON: Record<AttentionReason, MessageKey> = {
   end: 'lobby.why.end',
   health: 'lobby.why.health',
   risk: 'lobby.why.risk',
+  highRisk: 'lobby.why.highRisk',
+  budgetDeficit: 'lobby.why.budgetDeficit',
   soon: 'lobby.why.soon',
   behind: 'lobby.why.behind',
 };
 
-/** „Needs attention“: at most four projects, red before amber, each with its reason in words */
+/** „Needs attention“: initially four projects, red before amber, each with its reason in words */
 export function AttentionLane({ projects, today }: { projects: ProjectCardDto[]; today: string }) {
+  const [expanded, setExpanded] = useState(false);
   const items = projects
     .map((p) => ({ p, a: attentionOf(p, today) }))
     .filter((x): x is { p: ProjectCardDto; a: NonNullable<ReturnType<typeof attentionOf>> } => !!x.a)
@@ -103,24 +107,30 @@ export function AttentionLane({ projects, today }: { projects: ProjectCardDto[];
         <span className="rounded-full bg-zinc-100 px-2 text-xs font-medium text-zinc-600 dark:bg-zinc-800 dark:text-zinc-300">{items.length}</span>
       </h2>
       <ul className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
-        {items.slice(0, 4).map(({ p, a }) => (
-          <li key={p.id}>
-            <Link
-              to={homeRoute(p)}
-              params={{ projectId: p.id }}
-              className={`flex h-full flex-col gap-1 rounded-xl border-l-4 bg-white p-3 shadow-sm ring-1 ring-zinc-200 transition hover:-translate-y-0.5 hover:shadow-md dark:bg-zinc-900 dark:ring-zinc-800 ${a.level === 'red' ? 'border-l-red-500' : 'border-l-amber-400'}`}
-              data-attention-item={a.level}
-            >
-              <span className="flex items-center gap-2">
-                <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: p.color ?? 'var(--color-accent)' }} />
-                <span className="min-w-0 flex-1 truncate text-sm font-semibold">{p.name}</span>
-              </span>
-              <span className={`text-sm ${a.level === 'red' ? 'text-red-700 dark:text-red-400' : 'text-amber-800 dark:text-amber-300'}`}>{text(p, a.reasons[0]!)}</span>
-              {a.reasons.length > 1 && <span className="text-xs text-zinc-500">{a.reasons.slice(1).map((r) => text(p, r)).join(' · ')}</span>}
+        {(expanded ? items : items.slice(0, 4)).map(({ p, a }) => (
+          <li key={p.id} data-attention-item={a.level}
+            className={`flex flex-col gap-1 rounded-xl border-l-4 bg-white p-3 shadow-sm ring-1 ring-zinc-200 dark:bg-zinc-900 dark:ring-zinc-800 ${a.level === 'red' ? 'border-l-red-500' : 'border-l-amber-400'}`}>
+            <Link to={homeRoute(p)} params={{ projectId: p.id }} className="flex items-center gap-2 hover:underline">
+              <span aria-hidden className="size-2.5 shrink-0 rounded-full" style={{ background: p.color ?? 'var(--color-accent)' }} />
+              <span className="min-w-0 truncate text-sm font-semibold">{p.name}</span>
             </Link>
+            {a.reasons.map(reason => (
+              <Link key={reason}
+                to={reason === 'budgetDeficit' ? '/p/$projectId/budget' : reason === 'highRisk' ? '/p/$projectId/ziele' : homeRoute(p)}
+                params={{ projectId: p.id }}
+                aria-label={`${p.name} · ${text(p, reason)}`}
+                className={`flex min-h-8 items-center text-sm underline-offset-2 hover:underline ${a.level === 'red' ? 'text-red-700 dark:text-red-400' : 'text-amber-800 dark:text-amber-300'}`}>
+                {text(p, reason)}
+              </Link>
+            ))}
           </li>
         ))}
       </ul>
+      {items.length > 4 && (
+        <button type="button" className="min-h-11 text-sm underline" aria-expanded={expanded} onClick={() => setExpanded(!expanded)}>
+          {expanded ? t('lobby.fewerAlerts') : t('lobby.allAlerts', { n: items.length })}
+        </button>
+      )}
     </section>
   );
 }

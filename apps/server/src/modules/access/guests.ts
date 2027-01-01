@@ -31,6 +31,7 @@ const RULES: Rule[] = [
   // Commentary
   r('POST', '/projects/:id/talk-attachments', 'comment'),
   r('POST', '/tasks/:id/comments', 'comment'),
+  r('POST', '/tasks/:id/comments/complete', 'execute'),
   r('PATCH', '/comments/:id', 'comment'),
   r('POST', '/comments/:id/reactions', 'comment'),
   r('POST', '/pages/:id/comments', 'comment'),

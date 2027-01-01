@@ -3,7 +3,7 @@ import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { UserRound, Building2, Users, ShieldCheck, Mail, Monitor, Settings2, Bell, Database } from 'lucide-react';
 import { ADMIN_SCOPES, type AdminScope, type AdminUserDto, type AdminUserDetailDto, type AdminUserTeamsDto } from '@werft/contracts';
-import { useMe } from '../../platform/queries.js';
+import { useConfig, useMe } from '../../platform/queries.js';
 import { api } from '../../platform/api.js';
 import { t, type MessageKey, locale } from '../../i18n/index.js';
 import { Button, Field, Input, Notice } from '../../ui/ui.js';
@@ -61,13 +61,34 @@ function Security({ user, onDeleted }: { user: AdminUserDetailDto; onDeleted: ()
  const role = useSettingsSave('/api/admin/users/' + encodeURIComponent(user.id), user.updatedAt);
  // ADR 0282: only full instance admins grant administration rights
  const me = useMe().data;
+ const config = useConfig().data;
+ const providers = user.eligibleProviders ?? [];
+ const [confirmBlock, setConfirmBlock] = useState(false);
  const full = !!me?.user.isInstanceAdmin;
  const same = admin === user.isInstanceAdmin && [...scopes].sort().join() === [...(user.adminScopes ?? [])].sort().join();
  return <div className="space-y-4">
   {full && <ContentGroup title={t('admin.instanceAdmin')} icon={ShieldCheck} level={3}><form className="space-y-3" onSubmit={e => { e.preventDefault(); void role.save({ isInstanceAdmin: admin, adminScopes: admin ? [] : scopes }); }}><label className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={admin} disabled={user.linkGuest || !user.emailVerified} onChange={e => setAdmin(e.target.checked)} />{t('admin.instanceAdmin')}</label><p className="text-sm text-zinc-500">{t('admin.instanceRoleHint')}</p>
    {!admin && <fieldset className="space-y-1" data-admin-scopes=""><legend className="text-sm font-medium">{t('delegate.title')}</legend><p className="text-xs text-zinc-500">{t('delegate.hint')}</p>{ADMIN_SCOPES.map(s => <label key={s} className="flex min-h-11 items-center gap-2"><input type="checkbox" checked={scopes.includes(s)} disabled={user.linkGuest || !user.emailVerified} onChange={e => setScopes(e.target.checked ? [...scopes, s] : scopes.filter(x => x !== s))} />{t(`delegate.${s}` as 'delegate.users')}</label>)}</fieldset>}
    <Button type="submit" busy={role.busy} disabled={same}>{t('common.save')}</Button>{role.feedback}</form></ContentGroup>}
-  <ContentGroup title={t('admin.loginMethods')} icon={ShieldCheck} level={3}><p className="text-sm">{t('admin.loginSummary', { password: t(user.hasPassword ? 'admin.yes' : 'admin.no'), passkeys: user.passkeyCount, providers: user.providerCount })}</p><p className="text-sm text-zinc-500">{t('admin.resetMailHint')}</p><Button disabled={user.linkGuest || !user.emailVerified} busy={action.busy} onClick={() => void action.run('/password-mail', 'POST', { expectedVersion: user.updatedAt }, t('admin.resetQueued'))}><Mail className="size-4" aria-hidden />{t('admin.sendReset')}</Button></ContentGroup>
+  <ContentGroup title={t('admin.loginMethods')} icon={ShieldCheck} level={3}><p className="text-sm">{t('admin.loginSummary', { password: t(user.hasPassword ? 'admin.yes' : 'admin.no'), passkeys: user.passkeyCount, providers: user.providerCount })}</p><div className="space-y-2 text-sm" data-login-scope="">
+    {user.loginBlocked ? <Notice kind="error">{t('admin.signInBlocked')}</Notice> : <>
+      {config && <p>{t('admin.localSignIn', {
+        password: t(user.hasPassword ? 'admin.yes' : 'admin.no'),
+        passkey: t(config.passkeys && user.passkeyCount ? 'admin.yes' : 'admin.no'),
+        email: t(config.mailEnabled && !user.linkGuest ? 'admin.yes' : 'admin.no'),
+      })}</p>}
+      <p>{t('admin.eligibleProviders', { names: providers.map(p => p.label + ' (' + p.protocol.toUpperCase() + ')').join(', ') || '–' })}</p>
+      <p>{t('admin.mfaScope')}</p>
+    </>}
+  </div><p className="text-sm text-zinc-500">{t('admin.resetMailHint')}</p><Button disabled={user.linkGuest || !user.emailVerified} busy={action.busy} onClick={() => void action.run('/password-mail', 'POST', { expectedVersion: user.updatedAt }, t('admin.resetQueued'))}><Mail className="size-4" aria-hidden />{t('admin.sendReset')}</Button></ContentGroup>
+  {full && me?.user.id !== user.id && !user.linkGuest && !user.isInstanceAdmin &&
+    <ContentGroup title={t(user.loginBlocked ? 'admin.unblockLogin' : 'admin.blockLogin')} icon={ShieldCheck} level={3}>
+      <p className="text-sm">{t(user.loginBlocked ? 'admin.unblockScope' : 'admin.blockScope')}</p>
+      {confirmBlock ? <div className="flex gap-2">
+        <Button busy={action.busy} onClick={() => void action.run('/login-block', 'POST', { expectedVersion: user.updatedAt, blocked: !user.loginBlocked }).then(ok => { if (ok) setConfirmBlock(false); })}>{t('common.save')}</Button>
+        <Button onClick={() => setConfirmBlock(false)}>{t('common.cancel')}</Button>
+      </div> : <Button onClick={() => setConfirmBlock(true)}>{t(user.loginBlocked ? 'admin.unblockLogin' : 'admin.blockLogin')}</Button>}
+    </ContentGroup>}
   <ContentGroup title={t('admin.sessions')} icon={Monitor} count={user.sessionCount} level={3}><p className="text-sm text-zinc-500">{t('admin.sessionsHint')}</p>{end ? <div className="space-y-3"><Notice>{t('admin.endSessionsConfirm')}</Notice><div className="flex flex-wrap gap-2"><Button busy={action.busy} onClick={() => void action.run('/end-sessions', 'POST', { expectedVersion: user.updatedAt }, t('admin.sessionsEnded')).then(ok => { if (ok) setEnd(false); })}>{t('admin.endSessions')}</Button><Button onClick={() => setEnd(false)}>{t('common.cancel')}</Button></div></div> : <Button disabled={!user.sessionCount} onClick={() => setEnd(true)}>{t('admin.endSessions')}</Button>}</ContentGroup>
   <ContentGroup title={t('admin.chatVisibility')} icon={Users} level={3}><ChatAccessButton userId={user.id} name={user.name} /></ContentGroup>
   {/* F14 (ADR 0287): Information and deletion by the user administration (own account in profile) */}

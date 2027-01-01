@@ -4,11 +4,22 @@ import { importTasksInput, kabaImportOptions, opIdSchema, uuidSchema } from '@we
 import { type AppEnv } from '../../app/context.js';
 import { badRequest, forbidden, parseJson, unprocessable } from '../../app/errors.js';
 import { projectCtx } from '../tasks/routes.js';
+import { findMatches } from './matches.js';
 import * as service from './service.js';
 import * as kaba from './kaba.js';
 
 /** 0.63 “Several tasks at once” (ADR 0057) */
 export const taskImportRoutes = new Hono<AppEnv>();
+
+const matchInput = z.object({
+  source: z.enum(['jira', 'asana']),
+  ids: z.array(z.string().trim().min(1).max(200)).max(200),
+});
+taskImportRoutes.post('/projects/:pid/tasks/import/matches', async c => {
+  const ctx = await projectCtx(c, c.req.param('pid'));
+  const { source, ids } = await parseJson(c, matchInput);
+  return c.json({ items: await findMatches(ctx, source, ids) });
+});
 
 taskImportRoutes.post('/projects/:pid/tasks/import', async (c) => {
   const ctx = await projectCtx(c, c.req.param('pid'));

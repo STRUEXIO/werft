@@ -8,6 +8,7 @@ import type { OutboxEntry } from '../../platform/outbox.js';
 import { removeTask, setMyDayPinned, upsertTask } from '../../platform/realtime.js';
 import { keys, queryClient } from '../../platform/queries.js';
 import { outbox } from '../../platform/sync.js';
+import { reviewTitle } from '../../platform/titleReview.js';
 import { toast } from '../../platform/toast.js';
 import { offerUndo, type Revert } from '../../platform/undo.js';
 
@@ -173,7 +174,7 @@ outbox.register('task.import', {
  */
 export function importTasks(input: { projectId: string } & Omit<ImportTasksInput, 'opId' | 'useSourceColumns' | 'memberMap'> & Partial<Pick<ImportTasksInput, 'useSourceColumns' | 'memberMap'>>, opts: { listId: string; text?: string; undo: boolean; statusFor?: (key: string) => string | undefined }): Promise<ImportTasksResult> {
   const opId = newOpId();
-  const temps = input.plan.tasks.map((x, i) => ({ ...tempTask(input.projectId, opts.listId, opId, x.title, i), dueDate: x.dueDate, statusId: opts.statusFor?.(x.columnKey) ?? input.statusId ?? '' }));
+  const temps = input.plan.tasks.filter(t => !t.match || t.match.action === 'copy').map((x, i) => ({ ...tempTask(input.projectId, opts.listId, opId, x.title, i), dueDate: x.dueDate, statusId: opts.statusFor?.(x.columnKey) ?? input.statusId ?? '' }));
   const { projectId, ...body } = input;
   const done = outbox.enqueue({
     opId,
@@ -185,7 +186,15 @@ export function importTasks(input: { projectId: string } & Omit<ImportTasksInput
     overlay: { type: 'create', tasks: temps },
     meta: { text: opts.text, listId: input.listId, statusId: input.statusId, sectionId: input.sectionId },
   }) as Promise<ImportTasksResult>;
-  const n = input.plan.tasks.length;
+  const n = temps.length;
+  if (input.plan.tasks.some(t => t.match)) {
+    void done.then(() => {
+      void queryClient.invalidateQueries({ queryKey: keys.project(projectId) });
+      toast(t('import.reviewDone', { n, skipped: input.plan.tasks.filter(t => t.match?.action === 'skip').length,
+        updates: input.plan.tasks.filter(t => t.match?.action === 'update').length }));
+    }).catch(() => {});
+    return done;
+  }
   const revert: Revert = async () => {
     const r = await done;
     const u = await api.post<{ archived: number }>(`/api/projects/${projectId}/tasks/import/undo`, { opId: makeOpId(), taskIds: r.items.map((x) => x.id) });
@@ -261,6 +270,14 @@ outbox.register('task.update', {
       }
       upsertTask(e.projectId, current);
       const fields = e.overlay?.type === 'patch' ? e.overlay.fields : {};
+      if (typeof body.patch.title === 'string' && Object.keys(body.patch).length === 1) {
+        if (body.patch.title !== current.title) reviewTitle({
+          current: current.title,
+          mine: body.patch.title,
+          apply: () => void updateTask(current, body.patch, fields).catch(() => {}),
+        });
+        return;
+      }
       toast(t('sync.conflict', { title: current.title }), {
         kind: 'error',
         ms: 12_000,
@@ -464,7 +481,9 @@ export function projectedBase(base: TaskDto): TaskDto {
 }
 
 export function updateTask(given: TaskDto, patch: Patch, fields: Partial<TaskDto>): Promise<TaskDto> {
-  const base = projectedBase(given);
+  // Never authorize a title overwrite against a version the editor has not seen.
+  const projected = projectedBase(given);
+  const base = patch.title !== undefined && projected.title !== given.title ? given : projected;
   const opId = newOpId();
   return outbox.enqueue<TaskDto>({
     opId,

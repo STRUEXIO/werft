@@ -134,6 +134,12 @@ administration.get('/admin/users', async (c) => {
   return c.json({ items });
 });
 const userAction = z.object({ opId: opIdSchema, expectedVersion: z.string().datetime() });
+administration.post('/admin/users/:id/login-block', async c => {
+  const actor = requireUser(c);
+  requireInstanceAdmin(actor);
+  const result = await users.blockLogin(actor, c.req.param('id'), await parseJson(c, userAction.extend({ blocked: z.boolean() })));
+  return c.json(result.body, result.status);
+});
 administration.get('/admin/users/:id/details', async c => c.json(await users.userDetail(requireUser(c), c.req.param('id'))));
 administration.put('/admin/users/:id/profile', async c => {
   const actor = requireUser(c); requireInstanceAdmin(actor);
@@ -207,7 +213,10 @@ administration.put('/appearance/:kind/:id', async (c) => {
 administration.get('/workspaces/:wid/teams', async (c) => {
   const wid = c.req.param('wid');
   await requireWorkspace(requireUser(c), wid, 'admin');
-  return c.json({ items: await getTeams(db, wid) });
+  const rows = await db.select({ team: schema.team, binding: schema.scimGroup.teamId })
+    .from(schema.team).leftJoin(schema.scimGroup, eq(schema.scimGroup.teamId, schema.team.id))
+    .where(eq(schema.team.workspaceId, wid)).orderBy(schema.team.name);
+  return c.json({ items: rows.map(({ team, binding }) => binding ? { ...team, scimManaged: true } : team) });
 });
 administration.put('/workspaces/:wid/teams', async (c) => {
   const wid = c.req.param('wid'),

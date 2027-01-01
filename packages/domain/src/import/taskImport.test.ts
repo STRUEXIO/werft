@@ -91,3 +91,29 @@ it('separates pasted deadlines and respects workspace dates and explicit times',
   expect(tasks[2]!.labelKeys).toHaveLength(1);
   expect(parseTaskText(input, now, calendar).plan.tasks).toEqual(tasks);
 });
+
+describe('CSV migration review', () => {
+  it('keeps Redmine subjects, dates, closed status and a forward parent reference', () => {
+    const csv = '#,Tracker,Subject,Parent task,Status,% Done,Due date,Last notes\n2,Bug,Child,1,Closed,0,2027-02-03,Note\n1,Bug,Parent,,New,0,,';
+    const flat = toTaskPlan(parseCsvImport(csv, now));
+    expect(flat.plan.tasks[0]?.checklist).toEqual([{ text: 'Child', done: true }]);
+    expect(flat.rows?.[0]).toMatchObject({ line: 2, checklist: true, lost: expect.arrayContaining(['Due date', 'Last notes']) });
+    const nested = toTaskPlan(parseCsvImport(csv, now, undefined, true));
+    expect(nested.plan.tasks[0]).toMatchObject({ title: 'Child', parentKey: nested.plan.tasks[1]!.key, dueDate: '2027-02-03', completed: true });
+    expect(nested.warnings.join(' ')).toContain('Closed bei 0 %');
+  });
+
+  it('resolves OpenProject parent numbers and reports unused fields', () => {
+    const csv = 'id,Subject,Type,Parent,Finish date,Comments\n38,Plan,Task,,,\n39,Review,Task,Task #38: Plan,2027-02-03,Unmapped';
+    const nested = toTaskPlan(parseCsvImport(csv, now, undefined, true));
+    expect(nested.plan.tasks[1]).toMatchObject({ title: 'Review', parentKey: nested.plan.tasks[0]!.key, dueDate: '2027-02-03' });
+    expect(nested.rows?.[1]?.lost).toContain('Comments');
+  });
+
+  it('reports unresolved dependencies by row and retains resolvable forward references', () => {
+    const csv = 'Task ID,Name,Projects,Blocked by\n2,Review,Test,1|missing\n1,Plan,Test,';
+    const parsed = toTaskPlan(parseCsvImport(csv, now));
+    expect(parsed.plan.tasks[0]?.dependsOn).toEqual([parsed.plan.tasks[1]!.key]);
+    expect(parsed.warnings.join(' ')).toMatch(/Zeile 2.*missing/);
+  });
+});

@@ -5,7 +5,7 @@ import { AppError, forbidden, notFound, unprocessable, versionConflict } from '.
 import { db, schema, type Tx } from '../../platform/db/index.js';
 import { runOperation } from '../../platform/ops.js';
 import { addTimeCostExpense, type BudgetCtx } from '../budget/service.js';
-import type { TimeCtx } from './service.js';
+import { emitTime, type TimeCtx } from './service.js';
 
 /**
  * ADR 0140 (briefing package F): hourly rates with validity and controlled assumption of released working time
@@ -69,6 +69,7 @@ export async function createRate(ctx: TimeCtx, input: { opId: string; id: string
     }
     await checkOverlap(tx, ctx, input.userId, input.validFrom, input.validTo);
     const [r] = await tx.insert(timeRate).values({ id: input.id, workspaceId: ctx.workspaceId, projectId: ctx.projectId, userId: input.userId, cents: input.cents, validFrom: input.validFrom, validTo: input.validTo, createdBy: ctx.actor.id }).returning();
+    await emitTime(tx, ctx, opId, ctx.projectId);
     return toDto(r!, await names(tx, [r!.userId]));
   });
 }
@@ -84,6 +85,7 @@ export async function updateRate(ctx: TimeCtx, id: string, input: { opId: string
     const next = { cents: input.patch.cents ?? r.cents, validFrom: input.patch.validFrom ?? r.validFrom, validTo: input.patch.validTo === undefined ? r.validTo : input.patch.validTo };
     await checkOverlap(tx, ctx, r.userId, next.validFrom, next.validTo, r.id);
     const [u] = await tx.update(timeRate).set({ ...next, version: r.version + 1 }).where(eq(timeRate.id, r.id)).returning();
+    await emitTime(tx, ctx, opId, ctx.projectId);
     return toDto(u!, await names(tx, [u!.userId]));
   });
 }
@@ -93,12 +95,68 @@ export async function removeRate(ctx: TimeCtx, id: string, opId: string) {
     requireLead(ctx);
     const del = await tx.delete(timeRate).where(and(eq(timeRate.id, id), eq(timeRate.projectId, ctx.projectId))).returning({ id: timeRate.id });
     if (!del.length) throw notFound();
+    await emitTime(tx, ctx, opId, ctx.projectId);
     return { deleted: true as const };
   });
 }
 
 type Snap = { entries: { id: string; userId?: string; userName: string | null; day: string; minutes: number; taskId?: string | null; taskTitle?: string | null }[] };
 /** `fromTaskId`/`oldCents` (R146-02): previous allocation and previous amount – change of task A → B */
+function rateLookup(rates: (typeof timeRate.$inferSelect)[]) {
+  const valid = (x: typeof timeRate.$inferSelect, day: string) => x.validFrom <= day && (x.validTo ?? '9999-12-31') >= day;
+  // N07: several valid sentences on the same day are ambiguous – how to treat a missing sentence, never choose randomly
+  return (userId: string | null, day: string): typeof timeRate.$inferSelect | 'ambiguous' | null => {
+    const own = rates.filter((x) => x.userId === userId && valid(x, day));
+    if (own.length > 1) return 'ambiguous';
+    if (own.length === 1) return own[0]!;
+    const std = rates.filter((x) => x.userId === null && valid(x, day));
+    return std.length > 1 ? 'ambiguous' : (std[0] ?? null);
+  };
+}
+
+/** Project-wide net change against booked entries. Never expose individual rates or names. */
+export async function pendingTime(q: Q, projectId: string) {
+  // Exclude older versions of the same coverage before loading snapshot JSON.
+  const scope = [timeReport.from, timeReport.to, timeReport.userId];
+  const reports = await q.selectDistinctOn(scope, { from: timeReport.from, to: timeReport.to, userId: timeReport.userId,
+    number: timeReport.number, snapshot: timeReport.snapshot }).from(timeReport)
+    .where(eq(timeReport.projectId, projectId)).orderBy(...scope, desc(timeReport.number));
+  reports.sort((a, b) => b.number - a.number);
+  if (!reports.length) return;
+  const rateFor = rateLookup(await q.select().from(timeRate).where(eq(timeRate.projectId, projectId)));
+  const booked = await q.select().from(timeCost).where(eq(timeCost.projectId, projectId));
+  const previous = new Map(booked.map(b => [b.entryId, b]));
+  const entries = new Map<string, { entry: Snap['entries'][number]; number: number }>();
+  for (const r of reports) {
+    for (const entry of (r.snapshot as Snap).entries) {
+      if (!entries.has(entry.id)) entries.set(entry.id, { entry, number: r.number });
+    }
+  }
+  const legacy = [...entries.values()].filter(x => !x.entry.userId).map(x => x.entry.id);
+  const owners = new Map(legacy.length ? (await q.select({ id: timeEntry.id, userId: timeEntry.userId }).from(timeEntry)
+    .where(and(eq(timeEntry.projectId, projectId), inArray(timeEntry.id, legacy)))).map(e => [e.id, e.userId]) : []);
+  const covering = (day: string, userId: string | null) =>
+    reports.find(r => r.from <= day && day <= r.to && (!r.userId || r.userId === userId))?.number ?? 0;
+  let deltaCents = 0, unratedMinutes = 0;
+  for (const id of new Set([...entries.keys(), ...previous.keys()])) {
+    const latest = entries.get(id);
+    const prev = previous.get(id);
+    const e = latest?.entry;
+    const owner = e?.userId ?? owners.get(id) ?? null;
+    const removal = prev?.day ? covering(prev.day, prev.userId) : 0;
+    if (!latest || !e || latest.number < covering(e.day, owner) || latest.number < removal) {
+      if (prev && removal > (prev.reportNumber ?? 0)) deltaCents -= prev.cents;
+      continue;
+    }
+    if (prev && ((prev.reportNumber ?? 0) > latest.number ||
+      (prev.minutes === e.minutes && (prev.day === null || prev.day === e.day)))) continue;
+    const rate = rateFor(owner, e.day);
+    if (!rate || rate === 'ambiguous') unratedMinutes += e.minutes;
+    else deltaCents += Math.round(e.minutes * rate.cents / 60) - (prev?.cents ?? 0);
+  }
+  return deltaCents || unratedMinutes ? { deltaCents, unratedMinutes } : undefined;
+}
+
 type Change = { entryId: string; userId: string | null; taskId: string | null; taskTitle: string | null; day: string; minutes: number; rateCents: number | null; cents: number; delta: number; reason: 'new' | 'minutes' | 'day' | 'removed' | 'task'; fromTaskId?: string | null; oldCents?: number };
 
 /**
@@ -123,15 +181,7 @@ async function plan(q: Q, ctx: TimeCtx, reportId: string): Promise<TimeCostPlanD
   const fromEntry = new Map<string, { userId: string; taskId: string | null }>();
   if (missing.length) for (const e of await q.select({ id: timeEntry.id, userId: timeEntry.userId, taskId: timeEntry.taskId }).from(timeEntry).where(inArray(timeEntry.id, missing))) fromEntry.set(e.id, e);
   const rates = await q.select().from(timeRate).where(eq(timeRate.projectId, ctx.projectId));
-  const valid = (x: typeof timeRate.$inferSelect, day: string) => x.validFrom <= day && (x.validTo ?? '9999-12-31') >= day;
-  // N07: several valid sentences on the same day are ambiguous – how to treat a missing sentence, never choose randomly
-  const rateFor = (userId: string | null, day: string): typeof timeRate.$inferSelect | 'ambiguous' | null => {
-    const own = rates.filter((x) => x.userId === userId && valid(x, day));
-    if (own.length > 1) return 'ambiguous';
-    if (own.length === 1) return own[0]!;
-    const std = rates.filter((x) => x.userId === null && valid(x, day));
-    return std.length > 1 ? 'ambiguous' : (std[0] ?? null);
-  };
+  const rateFor = rateLookup(rates);
   // adopted versions: bookings of this proof + everything booked in the period (and for the person)
   const ids = snap.entries.map((e) => e.id);
   const booked = await q

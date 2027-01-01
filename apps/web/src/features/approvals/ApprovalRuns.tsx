@@ -74,7 +74,7 @@ function RunCard({ pid, run, names, canManage, older }: { pid: string; run: Appr
             <li key={a.id} className="flex flex-wrap items-center gap-2">
               <span>{nameOr(names, a.approverId)}</span>
               <span className="text-zinc-500">{t(`run.approval.${a.state}` as MessageKey)}</span>
-              {a.state === 'pending' && canManage && (
+              {a.state === 'pending' && canManage && !run.restartRequired && (
                 <Button variant="ghost" onClick={() => setSub({ approvalId: a.id, name: nameOr(names, a.approverId) })} aria-label={t('run.substituteFor', { name: nameOr(names, a.approverId) })}>
                   {t('run.substitute')}
                 </Button>
@@ -83,7 +83,7 @@ function RunCard({ pid, run, names, canManage, older }: { pid: string; run: Appr
           ))}
         </ul>
       )}
-      {run.blocked && <p className="text-xs text-amber-800 dark:text-amber-300">{t('run.blocked')}</p>}
+      {run.blocked && <p className="text-xs text-amber-800 dark:text-amber-300">{t(run.restartRequired ? (canManage ? 'run.restartRequired' : 'run.restartContact') : 'run.blocked')}</p>}
       {run.changedSince && <p className="text-xs text-amber-800 dark:text-amber-300" data-run-changed="">{t('run.changedSince')}</p>}
       {run.followUp && <p className="text-xs text-zinc-600 dark:text-zinc-400">{t(run.followTaskId ? 'run.followDone' : 'run.followWaiting', { title: run.followUp })}</p>}
       {run.state === 'running' && canManage && (

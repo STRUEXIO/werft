@@ -1,3 +1,4 @@
+import { loadedPanels } from '../../platform/loadedPanels.js';
 import '../../i18n/deLazy.js';
 import type { ProjectMemberDto, TaskDto } from '@werft/contracts';
 import { useState, type FormEvent } from 'react';
@@ -79,3 +80,5 @@ export function NextStepDialog({ request, members }: { request: NextStepRequest;
     </Sheet>
   );
 }
+
+loadedPanels.add('NextStepDialog');

@@ -16,7 +16,9 @@ export function IdentityProviders() {
       <Button onClick={() => setEditing('new')}>{t('identity.new')}</Button>
       {list.error && <Notice kind="error">{list.error.message}</Notice>}
       {list.data?.items.map((p) => <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 border-t py-3">
-        <div><strong>{p.label}</strong> <span className="text-xs uppercase text-zinc-500">{p.protocol === 'saml' ? 'SAML' : 'OIDC'}</span><p className="break-all text-sm text-zinc-500">{p.issuer}</p><span className="text-sm">{t(p.enabled ? 'identity.enabled' : 'identity.disabled')}</span></div>
+        <div><strong>{p.label}</strong> <span className="text-xs uppercase text-zinc-500">{p.protocol === 'saml' ? 'SAML' : 'OIDC'}</span><p className="break-all text-sm text-zinc-500">{p.issuer}</p><span className="text-sm">{t(p.enabled ? 'identity.enabled' : 'identity.disabled')}</span>
+          <p className="text-sm">{t(p.protocol === 'saml' ? 'identity.noLogout' : p.enabled ? 'identity.logoutSetup' : 'identity.logoutInactive')}</p>
+        </div>
         <Button onClick={() => setEditing(p)}>{t('identity.edit')}</Button>
       </div>)}
     </Card>
@@ -69,8 +71,15 @@ function ProviderForm({ current, onClose, onSaved }: { current: IdentityProvider
     </>}
     <Field label={t('identity.scope')} hint={t('identity.scopeHint')}><Select disabled={!!current} value={workspaceId} onChange={(e) => setWorkspaceId(e.target.value)}><option value="">{t('identity.instance')}</option>{workspaces.data?.items.map((w) => <option value={w.id} key={w.id}>{w.name}</option>)}</Select></Field>
     {saml && <Field label={t('identity.entityId')} hint={t('identity.entityIdHint')}><Input readOnly value={entityId} onFocus={(e) => e.target.select()} /></Field>}
+    {saml ? <p>{t('identity.noLogout')}</p> :
+      <Field label={t('identity.logout')} hint={t('identity.logoutHelp')}><Input readOnly value={new URL('/api/oidc/' + id + '/logout', callback).href} onFocus={e => e.target.select()} /></Field>}
     <Field label={t(saml ? 'identity.acs' : 'identity.callback')} hint={t(saml ? 'identity.acsHint' : 'identity.callbackHint')}><Input readOnly value={callback} onFocus={(e) => e.target.select()} /></Field>
+    <p className="text-sm">{t('identity.emergencyCheck')}</p>
     <label className="flex min-h-11 items-center gap-3"><input type="checkbox" className="size-5" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />{t('identity.enabled')}</label>
+    {enabled && !current?.enabled && <>
+      <label className="flex min-h-11 items-center gap-3"><input type="checkbox" required className="size-5 shrink-0" />{t('identity.localReview')}</label>
+      <label className="flex min-h-11 items-center gap-3"><input type="checkbox" required className="size-5 shrink-0" />{t('identity.emergencyReview')}</label>
+    </>}
     {error && <Notice kind="error">{error}</Notice>}
     <div className="flex gap-2"><Button type="submit" variant="primary" busy={busy}>{t('common.save')}</Button><Button type="button" disabled={busy} onClick={onClose}>{t('common.cancel')}</Button></div>
   </form></Card>;

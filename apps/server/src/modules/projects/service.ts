@@ -8,7 +8,7 @@ import { db, schema, type Tx } from '../../platform/db/index.js';
 import { emitEvent, lastSeq, notifyMeChanged } from '../../platform/events.js';
 import { runOperation } from '../../platform/ops.js';
 import * as tasks from '../tasks/repository.js';
-import { initProjectStructure, unassignFromOpenTasks } from '../tasks/service.js';
+import { initProjectStructure, unassignFromOpenTasks, type Handover } from '../tasks/service.js';
 import { membership as workspaceMembership } from '../workspaces/repository.js';
 import * as repo from './repository.js';
 import { areas as areasOf } from '../areas/service.js';
@@ -180,30 +180,25 @@ export async function updateProject(actor: SessionUser, projectId: string, role:
   });
 }
 
-/** Ready to be loaded: Structure and cursor in a transaction (guideline, page 8) */
-export async function snapshot(projectId: string, role: ProjectRole, access?: Access): Promise<ProjectSnapshotDto> {
-  return db.transaction(
-    async (tx) => {
-      const row = (await repo.getProject(tx, projectId))!;
-      // Access area (P15): only visible areas, lists and their sections
-      const lists = await tasks.listsWithCounts(tx, projectId, access);
-      const listIds = new Set(lists.map((l) => l.id));
-      return {
-        project: repo.toProjectDto(row, role, access),
-        areas: await areasOf(tx, projectId, access),
-        lists,
-        sections: (await tasks.sections(tx, projectId)).filter((s) => listIds.has(s.listId)),
-        labels: await tasks.labels(tx, projectId),
-        fields: await visibleFields(tx, projectId, listIds, access),
-        statuses: (await tasks.statuses(tx, projectId)).filter(s => !s.listId || listIds.has(s.listId)),
-        // Guests see names, not addresses
-        members: (await repo.listMembers(tx, projectId)).map((m) => (role === 'guest' ? { ...m, email: '' } : m)),
-        formerMembers: await repo.formerMembers(tx, projectId),
-        cursor: await lastSeq(tx, scopeOf(projectId)),
-      };
-    },
-    { isolationLevel: 'repeatable read', accessMode: 'read only' },
-  );
+/** Structure and cursor must come from the same repeatable-read transaction. */
+export async function readSnapshot(tx: Tx, row: NonNullable<Awaited<ReturnType<typeof repo.getProject>>>, role: ProjectRole, access: Access): Promise<ProjectSnapshotDto> {
+  const projectId = row.id;
+  // Access area (P15): only visible areas, lists and their sections
+  const lists = await tasks.listsWithCounts(tx, projectId, access);
+  const listIds = new Set(lists.map((l) => l.id));
+  return {
+    project: repo.toProjectDto(row, role, access),
+    areas: await areasOf(tx, projectId, access),
+    lists,
+    sections: (await tasks.sections(tx, projectId)).filter((s) => listIds.has(s.listId)),
+    labels: await tasks.labels(tx, projectId),
+    fields: await visibleFields(tx, projectId, listIds, access),
+    statuses: (await tasks.statuses(tx, projectId)).filter(s => !s.listId || listIds.has(s.listId)),
+    // Guests see names, not addresses
+    members: (await repo.listMembers(tx, projectId)).map((m) => (role === 'guest' ? { ...m, email: '' } : m)),
+    formerMembers: role === 'guest' ? [] : await repo.formerMembers(tx, projectId),
+    cursor: await lastSeq(tx, scopeOf(projectId)),
+  };
 }
 
 /* ---------- Project members ---------- */
@@ -276,13 +271,14 @@ export async function updateMember(
   });
 }
 
-export async function removeMember(actor: SessionUser, workspaceId: string, projectId: string, userId: string, actorRole: ProjectRole, opId: string) {
+export async function removeMember(actor: SessionUser, workspaceId: string, projectId: string, userId: string, actorRole: ProjectRole, opId: string, transfer?: Handover) {
   if (userId !== actor.id && actorRole !== 'lead') throw forbidden('Mitglieder entfernen darf nur die Projektleitung.');
-  return runOperation<{ removed: true }>({ scope: workspaceId, actorId: actor.id, opId, kind: 'project.member.remove', request: { projectId, userId } }, 200, async (tx) => {
+  return runOperation<{ removed: true }>({ scope: workspaceId, actorId: actor.id, opId, kind: 'project.member.remove', request: { projectId, userId, transfer } }, 200, async (tx) => {
     if (!(await repo.getProject(tx, projectId, true))) throw notFound();
+    if (actor.id !== userId && (await repo.membership(tx, projectId, actor.id))?.role !== 'lead') throw notFound();
     if (!(await repo.membership(tx, projectId, userId))) throw notFound('Diese Person ist nicht im Projekt.');
     if ((await leadsAfter(tx, projectId, { userId, removed: true })) === 0) throw unprocessable('Ein Projekt braucht mindestens eine Projektleitung.');
-    await unassignFromOpenTasks(tx, { actor, workspaceId, projectId }, userId, opId);
+    await unassignFromOpenTasks(tx, { actor, workspaceId, projectId }, userId, opId, transfer);
     // P21: Name remains as a snapshot (comments, contributions, history) – without email address
     const [who] = await tx.select({ name: schema.user.name, role: projectMember.role }).from(projectMember).innerJoin(schema.user, eq(schema.user.id, projectMember.userId)).where(and(eq(projectMember.projectId, projectId), eq(projectMember.userId, userId)));
     if (who) {
