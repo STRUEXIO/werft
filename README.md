@@ -61,6 +61,26 @@ Werft is also available as a [hosted subscription from STRUEX](https://werft-app
 
 [Werft Agents (beta from 0.379.0)](docs/operations.md#werft-agents) is off by default. Try the setup with a fictional task.
 
+## Performance with 100,000 tasks
+
+In a local benchmark, the median wait to find and open a task dropped from **1.02 seconds to 0.46 seconds**. That's **55% less waiting** in Werft 0.383.0 compared with 0.382.0.
+
+<details>
+<summary>Measurements and test conditions</summary>
+
+| Operation (median) | 0.382.0 | 0.383.0 | Time saved |
+|---|---:|---:|---:|
+| Paste an exact title → see the match | 550 ms | 205 ms | 63% |
+| Select the match → see the title field | 479 ms | 250 ms | 48% |
+| Both waits combined | 1,024 ms | 461 ms | 55% |
+| Create 200 tasks via the API (separate test) | 821 ms | 99 ms | 88% |
+
+Werft starts searching while the results panel loads and can reuse the task view it has already loaded. Bulk creation batches database work.
+
+Both versions ran on the same local Linux host with synthetic data and no concurrent workload. We ran ten mouse and ten keyboard trials per version in Chromium. We added the two waits for each trial before taking the median, excluding the time spent choosing the match. The API test used one warm-up and ten measured calls per version, each with 200 plain titles in a fresh project without creation rules. Results vary with hardware, network and workload.
+
+</details>
+
 ## Run locally
 
 Use Docker Compose v2 or later, curl, and OpenSSL. The stack pulls `ghcr.io/struexio/werft:0.383.0` for Linux AMD64 or ARM64. No GitHub account or local build is required.

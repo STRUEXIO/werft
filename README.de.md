@@ -57,6 +57,26 @@ Werft gibt es auch [im Abo bei STRUEX](https://werft-app.de/preise).
 
 [Werft Agents (Beta ab 0.379.0)](docs/operations.de.md#werft-agents) ist standardmäßig ausgeschaltet. Probiere die Einrichtung mit einer Testaufgabe aus.
 
+## Performance bei 100.000 Aufgaben
+
+Beim Suchen und Öffnen einer Aufgabe sank die Wartezeit im lokalen Test von **1,02 auf 0,46 Sekunden**. Das sind **55 % weniger Wartezeit** mit Werft 0.383.0 gegenüber 0.382.0.
+
+<details>
+<summary>Messwerte und Testbedingungen</summary>
+
+| Vorgang (Median) | 0.382.0 | 0.383.0 | Zeitersparnis |
+|---|---:|---:|---:|
+| Exakten Titel einfügen bis zum sichtbaren Treffer | 550 ms | 205 ms | 63 % |
+| Treffer auswählen bis zum sichtbaren Titelfeld | 479 ms | 250 ms | 48 % |
+| Beide Wartezeiten zusammen | 1.024 ms | 461 ms | 55 % |
+| 200 Aufgaben per API anlegen (separater Test) | 821 ms | 99 ms | 88 % |
+
+Werft startet die Suche, während die Ergebnisansicht lädt, und kann beim Öffnen die bereits geladene Detailansicht wiederverwenden. Bei der Sammelanlage bündelt Werft Datenbankarbeit.
+
+Beide Versionen liefen auf demselben lokalen Linux-Rechner mit synthetischen Daten ohne parallele Last. Pro Version haben wir in Chromium zehnmal per Mausklick und zehnmal per Enter geöffnet. Für den Gesamtwert haben wir die Wartezeiten je Durchgang ohne die Zeit für die Auswahl addiert und daraus den Median gebildet. Die API-Messung umfasst je Version zehn Aufrufe nach einem Warmlauf mit jeweils 200 einfachen Titeln in einem neuen Projekt ohne Erstellungsregeln. Hardware, Netzwerk und Last beeinflussen die Ergebnisse.
+
+</details>
+
 ## Lokal starten
 
 Du brauchst Docker Compose ab Version 2, curl und OpenSSL. Compose lädt `ghcr.io/struexio/werft:0.383.0` für Linux auf AMD64 oder ARM64. Du brauchst weder ein GitHub-Konto noch einen lokalen Build.
