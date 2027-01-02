@@ -22,7 +22,7 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 COPY --from=source /source/apps/web/public/werft-*.txt /src/apps/web/public/
 COPY --from=source /werft-source.tar.gz /src/apps/web/public/werft-source.tar.gz
-ARG WERFT_VERSION=0.384.0
+ARG WERFT_VERSION=0.384.1
 ENV WERFT_VERSION=${WERFT_VERSION}
 RUN node tools/check-rules.mjs \
  && pnpm --filter @werft/domain --filter @werft/contracts build \
@@ -43,7 +43,7 @@ COPY packages/domain/package.json packages/domain/
 RUN pnpm --filter @werft/server... install --prod --frozen-lockfile
 
 FROM node:22-bookworm-slim
-ARG WERFT_VERSION=0.384.0
+ARG WERFT_VERSION=0.384.1
 ENV NODE_ENV=production \
     WERFT_VERSION=${WERFT_VERSION} \
     WERFT_PORT=3000 \
@@ -59,6 +59,7 @@ RUN apt-get update \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=runtime-deps /runtime/ /app/
 COPY --from=build /src/apps/server/dist /app/apps/server/dist
+COPY --from=build /src/apps/server/workers/document.mjs /app/apps/server/workers/document.mjs
 COPY --from=build /src/apps/server/drizzle /app/apps/server/drizzle
 COPY --from=build /src/packages/contracts/dist /app/packages/contracts/dist
 COPY --from=build /src/packages/domain/dist /app/packages/domain/dist

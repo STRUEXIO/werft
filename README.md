@@ -83,7 +83,7 @@ Both versions ran on the same local Linux host with synthetic data and no concur
 
 ## Run locally
 
-Use Docker Compose v2 or later, curl, and OpenSSL. The stack pulls `ghcr.io/struexio/werft:0.384.0` for Linux AMD64 or ARM64. No GitHub account or local build is required.
+Use Docker Compose v2 or later, curl, and OpenSSL. The stack pulls `ghcr.io/struexio/werft:0.384.1` for Linux AMD64 or ARM64. No GitHub account or local build is required.
 
 ```sh
 mkdir werft && cd werft || exit 1

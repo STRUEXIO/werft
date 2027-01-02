@@ -2163,6 +2163,8 @@ apps/web/tests/workspaces-create.tsx
 apps/web/tsconfig.json
 apps/web/vite.config.ts
 dependencies.json
+deploy/restore-access.sql
+deploy/werft-restore.sh
 docker-compose.dev.yml
 docker-compose.ollama.yml
 docker-compose.runner.yml

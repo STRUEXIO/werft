@@ -1,3 +1,8 @@
+# Werft 0.384.1 · 2027-01-02
+
+Include the restore script and access reconciliation SQL in the public source package so the restore checks can run.
+Ship the document reader in the public container image for Word, Excel and PowerPoint indexing.
+
 # Werft 0.384.0 · 2027-01-02
 
 Restore new decision requests in the same browser tab after checking access again. Retry an unchanged submission without creating a duplicate.
