@@ -263,7 +263,7 @@ export const useApprovals = (projectId: string, kind: ApprovalKind, id: string, 
   useQuery({ queryKey: ['p', projectId, 'approvals', kind, id] as const, queryFn: () => api.get<{ items: ApprovalDto[]; hasRun?: boolean }>(`/api/projects/${projectId}/approvals?kind=${kind}&id=${id}`), enabled, staleTime: 5_000 });
 /** Stage C: a file directly (entry from notification or approval if the folder is not loaded) */
 export const useFile = (projectId: string, fileId: string | undefined, enabled: boolean) =>
-  useQuery({ queryKey: ['p', projectId, 'file', fileId] as const, queryFn: () => api.get<FileDto>(`/api/files/${fileId}`), enabled: enabled && !!fileId });
+  useQuery({ queryKey: ['p', projectId, 'file', fileId] as const, queryFn: ({ signal }) => api.get<FileDto>(`/api/files/${fileId}`, { signal }), enabled: enabled && !!fileId });
 
 /** Audit F10: Re-referring a task (topic, response, chat, linking pages) */
 export const useTaskLinks = (projectId: string, taskId: string, enabled = true) =>

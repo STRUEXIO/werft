@@ -1499,6 +1499,69 @@
       "when": 1798737000000,
       "tag": "0213_palette_project",
       "breakpoints": true
+    },
+    {
+      "idx": 214,
+      "version": "7",
+      "when": 1798848000000,
+      "tag": "0214_capacity_draft",
+      "breakpoints": true
+    },
+    {
+      "idx": 215,
+      "version": "7",
+      "when": 1798850000000,
+      "tag": "0215_team_lead",
+      "breakpoints": true
+    },
+    {
+      "idx": 216,
+      "version": "7",
+      "when": 1798900000000,
+      "tag": "0216_capacity_request",
+      "breakpoints": true
+    },
+    {
+      "idx": 217,
+      "version": "7",
+      "when": 1798901000000,
+      "tag": "0217_capacity_reservation",
+      "breakpoints": true
+    },
+    {
+      "idx": 218,
+      "version": "7",
+      "when": 1798902000000,
+      "tag": "0218_capacity_tasks",
+      "breakpoints": true
+    },
+    {
+      "idx": 219,
+      "version": "7",
+      "when": 1798903000000,
+      "tag": "0219_team_deputy",
+      "breakpoints": true
+    },
+    {
+      "idx": 220,
+      "version": "7",
+      "when": 1798904000000,
+      "tag": "0220_document_search",
+      "breakpoints": true
+    },
+    {
+      "idx": 221,
+      "version": "7",
+      "when": 1798905000000,
+      "tag": "0221_sheet_search",
+      "breakpoints": true
+    },
+    {
+      "idx": 222,
+      "version": "7",
+      "when": 1798906000000,
+      "tag": "0222_document_matches",
+      "breakpoints": true
     }
   ]
 }

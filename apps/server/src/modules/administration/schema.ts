@@ -57,6 +57,8 @@ export const team = pgTable(
       .notNull()
       .references(() => workspace.id, { onDelete: 'cascade' }),
     name: text('name').notNull(),
+    leadId: text('lead_id'),
+    deputy: jsonb('deputy').$type<{ userId: string; from: string; until: string }>(),
     memberIds: jsonb('member_ids').$type<string[]>().notNull().default([]),
     projectIds: jsonb('project_ids').$type<string[]>().notNull().default([]),
     version: integer('version').notNull().default(1),

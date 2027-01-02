@@ -1,3 +1,4 @@
+import { displayFileName } from '../files/displayName.js';
 import { excerptOf } from '../comments/service.js';
 import { apiOpenWorkspace } from '../policies/rules.js';
 import { Hono } from 'hono';
@@ -97,7 +98,7 @@ search.get('/search', async (c) => {
       .orderBy(...(asKey ? [sql`${keyMatch} desc`] : []), ...order).limit(20);
   // Files only from projects with a switched-on storage (hidden = not in the way, data stay)
   const files = await db
-    .select({ id: file.id, name: file.name, projectId: file.projectId, projectName: project.name, folderId: file.folderId })
+    .select({ id: file.id, name: displayFileName, projectId: file.projectId, projectName: project.name, folderId: file.folderId })
     .from(file)
     .innerJoin(project, eq(project.id, file.projectId))
     .innerJoin(projectMember, eq(projectMember.projectId, project.id))

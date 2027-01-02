@@ -63,7 +63,7 @@ async function lockName(tx: Tx, projectId: string, folderId: string | null, name
  * `same` (Briefing AF21 – same name alone is not an order to replace): `version` = new version of it (remain
  * old), `new` = own file “Name (2)”, without indication 409 `same_name` with the existing file.
  */
-export async function upload(ctx: ProjectCtx, input: { opId: string; folderId: string | null; fileId?: string; expectedVersion?: number; same?: 'version' | 'new'; name: string; mime: string; upload: files.Upload; external?: { linkId: string; authorize: (tx: Tx) => Promise<void> }; /** ADR 0306 */ linkUrl?: string; /** ADR 0363 */ remote?: RemoteRef }) {
+export async function upload(ctx: ProjectCtx, input: { opId: string; folderId: string | null; fileId?: string; expectedVersion?: number; same?: 'version' | 'new'; name: string; mime: string; upload: files.Upload; external?: { linkId: string; authorize: (tx: Tx) => Promise<void> }; /** ADR 0306 */ linkUrl?: string; /** ADR 0363 */ remote?: RemoteRef; shortcutId?: string }) {
   let name = cleanName(input.name);
   const mime = safeMime(input.mime);
   const candidate = !input.remote && !input.linkUrl && input.upload.size <= TEXT_FILE_MAX_BYTES;
@@ -78,7 +78,7 @@ export async function upload(ctx: ProjectCtx, input: { opId: string; folderId: s
         actorId: ctx.actor.id,
         opId: input.opId,
         kind: input.external ? 'file.share-upload' : 'file.upload',
-        request: { ...(input.external ? { shareId: input.external.linkId } : {}), ...(input.linkUrl ? { linkUrl: input.linkUrl } : {}), ...(input.remote ? { remote: { serviceId: input.remote.serviceId, item: input.remote.item } } : {}), folderId: input.folderId, fileId: input.fileId ?? null, ...(input.expectedVersion === undefined ? {} : { expectedVersion: input.expectedVersion }), same: input.same ?? null, name, mime, size: input.upload.size, sha256: input.upload.sha256 },
+        request: { ...(input.external ? { shareId: input.external.linkId } : {}), ...(input.linkUrl ? { linkUrl: input.linkUrl } : {}), ...(input.remote ? { remote: { serviceId: input.remote.serviceId, item: input.remote.item, ...(input.shortcutId ? { root: input.remote.root, providerFile: input.remote.fileId, account: input.remote.accountId } : {}) } } : {}), folderId: input.folderId, fileId: input.fileId ?? null, ...(input.expectedVersion === undefined ? {} : { expectedVersion: input.expectedVersion }), same: input.same ?? null, name, mime, size: input.upload.size, sha256: input.upload.sha256 },
       },
       201,
       async (tx) => {
@@ -122,7 +122,7 @@ export async function upload(ctx: ProjectCtx, input: { opId: string; folderId: s
         } else {
           const [row] = await tx
             .insert(file)
-            .values({ workspaceId: ctx.workspaceId, projectId: ctx.projectId, folderId: input.folderId, name, createdBy: input.external ? null : ctx.actor.id })
+            .values({ id: input.shortcutId, workspaceId: ctx.workspaceId, projectId: ctx.projectId, folderId: input.folderId, name, createdBy: input.external ? null : ctx.actor.id })
             .returning();
           fileId = row!.id;
         }

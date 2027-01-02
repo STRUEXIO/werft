@@ -16,6 +16,7 @@ import type { ProjectSettings } from '../projects/schema.js';
 import { copyAreas } from '../areas/copy.js';
 import { copyChecklists } from '../checklists/copy.js';
 import { copyPages } from '../docs/copy.js';
+import { protectedShortcuts } from '../files/repository.js';
 import { copyFiles } from '../files/copy.js';
 import { copyFields, remapEventFields } from '../fields/copy.js';
 import { copyLabels, copyTaskLabels } from '../labels/copy.js';
@@ -66,9 +67,12 @@ export async function duplicateInfo(src: Source): Promise<DuplicateInfoDto> {
   const areas = (await db.select({ id: area.id }).from(area).where(eq(area.projectId, pid))).filter((a) => seesStructure(access, a.id));
   const folders = (await db.select({ id: folder.id, areaId: folder.areaId }).from(folder).where(eq(folder.projectId, pid))).filter((f) => access.sees(f.areaId));
   const folderIds = new Set(folders.map((f) => f.id));
-  const files = (await db.select({ folderId: file.folderId }).from(file).where(and(eq(file.projectId, pid), isNull(file.deletedAt)))).filter((f) =>
+  const files = (await db.select({ folderId: file.folderId, remote: schema.fileVersion.remote }).from(file)
+    .innerJoin(schema.fileVersion, eq(schema.fileVersion.id, file.currentVersionId)).where(and(eq(file.projectId, pid), isNull(file.deletedAt)))).filter((f) =>
     f.folderId ? folderIds.has(f.folderId) : access.general,
   );
+  const protectedLink = await protectedShortcuts(db, files.map(f => f.remote));
+  const omittedCloudLinks = files.filter(f => protectedLink(f.remote)).length;
   const pages = (await db.select({ areaId: docPage.areaId }).from(docPage).where(and(eq(docPage.projectId, pid), isNull(docPage.archivedAt)))).filter((p) => access.sees(p.areaId));
   const [m] = await db.select({ n: dsql<number>`count(*)::int` }).from(projectMember).where(and(eq(projectMember.projectId, pid), dsql`${projectMember.role} <> 'guest'`));
   // ADR 0093: Structure (only what the person sees) and series
@@ -92,7 +96,8 @@ export async function duplicateInfo(src: Source): Promise<DuplicateInfoDto> {
       done: tasks.filter((t) => t.completedAt).length,
       areas: areas.length,
       folders: folders.length,
-      files: files.length,
+      files: files.length - omittedCloudLinks,
+      omittedCloudLinks,
       pages: pages.length,
       members: src.member ? Number(m?.n ?? 0) : 0,
       ...structure,

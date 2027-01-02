@@ -130,3 +130,18 @@ it('bounds reference and statistics refreshes per project without postponing con
     invalidate.mockRestore();
   }
 });
+
+it('drops inactive preview data and rejects a late folder response on access changes', async () => {
+  const { applyEvent } = await import('./realtime.js');
+  const { queryClient } = await import('./queries.js');
+  const keys = ['file', 'files', 'filetrash', 'filequery', 'file-preview'].map(k => ['p', 'withdrawal', k, 'id']);
+  for (const key of keys) queryClient.setQueryData(key, { name: 'Private' });
+  let release!: (v: string) => void;
+  const late = queryClient.fetchQuery({ queryKey: keys[1]!, staleTime: 0,
+    queryFn: () => new Promise<string>(resolve => { release = resolve; }) }).catch(() => undefined);
+  applyEvent({ type: 'access.changed', scope: { type: 'project', id: 'withdrawal' } } as Parameters<typeof applyEvent>[0]);
+  release('Private');
+  await late;
+  for (const key of keys) expect(queryClient.getQueryData(key)).toBeUndefined();
+  queryClient.removeQueries({ queryKey: ['p', 'withdrawal'] });
+});

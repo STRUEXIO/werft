@@ -12,7 +12,7 @@ export type DateChange = { startDate: string | null; dueDate: string | null };
 
 /** Review every project-wide date change before writing affected successors. */
 export function useScheduleReview(projectId: string) {
-  const [review, setReview] = useState<{ task: TaskDto; next: DateChange; data: SchedulePreview } | null>(null);
+  const [review, setReview] = useState<{ task: TaskDto; next: DateChange; data: SchedulePreview; workdays?: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [lastOperation, setLastOperation] = useState<string | null>(null);
@@ -78,6 +78,21 @@ export function useScheduleReview(projectId: string) {
       }
     }
   };
+  const changeSpacing = async (workdays: boolean, refreshed = false) => {
+    if (!review || busy) return;
+    setBusy(true);
+    setError(null);
+    const { task, next } = review;
+    try {
+      const data = await api.post<SchedulePreview>(`/api/projects/${projectId}/schedule/preview`, {
+        taskId: task.id, dueDate: next.dueDate, workdays,
+        startDate: next.startDate && next.startDate !== task.startDate ? next.startDate : undefined,
+      });
+      setReview({ task, next, data, workdays });
+      if (refreshed) setError(t('schedule.recalculated'));
+    } catch (reason) { setError(reason instanceof Error ? reason.message : t('error.generic')); }
+    finally { setBusy(false); }
+  };
   const onlyTask = async () => {
     if (!review) return;
     setBusy(true);
@@ -91,12 +106,15 @@ export function useScheduleReview(projectId: string) {
     setError(null);
     const opId = newOpId();
     try {
-      await api.post(`/api/projects/${projectId}/schedule/apply`, { taskId: review.task.id, dueDate: review.next.dueDate, startDate: review.next.startDate && review.next.startDate !== review.task.startDate ? review.next.startDate : undefined, signature: review.data.signature, opId });
+      await api.post(`/api/projects/${projectId}/schedule/apply`, { taskId: review.task.id, dueDate: review.next.dueDate, startDate: review.next.startDate && review.next.startDate !== review.task.startDate ? review.next.startDate : undefined, workdays: review.workdays, signature: review.data.signature, opId });
       setLastOperation(opId);
       reviewOpen.current = false;
       setReview(null);
       await queryClient.invalidateQueries({ queryKey: ['p', projectId] });
-    } catch (reason) { setError(reason instanceof Error ? reason.message : t('error.generic')); }
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 409) await changeSpacing(!!review.workdays, true);
+      else setError(reason instanceof Error ? reason.message : t('error.generic'));
+    }
     finally { setBusy(false); }
   };
   const undoing = useRef(false);
@@ -116,7 +134,7 @@ export function useScheduleReview(projectId: string) {
     {busy && <p role="status" className="text-sm text-zinc-500">{t(undoing.current ? 'schedule.restoring' : 'schedule.checking')}</p>}
     {error && <Notice kind="error">{error}</Notice>}
     {review && <Notice>
-      <ScheduleImpacts key={review.data.signature} data={review.data} />
+      <ScheduleImpacts key={review.data.signature} data={review.data} busy={busy} workdays={review.workdays} changeSpacing={changeSpacing} />
       <div className="flex flex-wrap gap-2">
         <Button variant="ghost" onClick={() => void onlyTask()} disabled={busy}>{t('schedule.onlyTask')}</Button>
         {review.data.moves.length > 0 && review.data.conflicts.length === 0 && review.data.unresolved.length === 0 && <Button onClick={() => void apply()} disabled={busy}>{t('schedule.apply')}</Button>}

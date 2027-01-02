@@ -1,3 +1,5 @@
+import { config } from '../../app/config.js';
+import { localShortcut, protectedLabel } from '../drives/projectShortcut.js';
 import { INLINE_IMAGE_TYPES } from '@werft/domain';
 import { and, asc, desc, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import type { DriveKind, FileDto, FileVersionDto, FolderDto, RemoteFileDto, TaskAttachmentEntryDto } from '@werft/contracts';
@@ -75,11 +77,14 @@ export async function fileDtos(q: Q, rows: (typeof file.$inferSelect)[], access?
   return rows.map((r) => {
     const mine = versions.filter((v) => v.fileId === r.id);
     const cur = mine.find((v) => v.id === r.currentVersionId) ?? mine.reduce((a, b) => (a && a.number > b.number ? a : b), mine[0]);
+    const remote = cur?.remote ? remoteDto(cur.remote, services) : undefined;
+    const restricted = remote && protectedLabel(remote.serviceName ? remote.kind : undefined);
+    const local = restricted && internalShortcut(r.projectId, r.id, restricted);
     return {
       id: r.id,
       projectId: r.projectId,
       folderId: r.folderId,
-      name: r.name,
+      name: local?.name ?? r.name,
       mime: cur?.mime ?? 'application/octet-stream',
       size: cur?.size ?? 0,
       versionNumber: cur?.number ?? 1,
@@ -97,9 +102,9 @@ export async function fileDtos(q: Q, rows: (typeof file.$inferSelect)[], access?
         const a = approvals.find((x) => x.targetId === r.id);
         return a ? { state: a.state as 'pending' | 'approved' | 'changes', versionNumber: a.versionNumber } : null;
       })(),
-      link: cur?.linkUrl ?? null,
+      link: local?.url ?? cur?.linkUrl ?? null,
       ...(cur?.linkUrl && !cur.remote ? { linkCheck: cur.linkCheck ?? null } : {}),
-      ...(cur?.remote ? { remote: remoteDto(cur.remote, services), size: cur.remote.size ?? 0 } : {}),
+      ...(remote ? { remote: restricted ? { ...remote, mime: 'application/octet-stream', size: null, modifiedAt: null } : remote, size: restricted ? 0 : remote.size ?? 0 } : {}),
       unread: viewer ? unreadFor(viewer, r, cur?.uploaderId ?? null, seen.find((x) => x.fileId === r.id)?.at ?? null, foreignComments.find((x) => x.fileId === r.id)?.last ?? null) : false,
     };
   });
@@ -185,13 +190,30 @@ export async function taskAttachments(q: Q, projectId: string, access?: Access):
   return rows.map((r) => ({ id: r.a.id, taskId: r.a.taskId, taskTitle: r.taskTitle, name: r.a.name, mime: r.a.mime, size: r.a.size, createdAt: r.a.createdAt.toISOString() }));
 }
 
+// Missing service definitions cannot prove that a stored provider URL is safe to disclose.
+export async function protectedShortcuts(q: Q, refs: (RemoteRef | null | undefined)[]) {
+  const ids = new Set(refs.flatMap(r => r ? [r.serviceId] : []));
+  const kinds = new Map<string, DriveKind>();
+  if (ids.size) {
+    const services = await q.select({ id: schema.driveService.id, kind: schema.driveService.kind })
+      .from(schema.driveService).where(inArray(schema.driveService.id, [...ids]));
+    for (const service of services) kinds.set(service.id, service.kind);
+  }
+  return (ref: RemoteRef | null | undefined) => ref ? protectedLabel(kinds.get(ref.serviceId)) : undefined;
+}
+
+export function internalShortcut(projectId: string, id: string, label = 'Cloud') {
+  return localShortcut(config.publicUrl, projectId, id, label);
+}
+
 export async function versions(q: Q, projectId: string, fileId: string, currentId: string | null): Promise<FileVersionDto[]> {
   const rows = await q
     .select()
     .from(fileVersion)
     .where(and(eq(fileVersion.projectId, projectId), eq(fileVersion.fileId, fileId)))
     .orderBy(desc(fileVersion.number));
-  return rows.map((v) => ({ id: v.id, number: v.number, mime: v.mime, size: v.size, uploaderId: v.uploaderId, createdAt: v.createdAt.toISOString(), current: v.id === currentId, link: v.linkUrl ?? null }));
+  const protect = await protectedShortcuts(q, rows.map(v => v.remote));
+  return rows.map((v) => ({ id: v.id, number: v.number, mime: v.mime, size: protect(v.remote) ? 0 : v.size, uploaderId: v.uploaderId, createdAt: v.createdAt.toISOString(), current: v.id === currentId, link: protect(v.remote) ? internalShortcut(projectId, fileId).url : v.linkUrl ?? null }));
 }
 
 export async function filesOfTask(q: Q, projectId: string, taskId: string, access?: Access): Promise<FileDto[]> {

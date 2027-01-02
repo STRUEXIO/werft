@@ -79,6 +79,7 @@ export interface WebhookDeliveryDto {
 }
 
 export interface WebhookDto {
+  blockedBy?: 'emergency' | 'policy';
   id: string;
   url: string;
   groups: WebhookGroup[];

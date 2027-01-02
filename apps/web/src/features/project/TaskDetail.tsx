@@ -915,13 +915,30 @@ function DateFields({ task, onSave }: { task: TaskDto; onSave: (patch: Parameter
   const [withStart, setWithStart] = useState(!!task.startDate);
   const [error, setError] = useState<string | null>(null);
   const [draftDueDate, setDraftDueDate] = useState<string | null>(null);
-  const [preview, setPreview] = useState<(SchedulePreview & { dueDate: string }) | null>(null);
+  const [preview, setPreview] = useState<(SchedulePreview & { dueDate: string; workdays?: boolean }) | null>(null);
   const [busy, setBusy] = useState(false);
   const [lastOperation, setLastOperation] = useState<string | null>(null);
   const previewRequest = useRef(0);
   const showStart = withStart || !!task.startDate;
   // Safari's native date control can exceed its grid cell unless its appearance and minimum width are reset.
   const input = 'task-date-input block box-border min-h-11 w-full min-w-0 max-w-full appearance-none rounded-lg border border-zinc-300 bg-white px-3 py-3 text-sm leading-normal dark:border-zinc-700 dark:bg-zinc-900';
+  const changeSpacing = async (workdays: boolean, refreshed = false) => {
+    if (!preview || busy) return;
+    const request = ++previewRequest.current;
+    setBusy(true);
+    setError(null);
+    try {
+      const result = await api.post<SchedulePreview>(`/api/projects/${task.projectId}/schedule/preview`, {
+        taskId: task.id, dueDate: preview.dueDate, workdays,
+      });
+      if (request === previewRequest.current) {
+        setPreview({ ...result, dueDate: preview.dueDate, workdays });
+        if (refreshed) setError(t('schedule.recalculated'));
+      }
+    } catch (reason) {
+      if (request === previewRequest.current) setError(reason instanceof Error ? reason.message : t('error.generic'));
+    } finally { if (request === previewRequest.current) setBusy(false); }
+  };
   const change = (key: 'startDate' | 'dueDate', raw: string) => {
     const v = raw || null;
     // No intermediate values are stored when typing (KaBa rule: only plausible data)
@@ -959,12 +976,15 @@ function DateFields({ task, onSave }: { task: TaskDto; onSave: (patch: Parameter
     const opId = newOpId();
     setBusy(true);
     try {
-      const result = await api.post<{ changes: unknown[] }>(`/api/projects/${task.projectId}/schedule/apply`, { taskId: task.id, dueDate: preview.dueDate, signature: preview.signature, opId });
+      const result = await api.post<{ changes: unknown[] }>(`/api/projects/${task.projectId}/schedule/apply`, { taskId: task.id, dueDate: preview.dueDate, workdays: preview.workdays, signature: preview.signature, opId });
       setLastOperation(result.changes.length ? opId : null);
       setPreview(null);
       setDraftDueDate(null);
       await queryClient.invalidateQueries({ queryKey: ['p', task.projectId] });
-    } catch (e) { setError(e instanceof Error ? e.message : t('error.generic')); }
+    } catch (reason) {
+      if (reason instanceof ApiError && reason.status === 409) await changeSpacing(!!preview.workdays, true);
+      else setError(reason instanceof Error ? reason.message : t('error.generic'));
+    }
     finally { setBusy(false); }
   };
   const undoing = useRef(false);
@@ -1009,7 +1029,7 @@ function DateFields({ task, onSave }: { task: TaskDto; onSave: (patch: Parameter
       )}
       {busy && <p role="status" className="text-sm text-zinc-500">{t(undoing.current ? 'schedule.restoring' : 'schedule.checking')}</p>}
       {preview && <Notice>
-        <ScheduleImpacts key={preview.signature} data={preview} />
+        <ScheduleImpacts key={preview.signature} data={preview} busy={busy} workdays={preview.workdays} changeSpacing={changeSpacing} />
         <div className="flex flex-wrap gap-2">
           <Button variant="ghost" disabled={busy} onClick={() => { onSave({ dueDate: preview.dueDate }, { dueDate: preview.dueDate }); setPreview(null); setDraftDueDate(null); }}>{t('schedule.onlyTask')}</Button>
           {preview.moves.length > 0 && preview.conflicts.length === 0 && preview.unresolved.length === 0 && <Button onClick={() => void apply()} disabled={busy}>{t('schedule.apply')}</Button>}

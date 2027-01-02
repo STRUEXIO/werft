@@ -41,6 +41,17 @@ export const outbox = new Outbox({
 // ADR 0175: Object-related memory status reads open and closed entries with
 connectOutbox(outbox);
 
+function refreshRequests() {
+  void queryClient.invalidateQueries({ queryKey: ['capacity'] });
+}
+outbox.register('capacity.task', { done: refreshRequests, fail: refreshRequests });
+outbox.register('capacity.request', { done: refreshRequests, fail: refreshRequests });
+
+outbox.register('capacity.draft', {
+  done: () => { void queryClient.invalidateQueries({ queryKey: ['capacity'], predicate: q => q.queryKey[2] === 'drafts' }); },
+  fail: () => { void queryClient.invalidateQueries({ queryKey: ['capacity'] }); },
+});
+
 // Register at startup so project-plan edits also finish after a reload in another tool.
 outbox.register('plan.write', {
   done(entry) {

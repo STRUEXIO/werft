@@ -83,7 +83,7 @@ export function RegisterView({
           </Button>
         </div>
       )}
-      {(asking || (create && canAsk)) && (
+      {canAsk && (asking || create) && (
         <Sheet open onClose={() => (setAsking(false), create && showDecision())} title={t('dreq.new')}>
           <DecisionForm snapshot={snapshot} areas={areas} topicId={topicId} defaultArea={newAreaId(areaFilter ?? 'alle')} onDone={(id) => (setAsking(false), showDecision(id))} />
         </Sheet>

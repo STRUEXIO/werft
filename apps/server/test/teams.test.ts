@@ -126,6 +126,16 @@ dbDescribe('Team Channel (F10)', () => {
     const ch = await client(app, ada).put(`/api/workspaces/${ws}/teams-channel`, { opId: op(), groups: ['tasks'] });
     expect(ch.data).toMatchObject({ groups: ['tasks'], paused: 1 });
     expect((await as(ana).get(`/api/projects/${p2}/webhooks`)).data.items[0].groups).toEqual(['tasks']);
+    const { db, schema } = await import('../src/platform/db/index.js');
+    const { eq } = await import('drizzle-orm');
+    const subscription = async () => (await db.select().from(schema.projectWebhook).where(eq(schema.projectWebhook.id, mine[0].id)))[0]!;
+    const original = await subscription();
+    expect((await as(ana).post(`/api/projects/${p3}/tasks`, { opId: op(), title: 'Before channel change' })).status).toBe(201);
+    const change = await client(app, ada).put(`/api/workspaces/${ws}/teams-channel`, { opId: op(), url: TEAMS.replace('/abc/', '/replacement/'), groups: ['tasks'] });
+    expect(change.status).toBe(200);
+    const updated = await subscription();
+    expect(updated.cursor).toBeGreaterThan(original.cursor);
+    expect(updated).toMatchObject({ active: false, lastDeliveryAt: null, deliveries: [] });
     const off = await client(app, ada).put(`/api/workspaces/${ws}/teams-channel`, { opId: op(), groups: ['tasks'], off: true });
     expect(off.data).toMatchObject({ host: null, projects: 0 });
     expect((await as(ana).get(`/api/projects/${p2}/webhooks`)).data.items).toHaveLength(0);

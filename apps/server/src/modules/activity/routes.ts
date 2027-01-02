@@ -1,3 +1,4 @@
+import { displayActivity } from '../files/displayName.js';
 import { Hono } from 'hono';
 import { and, desc, eq, isNotNull, lt, sql } from 'drizzle-orm';
 import type { ActivityDto, ActivityMeta, ActivityPageDto } from '@werft/contracts';
@@ -27,7 +28,7 @@ activity.get('/projects/:pid/activity', async (c) => {
   const scope = await areaScope(db, project.id, c.req.query('area'));
   if (taskId && !uuid.test(taskId)) throw badRequest('Ungültige Aufgabe.');
   const rows = await db
-    .select({ e: event, actorName: user.name })
+    .select({ e: event, visibleMeta: displayActivity, actorName: user.name })
     .from(event)
     .leftJoin(user, eq(user.id, event.actorId))
     .where(
@@ -55,7 +56,7 @@ activity.get('/projects/:pid/activity', async (c) => {
         actorId: r.e.actorId,
         actorName: r.actorName,
         entityId: r.e.entityId,
-        meta: r.e.meta as ActivityMeta,
+        meta: r.visibleMeta as ActivityMeta,
         createdAt: r.e.createdAt.toISOString(),
       }),
     ),

@@ -154,13 +154,15 @@ const graph: Adapter = {
     const path = item === 'root' ? `${G}/drives/${seg(drive)}/root/children` : `${G}/drives/${seg(drive)}/items/${seg(item)}/children`;
     return graphPages(c, `${path}?$top=200&${SELECT}`, drive);
   },
-  async meta(c, _root, ref) {
+  async meta(c, _root, ref, fileId) {
     const { drive, item } = splitGraphRef(ref);
     const g: GraphItem = await readJson(await call(c, `${endpoints.graph}/drives/${seg(drive)}/items/${seg(item)}?${SELECT}`));
+    if (g.id !== item || (fileId && fileId !== item) || (g.parentReference?.driveId && g.parentReference.driveId !== drive)) throw statusError(404);
     return { name: g.name, folder: !!(g.folder || g.package), size: g.size ?? null, mime: g.file?.mimeType ?? null, modifiedAt: g.lastModifiedDateTime ?? null, etag: g.eTag ?? null, fileId: g.id, webUrl: g.webUrl ?? null };
   },
-  async content(c, _root, ref, _fileId, range) {
+  async content(c, _root, ref, fileId, range) {
     const { drive, item } = splitGraphRef(ref);
+    if (fileId && fileId !== item) throw statusError(404);
     return call(c, `${endpoints.graph}/drives/${seg(drive)}/items/${seg(item)}/content`, { headers: range ? { range } : {} });
   },
 };
@@ -213,6 +215,7 @@ interface DavProp {
   size?: string;
 }
 interface DavEntry extends ItemMeta {
+  strongTag: string | null;
   path: string;
 }
 async function propfind(c: Conn, root: string, path: string, depth: '0' | '1'): Promise<DavEntry[]> {
@@ -220,6 +223,10 @@ async function propfind(c: Conn, root: string, path: string, depth: '0' | '1'): 
   const plain = davUrl(c, root, path);
   const url = depth === '1' && !plain.endsWith('/') ? plain + '/' : plain;
   const res = await call(c, url, { method: 'PROPFIND', headers: { depth, 'content-type': 'application/xml; charset=utf-8' }, body: PROPFIND, ok: [207] });
+  return davEntries(c, root, url, res);
+}
+
+async function davEntries(c: Conn, root: string, url: string, res: DriveResponse): Promise<DavEntry[]> {
   const text = await readText(res, 8 * 1024 * 1024);
   let parsed: { multistatus?: { response?: { href?: string; propstat?: { prop?: DavProp; status?: string }[] }[] } };
   try {
@@ -239,14 +246,15 @@ async function propfind(c: Conn, root: string, path: string, depth: '0' | '1'): 
       continue;
     }
     const decodedBase = decodeURIComponent(basePath);
-    if (!hrefPath.startsWith(decodedBase)) continue;
+    if (hrefPath !== decodedBase && !hrefPath.startsWith(decodedBase + '/')) continue;
     const rel = cleanPath(hrefPath.slice(decodedBase.length));
     const isFolder = typeof prop.resourcetype === 'object' && prop.resourcetype !== null && 'collection' in (prop.resourcetype as object);
-    const name = rel === '/' ? (prop.displayname ?? '') : decodeURIComponent(rel.split('/').pop() ?? '');
+    const name = rel === '/' ? (prop.displayname ?? '') : (rel.split('/').pop() ?? '');
     const size = Number(prop.getcontentlength ?? prop.size);
     const modified = prop.getlastmodified ? new Date(prop.getlastmodified) : null;
     out.push({
       path: rel,
+      strongTag: prop.getetag && /^"[!#-~]+"$/.test(prop.getetag) ? prop.getetag : null,
       name,
       folder: isFolder,
       size: isFolder || !Number.isFinite(size) ? null : size,
@@ -263,6 +271,53 @@ function webUrlOf(c: Conn, root: string, e: DavEntry): string {
   if (c.kind === 'opencloud' && e.fileId) return `${c.baseUrl}/f/${seg(e.fileId)}`;
   if (c.kind === 'nextcloud' && e.fileId) return `${c.baseUrl}/f/${seg(e.fileId.replace(/^0+/, '').replace(/oc.*$/, ''))}`;
   return davUrl(c, root, e.path);
+}
+
+function checkNextcloudEntry(e: DavEntry | undefined, path: string, fileId?: string | null): asserts e is DavEntry {
+  if (!e || e.path !== path || !e.fileId || (fileId !== undefined && e.fileId !== fileId)) throw statusError(404);
+}
+
+async function findNextcloudFile(c: Conn, root: string, fileId: string) {
+  if (!c.username || !/^[0-9]+$/.test(fileId)) return null;
+  const url = `${c.baseUrl}/remote.php/dav/`;
+  const scope = '/files/' + seg(c.username) + encPath(rootPath(c, root));
+  const body = `<d:searchrequest xmlns:d="DAV:" xmlns:oc="http://owncloud.org/ns"><d:basicsearch>
+    <d:select><d:prop><oc:fileid/><d:resourcetype/></d:prop></d:select>
+    <d:from><d:scope><d:href>${scope}</d:href><d:depth>infinity</d:depth></d:scope></d:from>
+    <d:where><d:eq><d:prop><oc:fileid/></d:prop><d:literal>${fileId}</d:literal></d:eq></d:where>
+    <d:limit><d:nresults>2</d:nresults></d:limit></d:basicsearch></d:searchrequest>`;
+  const res = await call(c, url, { method: 'SEARCH', headers: { 'content-type': 'text/xml; charset=utf-8' }, body, ok: [207, 405, 501] });
+  if (res.status !== 207) {
+    drain(res);
+    return null;
+  }
+  return davEntries(c, root, url, res);
+}
+
+async function nextcloudEntry(c: Conn, root: string, path: string, fileId?: string | null) {
+  let entries: DavEntry[];
+  try {
+    entries = await propfind(c, root, path, '0');
+  } catch (error) {
+    if (!fileId || !(error instanceof AppError) || error.code !== 'drive_missing') throw error;
+    const found = await findNextcloudFile(c, root, fileId);
+    let matches: DavEntry[];
+    if (found === null) {
+      // Servers without SEARCH can still resolve a rename in the same folder.
+      const parent = inside(c, root, path.slice(0, path.lastIndexOf('/')) || '/');
+      const siblings = await propfind(c, root, parent, '1');
+      matches = siblings.filter(e => !e.folder && e.fileId === fileId &&
+        (e.path.slice(0, e.path.lastIndexOf('/')) || '/') === parent);
+    } else {
+      matches = found.filter(e => !e.folder && e.fileId === fileId);
+    }
+    if (matches.length !== 1) throw error;
+    path = inside(c, root, matches[0]!.path);
+    entries = await propfind(c, root, path, '0');
+  }
+  const [entry] = entries;
+  checkNextcloudEntry(entry, path, fileId);
+  return entry;
 }
 
 const webdav: Adapter = {
@@ -290,7 +345,7 @@ const webdav: Adapter = {
   async meta(c, root, item, fileId) {
     const path = inside(c, root, item);
     try {
-      const [e] = await propfind(c, root, path, '0');
+      const e = c.kind === 'nextcloud' ? await nextcloudEntry(c, root, path, fileId) : (await propfind(c, root, path, '0'))[0];
       if (!e) throw statusError(404);
       return { ...e, webUrl: webUrlOf(c, root, e) };
     } catch (err) {
@@ -305,6 +360,20 @@ const webdav: Adapter = {
   },
   async content(c, root, item, fileId, range) {
     const path = inside(c, root, item);
+    if (c.kind === 'nextcloud') {
+      const entry = await nextcloudEntry(c, root, path, fileId);
+      if (entry.folder || !entry.strongTag) throw unavailable();
+      // Bind the read to the version just checked, even if the path is reused between requests.
+      const res = await call(c, davUrl(c, root, entry.path), {
+        headers: { ...(range ? { range } : {}), 'if-match': entry.strongTag },
+        ok: [200, 206],
+      });
+      if (res.headers.etag !== entry.strongTag) {
+        drain(res);
+        throw unavailable();
+      }
+      return res;
+    }
     try {
       return await call(c, davUrl(c, root, path), { headers: range ? { range } : {} });
     } catch (err) {

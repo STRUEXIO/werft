@@ -27,6 +27,10 @@ export type FullSearchQuery = z.infer<typeof fullSearchQuery>;
 export interface SearchContentHit {
   id: string; kind: SearchKind; tool: SearchTool; projectId: string; projectName: string;
   title: string; areaId: string | null; at: string; completed: boolean | null;
+  documentVersion?: number;
+  documentPage?: number;
+  documentSlide?: number;
+  documentSheet?: string;
   excerpt?: string;
   taskKey: string | null; containerId: string | null;
 }

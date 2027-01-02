@@ -8,9 +8,11 @@
  */
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from 'drizzle-orm';
 import { addDays, capacity as compute, weekdayIndex, dayRange, todayIn, utcToZoned, type CapacityPerson, type CapacityShift, type CapacityTask } from '@werft/domain';
-import type { AvailabilityDto, CapacityDto, CapacityItemDto, TaskEffortDto, TimeViewerDto } from '@werft/contracts';
+import { estimateDemand } from '../time/costs.js';
+import { insertTask, type ProjectCtx } from '../tasks/service.js';
+import type { capacityTaskInput, capacityForecastInput, capacityActionInput, CapacityState, DemandPlansDto, AvailabilityDto, CapacityDto, CapacityItemDto, TaskEffortDto, TimeViewerDto } from '@werft/contracts';
 import type { SessionUser } from '../../app/context.js';
-import { badRequest, forbidden, notFound } from '../../app/errors.js';
+import { badRequest, forbidden, notFound, versionConflict } from '../../app/errors.js';
 import { config } from '../../app/config.js';
 import { db, schema, type Tx } from '../../platform/db/index.js';
 import { emitEvent } from '../../platform/events.js';
@@ -69,10 +71,10 @@ export async function setEffort(ctx: EffortCtx, taskId: string, input: { opId: s
  * planning, as absences per local day: all-day → full; timed ≥ 6 h on a day → full, ≥ 2 h → half. Only day and kind
  * leave the calendar snapshot – never titles. As far as the calendar has been synchronised.
  */
-export async function calendarAbsences(userIds: string[], from: string, to: string, zone: string): Promise<Map<string, { day: string; kind: 'full' | 'half' }[]>> {
+export async function calendarAbsences(userIds: string[], from: string, to: string, zone: string, conn: Tx | typeof db = db): Promise<Map<string, { day: string; kind: 'full' | 'half' }[]>> {
   const out = new Map<string, { day: string; kind: 'full' | 'half' }[]>();
   if (!userIds.length) return out;
-  const rows = await db
+  const rows = await conn
     .select({ userId: schema.planConnection.userId, occ: schema.planSource.occurrences })
     .from(schema.planSource)
     .innerJoin(schema.planConnection, eq(schema.planConnection.id, schema.planSource.connectionId))
@@ -199,29 +201,58 @@ export function shiftPerDay(startAt: Date, endAt: Date, zone: string): Record<st
   return out;
 }
 
-async function loadCapacity(actor: SessionUser, workspaceId: string, q: { from?: string; to?: string; team?: string }, teamOnly: boolean) {
-  const { role } = await requireWorkspace(actor, workspaceId);
+function canLead(id: string) {
+  return or(eq(team.leadId, id), sql`(${team.deputy}->>'userId') = ${id}
+    and (${team.deputy}->>'from')::timestamptz <= statement_timestamp()
+    and (${team.deputy}->>'until')::timestamptz > statement_timestamp()`);
+}
+
+async function loadCapacity(actor: SessionUser, workspaceId: string, q: { from?: string; to?: string; team?: string; led?: string }, teamOnly: boolean, conn: Tx | typeof db = db, projected?: Map<string, { start: string | null; due: string }>) {
+  const { role } = await requireWorkspace(actor, workspaceId, 'member', conn);
   const re = /^\d{4}-\d{2}-\d{2}$/;
   const from = q.from ?? '';
   const to = q.to ?? '';
   if (!re.test(from) || !re.test(to) || from > to) throw badRequest('Zeitraum ungültig.');
   if (dayRange(from, to).length > MAX_DAYS) throw badRequest('Zeitraum zu lang.');
-  const enabled = await enabledIn(db, workspaceId);
-  const teamScope = role === 'admin' || (await isViewer(db, workspaceId, actor.id));
-  const teams = teamScope && !teamOnly
-    ? (await db.select({ id: team.id, name: team.name, memberIds: team.memberIds }).from(team).where(and(eq(team.workspaceId, workspaceId), eq(team.archived, false))).orderBy(asc(team.name)))
+  const enabled = await enabledIn(conn, workspaceId);
+  const teamScope = role === 'admin' || (await isViewer(conn, workspaceId, actor.id));
+  const led = enabled && !teamOnly ? await conn.select({ deputy: team.deputy, id: team.id, name: team.name, memberIds: team.memberIds }).from(team)
+    .where(and(eq(team.workspaceId, workspaceId), eq(team.archived, false), canLead(actor.id))).orderBy(asc(team.name)) : [];
+  const selected = q.led ? led.find(t => t.id === q.led && t.memberIds.includes(actor.id)) : undefined;
+  if (q.led && (!selected || q.team)) throw notFound();
+  const teams = teamScope && !teamOnly && !selected
+    ? (await conn.select({ id: team.id, name: team.name, memberIds: team.memberIds }).from(team).where(and(eq(team.workspaceId, workspaceId), eq(team.archived, false))).orderBy(asc(team.name)))
     : [];
-  const empty: CapacityDto = { enabled, scope: teamScope ? 'team' : 'self', from, to, people: [], open: { noDue: [], noAssignee: [] }, teams };
+  const empty: CapacityDto = { enabled, scope: selected ? 'led' : teamScope ? 'team' : 'self', from, to, people: [], open: { noDue: [], noAssignee: [] }, teams,
+    ...(led.length ? { ledTeams: led.map(({ id, name, deputy }) => ({
+      id, name, ...(deputy?.userId === actor.id ? { until: deputy.until } : {}),
+    })) } : {}) };
   if (!enabled || (teamOnly && !teamScope)) return { empty };
 
+  if (role === 'admin' && !selected && !teamOnly && !q.team) {
+    const late = await conn.select({ teamId: team.id, name: team.name, count: sql<number>`count(*)::int` }).from(draft)
+      .innerJoin(team, eq(team.id, draft.teamId))
+      .innerJoin(project, eq(project.id, draft.projectId))
+      .innerJoin(projectMember, and(eq(projectMember.projectId, draft.projectId), eq(projectMember.userId, draft.userId)))
+      .innerJoin(workspaceMember, and(eq(workspaceMember.workspaceId, project.workspaceId), eq(workspaceMember.userId, draft.userId)))
+      .leftJoin(capacityViewer, and(eq(capacityViewer.workspaceId, project.workspaceId), eq(capacityViewer.userId, draft.userId)))
+      .where(and(activeRequest(workspaceId), eq(draft.state, 'pending'),
+        sql`${draft.changedAt} <= statement_timestamp() - interval '48 hours'`))
+      .groupBy(team.id).orderBy(asc(team.name));
+    if (late.length) empty.escalations = late;
+  }
+
   // people
-  let members = await db
+  let members = await conn
     .select({ id: user.id, name: user.name })
     .from(workspaceMember)
     .innerJoin(user, eq(user.id, workspaceMember.userId))
     .where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.suspended, false), sql`${workspaceMember.role} <> 'guest'`))
     .orderBy(asc(user.name));
-  if (!teamScope) members = members.filter((m) => m.id === actor.id);
+  if (selected) {
+    const allowed = new Set(selected.memberIds);
+    members = members.filter(m => allowed.has(m.id));
+  } else if (!teamScope) members = members.filter((m) => m.id === actor.id);
   else if (q.team) {
     const t = teams.find((x) => x.id === q.team);
     if (!t) throw notFound();
@@ -230,11 +261,11 @@ async function loadCapacity(actor: SessionUser, workspaceId: string, q: { from?:
   }
   const ids = members.map((m) => m.id);
   if (!ids.length) return { empty };
-  const patternRows = await db.select().from(workPattern).where(inArray(workPattern.userId, ids));
+  const patternRows = await conn.select().from(workPattern).where(inArray(workPattern.userId, ids));
   const patterns = new Map(patternRows.map((p) => [p.userId, p.minutes]));
-  const absences = await db.select().from(absence).where(and(inArray(absence.userId, ids), lte(absence.fromDay, to), gte(absence.toDay, from)));
+  const absences = await conn.select().from(absence).where(and(inArray(absence.userId, ids), lte(absence.fromDay, to), gte(absence.toDay, from)));
   const calZone = (await calendarOf(workspaceId)).zone;
-  const fromCal = await calendarAbsences(patternRows.filter((p) => p.fromCalendar).map((p) => p.userId), from, to, calZone);
+  const fromCal = await calendarAbsences(patternRows.filter((p) => p.fromCalendar).map((p) => p.userId), from, to, calZone, conn);
   const people: CapacityPerson[] = members.map((m) => ({
     id: m.id,
     pattern: patterns.get(m.id) ?? null,
@@ -242,8 +273,9 @@ async function loadCapacity(actor: SessionUser, workspaceId: string, q: { from?:
   }));
 
   // tasks with effort in live projects: overlapping the range, or without due date
-  const rows = await db
-    .select({ id: task.id, projectId: task.projectId, areaId: task.areaId, title: task.title, start: task.startDate, due: task.dueDate, minutes: taskEffort.minutes, full: taskEffort.full, projectName: project.name })
+  const rows = await conn
+    .select({ assignees: sql<string[]>`(select coalesce(json_agg(${taskAssignee.userId}), '[]'::json)
+      from ${taskAssignee} where ${taskAssignee.taskId} = ${task.id})`, id: task.id, projectId: task.projectId, areaId: task.areaId, title: task.title, start: task.startDate, due: task.dueDate, minutes: taskEffort.minutes, full: taskEffort.full, projectName: project.name })
     .from(taskEffort)
     .innerJoin(task, eq(task.id, taskEffort.taskId))
     .innerJoin(project, eq(project.id, task.projectId))
@@ -254,24 +286,25 @@ async function loadCapacity(actor: SessionUser, workspaceId: string, q: { from?:
         isNull(task.completedAt),
         isNull(project.archivedAt),
         isNull(project.trashedAt),
-        or(isNull(task.dueDate), and(gte(task.dueDate, from), lte(sql`coalesce(least(${task.startDate}, ${task.dueDate}), ${task.dueDate})`, to))),
+        or(projected && inArray(task.id, [...projected.keys()]), isNull(task.dueDate), and(gte(task.dueDate, from), lte(sql`coalesce(least(${task.startDate}, ${task.dueDate}), ${task.dueDate})`, to))),
       ),
-    )
-    .limit(20000);
-  const taskIds = rows.map((r) => r.id);
-  const assignees = taskIds.length ? await db.select({ taskId: taskAssignee.taskId, userId: taskAssignee.userId }).from(taskAssignee).where(inArray(taskAssignee.taskId, taskIds)) : [];
-  const byTask = new Map<string, string[]>();
-  for (const a of assignees) byTask.set(a.taskId, [...(byTask.get(a.taskId) ?? []), a.userId]);
+    );
+  // Substitute dates before distributing effort so the existing load is never counted twice.
+  if (projected) for (const row of rows) {
+    const dates = projected.get(row.id);
+    if (dates) Object.assign(row, dates);
+  }
+  const byTask = new Map(rows.map(r => [r.id, r.assignees]));
   const idSet = new Set(ids);
   // without the team view only own tasks count (also for the open points)
-  const relevant = teamScope ? rows : rows.filter((r) => (byTask.get(r.id) ?? []).includes(actor.id));
+  const relevant = teamScope || selected ? rows : rows.filter((r) => (byTask.get(r.id) ?? []).includes(actor.id));
   const tasks: CapacityTask[] = relevant.map((r) => ({ id: r.id, projectId: r.projectId, minutes: r.minutes, full: r.full, start: r.start, due: r.due, assignees: byTask.get(r.id) ?? [], done: false }));
 
   // shifts assigned to the people
   const cal = await calendarOf(workspaceId);
   const startUtc = new Date(Date.parse(`${from}T00:00:00Z`) - 86_400_000);
   const endUtc = new Date(Date.parse(`${to}T00:00:00Z`) + 2 * 86_400_000);
-  const shiftRows = await db
+  const shiftRows = await conn
     .select({ id: projectShift.id, projectId: projectShift.projectId, userId: projectShift.userId, title: projectShift.title, startAt: projectShift.startAt, endAt: projectShift.endAt, projectName: project.name })
     .from(projectShift)
     .innerJoin(project, eq(project.id, projectShift.projectId))
@@ -280,9 +313,28 @@ async function loadCapacity(actor: SessionUser, workspaceId: string, q: { from?:
 
   const result = compute({ from, to, people, tasks, shifts, holiday: cal.isHoliday });
 
+  const bookings = await conn.select({ person: draft.bookedUser, slots: draft.bookedDays }).from(draft)
+    .innerJoin(project, eq(project.id, draft.projectId))
+    .where(and(eq(project.workspaceId, workspaceId), isNull(project.archivedAt), isNull(project.trashedAt),
+      eq(draft.state, 'reserved'), inArray(draft.bookedUser, ids),
+      sql`coalesce(${draft.alternative}, ${draft.week}) between ${addDays(from, -6)} and ${to}`));
+  const balances = new Map(result.rows.map(row => [row.personId, row]));
+  const reserved = new Map<string, number>();
+  for (const { person, slots } of bookings) {
+    const row = person && balances.get(person);
+    if (!row || !slots) continue;
+    for (const day of row.days) {
+      const amount = slots[day.day] ?? 0;
+      day.planned += amount;
+      row.planned += amount;
+      if (row.remaining !== null) row.remaining -= amount;
+      reserved.set(row.personId, (reserved.get(row.personId) ?? 0) + amount);
+    }
+  }
+
   // titles: only where the viewer is a member of the project and may see the task
-  const memberOf = new Set((await db.select({ p: projectMember.projectId }).from(projectMember).where(and(eq(projectMember.workspaceId, workspaceId), eq(projectMember.userId, actor.id)))).map((r) => r.p));
-  const restricted = await restrictedProjects(db, actor.id);
+  const memberOf = new Set((await conn.select({ p: projectMember.projectId }).from(projectMember).where(and(eq(projectMember.workspaceId, workspaceId), eq(projectMember.userId, actor.id)))).map((r) => r.p));
+  const restricted = await restrictedProjects(conn, actor.id);
   const info = new Map<string, { title: string; projectName: string; projectId: string; areaId: string | null }>();
   for (const r of rows) info.set(r.id, { title: r.title, projectName: r.projectName, projectId: r.projectId, areaId: r.areaId });
   for (const s of shiftRows) info.set(s.id, { title: s.title, projectName: s.projectName, projectId: s.projectId, areaId: null });
@@ -293,31 +345,64 @@ async function loadCapacity(actor: SessionUser, workspaceId: string, q: { from?:
     return i.title;
   };
   const names = new Map(members.map((m) => [m.id, m.name]));
-  return { empty, result, idSet, names, titleOf, rows, info, teamScope, byTask };
+  return { empty, result, reserved, idSet, names, titleOf, rows, info, teamScope, byTask };
+}
+
+/** Group overloads by visible task without disclosing other bookings or absence reasons. */
+export async function schedulePressure(ctx: ProjectCtx, moves: { taskId: string; start: string | null; due: string }[]) {
+  if (ctx.access?.guest || !moves.length || !await enabledIn(db, ctx.workspaceId)) return undefined;
+  const from = moves.reduce((min, m) => (m.start ?? m.due) < min ? m.start ?? m.due : min, '9999-12-31');
+  const to = moves.reduce((max, m) => m.due > max ? m.due : max, '');
+  if (dayRange(from, to).length > MAX_DAYS) return { limited: true, items: [] };
+  const projected = new Map(moves.map(m => [m.taskId, { start: m.start, due: m.due }]));
+  const { result, titleOf, names } = await loadCapacity(ctx.actor, ctx.workspaceId, { from, to }, true, db, projected);
+  if (!result) return undefined;
+  const groups = new Map<string, { day: string; name: string }[]>();
+  for (const row of result.rows) for (const d of row.days) {
+    if (d.available === null || d.planned <= d.available) continue;
+    for (const item of d.items) {
+      if (item.kind !== 'task' || item.projectId !== ctx.projectId || !projected.has(item.id) || titleOf(item.id, 'task') === null) continue;
+      const entries = groups.get(item.id) ?? [];
+      entries.push({ day: d.day, name: names.get(row.personId)! });
+      groups.set(item.id, entries);
+    }
+  }
+  const items = [...groups].map(([taskId, entries]) => {
+    entries.sort((a, b) => a.day.localeCompare(b.day) || a.name.localeCompare(b.name));
+    return { taskId, ...entries[0]!, count: entries.length, ...(entries.length > 1 ? { entries } : {}) };
+  });
+  return { limited: false, items };
 }
 
 /** Report only conflicts to which a visible item in this project contributes. */
 export async function reportOverloads(actor: SessionUser, workspaceId: string, projectId: string) {
-  if (!(await enabledIn(db, workspaceId))) return [];
+  if (!(await enabledIn(db, workspaceId))) return null;
   const today = todayIn((await calendarOf(workspaceId)).zone);
   const from = addDays(today, -weekdayIndex(today));
   const { result, names, titleOf } = await loadCapacity(actor, workspaceId, { from, to: addDays(from, 27) }, true);
-  if (!result) return [];
+  if (!result) return null;
   const conflicts = [];
   for (const row of result.rows) {
     const name = names.get(row.personId);
     if (!name) continue;
     for (const d of row.days) {
       if (d.available === null || d.planned <= d.available) continue;
-      if (!d.items.some(i => i.projectId === projectId && i.minutes > 0 && titleOf(i.id, i.kind) !== null)) continue;
-      conflicts.push({ name, day: d.day, minutes: d.planned - d.available });
+      const visible = d.items.filter(i => i.projectId === projectId && i.minutes > 0 && titleOf(i.id, i.kind) !== null);
+      if (!visible.length) continue;
+      const minutes = d.planned - d.available;
+      // Only offer headroom for work visible in this project. Shifts remain fixed.
+      const effort = visible.reduce((sum, i) => sum + (i.kind === 'task' ? i.minutes : 0), 0);
+      const alternative = effort >= minutes ? row.days.find(next =>
+        next.day > d.day && next.available !== null && next.available - next.planned >= minutes,
+      ) : undefined;
+      conflicts.push({ name, day: d.day, minutes, ...(alternative ? { alternativeDay: alternative.day } : {}) });
     }
   }
-  return conflicts.sort((a, b) => a.day.localeCompare(b.day));
+  return { from, conflicts: conflicts.sort((a, b) => a.day.localeCompare(b.day)) };
 }
 
-export async function overview(actor: SessionUser, workspaceId: string, q: { from?: string; to?: string; team?: string }): Promise<CapacityDto> {
-  const { empty, result, idSet, names, titleOf, rows, info, teamScope, byTask } = await loadCapacity(actor, workspaceId, q, false);
+export async function overview(actor: SessionUser, workspaceId: string, q: { from?: string; to?: string; team?: string; led?: string }): Promise<CapacityDto> {
+  const { empty, result, reserved, idSet, names, titleOf, rows, info, teamScope, byTask } = await loadCapacity(actor, workspaceId, q, false);
   if (!result) return empty;
   const minutesOf = new Map(rows.map((r) => [r.id, r.minutes]));
   const openItem = (id: string) => ({ id, title: titleOf(id, 'task'), projectName: info.get(id)?.projectName ?? '', minutes: minutesOf.get(id) ?? 0 });
@@ -327,7 +412,7 @@ export async function overview(actor: SessionUser, workspaceId: string, q: { fro
       .filter((r) => idSet.has(r.personId))
       .map((r) => {
         const items = new Map<string, CapacityItemDto>();
-        for (const d of r.days)
+        if (empty.scope !== 'led') for (const d of r.days)
           for (const i of d.items) {
             const prev = items.get(i.id);
             if (prev) prev.minutes += i.minutes;
@@ -338,12 +423,13 @@ export async function overview(actor: SessionUser, workspaceId: string, q: { fro
           name: names.get(r.personId) ?? '',
           days: r.days.map((d) => ({ day: d.day, available: d.available, planned: d.planned })),
           available: r.available,
+          reserved: reserved.get(r.personId),
           planned: r.planned,
           remaining: r.remaining,
           items: [...items.values()].sort((a, b) => b.minutes - a.minutes),
         };
       }),
-    open: {
+    open: empty.scope === 'led' ? empty.open : {
       noDue: result.open.noDue
         .filter((id) => teamScope || (byTask.get(id) ?? []).includes(actor.id))
         .slice(0, OPEN_LIMIT)
@@ -351,4 +437,222 @@ export async function overview(actor: SessionUser, workspaceId: string, q: { fro
       noAssignee: teamScope ? result.open.noAssignee.slice(0, OPEN_LIMIT).map(openItem) : [],
     },
   };
+}
+
+const draft = schema.capacityDraft;
+async function planningProjects(q: Tx | typeof db, actor: SessionUser, workspaceId: string) {
+  const { role } = await requireWorkspace(actor, workspaceId, 'member', q);
+  if (!await enabledIn(q, workspaceId) || (role !== 'admin' && !await isViewer(q, workspaceId, actor.id))) throw forbidden();
+  return q.select({ id: project.id, name: project.name }).from(project)
+    .innerJoin(projectMember, eq(projectMember.projectId, project.id))
+    .where(and(eq(project.workspaceId, workspaceId), isNull(project.archivedAt), isNull(project.trashedAt),
+      eq(projectMember.userId, actor.id), eq(projectMember.role, 'lead')))
+    .orderBy(asc(project.name));
+}
+
+export async function demandForecast(actor: SessionUser, workspaceId: string, input: typeof capacityForecastInput._output) {
+  const projects = await planningProjects(db, actor, workspaceId);
+  if (!projects.some(p => p.id === input.projectId)) throw notFound();
+  if (weekdayIndex(input.week) !== 0 || addDays(input.week, input.weeks * 7 - 1).length !== 10) throw badRequest('Zeitraum ungültig.');
+  if (input.personId) {
+    const [active] = await db.select({ id: workspaceMember.userId }).from(workspaceMember)
+      .where(and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, input.personId),
+        eq(workspaceMember.suspended, false), sql`${workspaceMember.role} <> 'guest'`));
+    if (!active) throw notFound();
+  }
+  return estimateDemand(input);
+}
+
+export async function demandPlans(actor: SessionUser, workspaceId: string): Promise<DemandPlansDto> {
+  const projects = await planningProjects(db, actor, workspaceId);
+  const targets = projects.length ? await receivingTeams(db, workspaceId, actor.id) : [];
+  const rows = projects.length ? await db.select({
+    ...sharedFields, projectId: draft.projectId, teamId: draft.teamId, teamName: team.name,
+  }).from(draft).leftJoin(team, eq(team.id, draft.teamId))
+    .where(and(eq(draft.userId, actor.id), inArray(draft.projectId, projects.map(p => p.id))))
+    .orderBy(asc(draft.week), asc(draft.role), asc(draft.id)) : [];
+  const transfers = projects.length ? await transferable(db, actor, workspaceId, projects.map(p => p.id)) : [];
+  const byId = new Map(transfers.map(r => [r.id, r]));
+  const drafts = rows.map(row => {
+    const current = byId.get(row.id);
+    return current?.days && current.revision === row.revision
+      ? { ...row, transfer: { name: current.name, days: current.days } } : row;
+  });
+  return { projects, drafts, targets };
+}
+
+export async function changeDemand(actor: SessionUser, workspaceId: string, input:
+  { opId: string; id: string } | { opId: string; projectId: string; week: string; minutes: number; role: string }) {
+  const { opId, ...request } = input;
+  const allowed = await planningProjects(db, actor, workspaceId);
+  if (!allowed.length || ('projectId' in request && !allowed.some(p => p.id === request.projectId))) throw notFound();
+  return runOperation<{ id: string }>({ scope: workspaceId, actorId: actor.id, opId, kind: 'capacity.draft', request }, 200, async tx => {
+    const projects = await planningProjects(tx, actor, workspaceId);
+    if (!projects.length) throw notFound();
+    if ('id' in request) {
+      const [removed] = await tx.delete(draft).where(and(eq(draft.id, request.id), eq(draft.userId, actor.id),
+        inArray(draft.state, ['private', 'declined', 'withdrawn', 'allocated']),
+        inArray(draft.projectId, projects.map(p => p.id)))).returning({ id: draft.id });
+      if (!removed) throw notFound();
+      return removed;
+    }
+    if (!projects.some(p => p.id === request.projectId)) throw notFound();
+    if (weekdayIndex(request.week) !== 0) throw badRequest('Zeitraum ungültig.');
+    const [saved] = await tx.insert(draft).values({ ...request, userId: actor.id }).returning({ id: draft.id });
+    return saved!;
+  });
+}
+
+// This projection is also the entire team-facing payload. Never include a project or a requester.
+const sharedFields = {
+  id: draft.id, role: draft.role, week: draft.week, minutes: draft.minutes,
+  converted: draft.converted, state: draft.state, revision: draft.revision, alternative: draft.alternative,
+};
+
+async function receivingTeams(q: Tx | typeof db, workspaceId: string, requester: string) {
+  return q.select({ id: team.id, name: team.name }).from(team)
+    .innerJoin(workspaceMember, and(eq(workspaceMember.workspaceId, team.workspaceId), eq(workspaceMember.userId, team.leadId)))
+    .where(and(eq(team.workspaceId, workspaceId), eq(team.archived, false), eq(workspaceMember.suspended, false),
+      sql`${workspaceMember.role} <> 'guest' and ${team.leadId} <> ${requester}`)).orderBy(asc(team.name));
+}
+
+function activeRequest(workspaceId: string) {
+  return and(eq(team.workspaceId, workspaceId), eq(team.archived, false),
+      eq(project.workspaceId, workspaceId), isNull(project.archivedAt), isNull(project.trashedAt),
+      eq(projectMember.role, 'lead'), eq(workspaceMember.suspended, false), sql`${workspaceMember.role} <> 'guest'`,
+      sql`(${workspaceMember.role} = 'admin' or ${capacityViewer.userId} is not null)`);
+}
+
+function inbox(q: Tx | typeof db, actor: SessionUser, workspaceId: string, filter: ReturnType<typeof eq>, replay = false) {
+  return q.select({ ...sharedFields, bookedUser: draft.bookedUser }).from(draft)
+    .innerJoin(team, eq(team.id, draft.teamId))
+    .innerJoin(project, eq(project.id, draft.projectId))
+    .innerJoin(projectMember, and(eq(projectMember.projectId, draft.projectId), eq(projectMember.userId, draft.userId)))
+    .innerJoin(workspaceMember, and(eq(workspaceMember.workspaceId, project.workspaceId), eq(workspaceMember.userId, draft.userId)))
+    .leftJoin(capacityViewer, and(eq(capacityViewer.workspaceId, project.workspaceId), eq(capacityViewer.userId, draft.userId)))
+    .where(and(filter, canLead(actor.id), activeRequest(workspaceId),
+      sql`${draft.userId} <> ${actor.id}`, inArray(draft.state, replay ? ['pending', 'alternative', 'reserved', 'approved', 'declined'] : ['pending', 'alternative', 'reserved', 'approved'])))
+    .orderBy(asc(draft.week), asc(draft.id));
+}
+
+export async function teamRequests(actor: SessionUser, workspaceId: string, teamId: string) {
+  await requireWorkspace(actor, workspaceId, 'member');
+  if (!await enabledIn(db, workspaceId)) throw notFound();
+  const [appointed] = await db.select({ id: team.id }).from(team).where(and(eq(team.id, teamId),
+    eq(team.workspaceId, workspaceId), canLead(actor.id), eq(team.archived, false)));
+  if (!appointed) throw notFound();
+  return { items: (await inbox(db, actor, workspaceId, eq(draft.teamId, teamId))).map(({ bookedUser, ...item }) => bookedUser ? { ...item, bookedUser } : item) };
+}
+
+export async function actOnDemand(actor: SessionUser, workspaceId: string, input: typeof capacityActionInput._output) {
+  const { opId, ...request } = input;
+  const { action, id, revision } = request;
+  const responding = action === 'reserve' || action === 'release' || action === 'approve' || action === 'decline' || action === 'suggest';
+  async function check(q: Tx | typeof db) {
+    await requireWorkspace(actor, workspaceId, 'member', q);
+    if (!await enabledIn(q, workspaceId)) throw notFound();
+    if (responding) {
+      const [row] = await inbox(q, actor, workspaceId, eq(draft.id, id), true);
+      if (!row) throw notFound();
+      return row;
+    }
+    const projects = await planningProjects(q, actor, workspaceId);
+    const [row] = await q.select(sharedFields).from(draft).where(and(eq(draft.id, id), eq(draft.userId, actor.id),
+      inArray(draft.projectId, projects.map(p => p.id))));
+    if (!row) throw notFound();
+    return row;
+  }
+  await check(db);
+  return runOperation<{ id: string }>({ scope: workspaceId, actorId: actor.id, opId, kind: 'capacity.request', request }, 200, async tx => {
+    if (action === 'reserve') await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'capacity:' + workspaceId}))`);
+    const row = await check(tx);
+    const states: Record<typeof action, CapacityState> = {
+      reserve: 'reserved', release: 'approved', send: 'pending', suggest: 'alternative', approve: 'approved', decline: 'declined', accept: 'approved', withdraw: 'withdrawn',
+    };
+    const valid = action === 'reserve' ? row.state === 'approved' : action === 'release' ? row.state === 'reserved' :
+      action === 'send' ? row.state === 'private' : action === 'withdraw' ?
+      ['pending', 'alternative', 'reserved', 'approved'].includes(row.state) : action === 'accept' ? row.state === 'alternative' : row.state === 'pending';
+    if (!valid || row.revision !== revision) throw versionConflict({ revision: row.revision });
+    if (request.action === 'send' && !(await receivingTeams(tx, workspaceId, actor.id)).some(t => t.id === request.teamId)) throw notFound();
+    if (action === 'accept') {
+      const [target] = await tx.select({ teamId: draft.teamId }).from(draft).where(eq(draft.id, id));
+      if (!(await receivingTeams(tx, workspaceId, actor.id)).some(t => t.id === target?.teamId)) throw notFound();
+    }
+    if (request.action === 'suggest' && (weekdayIndex(request.week) !== 0 || request.week === row.week)) throw badRequest('Zeitraum ungültig.');
+    const bookedDays: Record<string, number> = {};
+    if (request.action === 'reserve') {
+      const [target] = await tx.select({ teamId: draft.teamId }).from(draft).where(eq(draft.id, id));
+      if (!target?.teamId) throw notFound();
+      const from = row.alternative ?? row.week;
+      const { result } = await loadCapacity(actor, workspaceId, { from, to: addDays(from, 6), led: target.teamId }, false, tx);
+      const person = result?.rows.find(r => r.personId === request.personId);
+      if (!person) throw notFound();
+      let left = row.minutes - row.converted;
+      for (const day of person.days) {
+        const amount = Math.min(left, Math.max(0, (day.available ?? 0) - day.planned));
+        if (amount) bookedDays[day.day] = amount;
+        left -= amount;
+      }
+      if (left) throw versionConflict({ revision });
+    }
+    const [updated] = await tx.update(draft).set({
+      allowTasks: request.action === 'reserve' && !!request.allowTasks,
+      bookedUser: request.action === 'reserve' ? request.personId : null,
+      bookedDays: request.action === 'reserve' ? bookedDays : null,
+      revision: revision + 1, state: states[action], changedAt: new Date(),
+      ...(request.action === 'send' ? { teamId: request.teamId } : {}),
+      ...(request.action === 'suggest' ? { alternative: request.week } : {}),
+      ...(responding ? { decidedBy: actor.id } : {}),
+    }).where(and(eq(draft.id, id), eq(draft.revision, revision))).returning({ id: draft.id });
+    if (!updated) throw versionConflict({});
+    return updated;
+  });
+}
+
+function transferable(q: Tx | typeof db, actor: SessionUser, workspaceId: string, projects: string[]) {
+  return q.select({ id: draft.id, name: user.name, person: user.id, revision: draft.revision,
+    days: draft.bookedDays, minutes: draft.minutes, converted: draft.converted }).from(draft)
+    .innerJoin(team, eq(team.id, draft.teamId))
+    .innerJoin(user, eq(user.id, draft.bookedUser))
+    .innerJoin(projectMember, and(eq(projectMember.projectId, draft.projectId), eq(projectMember.userId, user.id)))
+    .innerJoin(workspaceMember, and(eq(workspaceMember.workspaceId, workspaceId), eq(workspaceMember.userId, user.id)))
+    .where(and(inArray(draft.projectId, projects), eq(draft.userId, actor.id), eq(draft.allowTasks, true),
+      eq(draft.state, 'reserved'), eq(team.workspaceId, workspaceId), eq(team.archived, false),
+      sql`${team.memberIds} ? ${user.id}`, eq(workspaceMember.suspended, false),
+      sql`${workspaceMember.role} <> 'guest' and ${projectMember.role} <> 'guest'`));
+}
+
+export async function convertDemand(ctx: ProjectCtx, input: typeof capacityTaskInput._output) {
+  const { actor, workspaceId, projectId } = ctx;
+  const { opId, ...request } = input;
+  const { id, revision, day, minutes, title } = request;
+  async function check(q: Tx | typeof db) {
+    if (!(await planningProjects(q, actor, workspaceId)).some(p => p.id === projectId)) throw notFound();
+  }
+  await check(db);
+  return runOperation<{ taskId: string }>({ scope: workspaceId, actorId: actor.id, opId,
+    kind: 'capacity.task', request: { projectId, ...request } }, 201, async tx => {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${'capacity:' + workspaceId}))`);
+    await check(tx);
+    const row = (await transferable(tx, actor, workspaceId, [projectId])).find(r => r.id === id);
+    if (!row?.days) throw notFound();
+    const held = row.days[day] ?? 0;
+    if (row.revision !== revision || held < minutes) throw versionConflict({});
+    const { result } = await loadCapacity(actor, workspaceId, { from: day, to: day }, true, tx);
+    const balance = result?.rows.find(r => r.personId === row.person)?.days[0];
+    if (!balance || balance.available === null || balance.planned > balance.available) throw versionConflict({});
+    const days = { ...row.days };
+    if (held === minutes) delete days[day];
+    else days[day] = held - minutes;
+    const converted = row.converted + minutes;
+    const [changed] = await tx.update(draft).set({
+      revision: revision + 1, converted, changedAt: new Date(),
+      ...(converted === row.minutes ? { state: 'allocated' as const, bookedUser: null, bookedDays: null, allowTasks: false }
+        : { bookedDays: days }),
+    }).where(and(eq(draft.id, id), eq(draft.revision, revision))).returning({ id: draft.id });
+    if (!changed) throw versionConflict({});
+    const created = await insertTask(tx, ctx, opId, { title, dueDate: day, assigneeIds: [row.person] });
+    await tx.insert(taskEffort).values({ taskId: created.id, workspaceId, projectId, minutes, full: false, updatedBy: actor.id });
+    return { taskId: created.id };
+  });
 }

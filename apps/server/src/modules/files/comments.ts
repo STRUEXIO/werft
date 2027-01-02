@@ -1,4 +1,6 @@
-import { lockTree } from './repository.js';
+import { displayFileName } from '../files/displayName.js';
+import { lockTree, getFile, fileDto } from './repository.js';
+import { emitFile } from './service.js';
 import { ctxSees } from '../access/service.js';
 import { randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, inArray, isNull, sql } from 'drizzle-orm';
@@ -102,7 +104,7 @@ export async function insertComment(tx: Tx, ctx: Ctx, opId: string, fileId: stri
       .values({ id: input.id, workspaceId: ctx.workspaceId, projectId: ctx.projectId, fileId, versionId: v.id, versionNumber: v.number, parentId: parent?.id ?? null, authorId: ctx.actor.id, body: input.body, anchor: parent ? null : (input.anchor ?? null) })
       .returning();
     // An answer to clarified things does not open tacitly again – that decides who clarifies
-    const [f] = await tx.select({ name: file.name }).from(file).where(eq(file.id, fileId));
+    const [f] = await tx.select({ name: displayFileName }).from(file).where(eq(file.id, fileId));
     // Note: new feedback → who has filed the version; reply → all parties involved in the feedback
     const to = parent
       ? [parent.authorId, ...(await tx.select({ a: fileComment.authorId }).from(fileComment).where(eq(fileComment.parentId, parent.id))).map((x) => x.a)]
@@ -170,6 +172,22 @@ export async function remove(ctx: Ctx, fileId: string, id: string, opId: string)
   });
 }
 
+// Keep the source area and never put provider metadata into the task or activity log.
+export async function fileToTask(ctx: Ctx, fileId: string, input: { opId: string; title: string; listId?: string; safeList?: boolean }) {
+  const { opId, ...request } = input;
+  return runOperation<TaskDto>({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId, kind: 'file.task', request: { fileId, ...request } }, 201, async tx => {
+    await lockTree(tx, ctx.projectId);
+    const source = await getFile(tx, ctx.projectId, fileId, true);
+    const areaId = await areaOfFile(tx, fileId);
+    if (!source || source.deletedAt || !ctxSees(ctx, areaId)) throw notFound();
+    const created = await insertTask(tx, ctx, opId, { origin: 'content', title: input.title, ...(input.listId ? { listId: input.listId } : {}) },
+      { areaId, createList: !!input.safeList });
+    await tx.insert(fileLink).values({ projectId: ctx.projectId, fileId, taskId: created.id });
+    await emitFile(tx, ctx, opId, (await fileDto(tx, ctx.projectId, fileId))!);
+    return created;
+  });
+}
+
 /**
  * “As a task”: Create a task with a verified title and a list, link it to the file and show the feedback on it
  * – an operation, the connection appears on both contents.
@@ -180,7 +198,7 @@ export async function toTask(ctx: Ctx, fileId: string, id: string, input: { opId
     const r = await own(tx, id, fileId);
     if (r.deletedAt) throw notFound('Diese Rückmeldung gibt es nicht mehr.');
     if (r.taskId) throw unprocessable('Aus dieser Rückmeldung gibt es schon eine Aufgabe.');
-    const [f] = await tx.select({ name: file.name }).from(file).where(eq(file.id, fileId));
+    const [f] = await tx.select({ name: displayFileName }).from(file).where(eq(file.id, fileId));
     // ADR 0215: marked place must be in the feedback
     if (input.quote && !loose(r.body).includes(loose(input.quote))) throw unprocessable('Die markierte Stelle steht so nicht (mehr) in der Rückmeldung. Bitte neu markieren.', { quote: ['passt nicht'] });
     const description = `Aus der Rückmeldung zu „${f?.name ?? ''}“ (Fassung ${r.versionNumber}):\n\n${input.quote ?? r.body}`;
@@ -233,7 +251,7 @@ export async function assignTask(ctx: Ctx, fileId: string, id: string, input: { 
 /** F02: Occasions of a task – feedback (roots) pointing to them, only on visible files */
 export async function feedbackOfTask(ctx: Pick<Ctx, 'projectId' | 'access'>, taskId: string): Promise<TaskFeedbackDto[]> {
   const rows = await db
-    .select({ c: fileComment, name: file.name, folderId: file.folderId, areaId: folder.areaId, mime: fileVersion.mime })
+    .select({ c: fileComment, name: displayFileName, folderId: file.folderId, areaId: folder.areaId, mime: fileVersion.mime })
     .from(fileComment)
     .innerJoin(file, eq(file.id, fileComment.fileId))
     .leftJoin(folder, eq(folder.id, file.folderId))
@@ -263,7 +281,7 @@ export async function markSeen(ctx: Ctx, fileId: string) {
 export async function openFeedback(q: Tx | typeof db, projectId: string, access: Access, scope?: AreaScope): Promise<{ n: number; items: { id: string; title: string; folderId: string | null; n: number }[] }> {
   const area = sql`(select ${folder.areaId} from ${folder} where ${folder.id} = ${file.folderId})`;
   const rows = await q
-    .select({ id: file.id, title: file.name, folderId: file.folderId, n: sql<number>`count(${fileComment.id})::int` })
+    .select({ id: file.id, title: displayFileName, folderId: file.folderId, n: sql<number>`count(${fileComment.id})::int` })
     .from(file)
     .innerJoin(fileComment, and(eq(fileComment.fileId, file.id), isNull(fileComment.parentId), isNull(fileComment.deletedAt), eq(fileComment.state, 'open')))
     .where(and(eq(file.projectId, projectId), isNull(file.deletedAt), areaCondition(access, area), scopeCondition(scope, area)))

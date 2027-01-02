@@ -4,6 +4,7 @@ import type { TaskDetailTab } from './detailTabs.js';
 import { listOrder, orderListTasks, type ListOrder } from './listSort.js';
 import { ViewSwitch as SharedViewSwitch } from '../../ui/Tool.js';
 import { useNextStep } from './nextStep.js';
+import { flushSync } from 'react-dom';
 import { lazy, startTransition, Suspense, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useNavigate, useRouterState } from '@tanstack/react-router';
 import { dropArrived, dropReturn, useReturn } from '../../platform/returnPath.js';
@@ -441,10 +442,15 @@ export function ProjectPage({
   }, [projectId, taskId]);
   useEffect(() => () => realtime.setPresence(null, null), [projectId]);
 
+  const [revokedProject, setRevokedProject] = useState<string>();
   useEffect(
     () =>
       realtime.onRevoked((scope) => {
-        if (scope.type === 'project' && scope.id === projectId) void navigate({ to: '/', search: { notice: 'project-gone' } });
+        if (scope.type === 'project' && scope.id === projectId) {
+          // Remove project content, including preview portals, before the lobby route loads.
+          flushSync(() => setRevokedProject(projectId));
+          void navigate({ to: '/', search: { notice: 'project-gone' } });
+        }
       }),
     [projectId, navigate],
   );
@@ -666,6 +672,7 @@ export function ProjectPage({
   };
 
   const rights = rightsOf(project);
+  if (revokedProject === projectId) return null;
   return (
     <StatusContext.Provider value={statuses}><RightsProvider project={project}><AreaOriginContext.Provider value={areaOrigin}><CardFieldsContext.Provider value={cardFields}>
     <TaskAreaDropProvider enabled={hasAreas && ['tasks', 'docs', 'files', 'events', 'people', 'intake', 'talk', 'journal'].includes(tool) && rights.edit && !rights.guest}><Shell

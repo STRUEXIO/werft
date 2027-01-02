@@ -160,7 +160,7 @@ function LinkAccessPaused({ state, project, onRetry }: { state: 'paused' | 'lock
 const lobbyRoute = createRoute({
   getParentRoute: () => rootRoute,
   path: '/',
-  validateSearch: z.object({ w: z.string().optional(), notice: z.string().optional() }),
+  validateSearch: z.object({ w: z.string().optional(), notice: z.string().optional(), portfolio: z.string().optional().catch(undefined) }),
   component: function Lobby() {
     const { w, notice } = lobbyRoute.useSearch();
     return (

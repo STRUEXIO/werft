@@ -222,7 +222,7 @@ dbDescribe('Views: Table, Calendar, Subscription', () => {
     expect(cal.data.items.map((x: { title: string }) => x.title)).toEqual(['Getränke']);
     const feed = await as(gast).post(`/api/projects/${pid}/calendar-feed`, { opId: op() });
     expect(feed.status).toBe(201);
-    const body = await (await app.request(new URL(feed.data.url).pathname)).text();
+    const body = await (await asOfFixtures(() => app.request(new URL(feed.data.url).pathname))).text();
     expect((body.match(/BEGIN:VEVENT/g) ?? []).length).toBe(1);
     expect(body).toContain('SUMMARY:Getränke');
   });

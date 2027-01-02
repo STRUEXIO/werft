@@ -1,4 +1,5 @@
 import '../../i18n/deLazy.js';
+import { InvitationLink } from './InvitationLink.js';
 import { useState, type FormEvent } from 'react';
 import type { WorkspaceDto } from '@werft/contracts';
 import { t } from '../../i18n/index.js';
@@ -49,7 +50,7 @@ export function CreateWorkspaceForm({ onCreated }: { onCreated?: () => void }) {
         <Input type="email" value={adminEmail} onChange={(e) => setAdminEmail(e.target.value)} />
       </Field>
       {error && <Notice kind="error">{error}</Notice>}
-      {link && <Notice kind="success">{t('ws.inviteLink')} <code className="break-all text-xs">{link}</code></Notice>}
+      {link && <Notice kind="success"><InvitationLink key={link} link={link} /></Notice>}
       <Button type="submit" variant="primary" busy={busy} disabled={!name.trim()}>{t('admin.create')}</Button>
     </form>
   );

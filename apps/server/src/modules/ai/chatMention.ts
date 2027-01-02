@@ -89,7 +89,9 @@ async function answer(actor: SessionUser, cid: string, mid: string) {
   const others = scopes.filter((_, i) => i !== askerIndex).map((sc) => limited(sc.ctx));
   const keep = async (hits: SearchContentHit[]) => {
     let ok = hits;
-    for (const ctx of others) {
+    const readers = hits.some(h => h.kind === 'file') ? await Promise.all(people.filter(p => p.id !== actor.id)
+      .map(async p => limited((await scope({ id: p.id, name: p.name, email: p.email, isInstanceAdmin: false })).ctx))) : others;
+    for (const ctx of readers) {
       const ids = [...new Set(ok.map((h) => h.id))];
       if (!ids.length) break;
       const seen = new Set((await contentRows(ctx, fullSearchQuery.parse({ mode: 'contents', limit: 100 }), undefined, ids)).map((h) => `${h.kind}:${h.id}`));

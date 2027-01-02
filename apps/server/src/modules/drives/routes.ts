@@ -112,6 +112,7 @@ const fileCtx = async (c: Context<AppEnv>) => ({ ctx: await entityCtx(c, 'file',
 drivesRoutes.get('/files/:fid/remote', async (c) => {
   const { ctx, fid } = await fileCtx(c);
   c.header('Cache-Control', 'private, no-store');
+  c.header('Cache-Control', 'private, no-store');
   return c.json(await service.remoteStatus(ctx, fid));
 });
 drivesRoutes.get('/files/:fid/remote/content', async (c) => {

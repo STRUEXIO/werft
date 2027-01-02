@@ -1,12 +1,12 @@
 import '../../i18n/deLazy.js';
 import { useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { KeyRound, Link2 } from 'lucide-react';
+import { KeyRound } from 'lucide-react';
 import type { ContactDto, GuestsDto, InviteGuestResultDto } from '@werft/contracts';
 import type { GuestAccess } from '@werft/domain';
 import { formatDate, t } from '../../i18n/index.js';
 import { api, ApiError, newOpId } from '../../platform/api.js';
-import { copyText } from '../../platform/clipboard.js';
+import { InvitationLink } from '../workspace/InvitationLink.js';
 import { queryClient } from '../../platform/queries.js';
 import { toast } from '../../platform/toast.js';
 import { DetailSection } from '../../ui/DetailSection.js';
@@ -74,11 +74,8 @@ export function ContactAccess({ pid, contact: c }: { pid: string; contact: Conta
         </p>
       ) : null}
       {link && (
-        <div className="flex flex-wrap items-center gap-2 rounded-lg bg-zinc-50 p-2 text-sm dark:bg-zinc-900">
-          <span className="min-w-0 flex-1">{t('access.linkHint')}</span>
-          <Button variant="ghost" onClick={() => void copyText(link).then((ok) => toast(ok ? t('access.copied') : link))} data-contact-access-link="">
-            <Link2 className="size-4" aria-hidden /> {t('access.copy')}
-          </Button>
+        <div className="min-w-0 rounded-lg bg-zinc-50 p-2 text-sm dark:bg-zinc-900">
+          <InvitationLink key={link} link={link} contact />
         </div>
       )}
       {(guest || inv || held) && <p className="text-xs text-zinc-500">{t('access.manage')}</p>}

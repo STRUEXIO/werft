@@ -1,8 +1,10 @@
+import type { CapacityState } from '@werft/contracts';
+import { team } from '../administration/schema.js';
 import { sql } from 'drizzle-orm';
-import { boolean, check, date, foreignKey, index, integer, pgTable, primaryKey, text, uuid } from 'drizzle-orm/pg-core';
+import { jsonb, boolean, check, date, foreignKey, index, integer, pgTable, primaryKey, text, uuid } from 'drizzle-orm/pg-core';
 import { user } from '../../platform/db/authSchema.js';
 import { ts } from '../../platform/db/types.js';
-import { project } from '../projects/schema.js';
+import { project, projectMember } from '../projects/schema.js';
 import { task } from '../tasks/schema.js';
 import { workspace } from '../workspaces/schema.js';
 
@@ -69,3 +71,28 @@ export const capacityViewer = pgTable(
   },
   (t) => [primaryKey({ columns: [t.workspaceId, t.userId] })],
 );
+
+/** Private scenarios belong to a project membership and never book capacity. */
+export const capacityDraft = pgTable('capacity_draft', {
+  id: uuid('id').primaryKey().defaultRandom(),
+  projectId: uuid('project_id').notNull(),
+  userId: text('user_id').notNull(),
+  teamId: uuid('team_id').references(() => team.id),
+  state: text('state').$type<CapacityState>().notNull().default('private'),
+  revision: integer('revision').notNull().default(0),
+  alternative: date('alternative', { mode: 'string' }),
+  allowTasks: boolean('allow_tasks').notNull().default(false),
+  converted: integer('converted').notNull().default(0),
+  bookedUser: text('booked_user'),
+  bookedDays: jsonb('booked_days').$type<Record<string, number>>(),
+  decidedBy: text('decided_by'),
+  changedAt: ts('changed_at').notNull().defaultNow(),
+  role: text('role').notNull(),
+  week: date('week', { mode: 'string' }).notNull(),
+  minutes: integer('minutes').notNull(),
+}, t => [
+  foreignKey({ columns: [t.projectId, t.userId], foreignColumns: [projectMember.projectId, projectMember.userId] }).onDelete('cascade'),
+  index('capacity_request_team_idx').on(t.teamId, t.state),
+  index('capacity_draft_user_idx').on(t.userId, t.projectId),
+  check('capacity_draft_slot', sql`${t.minutes} between 15 and 10080 and ${t.minutes} % 15 = 0 and extract(isodow from ${t.week}) = 1`),
+]);

@@ -91,7 +91,9 @@ export function capacity(input: { from: string; to: string; people: CapacityPers
   const push = (person: string, day: string, item: CapacityItem) => {
     if (!ids.has(person) || day < input.from || day > input.to || item.minutes <= 0) return;
     const m = planned.get(person) ?? new Map<string, CapacityItem[]>();
-    m.set(day, [...(m.get(day) ?? []), item]);
+    const bucket = m.get(day);
+    if (bucket) bucket.push(item);
+    else m.set(day, [item]);
     planned.set(person, m);
   };
   const open = { noDue: [] as string[], noAssignee: [] as string[] };

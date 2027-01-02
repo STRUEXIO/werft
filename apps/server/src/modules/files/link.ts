@@ -15,7 +15,7 @@ import { upload } from './service.js';
  * share links and ZIP downloads therefore work unchanged. Werft fetches the address only when the instance allows it
  * (ADR 0318: title suggestion, link check – `linkLookup.ts`).
  */
-const shortcut = (url: string) => `[InternetShortcut]\r\nURL=${url}\r\n`;
+export const shortcut = (url: string) => `[InternetShortcut]\r\nURL=${url}\r\n`;
 
 /** Name of the entry: the title, made safe for a file name, ending in `.url` */
 export function linkName(title: string) {

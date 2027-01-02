@@ -22,7 +22,7 @@ RUN pnpm install --frozen-lockfile
 COPY . .
 COPY --from=source /source/apps/web/public/werft-*.txt /src/apps/web/public/
 COPY --from=source /werft-source.tar.gz /src/apps/web/public/werft-source.tar.gz
-ARG WERFT_VERSION=0.383.0
+ARG WERFT_VERSION=0.384.0
 ENV WERFT_VERSION=${WERFT_VERSION}
 RUN node tools/check-rules.mjs \
  && pnpm --filter @werft/domain --filter @werft/contracts build \
@@ -43,7 +43,7 @@ COPY packages/domain/package.json packages/domain/
 RUN pnpm --filter @werft/server... install --prod --frozen-lockfile
 
 FROM node:22-bookworm-slim
-ARG WERFT_VERSION=0.383.0
+ARG WERFT_VERSION=0.384.0
 ENV NODE_ENV=production \
     WERFT_VERSION=${WERFT_VERSION} \
     WERFT_PORT=3000 \
@@ -54,7 +54,7 @@ WORKDIR /app
 # Disable conversion with WERFT_OFFICE_PREVIEW=off
 # Use pdftotext from poppler-utils to extract document text for AI features.
 RUN apt-get update \
- && apt-get install -y --no-install-recommends libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui poppler-utils \
+ && apt-get install -y --no-install-recommends libreoffice-writer-nogui libreoffice-calc-nogui libreoffice-impress-nogui poppler-utils tesseract-ocr tesseract-ocr-deu tesseract-ocr-eng \
     fonts-dejavu-core fonts-liberation2 fonts-crosextra-carlito fonts-crosextra-caladea \
  && rm -rf /var/lib/apt/lists/*
 COPY --from=runtime-deps /runtime/ /app/

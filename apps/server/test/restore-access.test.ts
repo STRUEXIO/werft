@@ -1,5 +1,5 @@
-import { execFileSync } from 'node:child_process';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { execFileSync, spawnSync } from 'node:child_process';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { randomUUID } from 'node:crypto';
@@ -41,7 +41,7 @@ dbDescribe('Transactional access reconciliation', () => {
         }
       }
       const root = '/api/projects/' + projects[0]!.id;
-      const guests = [];
+      const guests: { email: string; cookie: string; id: string }[] = [];
       for (const email of ['oldguest@example.test', 'guest@example.test']) {
         const invite = await owner.post(root + '/guests', { opId: op(), email, access: 'view', wholeProject: true });
         const accepted = await client(app).post('/api/invitations/' + invite.data.acceptUrl.split('/').pop() + '/accept', { name: 'Guest', password: 'geheim-1234' });
@@ -64,7 +64,28 @@ dbDescribe('Transactional access reconciliation', () => {
       expect((await revoke(1)).status).toBeLessThan(300);
       for (const { id } of projects) expect((await owner.del('/api/projects/' + id + '/members/' + left.id, { opId: op() })).status).toBeLessThan(300);
       execFileSync('pg_restore', ['--clean', '--if-exists', '--no-owner', '-f', tmp + '/load', tmp + '/backup'], { env });
-      execFileSync('psql', ['-X', '-1', '-v', 'ON_ERROR_STOP=1', '-v', 'operator=' + operator, '-v', 'restore_file=' + tmp + '/load', '-f', '../../deploy/restore-access.sql'], { env });
+      const restore = (actor: string, script = '../../deploy/restore-access.sql') =>
+        spawnSync('psql', ['-X', '-1', '-v', 'ON_ERROR_STOP=1', '-v', 'operator=' + actor,
+          '-v', 'restore_file=' + tmp + '/load', '-f', script], { env, encoding: 'utf8' });
+      const checkUnchanged = async () => {
+        expect((await owner.get(root + '/snapshot')).status).toBe(200);
+        expect((await client(app, guests[0]!.cookie).get(root + '/snapshot')).status).toBe(404);
+        expect((await client(app, guests[1]!.cookie).get(root + '/snapshot')).status).toBe(200);
+        expect((await app.request(shares[1]!.path)).ok).toBe(false);
+        expect((await app.request(shares[2]!.path)).ok).toBe(true);
+      };
+      await checkUnchanged();
+      // An ordinary member cannot authorize the restore.
+      expect(restore(current.id).status).toBe(3);
+      await checkUnchanged();
+      // Force failure after loading the dump and reconciling access, before commit.
+      writeFileSync(tmp + '/abort.sql', "\\i ../../deploy/restore-access.sql\nDO $$ BEGIN RAISE EXCEPTION 'rollback_probe'; END $$;\n");
+      const aborted = restore(operator, tmp + '/abort.sql');
+      expect(aborted.status).toBe(3);
+      expect(aborted.stderr).toContain('rollback_probe');
+      await checkUnchanged();
+      const restored = restore(operator);
+      expect(restored.status, restored.stderr).toBe(0);
       for (const [i, guest] of guests.entries()) {
         expect((await client(app, guest.cookie).get(root + '/snapshot')).status).toBe(401);
         const fresh = client(app, await signIn(app, guest.email));
@@ -89,4 +110,14 @@ dbDescribe('Transactional access reconciliation', () => {
       expect(await csv.text()).toMatch(/restore.member.removed.*admin@werft.test/);
     } finally { rmSync(tmp, { recursive: true, force: true }); }
   }, 60000);
+});
+
+it.each(['', 'stale'])('rejects unconfirmed access state "%s" before invoking Compose', (state) => {
+  const result = spawnSync('sh', ['../../deploy/werft-restore.sh', 'zurueck', '20270102-000000', '--ja'], {
+    env: { PATH: process.env.PATH, COMPOSE: 'echo', WERFT_RESTORE_OPERATOR: randomUUID(), WERFT_RESTORE_ACCESS: state },
+    encoding: 'utf8',
+  });
+  expect(result.status).toBe(1);
+  expect(result.stderr).toContain('WERFT_RESTORE_ACCESS=current');
+  expect(result.stdout).toBe('');
 });

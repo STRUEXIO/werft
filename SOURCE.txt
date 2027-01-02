@@ -226,6 +226,15 @@ apps/server/drizzle/0210_scim_groups.sql
 apps/server/drizzle/0211_file_search_text.sql
 apps/server/drizzle/0212_timed_task_rules.sql
 apps/server/drizzle/0213_palette_project.sql
+apps/server/drizzle/0214_capacity_draft.sql
+apps/server/drizzle/0215_team_lead.sql
+apps/server/drizzle/0216_capacity_request.sql
+apps/server/drizzle/0217_capacity_reservation.sql
+apps/server/drizzle/0218_capacity_tasks.sql
+apps/server/drizzle/0219_team_deputy.sql
+apps/server/drizzle/0220_document_search.sql
+apps/server/drizzle/0221_sheet_search.sql
+apps/server/drizzle/0222_document_matches.sql
 apps/server/drizzle/meta/0000_snapshot.json
 apps/server/drizzle/meta/0001_snapshot.json
 apps/server/drizzle/meta/0002_snapshot.json
@@ -595,6 +604,8 @@ apps/server/src/modules/drives/adapters.ts
 apps/server/src/modules/drives/auth.ts
 apps/server/src/modules/drives/crypto.ts
 apps/server/src/modules/drives/http.ts
+apps/server/src/modules/drives/nextcloud.test.ts
+apps/server/src/modules/drives/projectShortcut.ts
 apps/server/src/modules/drives/routes.ts
 apps/server/src/modules/drives/schema.ts
 apps/server/src/modules/drives/service.ts
@@ -615,9 +626,12 @@ apps/server/src/modules/fields/service.ts
 apps/server/src/modules/files/bulk.ts
 apps/server/src/modules/files/comments.ts
 apps/server/src/modules/files/copy.ts
+apps/server/src/modules/files/displayName.ts
+apps/server/src/modules/files/documentText.ts
 apps/server/src/modules/files/folderMove.ts
 apps/server/src/modules/files/link.ts
 apps/server/src/modules/files/linkLookup.ts
+apps/server/src/modules/files/ocr.ts
 apps/server/src/modules/files/preview.ts
 apps/server/src/modules/files/query.ts
 apps/server/src/modules/files/repository.ts
@@ -837,6 +851,7 @@ apps/server/src/modules/tasks/schema.ts
 apps/server/src/modules/tasks/service.ts
 apps/server/src/modules/tasks/transfer.ts
 apps/server/src/modules/tasks/transitions.ts
+apps/server/src/modules/tasks/workdayAxis.ts
 apps/server/src/modules/templates/routes.ts
 apps/server/src/modules/templates/service.ts
 apps/server/src/modules/templates/types.ts
@@ -939,6 +954,7 @@ apps/server/test/caldav-assignees.test.ts
 apps/server/test/caldav-rrule.test.ts
 apps/server/test/caldav.test.ts
 apps/server/test/clientip.test.ts
+apps/server/test/cloud-search-benchmark.test.ts
 apps/server/test/collab.test.ts
 apps/server/test/comment-completion.test.ts
 apps/server/test/comment-quotes.test.ts
@@ -958,6 +974,7 @@ apps/server/test/discussion-area-move.test.ts
 apps/server/test/docs-formatting.test.ts
 apps/server/test/docs-media.test.ts
 apps/server/test/docs.test.ts
+apps/server/test/document-text.test.ts
 apps/server/test/eigene-regeln.test.ts
 apps/server/test/einbettungen.test.ts
 apps/server/test/eingaben.test.ts
@@ -981,6 +998,7 @@ apps/server/test/fixtures/saml/idp-cert.pem
 apps/server/test/fixtures/saml/idp-key.pem
 apps/server/test/fixtures/saml/other-cert.pem
 apps/server/test/fixtures/saml/other-key.pem
+apps/server/test/fixtures/webhook-receiver.mjs
 apps/server/test/flexible-repeat.test.ts
 apps/server/test/formular-rechenaufgabe.test.ts
 apps/server/test/formularbedingungen.test.ts
@@ -1095,6 +1113,7 @@ apps/server/test/rezepte-a09-a12.test.ts
 apps/server/test/richtlinien.test.ts
 apps/server/test/rueckgaengig.test.ts
 apps/server/test/saml.test.ts
+apps/server/test/scanFixture.ts
 apps/server/test/schedule.test.ts
 apps/server/test/schluessel.test.ts
 apps/server/test/scim.test.ts
@@ -1102,6 +1121,7 @@ apps/server/test/seiten-symbol.test.ts
 apps/server/test/seiten-verschieben.test.ts
 apps/server/test/sicherheitswarnungen.test.ts
 apps/server/test/signale-handlung-w2.test.ts
+apps/server/test/slideFixture.ts
 apps/server/test/snapshot-batch.test.ts
 apps/server/test/spalten-bedeutung.test.ts
 apps/server/test/speicherwahl.test.ts
@@ -1165,6 +1185,7 @@ apps/server/test/zugriff.test.ts
 apps/server/test/zusammenhaenge.test.ts
 apps/server/tsconfig.json
 apps/server/vitest.config.ts
+apps/server/workers/document.mjs
 apps/web/index.html
 apps/web/localeAssets.ts
 apps/web/package.json
@@ -1504,8 +1525,12 @@ apps/web/src/features/budget/BudgetView.tsx
 apps/web/src/features/budget/TaskCosts.tsx
 apps/web/src/features/capacity/Availability.tsx
 apps/web/src/features/capacity/CapacityView.tsx
+apps/web/src/features/capacity/Requests.tsx
 apps/web/src/features/capacity/TaskEffort.tsx
+apps/web/src/features/capacity/demand.test.ts
+apps/web/src/features/capacity/demand.ts
 apps/web/src/features/decisions/DecisionSheet.tsx
+apps/web/src/features/decisions/decisionDraft.ts
 apps/web/src/features/docs/CalloutMenu.tsx
 apps/web/src/features/docs/Comments.tsx
 apps/web/src/features/docs/DocsView.tsx
@@ -1654,6 +1679,7 @@ apps/web/src/features/lobby/Folders.tsx
 apps/web/src/features/lobby/LobbyHeader.tsx
 apps/web/src/features/lobby/LobbyPage.tsx
 apps/web/src/features/lobby/LobbyParts.tsx
+apps/web/src/features/lobby/PortfolioReview.tsx
 apps/web/src/features/lobby/Timeline.tsx
 apps/web/src/features/lobby/TrashSection.tsx
 apps/web/src/features/lobby/portfolio.test.ts
@@ -1913,6 +1939,8 @@ apps/web/src/features/schedule/RunSheets.tsx
 apps/web/src/features/schedule/runSheetView.tsx
 apps/web/src/features/search/ContentLocation.tsx
 apps/web/src/features/search/SearchPage.tsx
+apps/web/src/features/search/documentTarget.test.ts
+apps/web/src/features/search/documentTarget.ts
 apps/web/src/features/search/operators.test.ts
 apps/web/src/features/search/operators.ts
 apps/web/src/features/search/resultLinks.ts
@@ -1960,6 +1988,7 @@ apps/web/src/features/workspace/DesignProjects.tsx
 apps/web/src/features/workspace/EmergencyCard.tsx
 apps/web/src/features/workspace/IndustryCard.tsx
 apps/web/src/features/workspace/InvitationForm.tsx
+apps/web/src/features/workspace/InvitationLink.tsx
 apps/web/src/features/workspace/Lifecycle.tsx
 apps/web/src/features/workspace/ScimCard.tsx
 apps/web/src/features/workspace/SharedResources.tsx
@@ -1988,6 +2017,8 @@ apps/web/src/platform/bottomBars.ts
 apps/web/src/platform/branding.test.ts
 apps/web/src/platform/branding.ts
 apps/web/src/platform/clipboard.ts
+apps/web/src/platform/decisionDrafts.test.ts
+apps/web/src/platform/decisionDrafts.ts
 apps/web/src/platform/derive.ts
 apps/web/src/platform/display.ts
 apps/web/src/platform/drafts.ts

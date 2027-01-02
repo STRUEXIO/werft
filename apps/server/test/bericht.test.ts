@@ -96,14 +96,29 @@ dbDescribe('Basic plan and status report', () => {
     const read = async (viewer: User) => {
       const r = await as(viewer).get('/api/projects/' + pid + '/report');
       expect(r.status).toBe(200);
+      if (viewer === gast) {
+        expect(r.data.capacityFrom).toBeUndefined();
+      }
       return r.data.capacityWarning;
     };
     await manage.put(grant, { opId: op() });
     expect(await read(ana)).toBeUndefined();
     await as(ana).put('/api/me/work-pattern', { opId: op(), minutes: [480, 480, 480, 480, 480, 480, 480] });
+    const report = () => as(ana).get('/api/projects/' + pid + '/report');
+    const start = (await report()).data.capacityFrom;
+    expect(new Date(start + 'T12:00:00Z').getUTCDay()).toBe(1);
     expect(await read(ana)).toMatchObject({ workspaceId: ws, conflicts: [{ day: dueDate }] });
+    const warning = await read(ana);
+    const candidate = warning.conflicts[0].alternativeDay;
+    if (candidate) {
+      expect(candidate > dueDate).toBe(true);
+      const capacity = await as(ana).get(path + '?from=' + candidate + '&to=' + candidate);
+      const day = capacity.data.people.find((person: { userId: string }) => person.userId === ana.id).days[0];
+      expect(day.available - day.planned).toBeGreaterThanOrEqual(warning.conflicts[0].minutes);
+    }
     expect(await read(gast)).toBeUndefined();
     await manage.del(grant, { opId: op() });
+    expect((await report()).data.capacityFrom).toBeUndefined();
     expect(await read(ana)).toBeUndefined();
   });
 });

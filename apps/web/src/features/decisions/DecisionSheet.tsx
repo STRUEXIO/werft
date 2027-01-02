@@ -1,7 +1,7 @@
 import { JournalCapture } from '../journal/JournalCapture.js';
 import { useDetailFull } from '../../ui/detailMode.js';
 import '../../i18n/deLazy.js';
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Gavel, HelpCircle, History, Link2, Plus, UserRound, X } from 'lucide-react';
 import type { AreaDto, DecisionOption, DecisionRequestDto, ProjectSnapshotDto } from '@werft/contracts';
@@ -20,6 +20,8 @@ import { DetailSection } from '../../ui/DetailSection.js';
 import { DetailHead } from '../../ui/DetailHead.js';
 import { AreaPath } from '../areas/areaOrigin.js';
 import { ViewSkeleton } from '../../ui/Skeleton.js';
+import { storeDecision, type DecisionDraft } from '../../platform/decisionDrafts.js';
+import { useDecisionAccess } from './decisionDraft.js';
 import { track } from '../../platform/saveStatus.js';
 
 /**
@@ -38,17 +40,36 @@ const reload = (pid: string) => {
 const fail = (err: unknown) => toast(err instanceof ApiError ? err.message : t('error.generic'), { kind: 'error' });
 const stateText = (d: DecisionRequestDto) => t(`dreq.state.${d.state}` as never);
 
-/** New request (or process draft) */
-export function DecisionForm({ snapshot, areas, decision, topicId, defaultArea, onDone }: { snapshot: ProjectSnapshotDto; areas: AreaDto[]; decision?: DecisionRequestDto; topicId?: string; defaultArea?: string | null; onDone: (id?: string) => void }) {
+type FormProps = { snapshot: ProjectSnapshotDto; areas: AreaDto[]; decision?: DecisionRequestDto; topicId?: string; defaultArea?: string | null; onDone: (id?: string) => void };
+
+export function DecisionForm(props: FormProps) {
+  const user = useMe().data?.user.id;
+  if (props.decision) return <Editor {...props} />;
+  if (!user) return null;
+  const storageKey = JSON.stringify(['werft.decision.v1', user, props.snapshot.project.id, props.topicId, props.defaultArea]);
+  return <NewRequest key={storageKey} {...props} storageKey={storageKey} user={user} />;
+}
+
+function NewRequest({ storageKey, user, ...props }: FormProps & { storageKey: string; user: string }) {
+  const { access, retry } = useDecisionAccess(storageKey, props.snapshot.project.id, user);
+  if (access === 'checking') return <p role="status">{t('common.loading')}</p>;
+  if (access === 'denied') return <Notice kind="error">{t('dreq.noAccess')}</Notice>;
+  if (access === 'unavailable') return (
+    <Notice>{t('dreq.checkAccess')} <Button type="button" onClick={retry}>{t('linkAccess.retry')}</Button></Notice>
+  );
+  return <Editor {...props} snapshot={access.snapshot} areas={access.snapshot.areas} draft={access.draft} storageKey={storageKey} />;
+}
+
+function Editor({ snapshot, areas, decision, topicId, defaultArea, onDone, draft, storageKey }: FormProps & { draft?: DecisionDraft | null; storageKey?: string }) {
   const pid = snapshot.project.id;
   const me = useMe().data?.user.id ?? '';
-  const [question, setQuestion] = useState(decision?.question ?? '');
-  const [context, setContext] = useState(decision?.context ?? '');
-  const [options, setOptions] = useState<DecisionOption[]>(decision?.options ?? []);
-  const [option, setOption] = useState('');
-  const [responsibleId, setResponsibleId] = useState(decision?.responsibleId ?? me);
-  const [dueDate, setDueDate] = useState(decision?.dueDate ?? '');
-  const [areaId, setAreaId] = useState(decision?.areaId ?? defaultArea ?? '');
+  const [question, setQuestion] = useState(draft?.question ?? decision?.question ?? '');
+  const [context, setContext] = useState(draft?.context ?? decision?.context ?? '');
+  const [options, setOptions] = useState<DecisionOption[]>(draft?.options ?? decision?.options ?? []);
+  const [option, setOption] = useState(draft?.option ?? '');
+  const [responsibleId, setResponsibleId] = useState(draft?.responsibleId ?? decision?.responsibleId ?? me);
+  const [dueDate, setDueDate] = useState(draft?.dueDate ?? decision?.dueDate ?? '');
+  const [areaId, setAreaId] = useState(draft?.areaId ?? decision?.areaId ?? defaultArea ?? '');
   const [busy, setBusy] = useState(false);
   const people = snapshot.members.filter((m) => !m.viaLink);
   const addOption = () => {
@@ -56,7 +77,20 @@ export function DecisionForm({ snapshot, areas, decision, topicId, defaultArea, 
     setOptions((x) => [...x, { id: newUuid().slice(0, 8), label: option.trim() }]);
     setOption('');
   };
+  // Keep the entity stable even if the user edits a request after an ambiguous response.
+  const [requestId] = useState(() => draft?.requestId ?? newUuid());
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const pending = useRef<DecisionDraft['pending']>(draft?.pending ?? null);
+  const [storageFailed, setStorageFailed] = useState(false);
+  useEffect(() => {
+    if (!storageKey) return;
+    const value = { question, context, options, option, responsibleId, dueDate, areaId, requestId, pending: pending.current };
+    const changed = question || context || options.length || option || dueDate || responsibleId !== me || areaId !== (defaultArea ?? '');
+    setStorageFailed(!storeDecision(storageKey, changed ? value : null));
+  }, [storageKey, question, context, options, option, responsibleId, dueDate, areaId, requestId, me, defaultArea]);
   async function save(open: boolean) {
+    if (busy) return;
+    setSaveError(null);
     setBusy(true);
     try {
       const body = { question: question.trim(), context: context.trim() || null, options, responsibleId, dueDate: dueDate || null };
@@ -65,14 +99,21 @@ export function DecisionForm({ snapshot, areas, decision, topicId, defaultArea, 
         reload(pid);
         onDone(decision.id);
       } else {
-        const id = newUuid();
-        await api.post(`/api/projects/${pid}/decisions`, { opId: newOpId(), id, ...body, ...(topicId ? { topicId } : { areaId: areaId || null }), open });
+        const request = { id: requestId, ...body, ...(topicId ? { topicId } : { areaId: areaId || null }), open };
+        const payload = JSON.stringify(request);
+        if (pending.current?.payload !== payload) pending.current = { payload, opId: newOpId() };
+        if (storageKey) setStorageFailed(!storeDecision(storageKey, {
+          question, context, options, option, responsibleId, dueDate, areaId, requestId, pending: pending.current,
+        }));
+        await api.post(`/api/projects/${pid}/decisions`, { opId: pending.current.opId, ...request });
         reload(pid);
-        toast(t(open ? 'dreq.didAsk' : 'dreq.didDraft'), { kind: 'success' });
-        onDone(id);
+        if (storageKey) storeDecision(storageKey, null);
+        // The newly opened sheet already shows the request state. Keep the private draft reminder.
+        if (!open) toast(t('dreq.didDraft'), { kind: 'success' });
+        onDone(requestId);
       }
     } catch (err) {
-      fail(err);
+      setSaveError(err instanceof ApiError ? err.message : t('error.generic'));
     } finally {
       setBusy(false);
     }
@@ -86,6 +127,8 @@ export function DecisionForm({ snapshot, areas, decision, topicId, defaultArea, 
         void save(true);
       }}
     >
+      {draft && <Notice>{t('task.draftRestored')}</Notice>}
+      {storageFailed && <Notice kind="error">{t('dreq.noStorage')}</Notice>}
       <Field label={t('dreq.question')} hint={t('dreq.questionHint')}>
         <Input required autoFocus value={question} maxLength={200} onChange={(e) => setQuestion(e.target.value)} />
       </Field>
@@ -155,6 +198,7 @@ export function DecisionForm({ snapshot, areas, decision, topicId, defaultArea, 
           </Select>
         </Field>
       )}
+      {saveError && <Notice kind="error">{saveError}</Notice>}
       <div className="flex flex-wrap gap-2">
         <Button type="submit" variant="primary" busy={busy} disabled={!question.trim() || !responsibleId}>
           {decision ? t('common.save') : t('dreq.ask')}
@@ -164,7 +208,7 @@ export function DecisionForm({ snapshot, areas, decision, topicId, defaultArea, 
             {t('dreq.saveDraft')}
           </Button>
         )}
-        <Button type="button" variant="ghost" onClick={() => onDone()}>
+        <Button type="button" variant="ghost" disabled={busy} onClick={() => { if (storageKey) storeDecision(storageKey, null); onDone(); }}>
           {t('common.cancel')}
         </Button>
       </div>

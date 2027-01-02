@@ -7,6 +7,7 @@ import { accentStyle } from '../platform/branding.js';
 import { InsightStyleContext, ProjectCoverContext } from '../platform/insightStyle.js';
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { clearPersisted } from '../platform/persist.js';
+import { clearDecisionDrafts } from '../platform/decisionDrafts.js';
 import { clearDocDrafts } from '../features/docs/localDrafts.js';
 import { Link, useNavigate } from '@tanstack/react-router';
 import { Building2, ArrowLeftRight, ChevronDown, Clock3, Home, LogOut, Search, Shield, Sun, SunMoon, UserRound } from 'lucide-react';
@@ -172,7 +173,10 @@ export function Shell({
       return;
     }
     if (force) outbox.discardMine();
-    if (me.data) clearDocDrafts(me.data.user.id);
+    if (me.data) {
+      clearDocDrafts(me.data.user.id);
+      clearDecisionDrafts(me.data.user.id);
+    }
     outbox.setUser(null);
     clearTitleReviews();
     realtime.stop();

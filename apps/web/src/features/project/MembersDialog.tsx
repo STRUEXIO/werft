@@ -19,8 +19,8 @@ import { areaTree } from '../areas/AreaBar.js';
 import { openPreview, TaskPicker } from './Guests.js';
 import { plannedPreviewId } from '../../platform/preview.js';
 import { guestToolChoices, memberToolChoices, toolChoiceOf, toolsPreview, toolsText, ToolPicker, type ToolChoice } from '../share/GuestTools.js';
-import { copyText } from '../../platform/clipboard.js';
-import { Activity, Copy, Eye, Users } from 'lucide-react';
+import { InvitationLink } from '../workspace/InvitationLink.js';
+import { Activity, Eye, Users } from 'lucide-react';
 import { Avatar } from '../../ui/ViewSwitch.js';
 import { TeamHints, TeamImport } from './TeamImport.js';
 import { InvitationForm } from '../workspace/InvitationForm.js';
@@ -500,7 +500,6 @@ function GuestAdmin({ snapshot, open, onRemove, request }: { snapshot: ProjectSn
     return () => clearTimeout(id);
   }, [request]);
   const [busy, setBusy] = useState(false);
-  const [copyStatus, setCopyStatus] = useState<boolean | null>(null);
   const [link, setLink] = useState<string | null>(null);
   const [editing, setEditing] = useState<string | null>(null);
   const reload = () => queryClient.invalidateQueries({ queryKey: keys.project(project.id) });
@@ -521,7 +520,6 @@ function GuestAdmin({ snapshot, open, onRemove, request }: { snapshot: ProjectSn
   async function invite(e: FormEvent) {
     e.preventDefault();
     setBusy(true);
-    setCopyStatus(null);
     setLink(null);
     try {
       const r = await api.post<InviteGuestResultDto>(`/api/projects/${project.id}/guests`, { opId: newOpId(), email, access, taskIds: [], ...scopeBody(scope), until: until || null });
@@ -605,12 +603,7 @@ function GuestAdmin({ snapshot, open, onRemove, request }: { snapshot: ProjectSn
       </form>
       {link && (
         <Notice kind="success">
-          <span className="block">{t('ws.inviteLink')}</span>
-          <code className="my-2 block select-all whitespace-normal break-all text-sm">{link}</code>
-          <Button type="button" onClick={() => void copyText(link).then(setCopyStatus)}>
-            <Copy className="size-4" aria-hidden />{t('ws.copyInviteLink')}
-          </Button>
-          <span role="status" className="block">{copyStatus === null ? null : t(copyStatus ? 'ws.copied' : 'ws.copyFailed')}</span>
+          <InvitationLink key={link} link={link} />
           <span className="mt-1 block text-sm">{t('guests.manageWhere')}</span>
         </Notice>
       )}

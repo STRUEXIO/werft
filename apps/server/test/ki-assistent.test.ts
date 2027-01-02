@@ -66,11 +66,11 @@ dbDescribe('AI assistant', () => {
     server = createServer((req, res) => {
       let body = '';
       req.on('data', (c) => (body += c));
-      req.on('end', () => {
+      req.on('end', async () => {
         const r = JSON.parse(body) as Req;
         got.push(r);
         const next = script.shift();
-        const out = next ? next(r) : say('OK');
+        const out = next ? await next(r) : say('OK');
         res.setHeader('content-type', 'application/json');
         if ('status' in out) {
           res.statusCode = (out as { status: number }).status;
@@ -205,5 +205,32 @@ dbDescribe('AI assistant', () => {
     expect(r.status).toBe(200);
     expect(r.data.items[1].text).toBe('Gefunden [1] – ok');
     expect(r.data.items[1].sources).toHaveLength(1);
+  });
+
+  it.each(['revoke', 'replace', 'before-open'])('discards an in-flight answer after file access changes (%s)', async action => {
+    const owner = as(ben);
+    const project = (await owner.post(`/api/workspaces/${w1}/projects`, { opId: op(), name: 'File review' })).data;
+    const root = '/api/projects/' + project.id;
+    await owner.patch(root, { opId: op(), expectedVersion: project.version, patch: { tools: ['files'] } });
+    await owner.post(root + '/members', { opId: op(), userId: ana.id });
+    const file = (await owner.post(root + '/files/text', {
+      opId: op(), name: 'Report.txt', folderId: null, content: 'OrchardEvidence private',
+    })).data.file;
+    const path = '/api/files/' + file.id;
+    expect((await as(ana).get(path)).status).toBe(200);
+    let status = 0;
+    got.length = 0;
+    script = [() => call('search', { query: 'OrchardEvidence', kind: 'file' }), async () => {
+      status = action !== 'replace'
+        ? (await owner.del(root + '/members/' + ana.id, { opId: op() })).status
+        : (await owner.put(path + '/text', { opId: op(), expectedVersion: file.version, content: 'Replacement' })).status;
+      return action === 'before-open' ? call('open', { ref: 1 }) : say('OutdatedAnswer');
+    }];
+    const response = await as(ana).post('/api/assistant', { opId: op(), text: 'Find the report', projectId: project.id });
+    expect(status).toBe(action === 'replace' ? 201 : 200);
+    expect(got).toHaveLength(2);
+    expect(toolResults(got[1]!)[0]).toContain('Report.txt');
+    expect(response.status).toBe(404);
+    expect(JSON.stringify((await as(ana).get('/api/assistant')).data)).not.toContain('OutdatedAnswer');
   });
 });

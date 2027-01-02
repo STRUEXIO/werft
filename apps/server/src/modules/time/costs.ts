@@ -1,3 +1,5 @@
+import { addDays } from '@werft/domain';
+import type { CapacityForecastDto, capacityForecastInput } from '@werft/contracts';
 import { createHash, randomUUID } from 'node:crypto';
 import { and, asc, desc, eq, gte, inArray, lte, or, sql } from 'drizzle-orm';
 import type { TimeCostOpenDto, TimeCostPlanDto, TimeRateDto } from '@werft/contracts';
@@ -112,6 +114,25 @@ function rateLookup(rates: (typeof timeRate.$inferSelect)[]) {
     const std = rates.filter((x) => x.userId === null && valid(x, day));
     return std.length > 1 ? 'ambiguous' : (std[0] ?? null);
   };
+}
+
+// The caller checks both planning access and project leadership. Never return rate records.
+export async function estimateDemand(input: typeof capacityForecastInput._output): Promise<CapacityForecastDto> {
+  const rates = await db.select().from(timeRate).where(eq(timeRate.projectId, input.projectId));
+  const lookup = rateLookup(rates);
+  return { alternatives: Array.from({ length: input.weeks }, (_, i) => {
+    const week = addDays(input.week, i * 7);
+    const amounts: number[] = [];
+    let personal = 0;
+    for (let day = 0; day < 7; day++) {
+      const rate = lookup(input.personId, addDays(week, day));
+      if (!rate || rate === 'ambiguous') return { week, estimate: null };
+      if (rate.userId !== null) personal++;
+      amounts.push(Math.round(input.minutes * rate.cents / 60));
+    }
+    return { week, estimate: { low: Math.min(...amounts), high: Math.max(...amounts),
+      basis: personal === 0 ? 'standard' : personal === 7 ? 'personal' : 'mixed' } };
+  }) };
 }
 
 /** Project-wide net change against booked entries. Never expose individual rates or names. */

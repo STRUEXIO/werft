@@ -1,3 +1,5 @@
+import { useLocation } from '@tanstack/react-router';
+import { documentTarget, uniquePage } from '../search/documentTarget.js';
 import { imagePreviewUrl } from '../../platform/imagePreview.js';
 import { JournalCapture } from '../journal/JournalCapture.js';
 import '../../i18n/deLazy.js';
@@ -224,6 +226,8 @@ function PreviewBody({ file, members, onClose, onOpenTask, nav }: { file: FileDt
   ];
   const versionsSection = (
     <DetailSection id={`file-${file.id}-versions`} title={t('files.versions')} icon={History} count={file.versionCount} data-detail-section="fassungen">
+      {!file.link && !file.remote && /[.](pdf|docx|xlsx|pptx)$/i.test(file.name) &&
+        <SearchStatus id={file.id} version={file.versionNumber} />}
                     <ul className="divide-y divide-zinc-100 dark:divide-zinc-800">
                       {(versions.data?.items ?? []).map((v) => (
                         <li key={v.id} data-version={v.number} className="flex flex-wrap items-center gap-2 py-2 text-sm">
@@ -341,7 +345,7 @@ function PreviewBody({ file, members, onClose, onOpenTask, nav }: { file: FileDt
         />
       </div>
   );
-  const previewEl = <Preview key={viewing?.id ?? 'current'} file={file} version={viewing} />;
+  const previewEl = <Preview key={viewing?.id ?? file.versionNumber} file={file} version={viewing} />;
   const banners = (
     <>
       {viewing && (
@@ -433,7 +437,7 @@ function PreviewBody({ file, members, onClose, onOpenTask, nav }: { file: FileDt
               </span>
             )}
           </div>
-          <Preview key={viewing?.id ?? 'current'} file={file} version={viewing} />
+          <Preview key={viewing?.id ?? file.versionNumber} file={file} version={viewing} />
           {large && big && <MediaViewer file={file} kind={big.kind} src={big.src} downloadHref={downloadUrl(file, vid)} onClose={() => setLarge(false)} />}
           {/* Stage C: approval of a version – part of the work status, therefore directly under the preview */}
           <div className="pt-3">
@@ -565,13 +569,12 @@ export const Preview = memo(function Preview({ file, version }: { file: FileDto;
   const link = vid ? version!.link : file.link;
   // ADR 0363: a linked external file shows the current file of its service (opened with the viewer's account)
   if (file.remote && !vid) {
-    const m = file.remote.mime;
-    const inner = m.startsWith('video/') ? (
+    const inner = (m: string, name: string) => m.startsWith('video/') ? (
       <video controls preload="metadata" src={src} className={`mx-auto block ${maxH} max-w-full rounded-lg bg-black`} data-remote-video="" />
     ) : m.startsWith('audio/') ? (
       <audio controls preload="metadata" src={src} className="w-full" data-remote-audio="" />
     ) : (INLINE_IMAGE_TYPES as readonly string[]).includes(m) ? (
-      <img src={src} alt={file.name} decoding="async" className={`mx-auto block ${maxH} max-w-full rounded-lg bg-zinc-100 shadow-sm dark:bg-zinc-900`} data-remote-image="" />
+      <img src={src} alt={name} decoding="async" className={`mx-auto block ${maxH} max-w-full rounded-lg bg-zinc-100 shadow-sm dark:bg-zinc-900`} data-remote-image="" />
     ) : m === 'application/pdf' ? (
       <PdfPreview url={downloadUrl(file)} mark={{ projectId: file.projectId, fileId: file.id, versionNumber }} />
     ) : undefined;
@@ -687,17 +690,38 @@ function PdfPreview({ url, mark }: { url: string; mark: { projectId: string; fil
   const box = useRef<HTMLDivElement>(null);
   const [pages, setPages] = useState(0);
   const [shown, setShown] = useState(PDF_PAGES);
+  const hash = useLocation({ select: l => l.hash });
+  const [target] = useState(() => documentTarget(hash, mark.fileId, mark.versionNumber));
+  const [first, setFirst] = useState(1);
+  const [missing, setMissing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const doc = useRef<Awaited<ReturnType<typeof import('./pdf.js').openPdf>> | null>(null);
 
   useEffect(() => {
     let alive = true;
+    const controller = new AbortController();
     void (async () => {
       try {
-        const [{ openPdf }, bytes] = await Promise.all([import('./pdf.js'), fetch(url).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))]);
-        const d = await openPdf(bytes);
+        const [{ openPdf }, bytes] = await Promise.all([import('./pdf.js'), fetch(url, { signal: controller.signal }).then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))]);
+        const d = await openPdf(bytes, controller.signal);
         if (!alive) return d.destroy();
         doc.current = d;
+        let position = 0;
+        if (typeof target === 'number' && target <= d.pages) position = target;
+        if (typeof target === 'string') {
+          const scan = new AbortController();
+          controller.signal.addEventListener('abort', () => scan.abort(), { once: true });
+          const timeout = setTimeout(() => scan.abort(), 3000);
+          position = await Promise.race([
+            uniquePage(d.pages, target, n => d.text(n), scan.signal),
+            new Promise<number>(resolve => scan.signal.addEventListener('abort', () => resolve(0), { once: true })),
+          ]).catch(() => 0);
+          clearTimeout(timeout);
+        }
+        if (!alive) return;
+        setMissing(!!target && !position);
+        setFirst(position || 1);
+        setShown(position ? 1 : PDF_PAGES);
         setPages(d.pages);
       } catch {
         if (alive) setError(t('files.pdfError'));
@@ -705,9 +729,10 @@ function PdfPreview({ url, mark }: { url: string; mark: { projectId: string; fil
     })();
     return () => {
       alive = false;
-      doc.current?.destroy();
+      controller.abort();
+      doc.current = null;
     };
-  }, [url]);
+  }, [url, target]);
 
   useEffect(() => {
     const d = doc.current;
@@ -718,25 +743,35 @@ function PdfPreview({ url, mark }: { url: string; mark: { projectId: string; fil
       for (const [i, c] of canvases.entries())
         if (!c.dataset.done)
           await d
-            .render(i + 1, c, width)
+            .render(first + i, c, width)
             .then(() => (c.dataset.done = '1'))
             .catch(() => {});
     })();
-  }, [pages, shown, full]);
+  }, [pages, shown, full, first]);
+
+  useEffect(() => {
+    if (pages && target && !missing) box.current?.querySelector('canvas')?.focus();
+  }, [pages, target, missing]);
 
   if (error) return <Notice kind="error">{error}</Notice>;
   return (
     <div ref={box} className="space-y-3" aria-label={t('files.pdfPages', { n: pages })}>
       {!pages && <p className="text-sm text-zinc-500">{t('common.loading')}</p>}
-      {Array.from({ length: Math.min(pages, shown) }, (_, i) => (
-        <div key={i} className="relative mx-auto w-fit max-w-full" data-markable="">
-          <canvas className="block rounded-lg shadow" aria-label={t('files.pdfPage', { n: i + 1 })} />
-          <MarkLayer {...mark} page={i + 1} />
+      {missing && <p role="status" className="text-sm">{t('files.matchMissing')}</p>}
+      {first > 1 && <Button variant="ghost" onClick={() => {
+        const previous = Math.min(first - 1, PDF_PAGES);
+        setFirst(first - previous);
+        setShown(shown + previous);
+      }}>{t('files.previousPages')}</Button>}
+      {Array.from({ length: Math.min(pages - first + 1, shown) }, (_, i) => (
+        <div key={first + i} className="relative mx-auto w-fit max-w-full" data-markable="">
+          <canvas tabIndex={-1} className="block rounded-lg shadow" aria-label={t('files.pdfPage', { n: first + i })} />
+          <MarkLayer {...mark} page={first + i} />
         </div>
       ))}
-      {pages > shown && (
+      {pages >= first + shown && (
         <Button variant="ghost" onClick={() => setShown((s) => s + PDF_PAGES)}>
-          {t('files.pdfMore', { n: pages - shown })}
+          {t('files.pdfMore', { n: pages - first - shown + 1 })}
         </Button>
       )}
     </div>
@@ -809,4 +844,21 @@ function LinkPanel({ url, file }: { url: string; file?: FileDto }) {
       )}
     </div>
   );
+}
+
+const searchStatus = {
+  ocr: 'fileIndex.ocr', ocr_pending: 'fileIndex.ocrPending', ocr_empty: 'fileIndex.ocrEmpty',
+  ocr_limit: 'fileIndex.limit', ocr_unavailable: 'fileIndex.unavailable', ocr_failed: 'fileIndex.failed',
+  pending: 'fileIndex.pending', ready: 'fileIndex.ready', limit: 'fileIndex.limit',
+  encrypted: 'fileIndex.encrypted', failed: 'fileIndex.failed', empty: 'fileIndex.empty', unavailable: 'fileIndex.unavailable',
+} as const;
+
+function SearchStatus({ id, version }: { id: string; version: number }) {
+  const q = useQuery({
+    queryKey: ['file-search-status', id, version],
+    queryFn: ({ signal }) => api.get<{ status: keyof typeof searchStatus }>(`/api/files/${id}/search-status`, { signal }),
+    gcTime: 0, retry: false,
+    refetchInterval: query => ['pending', 'ocr_pending'].includes(query.state.data?.status ?? '') ? 10000 : false,
+  });
+  return q.data && !q.isError ? <p className="mb-2 text-sm" role="status">{t(searchStatus[q.data.status])}</p> : null;
 }

@@ -99,6 +99,12 @@ const headSeq = async (q: Tx | typeof db, projectId: string) => {
   return Number(r?.n ?? 0);
 };
 
+// A replacement destination must not inherit the previous recipient's queue or diagnostics.
+const freshDestination = async (q: Tx | typeof db, projectId: string) => ({
+  cursor: await headSeq(q, projectId), deliveries: [], lastDeliveryAt: null,
+  stoppedAt: null, failingSince: null, nextAttemptAt: null,
+});
+
 /** Check address: https (http only with WERFT_WEBHOOK_ALLOW_PRIVATE), no access data in the address */
 function checkUrl(url: string, format: WebhookFormat = 'werft') {
   if (format === 'slack' && !isSlackUrl(url)) throw unprocessable('Bitte die Adresse eines Slack-Webhooks angeben (Slack-App › Incoming Webhooks, beginnt mit https://hooks.slack.com/).', { url: ['ungültig'] });
@@ -113,7 +119,11 @@ export async function list(ctx: HookCtx): Promise<WebhookDto[]> {
   requireLead(ctx);
   const locked = await lockedOf(db, ctx.projectId);
   const rows = await db.select().from(projectWebhook).where(eq(projectWebhook.projectId, ctx.projectId)).orderBy(asc(projectWebhook.createdAt));
-  return rows.map((r) => toDto(r, locked));
+  const allowed = await policyAllows(ctx.workspaceId, 'webhooks');
+  return rows.map((r): WebhookDto => ({
+    ...toDto(r, locked || !allowed),
+    blockedBy: locked ? 'emergency' : !allowed ? 'policy' : undefined,
+  }));
 }
 
 const host = (url: string) => new URL(url).host;
@@ -176,7 +186,7 @@ export async function update(ctx: HookCtx, id: string, input: { opId: string; ex
         ...(p.url !== undefined ? { url: p.url } : {}),
         ...(p.groups !== undefined ? { groups: [...new Set(p.groups)] } : {}),
         ...(p.active !== undefined ? { active: p.active } : {}),
-        ...(restart ? { cursor: await headSeq(tx, ctx.projectId), stoppedAt: null, failingSince: null, nextAttemptAt: null } : {}),
+        ...(p.url !== undefined && p.url !== r.url ? await freshDestination(tx, r.projectId) : restart ? { cursor: await headSeq(tx, ctx.projectId), stoppedAt: null, failingSince: null, nextAttemptAt: null } : {}),
         version: r.version + 1,
       })
       .where(eq(projectWebhook.id, id))
@@ -270,24 +280,32 @@ const backoff = (failingMs: number) => (failingMs < 60_000 ? 30_000 : failingMs 
 export async function deliverWebhooks(now = new Date(), maxPerHook = 50): Promise<number> {
   let sent = 0;
   await syncWorkspaceTeams();
+  const enabled = and(
+    eq(projectWebhook.active, true), isNull(projectWebhook.stoppedAt),
+    isNull(project.archivedAt), isNull(project.trashedAt),
+    sql`((${project.settings}->'externalLock') is null or (${project.settings}->'externalLock') = 'null'::jsonb)`,
+  );
   const due = await db
     .select({ id: projectWebhook.id })
     .from(projectWebhook)
     .innerJoin(project, eq(project.id, projectWebhook.projectId))
-    .where(and(eq(projectWebhook.active, true), isNull(projectWebhook.stoppedAt), isNull(project.archivedAt), sql`((${project.settings}->'externalLock') is null or (${project.settings}->'externalLock') = 'null'::jsonb)`, or(isNull(projectWebhook.nextAttemptAt), lte(projectWebhook.nextAttemptAt, now))));
+    .where(and(enabled, or(isNull(projectWebhook.nextAttemptAt), lte(projectWebhook.nextAttemptAt, now))));
   for (const { id } of due) {
-    // Claim: for two minutes this webhook belongs to this passage
+    const lease = new Date(now.getTime() + 120_000);
     const [hook] = await db
       .update(projectWebhook)
-      .set({ nextAttemptAt: new Date(now.getTime() + 120_000) })
+      .set({ nextAttemptAt: lease })
       .where(and(eq(projectWebhook.id, id), or(isNull(projectWebhook.nextAttemptAt), lte(projectWebhook.nextAttemptAt, now))))
       .returning();
     if (!hook) continue;
     // ADR 0282: policy off = nothing leaves Werft; the cursor stays, delivery resumes when switched on again
     const [ws] = await db.select({ id: project.workspaceId }).from(project).where(eq(project.id, hook.projectId));
     if (!ws || !(await policyAllows(ws.id, 'webhooks'))) continue;
+    const claim = and(eq(projectWebhook.id, id), eq(projectWebhook.version, hook.version), eq(projectWebhook.nextAttemptAt, lease));
     const events = await db
       .select({
+        areaId: event.areaId,
+        scoped: event.scoped,
         seq: event.seq,
         type: event.type,
         entityId: event.entityId,
@@ -319,6 +337,19 @@ export async function deliverWebhooks(now = new Date(), maxPerHook = 50): Promis
         continue;
       }
       if (count >= maxPerHook) break;
+      // A previous HTTP request can outlive a revocation or a change to the destination.
+      if (!(await policyAllows(ws.id, 'webhooks'))) break;
+      const [current] = await db.select({ id: projectWebhook.id }).from(projectWebhook)
+        .innerJoin(project, eq(project.id, projectWebhook.projectId))
+        .where(and(claim, enabled));
+      if (!current) break;
+      if (e.scoped && e.areaId) {
+        const [area] = await db.select({ visibility: schema.area.visibility }).from(schema.area).where(eq(schema.area.id, e.areaId));
+        if (!area || area.visibility === 'private' || (teams && area.visibility !== 'project')) {
+          cursor = e.seq ?? cursor;
+          continue;
+        }
+      }
       const meta = (e.meta ?? {}) as ActivityMeta;
       const message = teams
         ? teamsMessage({ type: e.type, entityId: e.entityId, meta, actorName: e.actorId ? (names.get(e.actorId) ?? null) : null, projectId: hook.projectId, projectName, added: (meta.added ?? []).map((u) => names.get(u)).filter((x): x is string => !!x) }, config.defaultLanguage, hook.format as 'teams' | 'gchat' | 'slack')
@@ -341,7 +372,7 @@ export async function deliverWebhooks(now = new Date(), maxPerHook = 50): Promis
     await db
       .update(projectWebhook)
       .set({ cursor, deliveries, lastDeliveryAt, failingSince, stoppedAt: stop ? now : null, nextAttemptAt: failure ? new Date(now.getTime() + backoff(now.getTime() - failingSince!.getTime())) : null })
-      .where(eq(projectWebhook.id, id));
+      .where(claim);
   }
   return sent;
 }
@@ -357,7 +388,7 @@ export async function syncWorkspaceTeams(only?: string) {
     .where(and(sql`jsonb_typeof(${schema.workspace.settings}->'teams') = 'object'`, isNull(schema.workspace.archivedAt), ...(only ? [eq(schema.workspace.id, only)] : [])));
   for (const w of wss) {
     const projects = await db
-      .select({ id: project.id, hook: projectWebhook.id, url: projectWebhook.url, groups: projectWebhook.groups })
+      .select({ id: project.id, hook: projectWebhook.id, version: projectWebhook.version, url: projectWebhook.url, groups: projectWebhook.groups })
       .from(project)
       .leftJoin(projectWebhook, and(eq(projectWebhook.projectId, project.id), eq(projectWebhook.managed, true)))
       .where(and(eq(project.workspaceId, w.id), isNull(project.archivedAt), isNull(project.trashedAt), sql`coalesce((${project.settings}->>'template')::boolean, false) = false`, sql`(${project.settings}->'templateOf') is null or (${project.settings}->'templateOf') = 'null'::jsonb`));
@@ -367,7 +398,11 @@ export async function syncWorkspaceTeams(only?: string) {
           await tx.insert(projectWebhook).values({ id: randomUUID(), workspaceId: w.id, projectId: p.id, url: w.teams.url, secretSealed: seal(randomBytes(24).toString('base64url')), groups: w.teams.groups, format: chatFormatOf(w.teams.url), managed: true, cursor: await headSeq(tx, p.id) });
         });
       } else if (p.url !== w.teams.url || JSON.stringify(p.groups) !== JSON.stringify(w.teams.groups)) {
-        await db.update(projectWebhook).set({ url: w.teams.url, groups: w.teams.groups, format: chatFormatOf(w.teams.url), stoppedAt: null, failingSince: null, nextAttemptAt: null, version: sql`${projectWebhook.version} + 1` }).where(eq(projectWebhook.id, p.hook));
+        await db.update(projectWebhook).set({
+          url: w.teams.url, groups: w.teams.groups, format: chatFormatOf(w.teams.url),
+          ...(p.url !== w.teams.url ? await freshDestination(db, p.id) : {}),
+          version: sql`${projectWebhook.version} + 1`,
+        }).where(and(eq(projectWebhook.id, p.hook), eq(projectWebhook.version, p.version!)));
       }
     }
   }
@@ -388,10 +423,12 @@ async function namesFor(events: { actorId: string | null; meta: unknown }[]) {
 /** “Testing”: a ping delivery immediately, result back (does not change pointer and error level) */
 export async function ping(ctx: HookCtx, id: string) {
   requireLead(ctx);
+  await requirePolicy(ctx.workspaceId, 'webhooks');
+  if (await lockedOf(db, ctx.projectId)) throw forbidden('Die Notfallsperre verhindert den Versand von Testnachrichten.');
   const r = await ownRow(db, ctx, id);
   const message = r.format !== 'werft' ? teamsPing((await db.select({ name: project.name }).from(project).where(eq(project.id, ctx.projectId)))[0]?.name ?? '', ctx.projectId, config.defaultLanguage, r.format as 'teams' | 'gchat' | 'slack') : undefined;
   const res = await post(r.url, unseal(r.secretSealed), { id: `${ctx.projectId}:ping:${Date.now()}`, type: 'ping', projectId: ctx.projectId, entityId: null, at: new Date().toISOString() }, message);
-  await db.update(projectWebhook).set({ deliveries: log(r, { at: new Date().toISOString(), type: 'ping', status: res.status, ok: res.ok, error: res.error }) }).where(eq(projectWebhook.id, id));
+  await db.update(projectWebhook).set({ deliveries: log(r, { at: new Date().toISOString(), type: 'ping', status: res.status, ok: res.ok, error: res.error }) }).where(and(eq(projectWebhook.id, id), eq(projectWebhook.version, r.version)));
   await recordDelivery(db, { channel: channelOf(r.format), kind: 'ping', recipient: hostOf(r.url), projectId: r.projectId, actorId: ctx.actor.id, trigger: 'person', status: res.ok ? 'sent' : 'failed', error: res.error }).catch(() => {});
   return res;
 }

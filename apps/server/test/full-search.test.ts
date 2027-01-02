@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { beforeAll, expect, it } from 'vitest';
+import { beforeAll, expect, it, vi } from 'vitest';
 import { and, eq, sql } from 'drizzle-orm';
 import { client, dbDescribe, inviteNewUser, makeApp, op, resetDatabase, setupInstance } from './helpers.js';
 
@@ -22,6 +22,31 @@ dbDescribe('Unified search and responsibility filters', () => {
     for (const [title, areaId] of [['Searchable note', nested], ['Searchable private', secret]] as const) expect((await api().post(`/api/projects/${pid}/pages`, { opId: op(), title, areaId })).status).toBe(201);
     expect((await api().post(`/api/projects/${pid}/tasks`, { opId: op(), title: 'Searchable task 100%', listId: list, assigneeIds: [member.id], dueDate: '2027-01-20' })).status).toBe(201);
   });
+  it('fills one batch across the previous cursor when earlier versions need indexing again', async () => {
+    const { db } = await import('../src/platform/db/index.js');
+    const { backfillFileSearch } = await import('../src/modules/files/searchText.js');
+    const files: string[] = [];
+    for (let i = 0; i < 10; i++) {
+      const result = await api().post(`/api/projects/${pid}/files/text`, {
+        opId: op(), name: 'Batch' + i + '.txt', folderId: null, content: 'IndexWrapMarker (100000) 73%_ready',
+      });
+      expect(result.status).toBe(201);
+      files.push(result.data.file.id as string);
+    }
+    const clear = () => db.execute(sql`delete from file_search_text where version_id in
+      (select current_version_id from file where id in (${sql.join(files.map(id => sql`${id}::uuid`), sql`,`)}))`);
+    for (let pass = 0; pass < 2; pass++) {
+      await clear();
+      expect((await search('q=IndexWrapMarker')).data.items).toHaveLength(0);
+      await backfillFileSearch();
+      expect((await search('q=IndexWrapMarker')).data.items).toHaveLength(10);
+    }
+    expect((await search('q=(100000)')).data.items).toHaveLength(10);
+    expect((await search('q=73%25_ready')).data.items).toHaveLength(10);
+    expect((await search('q=INDEXWRAPMARKER')).data.items).toHaveLength(10);
+    for (const id of files) await api().del(`/api/files/${id}`, { opId: op() });
+  });
+
   it('matches only the current readable file version and never returns its body', async () => {
     const folder = (await api().post(`/api/projects/${pid}/folders`, { opId: op(), name: 'Restricted', areaId: secret, parentId: null })).data;
     const file = (await api().post(`/api/projects/${pid}/files/text`, {
@@ -55,6 +80,152 @@ dbDescribe('Unified search and responsibility filters', () => {
     await api().del(path, { opId: op() });
     expect(await hits('AktenprobeZwei')).toEqual([]);
   });
+  it.runIf(process.env.WERFT_TEST_OCR === '1')('indexes a local scan only after opt-in and respects file permissions and version changes', async () => {
+    const { scanFixture } = await import('./scanFixture.js');
+    const { backfillFileSearch } = await import('../src/modules/files/searchText.js');
+    const folder = (await api().post(`/api/projects/${pid}/folders`, { opId: op(), name: 'Scans', areaId: secret, parentId: null })).data;
+    const bytes = await scanFixture();
+    const upload = (path: string) => app.request(path + 'opId=' + op(), { method: 'POST', headers: {
+      cookie, origin: 'http://localhost:3999', 'content-type': 'application/pdf',
+      'x-file-name': 'Image.pdf', 'x-werft-upload': '1',
+    }, body: new Blob([new Uint8Array(bytes)]) });
+    const first = await upload(`/api/projects/${pid}/files?folder=${folder.id}&`);
+    expect(first.status).toBe(201);
+    const { file } = await first.json() as { file: { id: string } };
+    const path = '/api/files/' + file.id;
+    const status = async () => (await api().get(path + '/search-status')).data.status;
+    const hits = async (as = cookie) => (await search('q=Geb%C3%A4ude', as)).data.items;
+    try {
+      vi.stubEnv('WERFT_PDF_OCR', 'off');
+      await backfillFileSearch();
+      expect(await status()).toBe('empty');
+      expect(await hits()).toEqual([]);
+      vi.stubEnv('WERFT_PDF_OCR', 'on');
+      expect(await status()).toBe('ocr_pending');
+      await backfillFileSearch();
+      expect(await status()).toBe('ocr');
+      expect(await hits()).toMatchObject([{ id: file.id, documentPage: 2, documentVersion: 1 }]);
+      expect(await hits(member.cookie)).toEqual([]);
+      expect((await search('q=appendix')).data.items).toEqual([]);
+      expect((await upload(path + '/versions?')).status).toBe(201);
+      expect(await hits()).toEqual([]);
+      expect(await status()).toBe('pending');
+    } finally {
+      vi.unstubAllEnvs();
+      await api().del(path, { opId: op() });
+    }
+  }, 30000);
+
+  it.runIf(process.env.WERFT_PDFTOTEXT_BIN)('preserves the first matching PDF page and returns one file', async () => {
+    const { PdfDoc } = await import('../src/platform/pdf.js');
+    const { backfillFileSearch } = await import('../src/modules/files/searchText.js');
+    const pdf = new PdfDoc('Record');
+    pdf.text('Introduction');
+    pdf.newPage();
+    pdf.text('LighthouseMarker delivery');
+    pdf.newPage();
+    pdf.text('LighthouseMarker follow-up');
+    const r = await app.request(`/api/projects/${pid}/files?opId=${op()}`, { method: 'POST', headers: {
+      cookie, origin: 'http://localhost:3999', 'content-type': 'application/pdf',
+      'x-file-name': 'Record.pdf', 'x-werft-upload': '1',
+    }, body: new Blob([new Uint8Array(pdf.bytes({ title: 'Record' }))]) });
+    expect(r.status).toBe(201);
+    await backfillFileSearch();
+    expect((await search('q=LighthouseMarker')).data.items).toMatchObject([
+      { title: 'Record.pdf', documentVersion: 1, documentPage: 2, excerpt: expect.stringContaining('LighthouseMarker delivery') },
+    ]);
+  });
+
+  it('shows slide positions only to authorized readers and excludes deleted presentations', async () => {
+    const { slideFixture } = await import('./slideFixture.js');
+    const { backfillFileSearch } = await import('../src/modules/files/searchText.js');
+    const folder = (await api().post(`/api/projects/${pid}/folders`, { opId: op(), name: 'Presentations', areaId: secret, parentId: null })).data;
+    const bytes = slideFixture();
+    const r = await app.request(`/api/projects/${pid}/files?folder=${folder.id}&opId=${op()}`, { method: 'POST', headers: {
+      cookie, origin: 'http://localhost:3999', 'content-type': 'application/octet-stream',
+      'x-file-name': 'Deck.pptx', 'x-werft-upload': '1',
+    }, body: new Blob([new Uint8Array(bytes)]) });
+    expect(r.status).toBe(201);
+    const { file } = await r.json() as { file: { id: string } };
+    await backfillFileSearch();
+    expect((await search('q=OrchidMarker')).data.items).toMatchObject([{ id: file.id, documentSlide: 1, excerpt: 'OrchidMarker' }]);
+    expect((await search('q=TulipMarker')).data.items).toMatchObject([{ id: file.id, documentSlide: 3, excerpt: 'TulipMarker' }]);
+    expect((await search('q=TulipMarker', member.cookie)).data.items).toEqual([]);
+    await api().del('/api/files/' + file.id, { opId: op() });
+    expect((await search('q=TulipMarker')).data.items).toEqual([]);
+  });
+
+  it('returns one workbook hit with the first matching sheet only to authorized readers', async () => {
+    const { zipSync, strToU8 } = await import('fflate');
+    const { backfillFileSearch } = await import('../src/modules/files/searchText.js');
+    const folder = (await api().post(`/api/projects/${pid}/folders`, { opId: op(), name: 'Books', areaId: secret, parentId: null })).data;
+    const bytes = zipSync({
+      'xl/workbook.xml': strToU8('<workbook><sheets><sheet name="North" r:id="a"/><sheet name="South" r:id="b"/></sheets></workbook>'),
+      'xl/_rels/workbook.xml.rels': strToU8('<Relationships><Relationship Id="a" Target="worksheets/a.xml"/><Relationship Id="b" Target="worksheets/b.xml"/></Relationships>'),
+      'xl/worksheets/a.xml': strToU8('<worksheet><sheetData><row><c><v>BudgetMarker</v></c></row></sheetData></worksheet>'),
+      'xl/worksheets/b.xml': strToU8('<worksheet><sheetData><row><c><v>BudgetMarker SolarMarker</v></c></row></sheetData></worksheet>'),
+    });
+    const r = await app.request(`/api/projects/${pid}/files?folder=${folder.id}&opId=${op()}`, { method: 'POST', headers: {
+      cookie, origin: 'http://localhost:3999', 'content-type': 'application/octet-stream',
+      'x-file-name': 'Costs.xlsx', 'x-werft-upload': '1',
+    }, body: new Blob([new Uint8Array(bytes)]) });
+    expect(r.status).toBe(201);
+    const { file } = await r.json() as { file: { id: string } };
+    await backfillFileSearch();
+    expect((await search('q=BudgetMarker')).data.items).toMatchObject([{ id: file.id, documentSheet: 'North', excerpt: 'BudgetMarker' }]);
+    expect((await search('q=SolarMarker')).data.items).toMatchObject([{ id: file.id, documentSheet: 'South', excerpt: 'BudgetMarker SolarMarker' }]);
+    expect((await search('q=SolarMarker', member.cookie)).data.items).toEqual([]);
+    await api().del('/api/files/' + file.id, { opId: op() });
+    expect((await search('q=SolarMarker')).data.items).toEqual([]);
+  });
+
+  it('indexes only current local Word content and limits excerpts to permitted full search results', async () => {
+    const { Document, Packer, Paragraph, TextRun } = await import('docx');
+    const { db } = await import('../src/platform/db/index.js');
+    const { backfillFileSearch } = await import('../src/modules/files/searchText.js');
+    const folder = (await api().post(`/api/projects/${pid}/folders`, { opId: op(), name: 'Word files', areaId: secret, parentId: null })).data;
+    const upload = async (term: string, fileId?: string) => {
+      const bytes = await Packer.toBuffer(new Document({ sections: [{ children: [
+        new Paragraph({ children: [new TextRun(term), new TextRun('Marker private detail')] }),
+      ] }] }));
+      const path = fileId ? `/api/files/${fileId}/versions?` : `/api/projects/${pid}/files?folder=${folder.id}&`;
+      const r = await app.request(path + 'opId=' + op(), { method: 'POST', headers: {
+        cookie, origin: 'http://localhost:3999', 'content-type': 'application/octet-stream',
+        'x-file-name': 'Notes.docx', 'x-werft-upload': '1',
+      }, body: new Blob([new Uint8Array(bytes)]) });
+      expect(r.status).toBe(201);
+      return (await r.json() as { file: { id: string } }).file.id;
+    };
+    const id = await upload('Silver');
+    const hits = async (term: string, as = cookie) => (await search('q=' + term, as)).data.items;
+    const statusPath = '/api/files/' + id + '/search-status';
+    expect((await api().get(statusPath)).data.status).toBe('pending');
+    expect((await client(app, member.cookie).get(statusPath)).status).toBe(404);
+    expect(await hits('SilverMarker')).toEqual([]);
+    expect(await hits('Notes.docx')).toMatchObject([{ id }]);
+    await backfillFileSearch();
+    expect((await api().get(statusPath)).data.status).toBe('ready');
+    expect(await hits('silvermarker')).toMatchObject([{ id, excerpt: 'SilverMarker private detail' }]);
+    expect(await hits('SilverMarker', member.cookie)).toEqual([]);
+    const quick = JSON.stringify((await api().get('/api/search?q=SilverMarker')).data);
+    expect(quick).toContain(id);
+    expect(quick).not.toContain('private detail');
+    const path = '/api/files/' + id;
+    const old = (await api().get(path + '/versions')).data.items[0].id;
+    await upload('Amber', id);
+    expect(await hits('SilverMarker')).toEqual([]);
+    expect(await hits('AmberMarker')).toEqual([]);
+    await backfillFileSearch();
+    expect(await hits('AmberMarker')).toHaveLength(1);
+    expect(await db.execute(sql`select version_id from file_search_text where version_id=${old}`)).toHaveLength(0);
+    expect((await api().post(path + '/versions/' + old + '/restore', { opId: op() })).status).toBe(200);
+    expect(await hits('AmberMarker')).toEqual([]);
+    await backfillFileSearch();
+    expect(await hits('SilverMarker')).toHaveLength(1);
+    await api().del(path, { opId: op() });
+    expect(await hits('SilverMarker')).toEqual([]);
+  });
+
   it('searches enabled sources, literal text and creator filters with stable cross-type pagination', async () => {
     const all = await search('q=Searchable'); expect(all.status, JSON.stringify(all.data)).toBe(200); expect(all.data.items).toHaveLength(3);
     expect((await search('q=100%25')).data.items.map((i: any) => i.title)).toEqual(['Searchable task 100%']);
@@ -222,5 +393,4 @@ dbDescribe('Unified search and responsibility filters', () => {
     expect((await search('kind=page')).data.items.length).toBeGreaterThan(0);
     expect((await api().get('/api/search/full?q=Pagination')).data.items).toEqual([]);
   });
-
 });

@@ -16,6 +16,28 @@ import { JiraImport, useJiraStatus } from '../jira/JiraImport.js';
 const GROUPS: WebhookGroup[] = ['tasks', 'files', 'pages', 'events', 'intake', 'approvals'];
 /** F10 (ADR 0290): what a Teams channel can receive */
 const TEAMS: WebhookGroup[] = ['tasks', 'events', 'approvals'];
+function DeliveryStatus({ hook }: { hook: WebhookDto }) {
+  const latest = hook.deliveries[0];
+  const failed = latest && !latest.ok;
+  const blocked = hook.blockedBy || (hook.state === 'paused' ? 'emergency' : null);
+  const advice = blocked === 'policy' ? 'hooks.help.policy'
+    : blocked ? 'hooks.help.lock'
+    : hook.state === 'stopped' ? 'hooks.help.stopped'
+    : failed && (latest.status === 401 || latest.status === 403) ? 'hooks.help.auth'
+    : failed && (latest.status === 404 || latest.status === 410) ? 'hooks.help.address'
+    : failed && latest.status === 429 ? 'hooks.help.limit'
+    : failed ? 'hooks.help.check'
+    : hook.state === 'failing' ? 'hooks.help.retry' : null;
+  return (
+    <div className="space-y-1 text-xs text-zinc-600 dark:text-zinc-300" data-hook-status="">
+      <p>{hook.lastDeliveryAt ? t('hooks.last', { when: formatWhen(hook.lastDeliveryAt) }) : t('hooks.none')}</p>
+      {latest?.type === 'ping' && <p>{t(latest.ok ? 'hooks.pingOk' : 'hooks.pingFailed', { when: formatWhen(latest.at) })}</p>}
+      {failed && !blocked && latest.status && <p className="text-red-700 dark:text-red-400">HTTP {latest.status}</p>}
+      {advice && <p className="font-medium">{t(advice)}</p>}
+    </div>
+  );
+}
+
 const fail = (x: unknown) => toast(x instanceof ApiError ? x.message : t('error.generic'), { kind: 'error' });
 
 /**
@@ -116,22 +138,22 @@ export function WebhooksSheet({ projectId, onClose, members = [] }: { projectId:
         {q.data && q.data.items.length > 0 && (
           <ul className="space-y-2">
             {q.data.items.map((h) => (
-              <li key={h.id} className="sheet-surface space-y-2 text-sm" data-hook={h.url} data-hook-state={h.state}>
+              <li key={h.id} className="sheet-surface space-y-2 text-sm" data-hook={h.id} data-hook-state={h.state}>
                 <div className="flex flex-wrap items-center gap-2">
                   {h.format !== 'werft' && <span className="rounded-full bg-zinc-100 px-2 text-xs font-medium dark:bg-zinc-800" data-hook-teams={h.format}>{t(h.managed ? 'hooks.managed' : (`hooks.format.${h.format}` as MessageKey))}</span>}
-                  <span className="min-w-0 flex-1 truncate font-medium">{h.url}</span>
+                  <span className="min-w-0 flex-1 truncate font-medium">{new URL(h.url).host} · {h.id.slice(0, 8)}</span>
                   <span className={`rounded-full px-2 text-xs ${h.state === 'ok' ? 'bg-emerald-100 text-emerald-900 dark:bg-emerald-900/40 dark:text-emerald-100' : h.state === 'off' ? 'bg-zinc-100 dark:bg-zinc-800' : 'bg-amber-100 text-amber-900 dark:bg-amber-900/40 dark:text-amber-100'}`}>
-                    {t(h.state === 'ok' && !h.lastDeliveryAt ? 'hooks.state.ready' : (`hooks.state.${h.state}` as MessageKey))}
+                    {t(h.blockedBy ? 'hooks.blocked' : h.state === 'ok' && !h.lastDeliveryAt ? 'hooks.state.ready' : (`hooks.state.${h.state}` as MessageKey))}
                   </span>
                 </div>
                 <p className="text-xs text-zinc-500">
                   {h.groups.map((g) => t(`hooks.group.${g}` as MessageKey)).join(', ')}
-                  {h.lastDeliveryAt ? ` · ${t('hooks.last', { when: formatWhen(h.lastDeliveryAt) })}` : ''}
                 </p>
                 {h.managed && <p className="text-xs text-zinc-500">{t('hooks.managedHint')}</p>}
-                {h.deliveries[0] && !h.deliveries[0].ok && <p className="text-xs text-red-700 dark:text-red-400">{t('hooks.error', { error: h.deliveries[0].error ?? String(h.deliveries[0].status) })}</p>}
+                <p className="text-xs text-zinc-600 dark:text-zinc-300">{t(h.format === 'werft' ? 'hooks.access' : 'hooks.channel')}</p>
+                <DeliveryStatus hook={h} />
                 <div className="flex flex-wrap gap-1">
-                  <Button variant="ghost" onClick={act(async () => {
+                  <Button variant="ghost" disabled={!!h.blockedBy || h.state === 'paused'} onClick={act(async () => {
                     const r = await api.post<{ ok: boolean; status: number | null; error: string | null }>(`/api/webhooks/${h.id}/test`, {});
                     toast(r.ok ? t('hooks.testOk', { status: r.status ?? '' }) : t('hooks.testFail', { error: r.error ?? '' }), r.ok ? {} : { kind: 'error' });
                   })}>

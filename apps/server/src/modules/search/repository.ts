@@ -1,3 +1,4 @@
+import { displayActivity, activityText } from '../files/displayName.js';
 import { excerptOf } from '../comments/service.js';
 import { and, eq, inArray, sql, type SQL, type SQLWrapper } from 'drizzle-orm';
 import type { ActivityMeta, FullSearchQuery, SearchContentHit, SearchKind, SearchTool } from '@werft/contracts';
@@ -45,12 +46,25 @@ export async function contentRows(ctx: SearchContext, q: FullSearchQuery, after?
       person && q.relation === 'created' ? sql`${d.creator}=${person}` : responsible,
       period(date, q), q.state !== 'all' ? sql`${d.completed}=${q.state === 'done'}` : undefined,
       after ? sql`(${at}<${after.at}::timestamptz or (${at}=${after.at}::timestamptz and (${d.kind}::text>${after.kind}::text or (${d.kind}::text=${after.kind}::text and ${d.id}::text>${after.id}))))` : undefined);
-    branches.push(sql`select ${d.id}::text as id,${d.kind}::text as kind,${d.tool}::text as tool,${d.project}::text as "projectId",${s.project.name} as "projectName",${d.title} as title,${d.area}::text as "areaId",${at} as at,${d.completed ?? sql`null::boolean`} as completed,${d.key ?? nullText} as "taskKey",${d.container ?? nullText}::text as "containerId",${d.kind === 'comment' ? s.comment.body : nullText} as "commentBody" from ${d.table} join ${s.project} on ${s.project.id}=${d.project} where ${where}`);
+    const document = d.kind === 'file' ? sql`${s.file.currentVersionId}` : sql`null::uuid`;
+    branches.push(sql`select ${document} as document_id,${d.id}::text as id,${d.kind}::text as kind,${d.tool}::text as tool,${d.project}::text as "projectId",${s.project.name} as "projectName",${d.title} as title,${d.area}::text as "areaId",${at} as at,${d.completed ?? sql`null::boolean`} as completed,${d.key ?? nullText} as "taskKey",${d.container ?? nullText}::text as "containerId",${d.kind === 'comment' ? s.comment.body : nullText} as "commentBody" from ${d.table} join ${s.project} on ${s.project.id}=${d.project} where ${where}`);
   }
   if (!branches.length || ids?.length === 0) return [];
-  const rows = await db.execute(sql`select * from (${sql.join(branches, sql` union all `)}) hits order by at desc,kind collate "C",id collate "C" limit ${ids ? Math.max(100, ids.length * 2) : q.limit + 1}`) as unknown as (SearchContentHit & { commentBody: string | null })[];
-  return Promise.all(rows.map(async ({ commentBody, ...r }) => ({
+  const rows = await db.execute(sql`select hits.*, preview.snippet, (select v.number from file_version v where v.id=hits.document_id) as version_number, preview.slide, preview.page, preview.sheet from
+    (select * from (${sql.join(branches, sql` union all `)}) hits order by at desc,kind collate "C",id collate "C" limit ${ids ? Math.max(100, ids.length * 2) : q.limit + 1}) hits
+    left join lateral (
+      select substr(part, greatest(1, strpos(lower(part), lower(${q.q}::text)) - 55), 180) as snippet,
+        case when x.format='pptx' then n::int end as slide,
+        case when x.format='pdf' then n::int end as page, x.sheet_names ->> (n::int - 1) as sheet
+      from file_search_text x cross join lateral unnest(string_to_array(x.body, chr(12))) with ordinality as pages(part,n)
+      where ${!!q.q} and x.version_id=hits.document_id and x.format in ('pdf','docx','xlsx','pptx')
+        and right(lower(hits.title), length(x.format)+1) = '.' || x.format and part ilike ${pattern(q.q)}
+      order by n limit 1
+    ) preview on true order by at desc,kind collate "C",id collate "C"`) as unknown as (SearchContentHit & { document_id: string | null; version_number: number; snippet: string | null; slide: number | null; page: number | null; sheet: string | null; commentBody: string | null })[];
+  return Promise.all(rows.map(async ({ document_id: _version, snippet, version_number, slide, page, sheet, commentBody, ...r }) => ({
     ...r, at: new Date(r.at).toISOString(),
+    ...(version_number ? { documentVersion: version_number } : {}),
+    ...(snippet ? { excerpt: snippet, ...(slide ? { documentSlide: slide } : {}), ...(sheet ? { documentSheet: sheet } : {}), ...(page ? { documentPage: page } : {}) } : {}),
     ...(commentBody ? { excerpt: await excerptOf(db, r.projectId, commentBody) } : {}),
   })));
 }
@@ -67,12 +81,12 @@ export async function activityRows(ctx: SearchContext, q: FullSearchQuery, befor
     !p.people ? sql`${prefix} not in ('people','contact','registration')` : undefined)!);
   if (!allowed.length) return [];
   const actor = q.person === 'me' ? ctx.actorId : q.person;
-  const rows = await db.select({ seq: e.seq, type: e.type, actorId: e.actorId, actorName: s.user.name, entityId: e.entityId, meta: e.meta, createdAt: e.createdAt, projectId: e.scopeId, projectName: s.project.name, tool: activityTool, kind: activityKind })
+  const rows = await db.select({ seq: e.seq, type: e.type, actorId: e.actorId, actorName: s.user.name, entityId: e.entityId, meta: displayActivity, createdAt: e.createdAt, projectId: e.scopeId, projectName: s.project.name, tool: activityTool, kind: activityKind })
     .from(e).innerJoin(s.project, eq(s.project.id, e.scopeId)).leftJoin(s.user, eq(s.user.id, e.actorId))
     .where(and(eq(e.scopeType, 'project'), sql`${e.meta} is not null and ${e.seq} is not null`, sql`(${sql.join(allowed, sql` or `)})`,
       ctx.area !== undefined ? and(eq(e.scoped, true), scopeCondition(ctx.area, e.areaId)) : undefined,
       before !== undefined ? sql`${e.seq}<${before}` : undefined,
-      q.q ? sql`concat_ws(' ',${e.meta}->>'title',${e.meta}->>'name',${e.meta}->>'excerpt',${s.user.name}) ilike ${pattern(q.q)}` : undefined,
+      q.q ? sql`concat_ws(' ',${activityText},${s.user.name}) ilike ${pattern(q.q)}` : undefined,
       actor ? actor === 'system' ? sql`${e.actorId} is null` : eq(e.actorId, actor) : undefined,
       q.tool ? sql`${activityTool}=${q.tool}` : undefined, q.kind ? sql`${activityKind}=${q.kind}` : undefined,
       q.action ? sql`${activityAction}=${q.action}` : undefined, period(sql`(${e.createdAt} at time zone ${config.timeZone})::date`, q)))

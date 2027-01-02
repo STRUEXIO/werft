@@ -9,6 +9,7 @@ pdfjs.GlobalWorkerOptions.workerSrc = workerUrl;
 
 export interface PdfDoc {
   pages: number;
+  text(page: number): Promise<string>;
   render(page: number, canvas: HTMLCanvasElement, width: number, maxHeight?: number): Promise<void>;
   destroy(): void;
 }
@@ -29,6 +30,11 @@ export async function openPdf(bytes: ArrayBuffer, signal?: AbortSignal): Promise
   }
   return {
     pages: doc.numPages,
+    async text(n) {
+      const page = await doc.getPage(n);
+      const content = await page.getTextContent();
+      return content.items.map(item => 'str' in item ? item.str : '').join(' ');
+    },
     async render(n, canvas, width, maxHeight = Infinity) {
       const page = await doc.getPage(n);
       const base = page.getViewport({ scale: 1 });

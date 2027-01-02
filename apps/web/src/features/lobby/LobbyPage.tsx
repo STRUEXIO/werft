@@ -3,7 +3,7 @@ import type { BrandingDto } from '@werft/contracts';
 import { LobbyHeaderSettings, useLobbyHeader } from './LobbyHeader.js';
 import { accentStyle } from '../../platform/branding.js';
 import { lazy, Suspense, useState, type FormEvent, type ReactNode } from 'react';
-import { Link, useNavigate } from '@tanstack/react-router';
+import { Link, useNavigate, useSearch } from '@tanstack/react-router';
 import { AlertTriangle, CalendarRange, CheckSquare, Copy, FileText, History, LayoutGrid, LayoutTemplate, MessagesSquare, NotebookText, Plus, Search, Star, Users } from 'lucide-react';
 import type { ProjectCardDto, ProjectDto, RecentItemDto } from '@werft/contracts';
 import { t, today as todayLocal, type MessageKey } from '../../i18n/index.js';
@@ -23,6 +23,7 @@ import { inZone, useLobbyGreeting, useLobbyLayout } from './widgets/lobbyLayout.
 const DuplicateDialog = lazy(() => import('../project/DuplicateDialog.js').then((m) => ({ default: m.DuplicateDialog })));
 // ADR 0122: Archive loaded separately (starter package)
 // Timeline only if required (start package)
+const SharedReview = lazy(() => import('./PortfolioReview.js').then(m => ({ default: m.SharedReview })));
 const Timeline = lazy(() => import('./Timeline.js').then((m) => ({ default: m.Timeline })));
 // ADR 0124: personal folders loaded separately (starter package)
 const FolderBar = lazy(() => import('./Folders.js').then((m) => ({ default: m.FolderBar })));
@@ -69,6 +70,7 @@ export function LobbyPage({ selected, notice }: { selected?: string; notice?: st
 
 /** Guests (P15): no list of members, no workspace stream, no new projects – only their projects */
 function WorkspaceLobby({ id, guest, meName, heading, cover, coverFocus, arranging, onArranged }: { id: string; guest: boolean; meName: string; heading: ReactNode; cover: string | null; coverFocus: number; arranging: boolean; onArranged: () => void }) {
+  const shared = useSearch({ from: '/' });
   const lobby = useLobbyLayout(id);
   const greeting = useLobbyGreeting(id, !!lobby.data?.layout.aiGreeting);
   const above = inZone(lobby.data?.layout, 'above');
@@ -156,7 +158,11 @@ function WorkspaceLobby({ id, guest, meName, heading, cover, coverFocus, arrangi
       {/* 0.159 (ADR 0165): Project cards in their dimensions as long as they load; error with repetition */}
       {!projects && (cards.isError ? <LoadError onRetry={() => void cards.refetch()} /> : <ViewSkeleton kind="cards" />)}
       {!guest && projects && projects.length === 0 && !templates.data?.items.length && <Notice>{t('project.empty')}</Notice>}
-      {projects && projects.length > 0 && <Portfolio workspaceId={id} projects={projects} />}
+      {projects && (shared.portfolio ? (
+        <Suspense fallback={null}>
+          <SharedReview value={shared.portfolio} projects={shared.w === id && !guest ? projects : []} workspaceId={id} />
+        </Suspense>
+      ) : projects.length > 0 && <Portfolio workspaceId={id} projects={projects} />)}
       {below.length > 0 && (
         <Suspense fallback={null}>
           <LobbyZone workspaceId={id} widgets={below} zone="below" ai={!!lobby.data?.ai} />

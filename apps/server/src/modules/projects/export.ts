@@ -33,8 +33,14 @@ export async function exportProject(projectId: string) {
     rows(sql`select topic_id as "topicId", text, created_at as "createdAt" from talk_decision where project_id = ${projectId} order by created_at`),
     rows(sql`select id, title, all_day as "allDay", to_char(start_day, 'YYYY-MM-DD') as "startDay", to_char(end_day, 'YYYY-MM-DD') as "endDay", start_at as "startAt", end_at as "endAt", time_zone as "timeZone", location, online_url as "onlineUrl", notes, agenda, cancelled_at as "cancelledAt" from project_event where project_id = ${projectId} order by start_day, start_at`),
     rows(sql`select id, parent_id as "parentId", name from folder where project_id = ${projectId} order by name`),
-    rows(sql`select f.id, f.folder_id as "folderId", f.name, (select count(*)::int from file_version v where v.file_id = f.id) as versions,
-      (select v.size from file_version v where v.id = f.current_version_id) as size, f.updated_at as "updatedAt" from file f where f.project_id = ${projectId} and f.deleted_at is null order by f.name`),
+    rows(sql`select f.id, f.folder_id as "folderId",
+      case when v.remote is not null and (ds.kind is null or ds.kind in ('nextcloud', 'onedrive'))
+        then (case ds.kind when 'onedrive' then 'Microsoft 365' when 'nextcloud' then 'Nextcloud' else 'Cloud' end) || ' · ' || left(f.id::text, 8) else f.name end as name,
+      (select count(*)::int from file_version fv where fv.file_id = f.id) as versions,
+      case when v.remote is not null and (ds.kind is null or ds.kind in ('nextcloud', 'onedrive')) then 0 else v.size end as size,
+      f.updated_at as "updatedAt" from file f left join file_version v on v.id = f.current_version_id
+      left join drive_service ds on ds.id::text = v.remote->>'serviceId'
+      where f.project_id = ${projectId} and f.deleted_at is null order by name, f.id`),
     rows(sql`select title, category, plan_cents as "planCents", currency, note from budget_line where project_id = ${projectId} order by title`),
     rows(sql`select title, criterion, unit, baseline, target, to_char(due_date, 'YYYY-MM-DD') as "dueDate", state from project_goal where project_id = ${projectId} order by title`),
     rows(sql`select title, cause, event, impact, probability, severity, state from project_risk where project_id = ${projectId} order by title`),

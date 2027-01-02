@@ -1,3 +1,4 @@
+import { displayFileName } from '../files/displayName.js';
 import type { LinkMeaning } from './schema.js';
 import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
 import type { LinkKind, LinkedItemDto } from '@werft/contracts';
@@ -303,7 +304,7 @@ export async function linkedItems(q: Q, projectId: string, r: Ref, access?: Acce
     const rows = await q
       .select({
         id: file.id,
-        title: file.name,
+        title: displayFileName,
         folderId: file.folderId,
         version: sql<number | null>`(select v.number from ${schema.fileVersion} v where v.id = ${file.currentVersionId})`,
         approval: sql<{ state: 'pending' | 'approved' | 'changes'; versionNumber: number | null } | null>`(select json_build_object('state', a.state, 'versionNumber', a.version_number) from ${schema.approval} a where a.target_id = "file"."id" and a.target_kind = 'file' and a.state <> 'withdrawn' order by a.created_at desc limit 1)`,

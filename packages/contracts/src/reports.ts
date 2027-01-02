@@ -38,7 +38,9 @@ export interface BaselineChangeDto {
 }
 
 export interface ReportDto {
-  capacityWarning?: { workspaceId: string; conflicts: { name: string; day: string; minutes: number }[] };
+  /** First Monday of the four-week workspace window, only for authorized viewers. */
+  capacityFrom?: string;
+  capacityWarning?: { workspaceId: string; conflicts: { name: string; day: string; minutes: number; alternativeDay?: string }[] };
   generatedAt: string;
   today: string;
   /** View of a guest: only released */

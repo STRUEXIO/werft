@@ -1,4 +1,4 @@
-import { addDays, addMonths, daysBetween, type ProjectPhase } from '@werft/domain';
+import { addDays, addMonths, daysBetween, todayIn, type ProjectPhase } from '@werft/domain';
 import type { PortfolioRowDto, ProjectCardDto } from '@werft/contracts';
 import { locale } from '../../i18n/index.js';
 
@@ -6,6 +6,14 @@ import { locale } from '../../i18n/index.js';
  * Portfolio (P24): pure computational paths for lobby cards and timelines – without React, so that they are
  * testable.
  */
+
+const localZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
+// WebKit can render en-CA dates with slashes. Day arithmetic needs ISO calendar dates.
+export function activityDay(timestamp: string, zone = localZone): string | null {
+  const date = new Date(timestamp);
+  return Number.isFinite(date.getTime()) ? todayIn(zone, date) : null;
+}
 
 export type LateReason = 'overdue' | 'milestone' | 'end' | 'health';
 

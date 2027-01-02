@@ -331,6 +331,15 @@ outbox.register('file.comment.remove', {
   done: (e) => reloadComments(e.projectId, fileIdOf(e.url)),
   fail: (e, err) => (reloadComments(e.projectId, fileIdOf(e.url)), failed(err)),
 });
+outbox.register('file.task', {
+  done: (e, result) => {
+    reload(e.projectId);
+    void queryClient.invalidateQueries({ queryKey: ['p', e.projectId, 'links'] });
+    toast(t('fileComments.taskCreated', { title: (result as { title: string }).title }));
+  },
+  fail: (e, err) => { if (!safeListHandled(err, () => resendWithSafeList(e))) failed(err); },
+});
+
 outbox.register('file.comment.task', {
   done: (e, r) => {
     const x = r as { task: { id: string; title: string }; comment: FileCommentDto };

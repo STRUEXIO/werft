@@ -1,3 +1,4 @@
+import { shortcut } from './link.js';
 import { createHash } from 'node:crypto';
 import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
 import { zipSync, type Zippable } from 'fflate';
@@ -187,12 +188,15 @@ export async function zipFiles(ctx: Ctx, fileIds: string[]): Promise<{ name: str
     }
     return out;
   };
+  const protect = await repo.protectedShortcuts(db, rows.map(r => r.v.remote));
   const zip: Zippable = {};
   const used = new Set<string>();
   for (const r of rows) {
     const dir = pathOfFolder(r.f.folderId).join('/');
     // ADR 0363: a linked external file goes in as its shortcut (`.url`), never as a file of that type
-    const base = r.v.remote && !/\.url$/i.test(r.f.name) ? `${r.f.name}.url` : r.f.name;
+    const label = protect(r.v.remote);
+    const local = label ? repo.internalShortcut(ctx.projectId, r.f.id, label) : null;
+    const base = local ? `${local.name}.url` : r.v.remote && !/\.url$/i.test(r.f.name) ? `${r.f.name}.url` : r.f.name;
     let name = base.replace(/[\\/:*?"<>|]/g, '_');
     let full = dir ? `${dir}/${name}` : name;
     for (let n = 2; used.has(lc(full)); n++) {
@@ -201,6 +205,10 @@ export async function zipFiles(ctx: Ctx, fileIds: string[]): Promise<{ name: str
       full = dir ? `${dir}/${name}` : name;
     }
     used.add(lc(full));
+    if (local) {
+      zip[full] = [Buffer.from(shortcut(local.url)), { level: 0 }];
+      continue;
+    }
     const opened = await storage.open(r.v.storageKey);
     const chunks: Uint8Array[] = [];
     const reader = (opened.stream as ReadableStream<Uint8Array>).getReader();

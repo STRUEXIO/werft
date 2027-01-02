@@ -1,3 +1,4 @@
+import { scanEnabled } from './ocr.js';
 import { hit } from '../../platform/ratelimit.js';
 import { audit } from '../../platform/audit.js';
 import { moveIntoFolder } from './folderMove.js';
@@ -5,7 +6,7 @@ import { imageResponse } from '../../platform/imagePreview.js';
 import { toolAccess } from '../access/service.js';
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
-import { eq } from 'drizzle-orm';
+import { eq, sql } from 'drizzle-orm';
 import { INLINE_IMAGE_TYPES } from '@werft/domain';
 import { moveIntoFolderInput, moveContentAreaInput, moveFileAreaInput, assignAreaInput, assignFileCommentTaskInput, createFileCommentInput, createFolderInput, fileCommentTaskInput, updateFileCommentInput, fileLinkInput, opIdSchema, updateFileInput, updateFolderInput, transferFilesInput, fileQueryInput, createFileTagInput, updateFileTagInput, mergeFileTagInput, fileTagsInput, fileViewStateSchema, bulkMoveInput, bulkTrashInput } from '@werft/contracts';
 import { requireUser, type AppEnv } from '../../app/context.js';
@@ -27,7 +28,7 @@ import * as bulk from './bulk.js';
 import * as preview from './preview.js';
 import * as comments from './comments.js';
 import { detailDefaultInput, createLinkFileInput, createTextFileInput, linkLookupInput, linkTitleInput, updateLinkFileInput, updateTextFileInput } from '@werft/contracts';
-import { createLink, updateLink } from './link.js';
+import { createLink, updateLink, shortcut } from './link.js';
 import * as linkLookup from './linkLookup.js';
 import { readText, saveText } from './text.js';
 import * as drives from '../drives/service.js';
@@ -255,6 +256,19 @@ filesRoutes.post('/projects/:pid/files', async (c) => {
   return c.json(r.body, r.status);
 });
 
+filesRoutes.get('/files/:fid/search-status', async c => {
+  const { ctx, id } = await fileCtx(c);
+  const [row] = await db.execute(sql`select x.format, coalesce(x.status,'pending') as status from file f
+    join file_version v on v.id=f.current_version_id and v.file_id=f.id
+    left join file_search_text x on x.version_id=v.id and right(lower(f.name),length(x.format)+1)='.' || x.format
+    where f.id=${id} and f.project_id=${ctx.projectId} and f.deleted_at is null
+      and lower(f.name) ~ '[.](pdf|docx|xlsx|pptx)$' and v.remote is null and v.link_url is null`);
+  if (!row) throw notFound();
+  c.header('Cache-Control', 'private, no-store');
+  return c.json({ status: row.status === 'empty' && scanEnabled() && row.format === 'pdf'
+    ? 'ocr_pending' : row.status });
+});
+
 filesRoutes.get('/files/:fid', async (c) => {
   const { ctx, id } = await fileCtx(c);
   return c.json(await repo.fileDto(db, ctx.projectId, id, ctx.access, ctx.actor.id));
@@ -334,6 +348,13 @@ filesRoutes.delete('/files/:fid/comments/:cid', async (c) => {
   return c.json(r.body, r.status);
 });
 
+const fileTaskInput = fileCommentTaskInput.pick({ opId: true, title: true, listId: true, safeList: true }).strict();
+filesRoutes.post('/files/:fid/task', async (c) => {
+  const { ctx, id } = await fileCtx(c);
+  const r = await comments.fileToTask(ctx, id, await parseJson(c, fileTaskInput));
+  return c.json(r.body, r.status);
+});
+
 filesRoutes.post('/files/:fid/comments/:cid/task', async (c) => {
   const { ctx, id } = await fileCtx(c);
   const r = await comments.toTask(ctx, id, commentId(c), await parseJson(c, fileCommentTaskInput));
@@ -377,6 +398,15 @@ filesRoutes.get('/files/:fid/download', async (c) => {
   if (!row) throw notFound();
   // ADR 0363: the current version of a linked external file comes from its service (in the browser; API tokens get the shortcut)
   if (row.remote && !version && !c.get('token') && c.req.query('shortcut') !== '1') return drives.remoteContent(ctx, id, c.req.header('range'), c.req.query('inline') === '1');
+  const label = row.remote && (await repo.protectedShortcuts(db, [row.remote]))(row.remote);
+  if (label) {
+    const local = repo.internalShortcut(ctx.projectId, id, label);
+    return new Response(shortcut(local.url), { headers: {
+      'content-type': 'application/octet-stream',
+      'content-disposition': `attachment; filename*=UTF-8''${encodeURIComponent(local.name)}.url`,
+      'cache-control': 'private, no-store',
+    } });
+  }
   const reduced = await imageResponse(c.req.raw, row, c.req.query('size'));
   if (reduced) return reduced;
   const inline = c.req.query('inline') === '1' && (INLINE_IMAGE_TYPES as readonly string[]).includes(row.mime);

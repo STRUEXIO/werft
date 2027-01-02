@@ -1,3 +1,4 @@
+import { displayFileName } from '../files/displayName.js';
 import { and, eq, isNull, sql, type SQL } from 'drizzle-orm';
 import { FILE_TYPE_GROUPS, type FileQueryInput, type FileQueryResultDto, type FileTypeGroup } from '@werft/contracts';
 import { db, schema, type Tx } from '../../platform/db/index.js';
@@ -13,8 +14,8 @@ type Q = Tx | typeof db;
 const { file, fileVersion: v, folder, fileComment, fileSeen, approval, fileTag, fileTagLink } = schema;
 
 const fileArea = sql`(select ${folder.areaId} from ${folder} where ${folder.id} = ${file.folderId})`;
-const natural = sql`${file.name} collate "werft_natural"`;
-const ext = sql`lower(substring(${file.name} from '\\.([^.]+)$'))`;
+const natural = sql`${displayFileName} collate "werft_natural"`;
+const ext = sql`lower(substring(${displayFileName} from '\\.([^.]+)$'))`;
 const mime = sql`lower(coalesce(${v.mime}, ''))`;
 const like = (q: string) => `%${q.replace(/[\\%_]/g, (m) => `\\${m}`)}%`;
 const list = (xs: readonly string[]) =>
@@ -90,7 +91,7 @@ function conditions(projectId: string, input: FileQueryInput, access: Access | u
     input.scope === 'folder' ? (input.folder ? eq(file.folderId, input.folder) : isNull(file.folderId)) : undefined,
     // 0.152: Name or tag (tags are attached to visible files – file visibility applies anyway)
     q
-      ? sql`(${file.name} ilike ${like(q)} or exists (select 1 from ${fileTagLink} join ${fileTag} on ${fileTag.id} = ${fileTagLink.tagId} where ${fileTagLink.fileId} = ${file.id} and ${fileTag.name} ilike ${like(q)}))`
+      ? sql`(${displayFileName} ilike ${like(q)} or exists (select 1 from ${fileTagLink} join ${fileTag} on ${fileTag.id} = ${fileTagLink.tagId} where ${fileTagLink.fileId} = ${file.id} and ${fileTag.name} ilike ${like(q)}))`
       : undefined,
     skip !== 'tag' && input.tag?.length
       ? input.tagMode === 'all'

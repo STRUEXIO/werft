@@ -164,6 +164,8 @@ export interface StorageDto {
 }
 
 export const teamInput = z.object({
+  deputy: z.object({ userId: z.string().min(1).max(100), from: z.string().datetime(), until: z.string().datetime() }).strict().nullable().optional(),
+  leadId: z.string().min(1).max(100).nullable().optional(),
   opId: opIdSchema,
   expectedVersion: z.number().int().min(0),
   id: uuidSchema,
@@ -173,6 +175,8 @@ export const teamInput = z.object({
   archived: z.boolean().default(false),
 });
 export interface TeamDto {
+  deputy?: { userId: string; from: string; until: string } | null;
+  leadId?: string | null;
   scimManaged?: boolean;
   id: string;
   workspaceId: string;

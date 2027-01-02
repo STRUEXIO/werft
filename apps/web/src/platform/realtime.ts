@@ -313,6 +313,10 @@ export class Realtime {
         void queryClient.invalidateQueries({ queryKey: keys.notifications });
         return;
       case 'me-changed':
+        // A person can lose leadership outside the current workspace subscription.
+        queryClient.removeQueries({ queryKey: ['capacity'], type: 'inactive' });
+        void queryClient.resetQueries({ queryKey: ['capacity'], predicate: q => q.queryKey[2] === 'led' });
+        void queryClient.invalidateQueries({ queryKey: ['capacity'], predicate: q => q.queryKey[2] !== 'led' });
         void queryClient.invalidateQueries({ queryKey: ['messenger'] });
         for (const queryKey of [['admin'], ['appearance'], keys.config]) void queryClient.invalidateQueries({ queryKey });
         void queryClient.invalidateQueries({ queryKey: keys.me });
@@ -330,7 +334,7 @@ function resetSearch() {
 }
 
 export function applyEvent(e: EventDto) {
-  if (/access|member/.test(e.type) || e.type==='project.updated' || e.type==='workspace.updated') resetSearch();
+  if (/access|member|^file\.(changed|removed)$/.test(e.type) || e.type==='project.updated' || e.type==='workspace.updated') resetSearch();
   else void queryClient.invalidateQueries({queryKey:['full-search'],refetchType:'active'});
   if (e.scope.type === 'project') return applyProjectEvent(e);
   const wsId = e.scope.id;
@@ -344,6 +348,7 @@ export function applyEvent(e: EventDto) {
       return;
     }
     case 'settings.changed': {
+      void queryClient.invalidateQueries({ queryKey: ['capacity', wsId] });
       for (const queryKey of [['admin'], ['appearance'], keys.config]) void queryClient.invalidateQueries({ queryKey });
       break;
     }
@@ -352,6 +357,7 @@ export function applyEvent(e: EventDto) {
       void queryClient.invalidateQueries({ queryKey: keys.me });
       return;
     case 'workspace.updated': {
+      void queryClient.invalidateQueries({ queryKey: ['capacity', wsId] });
       const p = e.payload as { name: string; version: number };
       queryClient.setQueryData<WorkspaceDto>(keys.workspace(wsId), (old) => (old && old.version < p.version ? { ...old, ...p } : old));
       queryClient.setQueryData<MeDto | null>(keys.me, (old) =>
@@ -638,6 +644,11 @@ function applyProjectEvent(e: EventDto) {
       void queryClient.invalidateQueries({ queryKey: keys.project(pid) });
       return;
     case 'access.changed':
+      // Cached folders can reopen a revoked preview even when the direct request fails.
+      // Reset before the project invalidation below, including inactive queries.
+      for (const q of queryClient.getQueryCache().findAll({ queryKey: ['p', pid] })) {
+        if (['file', 'files', 'filetrash', 'filequery', 'file-preview'].includes(String(q.queryKey[2]))) q.reset();
+      }
       // Access Area (P15): Visibility, team or area of a content changed – all new in this project
       // load; input and my day can lose or win entries
       // ADR 0167 (W1): Reference lists that no one shows right now, not to leave with old titles
@@ -999,6 +1010,8 @@ export function upsertFile(pid: string, f: FileDto) {
 }
 
 export function removeFile(pid: string, id: string) {
+  void queryClient.resetQueries({ queryKey: ['p', pid, 'file', id] });
+  void queryClient.resetQueries({ queryKey: ['p', pid, 'file-preview', id] });
   for (const [key, old] of queryClient.getQueriesData<FolderContent>({ queryKey: ['p', pid, 'files'] })) {
     if (old?.files.some((x) => x.id === id)) queryClient.setQueryData<FolderContent>(key, { ...old, files: old.files.filter((x) => x.id !== id) });
   }

@@ -1,3 +1,33 @@
+# Werft 0.384.0 · 2027-01-02
+
+Restore new decision requests in the same browser tab after checking access again. Retry an unchanged submission without creating a duplicate.
+Copy complete invitation links on narrow screens and select the link manually if clipboard access fails.
+Recheck webhook permissions before delivery, isolate queued events when destinations change and show delivery status.
+Create tasks from linked cloud documents and protect restricted file names in search and activity.
+Review omitted cloud links before copying a project.
+Keep keyboard focus on the active control when reviewing portfolio reports.
+Share portfolio filters with other leads, inspect later capacity and see the impact of pending time costs.
+Remember a portfolio project and relative workload week per account and workspace in the current browser.
+Review deadlines, reported overloads and budget directly from the portfolio timeline.
+Expand schedule warnings to review all overloaded assignees and dates before applying changes.
+Preserve working duration when moving successors and preview overloads for authorized capacity viewers.
+Compare critical paths, float and milestone margins in calendar or workspace working days.
+Allow working-day spacing for dependent tasks in the schedule preview using workspace holidays.
+Add optional local German and English text recognition for the first three pages of scanned PDFs.
+Fill spare indexing slots with pending files earlier in the queue, avoiding an extra polling interval.
+Clear project views before navigating away on live revocation. Discard in-flight assistant answers when a referenced file changes or becomes inaccessible.
+Open full search hits at the matching PDF page or a uniquely identifiable Office preview page.
+Search PowerPoint slide text and see the first matching slide number in full search.
+Search Excel cell values and see the first matching worksheet alongside the excerpt.
+Search current PDF text and Word documents in the background. Full search shows short excerpts and PDF page numbers.
+Workspace administrators can appoint a time-limited team deputy and see counts of requests unanswered for 48 hours.
+Project leads can turn explicitly shared daily reservations into tasks. Only the unused time remains reserved.
+Project leads with planning access can compare estimated costs across alternative weeks using project and personal hourly rates.
+Team leads can reserve available hours for one person after approval. Capacity calculations include efforts beyond the previous 20,000-task limit.
+Project leads can request hours from another team. Team leads can approve, decline or suggest a different week without seeing project details.
+Workspace administrators can designate a team lead to review workload and daily overload for that team without granting access to projects.
+Project leads with team capacity access can save private role estimates and compare alternative weeks without assigning work.
+
 # Werft 0.383.0 · 2027-01-01
 
 Invitation emails now follow the active interface language when the inviter uses automatic language selection.

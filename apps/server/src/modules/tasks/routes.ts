@@ -74,16 +74,16 @@ export async function taskCtx(c: Context<AppEnv>) {
   return { ctx: await entityCtx(c, 'task', id), taskId: id };
 }
 
-const schedulePreviewInput = z.object({ taskId: z.string().uuid(), dueDate: z.iso.date(), startDate: z.iso.date().optional() });
+const schedulePreviewInput = z.object({ workdays: z.boolean().optional(), taskId: z.string().uuid(), dueDate: z.iso.date(), startDate: z.iso.date().optional() });
 const scheduleApplyInput = schedulePreviewInput.extend({ signature: z.string().regex(/^[0-9a-f]{64}$/), opId: opIdSchema });
 const scheduleUndoInput = z.object({ operationId: opIdSchema, opId: opIdSchema });
 
-tasks.get('/projects/:pid/schedule/critical', async c => c.json(await schedule.critical(await projectCtx(c, c.req.param('pid')))));
+tasks.get('/projects/:pid/schedule/critical', async c => c.json(await schedule.critical(await projectCtx(c, c.req.param('pid')), c.req.query('workdays') === 'true')));
 tasks.get('/projects/:pid/schedule/conflicts', async c => c.json(await schedule.conflicts(await projectCtx(c, c.req.param('pid')))));
 tasks.post('/projects/:pid/schedule/preview', async c => {
   const ctx = await projectCtx(c, c.req.param('pid'));
   const input = await parseJson(c, schedulePreviewInput);
-  return c.json(await schedule.preview(ctx, input.taskId, input.dueDate, input.startDate));
+  return c.json(await schedule.preview(ctx, input.taskId, input.dueDate, input.startDate, input.workdays));
 });
 tasks.post('/projects/:pid/schedule/apply', async c => {
   const ctx = await projectCtx(c, c.req.param('pid'));

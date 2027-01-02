@@ -190,7 +190,7 @@ export interface AiTurn {
  * Conversation with tools: the model may call tools (read only, run by Werft with the person's rights) up to
  * `maxRounds` times; then it has to answer. Returns the final text and how many tool calls ran.
  */
-export async function converse(system: string, turns: AiTurn[], tools: AiTool[], run: (name: string, args: Record<string, unknown>) => Promise<string>, opts: { maxRounds?: number; maxTokens?: number; c?: AiConn | null } = {}): Promise<{ text: string; calls: number }> {
+export async function converse(system: string, turns: AiTurn[], tools: AiTool[], run: (name: string, args: Record<string, unknown>) => Promise<string>, opts: { beforeRound?: () => Promise<void>; maxRounds?: number; maxTokens?: number; c?: AiConn | null } = {}): Promise<{ text: string; calls: number }> {
   const c = opts.c === undefined ? conn : opts.c;
   if (!c) throw new AiError(409, 'Keine KI-Schnittstelle eingerichtet.');
   // 0.371.5: room for longer answers (a one- to two-page summary needs ~3,000 tokens)
@@ -210,6 +210,7 @@ export async function converse(system: string, turns: AiTurn[], tools: AiTool[],
     const messages: { role: 'user' | 'assistant'; content: unknown }[] = turns.map((t) => ({ role: t.role, content: t.text }));
     const defs = tools.map((t) => ({ name: t.name, description: t.description, input_schema: t.parameters }));
     for (let round = 0; ; round++) {
+      if (round) await opts.beforeRound?.();
       const last = round >= maxRounds;
       // last round: tools stay defined (the history holds tool calls) but may not be used – the model has to answer
       const data = (await request(c, { model: c.model, max_tokens: maxTokens, temperature: 0.2, system, messages, tools: defs, ...(last ? { tool_choice: { type: 'none' } } : {}) }, maxTokens, true)) as { content?: Block[]; stop_reason?: string } | null;
@@ -235,6 +236,7 @@ export async function converse(system: string, turns: AiTurn[], tools: AiTool[],
   const messages: Record<string, unknown>[] = [{ role: 'system', content: system }, ...turns.map((t) => ({ role: t.role, content: t.text }))];
   const defs = tools.map((t) => ({ type: 'function', function: { name: t.name, description: t.description, parameters: t.parameters } }));
   for (let round = 0; ; round++) {
+    if (round) await opts.beforeRound?.();
     const last = round >= maxRounds;
     const data = (await request(c, { model: c.model, max_tokens: maxTokens, temperature: 0.2, messages, tools: defs, tool_choice: last ? 'none' : 'auto' }, maxTokens, true)) as { choices?: { message?: { content?: string | null; tool_calls?: Call[] } }[] } | null;
     const msg = data?.choices?.[0]?.message;

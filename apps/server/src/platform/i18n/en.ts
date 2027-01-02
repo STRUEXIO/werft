@@ -770,6 +770,7 @@ export const en: Record<string, string> = {
   "Voraussetzungen legt die Projektleitung fest.": "Requirements are set by the project lead.",
   "Vorgang": "Request",
   "Webhooks nur an https-Adressen.": "Webhooks only to https addresses.",
+  "Die Notfallsperre verhindert den Versand von Testnachrichten.": "The emergency lock prevents sending test messages.",
   "Webhooks richtet die Projektleitung ein.": "Webhooks are set up by the project lead.",
   "Welche Angabe ist Pflicht?": "Which value is required?",
   "Wenn du das nicht warst, kannst du diese E-Mail ignorieren.": "If that wasn't you, you can ignore this email.",

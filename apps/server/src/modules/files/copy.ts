@@ -1,4 +1,5 @@
 import { and, eq, inArray, isNotNull, isNull } from 'drizzle-orm';
+import { protectedShortcuts } from './repository.js';
 import { randomUUID } from 'node:crypto';
 import { schema } from '../../platform/db/index.js';
 import * as storage from '../../platform/files.js';
@@ -37,7 +38,10 @@ export async function copyFiles(run: CopyRun) {
     .from(file)
     .innerJoin(fileVersion, eq(fileVersion.id, file.currentVersionId))
     .where(and(eq(file.projectId, run.from), isNull(file.deletedAt)));
+  const protect = await protectedShortcuts(run.tx, rows.map(r => r.v.remote));
   for (const { f, v } of rows) {
+    // A project copy must not turn a protected reference into a plain provider URL.
+    if (protect(v.remote)) continue;
     if (f.folderId ? !run.maps.folder.has(f.folderId) : !run.access.general) continue;
     const versionId = randomUUID();
     const key = `${run.workspaceId}/${versionId}`;

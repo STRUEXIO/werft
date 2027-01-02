@@ -99,17 +99,23 @@ async function answer(actor: SessionUser, projectId: string, questionId: string)
     }
     if ((await contentRows(ctx, allQ, undefined, [q.taskId])).some((h) => h.kind === 'task' && h.id === q.taskId)) readers.push(ctx);
   }
+  async function currentReaders() {
+    return Promise.all(readers.map(ctx => {
+      const m = members.find(person => person.id === ctx.actorId)!;
+      return searchContext({ id: m.id, name: m.name, email: m.email, isInstanceAdmin: false }, fullSearchQuery.parse({ project: projectId }));
+    }));
+  }
   const tooMany = readers.length > MAX_READERS;
-  const seenByAll = async (ids: string[]): Promise<Set<string> | null> => {
+  const seenByAll = async (ids: string[], audience = readers): Promise<Set<string> | null> => {
     if (!readers.length) return null;
-    const sets = await Promise.all(readers.map(async (ctx) => new Set<string>((await contentRows(ctx, allQ, undefined, ids)).map((h) => `${h.kind}:${h.id}`))));
+    const sets = await Promise.all(audience.map(async (ctx) => new Set<string>((await contentRows(ctx, allQ, undefined, ids)).map((h) => `${h.kind}:${h.id}`))));
     return new Set<string>([...sets[0]!].filter((k) => sets.every((x) => x.has(k))));
   };
   const keep = async (hits: SearchContentHit[]) => {
     if (tooMany) return [];
     const ids = [...new Set(hits.map((h) => h.id))];
     if (!ids.length) return hits;
-    const ok = await seenByAll(ids);
+    const ok = await seenByAll(ids, hits.some(h => h.kind === 'file') ? await currentReaders() : readers);
     return ok ? hits.filter((h) => ok.has(`${h.kind}:${h.id}`)) : hits;
   };
 

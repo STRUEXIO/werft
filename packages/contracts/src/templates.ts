@@ -40,7 +40,7 @@ export interface DuplicateInfoDto {
   name: string;
   /** Early start/date of open (or all) tasks */
   anchor: string | null;
-  counts: { lists: number; tasks: number; done: number; areas: number; folders: number; files: number; pages: number; members: number; budgetLines: number; resources: number; goals: number; risks: number };
+  counts: { lists: number; tasks: number; done: number; areas: number; folders: number; files: number; omittedCloudLinks: number; pages: number; members: number; budgetLines: number; resources: number; goals: number; risks: number };
   /** ADR 0093: Number that would receive a new edition of the series (source without series = edition 1, new = 2) */
   nextEdition: number;
   /** Source is already part of a series */

@@ -262,13 +262,24 @@ export async function engine(o: EngineInput) {
   const projectWorkspace = new Map(ctx.projects.map((p) => [p.project.id, p.project.workspaceId]));
 
   const refs: AssistantSourceDto[] = [];
+  // Check all file inputs, even when the answer omits citations. Tool errors are
+  // converted to model messages, so enforce this outside the tool callbacks.
+  async function checkFiles() {
+    const files = refs.map(r => r.hit).filter(h => h.kind === 'file');
+    if (!files.length) return;
+    const fresh = await scope(actor);
+    const rows = await contentRows(fresh.ctx, fullSearchQuery.parse({ kind: 'file' }), undefined, files.map(h => h.id));
+    const visible = await keep(rows);
+    if (!files.every(h => visible.some(v => v.id === h.id && v.projectId === h.projectId &&
+      v.documentVersion === h.documentVersion && v.title === h.title && v.at === h.at))) throw notFound();
+  }
   const opened = new Set<number>();
   let searches = 0;
   const refOf = (h: SearchContentHit) => {
     const known = refs.find((r) => r.hit.kind === h.kind && r.hit.id === h.id);
     if (known) return known.n;
     const n = refs.length + 1;
-    refs.push({ n, hit: h, workspaceName: workspaceNames.get(projectWorkspace.get(h.projectId) ?? '') ?? '' });
+    refs.push({ n, hit: h.kind === 'file' ? { ...h, excerpt: undefined, documentSheet: undefined } : h, workspaceName: workspaceNames.get(projectWorkspace.get(h.projectId) ?? '') ?? '' });
     return n;
   };
   async function search(args: Record<string, unknown>): Promise<string> {
@@ -383,6 +394,7 @@ export async function engine(o: EngineInput) {
   async function open(args: Record<string, unknown>): Promise<string> {
     const r = refs.find((x) => x.n === Number(args.ref));
     if (!r) return 'Diese Nummer gibt es nicht – bitte zuerst suchen.';
+    if (r.hit.kind === 'file') await checkFiles();
     opened.add(r.n);
     return `[${r.n}] ${await details(r.hit)}`;
   }
@@ -397,7 +409,7 @@ export async function engine(o: EngineInput) {
       const own = extra.find((x) => x.tool.name === name);
       if (own) return own.run(args, refs);
       return name === 'search' ? search(args) : name === 'open' ? open(args) : name === 'my_week' ? myWeek(args) : name === 'whats_new' ? whatsNew(args) : Promise.resolve('Unbekanntes Werkzeug.');
-    }, { c, maxRounds: extra.length ? 6 : undefined });
+    }, { c, beforeRound: checkFiles, maxRounds: extra.length ? 6 : undefined });
     text = r.text;
     calls = r.calls;
   } catch (e) {
@@ -408,8 +420,10 @@ export async function engine(o: EngineInput) {
     const extra = [/\b(woche|fällig|ansteh|heute|morgen|week|due|today|tomorrow)/i.test(o.question) ? await myWeek({}) : '', /\b(neu|passiert|getan|geändert|new|happened|changed)/i.test(o.question) ? await whatsNew({ project: here.projectId ? 'hier' : '' }) : ''].filter(Boolean).join('\n');
     const found = [extra, (await Promise.all(words.split(/\s+/).filter((w) => w.length > 2).slice(0, 3).map((w) => search({ query: w })))).join('\n')].filter(Boolean).join('\n');
     const before = o.turns.slice(0, -1).map((t) => `${t.role === 'assistant' ? 'Assistent' : 'Frage'}: ${clip(t.text, 400)}`).join('\n');
+    await checkFiles();
     text = await complete(system, `${before ? `Bisheriger Verlauf:\n${before}\n\n` : ''}Frage: ${o.question}\n\nSuchergebnisse:\n${found || 'keine'}`, 1200, c);
   }
+  await checkFiles();
   const cited = new Set([...text.matchAll(/\[(\d{1,3})\]/g)].map((m) => Number(m[1])));
   const sources = refs.filter((r) => cited.has(r.n) || (!cited.size && opened.has(r.n)));
   return { text, sources, calls, mode, searches, opened: opened.size };

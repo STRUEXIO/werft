@@ -17,8 +17,11 @@ reportRoutes.get('/projects/:pid/report', async (c) => {
   const ctx = await rctx(c);
   const report = await service.report(ctx, b);
   if (ctx.role === 'lead' && !report.guestView && !ctx.access.preview) {
-    const conflicts = await reportOverloads(ctx.actor, ctx.workspaceId, ctx.projectId);
-    if (conflicts.length) report.capacityWarning = { workspaceId: ctx.workspaceId, conflicts };
+    const capacity = await reportOverloads(ctx.actor, ctx.workspaceId, ctx.projectId);
+    if (capacity) {
+      report.capacityFrom = capacity.from;
+      if (capacity.conflicts.length) report.capacityWarning = { workspaceId: ctx.workspaceId, conflicts: capacity.conflicts };
+    }
   }
   return c.json(report);
 });

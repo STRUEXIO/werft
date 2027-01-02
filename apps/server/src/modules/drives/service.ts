@@ -1,3 +1,5 @@
+import { config } from '../../app/config.js';
+import { projectShortcut, protectedLabel } from './projectShortcut.js';
 import { randomUUID } from 'node:crypto';
 import { and, desc, eq, inArray, isNull, lt, sql } from 'drizzle-orm';
 import type { z } from 'zod';
@@ -439,9 +441,11 @@ export async function linkItem(ctx: ProjectCtx, input: z.infer<typeof driveLinkI
     const received = await storage.receive(webStream(res));
     return upload(ctx, { opId: input.opId, folderId: input.folderId, same: 'new', name: meta.name, mime: meta.mime ?? 'application/octet-stream', upload: received });
   }
-  const webUrl = meta.webUrl ?? '';
+  const label = protectedLabel(s.kind);
+  const shortcut = label ? projectShortcut(config.publicUrl, ctx.projectId, ctx.actor.id, input.opId, label) : undefined;
+  const webUrl = shortcut?.url ?? meta.webUrl ?? '';
   const remote: RemoteRef = { serviceId: s.id, accountId: a.userId ? null : a.id, root: input.root, item: input.item, fileId: meta.fileId, etag: meta.etag, mime: meta.mime ?? 'application/octet-stream', size: meta.size, modifiedAt: meta.modifiedAt, name: meta.name };
-  return upload(ctx, { opId: input.opId, folderId: input.folderId, same: 'new', name: meta.name, mime: LINK_FILE_MIME, upload: await stageShortcut(webUrl), linkUrl: webUrl, remote });
+  return upload(ctx, { opId: input.opId, folderId: input.folderId, same: 'new', shortcutId: shortcut?.id, name: shortcut?.name ?? meta.name, mime: LINK_FILE_MIME, upload: await stageShortcut(webUrl), linkUrl: webUrl, remote });
 }
 
 /* ---------- opening linked files ---------- */
@@ -498,7 +502,7 @@ export async function remoteStatus(ctx: ProjectCtx, fileId: string): Promise<Rem
   const canCopy = !!s?.config.allowCopy;
   try {
     const meta = await withOpener(ctx, ref, (conn, svc) => adapterOf(svc.kind).meta(conn, ref.root, ref.item, ref.fileId));
-    return { state: 'ok', serviceId: ref.serviceId, canCopy, name: meta.name, size: meta.size, modifiedAt: meta.modifiedAt, changed: !!ref.etag && !!meta.etag && meta.etag !== ref.etag };
+    return { state: 'ok', serviceId: ref.serviceId, canCopy, webUrl: meta.webUrl, mime: meta.mime, name: meta.name, size: meta.size, modifiedAt: meta.modifiedAt, changed: !!ref.etag && !!meta.etag && meta.etag !== ref.etag };
   } catch (e) {
     if (!(e instanceof AppError)) throw e;
     const map: Record<string, RemoteStatusDto['state']> = { drive_no_account: 'no_account', drive_no_access: 'no_access', drive_missing: 'missing', drive_reauth: 'reauth', drive_unavailable: 'unavailable', forbidden: 'unavailable' };

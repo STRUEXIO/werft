@@ -224,6 +224,8 @@ export interface RemoteFileDto {
 }
 
 export interface RemoteStatusDto {
+  webUrl?: string | null;
+  mime?: string | null;
   /** ok | no_account (connect first) | no_access (the service refuses) | missing (moved or deleted) | reauth | unavailable */
   state: 'ok' | 'no_account' | 'no_access' | 'missing' | 'reauth' | 'unavailable';
   name?: string;

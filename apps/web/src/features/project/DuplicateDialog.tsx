@@ -146,6 +146,11 @@ export function DuplicateDialog({
                   {t('dup.files', { n: d.counts.files })}
                 </Check>
               )}
+              {d.counts.omittedCloudLinks > 0 && (
+                <p className="text-sm text-zinc-600 dark:text-zinc-300" data-omitted-cloud-links>
+                  {t('dup.omittedCloudLinks', { n: d.counts.omittedCloudLinks })}
+                </p>
+              )}
               {d.counts.pages > 0 && (
                 <Check checked={inc.pages} onChange={(v) => set('pages', v)}>
                   {t('dup.pages', { n: d.counts.pages })}

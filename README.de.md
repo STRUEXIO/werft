@@ -79,7 +79,7 @@ Beide Versionen liefen auf demselben lokalen Linux-Rechner mit synthetischen Dat
 
 ## Lokal starten
 
-Du brauchst Docker Compose ab Version 2, curl und OpenSSL. Compose lädt `ghcr.io/struexio/werft:0.383.0` für Linux auf AMD64 oder ARM64. Du brauchst weder ein GitHub-Konto noch einen lokalen Build.
+Du brauchst Docker Compose ab Version 2, curl und OpenSSL. Compose lädt `ghcr.io/struexio/werft:0.384.0` für Linux auf AMD64 oder ARM64. Du brauchst weder ein GitHub-Konto noch einen lokalen Build.
 
 ```sh
 mkdir werft && cd werft || exit 1

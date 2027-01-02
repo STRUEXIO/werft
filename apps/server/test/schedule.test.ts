@@ -30,6 +30,20 @@ dbDescribe('Project schedule changes', () => {
     expect((await asUser().patch(`/api/tasks/${third.id}/dependencies`, { opId: op(), add: [second.id], remove: [] })).status).toBe(200);
   });
 
+  it('binds the selected spacing to the preview and undoes the entire working-day batch', async () => {
+    const url = `/api/projects/${projectId}/schedule`;
+    const input = { taskId: first.id, dueDate: '2027-02-05', workdays: true };
+    const preview = await asUser().post<{ signature: string; moves: { to: string }[] }>(url + '/preview', input);
+    expect(preview.data.moves.map(m => m.to)).toEqual(['2027-02-05', '2027-02-08', '2027-02-09']);
+    const batch = { ...input, signature: preview.data.signature };
+    expect((await asUser().post(url + '/apply', { ...batch, workdays: false, opId: op() })).status).toBe(409);
+    const operationId = op();
+    expect((await asUser().post(url + '/apply', { ...batch, opId: operationId })).status).toBe(200);
+    expect((await read(third.id)).dueDate).toBe('2027-02-09');
+    expect((await asUser().post(url + '/undo', { operationId, opId: op() })).status).toBe(200);
+    expect((await read(third.id)).dueDate).toBe('2027-02-04');
+  });
+
   it('previews, applies atomically, rejects stale plans and undoes the batch', async () => {
     const url = `/api/projects/${projectId}/schedule`;
     const preview = await asUser().post<{ signature: string; moves: { taskId: string; to: string }[]; impacts: { taskId: string; bufferBefore: number | null; bufferAfter: number | null }[] }>(`${url}/preview`, { taskId: first.id, dueDate: '2027-02-06' });

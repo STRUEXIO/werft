@@ -62,7 +62,9 @@ export async function setUserTeam(actor: SessionUser, id: string, teamId: string
     if (!(await tx.select({ id: s.user.id }).from(s.user).where(eq(s.user.id, id))).length) throw notFound();
     if (input.member && !team.memberIds.includes(id) && team.memberIds.length >= 1000) throw unprocessable('Ein Team kann höchstens 1000 Personen enthalten.');
     const memberIds = input.member ? [...new Set([...team.memberIds, id])] : team.memberIds.filter(x => x !== id);
-    await tx.update(s.team).set({ memberIds, version: team.version + 1 }).where(eq(s.team.id, teamId));
+    await tx.update(s.team).set({ memberIds,
+      deputy: !input.member && (team.leadId === id || team.deputy?.userId === id) ? null : team.deputy,
+      leadId: team.leadId === id && !input.member ? null : team.leadId, version: team.version + 1 }).where(eq(s.team.id, teamId));
     await notifyMeChanged(tx, id);
     await emitEvent(tx, { scope: { type: 'workspace', id: team.workspaceId }, workspaceId: team.workspaceId, type: 'settings.changed', actorId: actor.id, opId: input.opId });
     // Team-based area rights must also immediately re-examine already opened projects.

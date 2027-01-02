@@ -4,7 +4,7 @@
 # Required variables: WERFT_URL, WERFT_SECRET and DB_PASSWORD
 services:
   app:
-    image: ${WERFT_IMAGE:-ghcr.io/struexio/werft:0.383.0}
+    image: ${WERFT_IMAGE:-ghcr.io/struexio/werft:0.384.0}
     restart: unless-stopped
     environment:
       # Public URL used for sign-in cookies, passkeys and links in email.
@@ -53,6 +53,7 @@ services:
       IMAP_MAILBOX: ${IMAP_MAILBOX:-INBOX}
       IMAP_POLL_SECONDS: ${IMAP_POLL_SECONDS:-60}
       WERFT_INTAKE_ADDRESS: ${WERFT_INTAKE_ADDRESS:-}
+      WERFT_PDF_OCR: ${WERFT_PDF_OCR:-off}
       WERFT_OFFICE_PREVIEW: ${WERFT_OFFICE_PREVIEW:-on}
       WERFT_OFFICE_BIN: ${WERFT_OFFICE_BIN:-soffice}
       WERFT_PREVIEW_MAX_MB: ${WERFT_PREVIEW_MAX_MB:-25}

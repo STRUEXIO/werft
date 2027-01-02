@@ -78,12 +78,19 @@ async function answer(actor: SessionUser, kind: 'message' | 'post', projectId: s
     if (topicId && !(await contentRows(ctx, allQ, undefined, [topicId])).some((h) => h.kind === 'topic' && h.id === topicId)) continue;
     readers.push(ctx);
   }
+  async function currentReaders() {
+    return Promise.all(readers.map(ctx => {
+      const m = members.find(person => person.id === ctx.actorId)!;
+      return searchContext({ id: m.id, name: m.name, email: m.email, isInstanceAdmin: false }, fullSearchQuery.parse({ project: projectId }));
+    }));
+  }
   const tooMany = readers.length > MAX_READERS;
   const keep = async (hits: SearchContentHit[]) => {
     if (tooMany) return [];
     const ids = [...new Set(hits.map((h) => h.id))];
     if (!ids.length || !readers.length) return hits;
-    const sets = await Promise.all(readers.map(async (ctx) => new Set<string>((await contentRows(ctx, allQ, undefined, ids)).map((h) => `${h.kind}:${h.id}`))));
+    const audience = hits.some(h => h.kind === 'file') ? await currentReaders() : readers;
+    const sets = await Promise.all(audience.map(async (ctx) => new Set<string>((await contentRows(ctx, allQ, undefined, ids)).map((h) => `${h.kind}:${h.id}`))));
     return hits.filter((h) => sets.every((x) => x.has(`${h.kind}:${h.id}`)));
   };
 

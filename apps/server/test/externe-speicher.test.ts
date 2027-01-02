@@ -1,3 +1,4 @@
+import { unzipSync } from 'fflate';
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { afterAll, beforeAll, expect, it } from 'vitest';
@@ -14,6 +15,8 @@ const state = {
   content: 'Hallo Werft',
   revoked: new Set<string>(),
   issued: 0,
+  library: false,
+  denied: false,
   lastAuthorize: '' as string,
 };
 const users: Record<string, string> = { ada: 'token-ada', bob: 'token-bob' };
@@ -70,10 +73,21 @@ function handle(req: IncomingMessage, res: ServerResponse, base: string) {
     });
     return;
   }
+  if (p.startsWith('/remote.php/dav/files/ada') && basicUser(req) === 'ada') {
+    res.writeHead(207, { 'content-type': 'application/xml' });
+    return res.end(multi(entry(p, { size: 3456, type: 'application/pdf', etag: 'current', id: '874' })));
+  }
   // Graph
   if (p.startsWith('/v1.0/')) {
     if (!bearer(req)) return json(401, { error: { code: 'InvalidAuthenticationToken' } });
     if (p === '/v1.0/me/drive') return json(200, { id: 'd1' });
+    if (p === '/v1.0/me/followedSites' && state.library) return json(200, { value: [{ id: 's1', displayName: 'Review' }] });
+    if (p === '/v1.0/sites/s1/drives') return json(200, { value: [{ id: 'library', name: 'Documents' }] });
+    if (p === '/v1.0/drives/library/items/i1') {
+      if (state.denied) return json(403, { error: { code: 'accessDenied' } });
+      return json(200, { id: 'i1', name: 'Restricted.docx', parentReference: { driveId: 'library' }, webUrl: 'https://contoso.sharepoint.com/sites/review/item' });
+    }
+    if (p === '/v1.0/drives/library/items/mismatch') return json(200, { id: 'mismatch', parentReference: { driveId: 'd1' } });
     if (p === '/v1.0/me/followedSites') return json(403, { error: { code: 'accessDenied' } });
     if (p === '/v1.0/drives/d1/root/children') return json(200, { value: [{ id: 'i1', name: 'Plan.pdf', size: 11, file: { mimeType: 'application/pdf' }, lastModifiedDateTime: '2026-12-13T10:00:00Z', parentReference: { driveId: 'd1' } }, { id: 'f1', name: 'Ablage', folder: {}, parentReference: { driveId: 'd1' } }] });
     if (p === '/v1.0/drives/d1/items/i1') return json(200, { id: 'i1', name: 'Plan.pdf', size: 11, file: { mimeType: 'application/pdf' }, webUrl: 'https://contoso-my.sharepoint.com/plan', eTag: '"g1"', lastModifiedDateTime: '2026-12-13T10:00:00Z' });
@@ -210,6 +224,120 @@ dbDescribe('External storage (ADR 0363)', () => {
     expect(await sc.text()).toContain(`URL=${base}/f/`);
   });
 
+  it('keeps new Nextcloud shortcuts project-local and checks the viewer before revealing the original', async () => {
+    const service = await c(admin).post('/api/admin/drives', { ...ocInput(), kind: 'nextcloud', name: 'Cloud' });
+    expect(service.status).toBe(201);
+    const account = await c(ada.cookie).post(`/api/me/drives/${service.data.id}/password`, { opId: op(), username: 'ada', password: 'token-ada' });
+    expect(account.status).toBe(201);
+    const input = { opId: op(), folderId: null, accountId: account.data.id, root: 'dav', item: '/Confidential.pdf', mode: 'link' };
+    const link = () => c(ada.cookie).post(`/api/projects/${pid}/files/external`, input);
+    const result = await link();
+    expect(result.status).toBe(201);
+    const file = result.data.file;
+    expect((await link()).data.file.id).toBe(file.id);
+    expect(file).toMatchObject({ size: 0, remote: { size: null, modifiedAt: null, mime: 'application/octet-stream' } });
+    expect(file.link).toBe(`http://localhost:3999/p/${pid}/dateien?datei=${file.id}`);
+    expect(JSON.stringify(file)).not.toContain('Confidential');
+    const url = `/api/files/${file.id}`;
+    const shortcut = await app.request(url + '/download?shortcut=1', { headers: { cookie: bob.cookie } });
+    expect(await shortcut.text()).toContain('URL=' + file.link);
+    const taskInput = { opId: op(), title: 'Review document' };
+    const createTask = () => c(ada.cookie).post(`/api/projects/${pid}/tasks`, taskInput);
+    const taskId = (await createTask()).data.id;
+    expect((await createTask()).data.id).toBe(taskId);
+    for (let i = 0; i < 2; i++) {
+      const updated = await c(ada.cookie).put(url + '/links', { opId: op(), taskId, on: true });
+      expect(updated.data.taskIds).toEqual([taskId]);
+    }
+    const attachments = (await c(bob.cookie).get(`/api/tasks/${taskId}/files`)).data.items;
+    expect(attachments).toHaveLength(1);
+    expect(attachments[0]).toMatchObject({ id: file.id, link: file.link, name: file.name, size: 0 });
+    expect(JSON.stringify(attachments)).not.toContain('Confidential');
+    const denied = await c(bob.cookie).get(url + '/remote');
+    expect(denied.data).toEqual({ state: 'no_account', serviceId: service.data.id, canCopy: false });
+    expect((await c(ada.cookie).get(url + '/remote')).data).toMatchObject({ state: 'ok', name: 'Confidential.pdf', webUrl: base + '/f/874', size: 3456 });
+
+    // Recreate a pre-upgrade shortcut with the actual provider URL in its stored bytes.
+    const { db, schema } = await import('../src/platform/db/index.js');
+    const { eq } = await import('drizzle-orm');
+    const [current] = await db.select().from(schema.fileVersion).where(eq(schema.fileVersion.fileId, file.id));
+    expect(current?.remote).toBeTruthy();
+    const legacy = (await c(ada.cookie).post(`/api/projects/${pid}/files/link`, {
+      opId: op(), title: 'Confidential', url: 'https://cloud.example/f/874', folderId: null,
+    })).data.file;
+    await db.update(schema.fileVersion).set({ remote: current!.remote }).where(eq(schema.fileVersion.fileId, legacy.id));
+    const path = '/api/files/' + legacy.id;
+    const target = `http://localhost:3999/p/${pid}/dateien?datei=${legacy.id}`;
+    const linked = await c(ada.cookie).put(path + '/links', { opId: op(), taskId, on: true });
+    expect(linked.data.link).toBe(target);
+    expect(linked.data.name).not.toContain('Confidential');
+    const history = (await c(bob.cookie).get(path + '/versions')).data.items;
+    expect(history[0]).toMatchObject({ link: target, size: 0 });
+    const headers = { cookie: bob.cookie };
+    for (const query of ['shortcut=1', 'version=' + history[0].id]) {
+      const response = await app.request(path + '/download?' + query, { headers });
+      expect(response.headers.get('content-disposition')).not.toContain('Confidential');
+      expect(await response.text()).toBe(`[InternetShortcut]\r\nURL=${target}\r\n`);
+    }
+    const archive = await app.request(`/api/projects/${pid}/files/zip?ids=${legacy.id}`, { headers });
+    const entries = unzipSync(new Uint8Array(await archive.arrayBuffer()));
+    expect(Object.keys(entries)).toEqual([linked.data.name + '.url']);
+    expect(Buffer.from(Object.values(entries)[0]!).toString()).toContain('URL=' + target);
+
+    const snap = (await c(ada.cookie).get(`/api/projects/${pid}/snapshot`)).data;
+    const enabled = await c(ada.cookie).patch(`/api/projects/${pid}`, { opId: op(), expectedVersion: snap.project.version, patch: { tools: ['files'] } });
+    expect(enabled.status).toBe(200);
+    const newTask = { opId: op(), title: 'Review final version' };
+    const create = () => c(ada.cookie).post(path + '/task', newTask);
+    const created = await create();
+    expect(created.status).toBe(201);
+    expect(created.data.title).toBe(newTask.title);
+    expect(JSON.stringify(created.data)).not.toContain('Confidential');
+    expect((await create()).data.id).toBe(created.data.id);
+    const refs = await c(bob.cookie).get(`/api/tasks/${created.data.id}/files`);
+    expect(refs.data.items.map((f: { id: string }) => f.id)).toEqual([legacy.id]);
+    for (const route of ['/api/search?', '/api/search/full?project=' + pid + '&', '/api/search/full?mode=activities&project=' + pid + '&', '/api/projects/' + pid + '/files/query?scope=project&']) {
+      const hidden = await c(bob.cookie).get(route + 'q=Confidential');
+      expect(hidden.status).toBe(200);
+      expect(JSON.stringify(hidden.data)).not.toContain(legacy.id);
+      const visible = await c(bob.cookie).get(route + 'q=Nextcloud');
+      expect(visible.status).toBe(200);
+      expect(JSON.stringify(visible.data), route).toContain(legacy.id);
+      expect(JSON.stringify(visible.data)).not.toContain('Confidential');
+    }
+    const activity = await c(bob.cookie).get(`/api/projects/${pid}/activity`);
+    expect(activity.status).toBe(200);
+    expect(JSON.stringify(activity.data)).toContain(linked.data.name);
+    expect(JSON.stringify(activity.data)).not.toContain('Confidential');
+    const exported = await c(ada.cookie).get(`/api/projects/${pid}/export.json`);
+    expect(exported.status).toBe(200);
+    expect(exported.data.files).toContainEqual(expect.objectContaining({ id: legacy.id, name: linked.data.name }));
+    expect(JSON.stringify(exported.data.files)).not.toContain('Confidential');
+    const preview = await c(ada.cookie).get(`/api/projects/${pid}/duplicate-info`);
+    expect(preview.data.counts.omittedCloudLinks).toBeGreaterThanOrEqual(2);
+    const copy = await c(ada.cookie).post(`/api/projects/${pid}/duplicate`, {
+      opId: op(), name: 'Cloud review copy', include: { files: true },
+    });
+    expect(copy.data.id).toBeTruthy();
+    const copied = (await c(ada.cookie).get(`/api/projects/${copy.data.id}/export.json`)).data.files;
+    expect(copied).toEqual(expect.arrayContaining([expect.objectContaining({ name: 'Angebot Mai.pdf' })]));
+    expect(JSON.stringify(copied)).not.toContain('Confidential');
+    expect(JSON.stringify(copied)).not.toContain('Nextcloud ·');
+    expect(preview.data.counts.files).toBe(copied.length);
+    await c(ada.cookie).del(path, { opId: op() });
+    const { purgeTrash } = await import('../src/modules/files/service.js');
+    expect(await purgeTrash(0)).toBe(1);
+    const after = await c(bob.cookie).get(`/api/projects/${pid}/activity`);
+    expect(after.status).toBe(200);
+    expect(after.data.items).toContainEqual(expect.objectContaining({
+      entityId: legacy.id, meta: { action: 'file-added', name: '—' },
+    }));
+    expect(JSON.stringify(after.data)).not.toContain('Confidential');
+    const historyHits = await c(bob.cookie).get('/api/search/full?mode=activities&project=' + pid + '&q=Confidential');
+    expect(historyHits.status).toBe(200);
+    expect(JSON.stringify(historyHits.data)).not.toContain(legacy.id);
+  });
+
   it('someone without an own account is asked to connect – Werft never uses another person’s account', async () => {
     expect((await c(bob.cookie).get(`/api/files/${linked}/remote`)).data).toMatchObject({ state: 'no_account' });
     expect((await app.request(`/api/files/${linked}/remote/content`, { headers: { cookie: bob.cookie } })).status).toBe(409);
@@ -307,7 +435,45 @@ dbDescribe('External storage (ADR 0363)', () => {
     expect(items.map((i: { id: string }) => i.id)).toEqual(['d1|f1', 'd1|i1']);
     const r = await c(ada.cookie).post(`/api/projects/${pid}/files/external`, { opId: op(), folderId: null, accountId: acc.id, root: 'd1', item: 'd1|i1', mode: 'link' });
     expect(r.status).toBe(201);
-    expect(r.data.file).toMatchObject({ name: 'Plan.pdf', link: 'https://contoso-my.sharepoint.com/plan', remote: { kind: 'onedrive', mode: 'personal' } });
+    const local = (id: string) => `http://localhost:3999/p/${pid}/dateien?datei=${id}`;
+    expect(r.data.file).toMatchObject({ name: 'Microsoft 365 · ' + r.data.file.id.slice(0, 8), link: local(r.data.file.id), size: 0, remote: { kind: 'onedrive', mode: 'personal', mime: 'application/octet-stream' } });
+    const status = (cookie: string, id: string) => c(cookie).get(`/api/files/${id}/remote`);
+    expect((await status(ada.cookie, r.data.file.id)).data).toMatchObject({ state: 'ok', name: 'Plan.pdf', webUrl: 'https://contoso-my.sharepoint.com/plan' });
+    expect((await status(bob.cookie, r.data.file.id)).data.state).toBe('no_account');
+    state.library = true;
+    const refreshed = await c(ada.cookie).get(`/api/projects/${pid}/drives/${acc.id}/roots`);
+    expect(refreshed.data.items).toContainEqual({ id: 'library', kind: 'library', name: 'Review – Documents' });
+    const attach = (item: string) => c(ada.cookie).post(`/api/projects/${pid}/files/external`, { opId: op(), folderId: null, accountId: acc.id, root: 'library', item, mode: 'link' });
+    expect((await attach('library|mismatch')).status).toBe(404);
+    const doc = (await attach('library|i1')).data.file;
+    expect(doc.link).toBe(local(doc.id));
+    expect(JSON.stringify(doc)).not.toContain('Restricted');
+    expect((await status(ada.cookie, doc.id)).data.name).toBe('Restricted.docx');
+    const created = await c(ada.cookie).post(`/api/files/${doc.id}/task`, { opId: op(), title: 'Review the proposal' });
+    expect(created.status).toBe(201);
+    const attached = (await c(bob.cookie).get(`/api/tasks/${created.data.id}/files`)).data.items;
+    expect(attached[0]).toMatchObject({ id: doc.id, link: local(doc.id), name: doc.name });
+    // Reproduce a reference stored before the Microsoft privacy change.
+    const { db, schema } = await import('../src/platform/db/index.js');
+    const { eq } = await import('drizzle-orm');
+    await db.update(schema.file).set({ name: 'Restricted.docx' }).where(eq(schema.file.id, doc.id));
+    await db.update(schema.fileVersion).set({ linkUrl: 'https://contoso.sharepoint.com/sites/review/item' }).where(eq(schema.fileVersion.fileId, doc.id));
+    for (const needle of ['Microsoft 365', doc.id.slice(0, 8), '365 · ' + doc.id.slice(0, 4)]) {
+      const results = await c(bob.cookie).get('/api/search/full?project=' + pid + '&q=' + encodeURIComponent(needle));
+      expect(results.data.items).toContainEqual(expect.objectContaining({ id: doc.id, title: doc.name }));
+    }
+    const versions = (await c(bob.cookie).get(`/api/files/${doc.id}/versions`)).data.items;
+    expect(versions[0]).toMatchObject({ link: local(doc.id), size: 0 });
+    const archive = await app.request(`/api/projects/${pid}/files/zip?ids=${doc.id}`, { headers: { cookie: bob.cookie } });
+    const entries = unzipSync(new Uint8Array(await archive.arrayBuffer()));
+    expect(Buffer.from(entries[doc.name + '.url']!).toString()).toContain('URL=' + local(doc.id));
+    state.denied = true;
+    expect((await status(ada.cookie, doc.id)).data).toEqual({ state: 'no_access', serviceId: od.data.id, canCopy: false });
+    for (const route of ['/api/search?q=Restricted', `/api/projects/${pid}/export.json`, `/api/projects/${pid}/activity`]) {
+      const result = await c(ada.cookie).get(route);
+      expect(result.status).toBe(200);
+      expect(JSON.stringify(result.data)).not.toContain('Restricted.docx');
+    }
     // the access token is revoked at the service: Werft refreshes it once and goes on
     state.revoked.add(`at${state.issued}`);
     const dl = await app.request(`/api/files/${r.data.file.id}/remote/content`, { headers: { cookie: ada.cookie } });

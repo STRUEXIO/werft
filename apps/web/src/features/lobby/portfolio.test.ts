@@ -1,11 +1,18 @@
 import { describe, expect, it } from 'vitest';
 import type { ProjectCardDto } from '@werft/contracts';
-import { applyFilter, attentionOf, barFor, byPhase, lateReasons, leadsOf, pos, timeShare, windowFor } from './portfolio.js';
+import { activityDay, applyFilter, attentionOf, barFor, byPhase, lateReasons, leadsOf, pos, timeShare, windowFor } from './portfolio.js';
 
 const card = (x: Partial<ProjectCardDto>): ProjectCardDto =>
   ({ id: 'p', name: 'P', phase: 'active', startDate: null, endDate: null, health: null, overdueTasks: 0, nextMilestone: null, leads: [], ...x }) as ProjectCardDto;
 
 describe('Portfolio (P24)', () => {
+  it('uses the local ISO calendar day for activity across the year boundary', () => {
+    const instant = '2026-12-31T23:15:00Z';
+    expect(activityDay(instant, 'Europe/Berlin')).toBe('2027-01-01');
+    expect(activityDay(instant, 'America/Toronto')).toBe('2026-12-31');
+    expect(activityDay('invalid', 'UTC')).toBeNull();
+  });
+
   it('groups budget and risk warnings without changing the delay filter', () => {
     const p = card({ highRisk: true, budgetDeficit: true });
     const date = '2026-12-29';

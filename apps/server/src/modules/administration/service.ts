@@ -171,7 +171,19 @@ export async function saveTeamTx(tx: Tx, user: SessionUser, workspaceId: string,
       .where(and(eq(schema.project.workspaceId, workspaceId), inArray(schema.project.id, projects)));
     if (valid.length !== projects.length) throw badRequest('Alle Projekte müssen zu dieser Arbeitsgruppe gehören.');
   }
-  const values = { name: input.name, memberIds: members, projectIds: projects, archived: input.archived, version: (current?.version ?? 0) + 1 };
+  if (input.leadId && !members.includes(input.leadId)) throw badRequest('Teammitglieder müssen aktive Mitglieder der Arbeitsgruppe sein.');
+  // Directory sync manages membership only and cannot appoint a lead.
+  const candidate = input.leadId === undefined ? current?.leadId : input.leadId;
+  const leadId = !input.archived && candidate && members.includes(candidate) ? candidate : null;
+  const previous = current?.deputy;
+  const keep = previous && leadId && leadId === current?.leadId && members.includes(previous.userId);
+  const deputy = input.deputy === undefined ? (keep ? previous : null) : input.deputy;
+  if (deputy) {
+    if (!leadId || deputy.userId === leadId || !members.includes(deputy.userId))
+      throw badRequest('Teammitglieder müssen aktive Mitglieder der Arbeitsgruppe sein.');
+    if (!(Date.parse(deputy.from) < Date.parse(deputy.until))) throw badRequest('Zeitraum ungültig.');
+  }
+  const values = { name: input.name, deputy, leadId, memberIds: members, projectIds: projects, archived: input.archived, version: (current?.version ?? 0) + 1 };
   if (current)
     await tx
       .update(schema.team)

@@ -10,7 +10,7 @@ import { useLively } from '../../platform/display.js';
 import { Ring, TimeProgress } from '../../ui/charts.js';
 import { Avatar } from '../project/Pickers.js';
 import { homeRoute } from '../project/home.js';
-import { attentionOf, lateReasons, shortDay, type AttentionReason } from './portfolio.js';
+import { activityDay, attentionOf, lateReasons, shortDay, type AttentionReason } from './portfolio.js';
 
 /* ADR 0248: the lobby directs attention – what needs you first, then the projects as distinct cards. */
 
@@ -150,7 +150,7 @@ export function ProjectCard({ p, all, today, onFav, onMove }: { p: ProjectCardDt
   const color = p.color ?? 'var(--color-accent)';
   const until = p.nextMilestone ? daysBetween(today, p.nextMilestone.dueDate) : null;
   // ADR 0250: without a milestone, the footer shows the last activity instead of an empty dividing line
-  const activeDay = p.lastActivityAt ? new Date(p.lastActivityAt).toLocaleDateString('en-CA') : null;
+  const activeDay = p.lastActivityAt ? activityDay(p.lastActivityAt) : null;
   const ago = activeDay ? daysBetween(activeDay, today) : null;
   const activity = ago === null ? null : ago <= 0 ? t('lobby.activeToday') : ago === 1 ? t('lobby.activeYesterday') : ago < 30 ? t('lobby.activeDays', { n: ago }) : t('lobby.activeOn', { date: formatDue(activeDay!) });
   return (

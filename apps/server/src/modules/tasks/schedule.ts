@@ -1,3 +1,5 @@
+import { schedulePressure } from '../capacity/service.js';
+import { DEFAULT_HOLIDAY_REGION } from '@werft/domain';
 import { createHash } from 'node:crypto';
 import { and, eq, isNull } from 'drizzle-orm';
 import { db, schema, type Tx } from '../../platform/db/index.js';
@@ -17,6 +19,18 @@ function allowed(ctx: ProjectCtx) {
   if (!ctx.access?.full || ctx.access.preview || stageOf(ctx.access) !== 'edit') throw forbidden();
 }
 
+async function scheduleRegion(q: Q, ctx: ProjectCtx) {
+  const [workspace] = await q.select({ settings: schema.workspace.settings }).from(schema.workspace)
+    .where(eq(schema.workspace.id, ctx.workspaceId));
+  return workspace?.settings?.holidays ?? DEFAULT_HOLIDAY_REGION;
+}
+
+async function spacing(q: Q, ctx: ProjectCtx, signature: string, workdays?: boolean) {
+  if (!workdays) return { signature, region: undefined };
+  const region = await scheduleRegion(q, ctx);
+  return { signature: JSON.stringify([signature, 'workdays-v2', region]), region };
+}
+
 async function graph(q: Q, ctx: ProjectCtx) {
   const rows = await q.select({ id: task.id, title: task.title, dueDate: task.dueDate, startDate: task.startDate, dueTime: task.dueTime, completedAt: task.completedAt, milestone: task.milestone, eventBinding: task.eventBinding, anchorRule: task.anchorRule, repeat: task.repeat, version: task.version }).from(task).where(and(eq(task.projectId, ctx.projectId), isNull(task.archivedAt))).orderBy(task.number);
   const edges = await q.select({ taskId: taskDependency.taskId, dependsOnId: taskDependency.dependsOnId }).from(taskDependency).where(eq(taskDependency.projectId, ctx.projectId)).orderBy(taskDependency.taskId, taskDependency.dependsOnId);
@@ -27,12 +41,12 @@ async function graph(q: Q, ctx: ProjectCtx) {
   return { rows, tasks, signature };
 }
 
-export async function critical(ctx: ProjectCtx) {
+export async function critical(ctx: ProjectCtx, workdays = false) {
   allowed(ctx);
   if (ctx.access?.guest) throw forbidden();
   const state = await graph(db, ctx);
   const milestones = new Set(state.rows.filter(r => r.milestone).map(r => r.id));
-  return { plan: criticalPath(state.tasks.map(t => ({ ...t, milestone: milestones.has(t.id) }))) };
+  return { plan: criticalPath(state.tasks.map(t => ({ ...t, milestone: milestones.has(t.id) })), workdays ? await scheduleRegion(db, ctx) : undefined) };
 }
 
 export async function conflicts(ctx: ProjectCtx) {
@@ -42,13 +56,14 @@ export async function conflicts(ctx: ProjectCtx) {
   return { items: scheduleConflicts(state.tasks).map(item => ({ ...item, title: byId.get(item.taskId)?.title ?? '', predecessorTitle: byId.get(item.predecessorId)?.title ?? '' })) };
 }
 
-export async function preview(ctx: ProjectCtx, taskId: string, dueDate: string, startDate?: string) {
+export async function preview(ctx: ProjectCtx, taskId: string, dueDate: string, startDate?: string, workdays?: boolean) {
   allowed(ctx);
   const state = await graph(db, ctx);
   const current = state.rows.find(row => row.id === taskId);
   if (!current) throw unprocessable('Die Aufgabe ist nicht verfügbar.');
   if ((startDate ?? current.startDate ?? '') > dueDate) throw unprocessable('Der Beginn liegt nach dem Fälligkeitstermin.');
-  const plan = planSchedule(state.tasks, { taskId, dueDate, startDate }, () => true);
+  const calendar = await spacing(db, ctx, state.signature, workdays);
+  const plan = planSchedule(state.tasks, { taskId, dueDate, startDate }, () => true, calendar.region);
   const byId = new Map(state.tasks.map(task => [task.id, task]));
   const rows = new Map(state.rows.map(row => [row.id, row]));
   const invalidStarts = plan.moves.filter(move => (move.startTo ?? rows.get(move.taskId)?.startDate ?? '') > move.to).map(move => move.taskId);
@@ -56,7 +71,9 @@ export async function preview(ctx: ProjectCtx, taskId: string, dueDate: string, 
   const slack = (item: ScheduledTask, dates: Map<string, string>, starts: Map<string, string>) => {
     const predecessors = item.dependsOn.map(id => dates.get(id)).filter((value): value is string => !!value);
     const own = starts.get(item.id) ?? dates.get(item.id);
-    return own && predecessors.length ? day(own) - Math.max(...predecessors.map(day)) - 1 : null;
+    if (!own || !predecessors.length) return null;
+    const latest = predecessors.reduce((a, b) => a > b ? a : b);
+    return plan.axis ? plan.axis.start(own) - plan.axis.end(latest) - 1 : day(own) - day(latest) - 1;
   };
   const oldDates = new Map(state.tasks.flatMap(item => item.dueDate ? [[item.id, item.dueDate] as const] : []));
   const oldStarts = new Map(state.tasks.flatMap(item => item.startDate ? [[item.id, item.startDate] as const] : []));
@@ -66,17 +83,21 @@ export async function preview(ctx: ProjectCtx, taskId: string, dueDate: string, 
     const item = byId.get(id)!;
     return { taskId: id, title: item.title, fixed: item.fixed, from: item.dueDate, to: newDates.get(id) ?? null, startFrom: item.startDate, startTo: newStarts.get(id) ?? null, bufferBefore: slack(item, oldDates, oldStarts), bufferAfter: slack(item, newDates, newStarts) };
   });
-  return { dueDate, startDate, signature: proposalSignature(state.signature, { taskId, dueDate, startDate }), moves: plan.moves.map(move => ({ ...move, title: byId.get(move.taskId)?.title ?? '' })), impacts, conflicts: plan.conflicts.map(conflict => ({ ...conflict, title: byId.get(conflict.taskId)?.title ?? '', predecessorTitle: byId.get(conflict.predecessorId)?.title ?? '' })), unresolved: [...new Set([...plan.unresolved, ...invalidStarts])] };
+  const pressure = workdays && plan.affectedTaskIds.length > 1 ? await schedulePressure(ctx, plan.moves.map(m => ({
+    taskId: m.taskId, start: newStarts.get(m.taskId) ?? null, due: m.to,
+  }))) : undefined;
+  return { pressure, dueDate, startDate, signature: proposalSignature(calendar.signature, { taskId, dueDate, startDate }), moves: plan.moves.map(move => ({ ...move, title: byId.get(move.taskId)?.title ?? '' })), impacts, conflicts: plan.conflicts.map(conflict => ({ ...conflict, title: byId.get(conflict.taskId)?.title ?? '', predecessorTitle: byId.get(conflict.predecessorId)?.title ?? '' })), unresolved: [...new Set([...plan.unresolved, ...invalidStarts])] };
 }
 
-export async function apply(ctx: ProjectCtx, input: { taskId: string; dueDate: string; startDate?: string; signature: string; opId: string }) {
+export async function apply(ctx: ProjectCtx, input: { taskId: string; dueDate: string; startDate?: string; workdays?: boolean; signature: string; opId: string }) {
   allowed(ctx);
   return runOperation({ scope: ctx.workspaceId, actorId: ctx.actor.id, opId: input.opId, kind: 'task.schedule', request: input }, 200, async tx => {
     const state = await graph(tx, ctx);
-    if (proposalSignature(state.signature, input) !== input.signature) throw versionConflict(null);
+    const calendar = await spacing(tx, ctx, state.signature, input.workdays);
+    if (proposalSignature(calendar.signature, input) !== input.signature) throw versionConflict(null);
     const current = state.rows.find(row => row.id === input.taskId);
     if (!current || (input.startDate ?? current.startDate ?? '') > input.dueDate) throw unprocessable('Die Aufgabe ist nicht verfügbar oder ihr Beginn liegt nach dem Fälligkeitstermin.');
-    const plan = planSchedule(state.tasks, { taskId: input.taskId, dueDate: input.dueDate, startDate: input.startDate }, () => true);
+    const plan = planSchedule(state.tasks, { taskId: input.taskId, dueDate: input.dueDate, startDate: input.startDate }, () => true, calendar.region);
     if (plan.unresolved.length || plan.conflicts.length) throw unprocessable('Löse feste Termine und Konflikte vor der gemeinsamen Verschiebung.');
     const byId = new Map(state.rows.map(row => [row.id, row]));
     const changes: { taskId: string; from: string | null; to: string; startFrom?: string | null; startTo?: string; version: number }[] = [];

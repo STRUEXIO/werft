@@ -1,3 +1,4 @@
+import { PortfolioReview } from './PortfolioReview.js';
 import '../../i18n/deLazy.js';
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from '@tanstack/react-router';
@@ -44,6 +45,7 @@ export function Timeline({ workspaceId, projects }: { workspaceId: string; proje
 
   return (
     <section aria-label={t('portfolio.timeline')} className="space-y-3">
+      <PortfolioReview workspaceId={workspaceId} projects={projects} />
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="ghost" onClick={() => setOffset((o) => o - step)} aria-label={t('portfolio.earlier')}>
           <ChevronLeft className="size-4" aria-hidden />
