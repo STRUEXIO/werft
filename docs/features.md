@@ -4,6 +4,8 @@
 
 Project leads can enable additional project tools. Your role, area permissions, and workspace policies also determine which features are visible.
 
+**Scanned PDFs** · Set `WERFT_PDF_OCR` to `on` to enable local German and English text recognition on the first three pages of scanned PDFs without a text layer. The default is `off`.
+
 **Reading the Configuration Column** · The default installation requires `WERFT_URL`, `WERFT_SECRET`, and `DB_PASSWORD`. A dash indicates no additional environment variable is specific to the feature. Integrations may still require credentials in the interface. The column lists both connection requirements and optional defaults or limits. Enter values in a private `.env` file or as Portainer stack variables, then redeploy. Settings marked for custom server configurations are outside the standard Compose stack.
 
 **Getting started** · You can also configure email in instance administration. Set up AI, Jira, identity providers, and external drives in Werft. The AI assistant requires a third-party provider. Review the content you plan to send to the provider before enabling it.

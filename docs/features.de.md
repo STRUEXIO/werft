@@ -4,6 +4,8 @@
 
 In der Projektleitung kannst du über **Werkzeuge verwalten** weitere Funktionen einschalten. Was du siehst, hängt auch von deiner Rolle, dem Bereich und den Richtlinien deiner Arbeitsgruppe ab.
 
+**Gescannte PDFs** · Mit `WERFT_PDF_OCR` auf `on` erkennt Werft deutschen und englischen Text auf den ersten drei Seiten gescannter PDFs ohne Textebene. Die Erkennung läuft lokal und ist standardmäßig ausgeschaltet (`off`).
+
 **Konfiguration lesen** · Für die Standardinstallation sind `WERFT_URL`, `WERFT_SECRET` und `DB_PASSWORD` erforderlich. Ein Strich bedeutet, dass es für diese Funktion keine eigene zusätzliche Umgebungsvariable gibt. Bei Integrationen können dennoch Zugangsdaten in der Oberfläche nötig sein. Die dritte Spalte nennt sowohl notwendige Anschlüsse als auch optionale Vorgaben und Grenzwerte. Trage Serverwerte in der privaten `.env` oder in Portainer als Stack-Variablen ein und stelle den Stack neu bereit. Hinweise zu eigenen Serverkonfigurationen gelten außerhalb des unveränderten Compose-Stacks.
 
 **Schnelleinstieg** · Für Mail kannst du alternativ die Instanzverwaltung nutzen. Richte KI, Jira, Firmenanmeldung und externe Laufwerke direkt in Werft ein. Der KI-Assistent benötigt einen eigenen Anbieter. Prüfe vorab, welche Inhalte an den Anbieter gehen dürfen.
